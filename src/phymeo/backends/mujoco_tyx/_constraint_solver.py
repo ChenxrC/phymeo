@@ -201,7 +201,7 @@ def solve(
         iteration_limit = budget
         if budget < 1 or budget > 512:
             iteration_limit = 0
-        # The final iteration is a check only: exactly budget face solves allowed.
+        # Each face or coordinate solve uses one iteration. The last pass only checks.
         for iteration in range(iteration_limit + 1):
             if done == 0 and status[w] == 0:
                 # Independently derive a from current stored f using physical M.
@@ -296,11 +296,66 @@ def solve(
                     elif diagnostics[w, 1] <= tolerance and bound_kkt <= tolerance:
                         done = 1
                         diagnostics[w, 6] = 1.0
-                    elif stalled == 1:
+                    elif stalled == 1 and iteration == budget:
                         status[w] = 5
                     elif iteration == budget:
                         status[w] = 7
-                if done == 0 and status[w] == 0:
+                if done == 0 and status[w] == 0 and stalled == 1:
+                    # Minimize the original box QP along one coordinate after an
+                    # unchanged face. Rank only rows failing the actual KKT gates.
+                    repair_row = -1
+                    worst = tolerance
+                    for r in range(nrow):
+                        force_value = efc_data[w, r, 9]
+                        gradient = efc_data[w, r, 10]
+                        violation = tx.abs(gradient) / scale
+                        local_scale = tx.max(1.0, tx.abs(efc_data[w, r, 4] * force_value))
+                        if force_value == efc_data[w, r, 7]:
+                            violation = tx.max(0.0, -gradient) / local_scale
+                        elif efc_data[w, r, 12] == 1.0 and force_value == efc_data[w, r, 8]:
+                            violation = tx.max(0.0, gradient) / local_scale
+                        if violation > worst:
+                            worst = violation
+                            repair_row = r
+                    if repair_row < 0:
+                        status[w] = 5
+                    else:
+                        # H_rr = R_r + ||L^-1 J_r^T||^2, with physical M = L L^T.
+                        diagnostics[w, 0] = diagnostics[w, 0] + 1.0
+                        curvature = efc_data[w, repair_row, 4]
+                        for i in range(nv):
+                            value = efc_J[w, repair_row, i]
+                            for j in range(i):
+                                value = value - physical_factor[w, i, j] * face_forward[w, j]
+                            value = value / physical_factor[w, i, i]
+                            face_forward[w, i] = value
+                            curvature = curvature + value * value
+                        if not tx.isfinite(curvature) or curvature <= 0.0:
+                            status[w] = 2
+                        else:
+                            force_value = efc_data[w, repair_row, 9]
+                            candidate = force_value - efc_data[w, repair_row, 10] / curvature
+                            if not tx.isfinite(candidate):
+                                status[w] = 2
+                            else:
+                                lower = efc_data[w, repair_row, 7]
+                                upper = efc_data[w, repair_row, 8]
+                                upper_mask = efc_data[w, repair_row, 12]
+                                candidate = tx.max(lower, candidate)
+                                if upper_mask == 1.0:
+                                    candidate = tx.min(upper, candidate)
+                                if candidate == force_value:
+                                    status[w] = 5
+                                else:
+                                    efc_data[w, repair_row, 9] = candidate
+                                    working[w, repair_row] = 1
+                                    if candidate == lower:
+                                        working[w, repair_row] = 0
+                                    elif upper_mask == 1.0 and candidate == upper:
+                                        working[w, repair_row] = 2
+                                    stalled = 0
+                                    refine_face = 1
+                elif done == 0 and status[w] == 0:
                     for r in range(nrow):
                         previous_working[w, r] = working[w, r]
                         previous_force[w, r] = efc_data[w, r, 9]

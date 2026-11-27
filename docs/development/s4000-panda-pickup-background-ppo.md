@@ -52,12 +52,14 @@ ls training/selection-*.json 2>/dev/null
 
 新的独立作业目录为 `/root/autodl-tmp/phymeo-pickup-ppo/long-4096-xgCDWVhp`。它从经过校验的检查点载入策略、价值网络、Adam 和随机数状态，沿用第 31 轮、批次 1030 和父作业的物理代码。第 31 轮已生成 4096 个有效起点并进入 GPU 采样。每轮包含 655,360 次策略决策及 5,242,880 个物理环境步。学习率、每步物理含义、每轮 160 次决策、每决策 8 个物理步和总轮数 120 均沿用原配置。独立评估仍使用每组 32 个环境。
 
-首次迁移在更新指标校验处退出，原因是内存中的元组写入 JSON 后成为列表。父检查点中的指标和原 JSON 投影的 SHA-256 相同。修正后用同一检查点和新目录重试，7 项续训测试通过。有效作业写入 `training-v2`。启动日志中的 `actual_resets=4096` 表示已验证起点，`starts PPO` 表示物理采样已完成，`update-00031.json` 表示首个扩容后的更新已经保存。
+首次迁移在更新指标校验处退出，原因是内存中的元组写入 JSON 后成为列表。父检查点中的指标和原 JSON 投影的 SHA-256 相同。修正后用同一检查点和新目录重试，7 项续训测试通过。`training-v2` 保留了原求解器首次 4096 采样的边界。启动日志中的 `actual_resets=4096` 表示已验证起点，`starts PPO` 表示物理采样已完成，`update-00031.json` 表示首个扩容后的更新已经保存。
+
+原求解器在环境 4031 的第 257 个子步（0.512 s 后）拒绝了整批候选，保留了已发布状态。失败现场有 36 行约束，原工作集停滞，一行的局部 KKT 误差为 7.405 × 10⁻⁵，高于 2 × 10⁻⁵。S4000 单世界重放逐字复现原力和诊断。在停滞时沿误差最大的一行作一次带边界的坐标更新，物理方程、动作、容差及预算保持原值。设备在第 6 次求解后通过全部原检查，同一输出通过独立 FP64 质量方程和 KKT 核对。原捕获在 `diagnostic-01`，对比结果在 `repaired-solve-01.json`。精简输入和[设备回归测试](../../tests/test_mujoco_tyx_musa_pickup_stall.py)保留在仓库。
 
 ```sh
-cd /root/autodl-tmp/phymeo-pickup-ppo/long-4096-xgCDWVhp
+cd /root/autodl-tmp/phymeo-pickup-ppo/long-4096-xgCDWVhp/repair-01
 tail -n 5 "$(cat current-attempt)/training.log"
-ls -t training-v2/update-*.json 2>/dev/null | head -1
+ls -t training/update-*.json 2>/dev/null | head -1
 ```
 
-在该实例恢复相同环境后，用 `nohup setsid bash launch-4096.sh >>launcher-v2.log 2>&1 </dev/null &` 可继续最近完整更新。通用训练入口首次切换使用 `--continue-from PARENT/latest.pt --parent-sha256 SHA --worlds 4096 --out NEW`，其他参数与父运行一致。恢复同一子运行可以只提供原子运行参数和输出目录。
+修复后的 4096 训练在 `repair-01` 下从同一检查点、同一批次 1030 重新开始。在该实例恢复相同环境后，可在此目录执行 `nohup setsid bash launch.sh >>launcher.log 2>&1 </dev/null &`。启动器核对求解器源码哈希与单世界真机结果，然后从最近完整更新恢复。通用训练入口首次切换使用 `--continue-from PARENT/latest.pt --parent-sha256 SHA --worlds 4096 --out NEW`，其他参数与父运行一致。恢复同一子运行可以只提供原子运行参数和输出目录。

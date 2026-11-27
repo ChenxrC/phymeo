@@ -45,3 +45,19 @@ ls training/selection-*.json 2>/dev/null
 ```
 
 `training/latest.pt` 用于续训，`training/actor-*.pt` 用于冻结评估。到达训练和验证终点后，`training/final.json` 给出所选权重及其验证成绩。后台进程可以跨 SSH 断开继续运行。若实例或进程停止，在恢复同一软件环境和数据盘后，从上面的目录执行 `nohup setsid bash launch-long.sh >>launcher.log 2>&1 </dev/null &` 可恢复；文件锁防止同一作业写入两次。复现入口为 [panda_pickup_long_train.py](../../examples/panda_pickup_long_train.py)。
+
+## 4096 环境续训
+
+2026-11-27 18:18（北京时间），32 环境作业在第 30 轮保存后停止。它完成了 1,228,800 个训练物理环境步。父检查点 SHA-256 为 `6b12b8aa453fc642f3c633735431fac05534817794c0a9d9020a3504fecf6da9`。原作业目录和冻结评估均已保留。
+
+新的独立作业目录为 `/root/autodl-tmp/phymeo-pickup-ppo/long-4096-xgCDWVhp`。它从经过校验的检查点载入策略、价值网络、Adam 和随机数状态，沿用第 31 轮、批次 1030 和父作业的物理代码。第 31 轮已生成 4096 个有效起点并进入 GPU 采样。每轮包含 655,360 次策略决策及 5,242,880 个物理环境步。学习率、每步物理含义、每轮 160 次决策、每决策 8 个物理步和总轮数 120 均沿用原配置。独立评估仍使用每组 32 个环境。
+
+首次迁移在更新指标校验处退出，原因是内存中的元组写入 JSON 后成为列表。父检查点中的指标和原 JSON 投影的 SHA-256 相同。修正后用同一检查点和新目录重试，7 项续训测试通过。有效作业写入 `training-v2`。启动日志中的 `actual_resets=4096` 表示已验证起点，`starts PPO` 表示物理采样已完成，`update-00031.json` 表示首个扩容后的更新已经保存。
+
+```sh
+cd /root/autodl-tmp/phymeo-pickup-ppo/long-4096-xgCDWVhp
+tail -n 5 "$(cat current-attempt)/training.log"
+ls -t training-v2/update-*.json 2>/dev/null | head -1
+```
+
+在该实例恢复相同环境后，用 `nohup setsid bash launch-4096.sh >>launcher-v2.log 2>&1 </dev/null &` 可继续最近完整更新。通用训练入口首次切换使用 `--continue-from PARENT/latest.pt --parent-sha256 SHA --worlds 4096 --out NEW`，其他参数与父运行一致。恢复同一子运行可以只提供原子运行参数和输出目录。

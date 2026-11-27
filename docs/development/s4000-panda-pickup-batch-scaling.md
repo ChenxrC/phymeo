@@ -23,3 +23,5 @@ Each size uses the published pickup student, the same domain, ordered reset pref
 ## Current queued trial
 
 At 17:59 Beijing time on 2026-11-27 the independent launcher started on the training host at `/root/autodl-tmp/phymeo-pickup-ppo/scale-4096-y96RqUqN`. At 18:00 it was waiting for the same `serial.lock` held by the 32-world long training run. That training run had completed 24 of 120 updates, and its GPU process reported 676 MiB. Inspect `queue.state`, `queue.log` and then `results/summary.json` for later progress.
+
+At the user's request the waiting benchmark was cancelled before its first GPU case. The card was assigned to the [4096-world continuation of the existing learner](s4000-panda-pickup-background-ppo.md#4096-环境续训). There are no cross-size speedup results from this queue.

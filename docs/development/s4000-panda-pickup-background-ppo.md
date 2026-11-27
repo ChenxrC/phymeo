@@ -63,3 +63,5 @@ ls -t training/update-*.json 2>/dev/null | head -1
 ```
 
 修复后的 4096 训练在 `repair-01` 下从同一检查点、同一批次 1030 重新开始。在该实例恢复相同环境后，可在此目录执行 `nohup setsid bash launch.sh >>launcher.log 2>&1 </dev/null &`。启动器核对求解器源码哈希与单世界真机结果，然后从最近完整更新恢复。通用训练入口首次切换使用 `--continue-from PARENT/latest.pt --parent-sha256 SHA --worlds 4096 --out NEW`，其他参数与父运行一致。恢复同一子运行可以只提供原子运行参数和输出目录。
+
+21:53:37，`repair-01/training/update-00031.json` 与 `latest.pt` 已落盘。4096 个世界完成了 5,242,880 个物理步，整批拒绝次数为 0。655,360 个策略样本产生了 7,680 次 Adam 更新，策略参数最大绝对变化约 0.02137（以原始回执值为准）。含父阶段的累计步数为 6,471,680。随后第 32 轮以新的批次 1031 和 4096 个已验证起点进入采样。

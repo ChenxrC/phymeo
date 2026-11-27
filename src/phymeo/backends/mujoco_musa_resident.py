@@ -70,6 +70,10 @@ class MusaResidentSession:
         self._status_readback = self._explicit_readback = 0
         self._ticks = 0
         self._bias_valid = False
+        self._mask_work = None
+        self._mask_history = None
+        self._has_isolated = False
+        self._masked_steps = self._isolated_rows = self._inactive_rows = self._accepted_rows = 0
 
     def _check(self):
         if getattr(self._owner, "_musa_resident_owner", None) is not self:
@@ -130,6 +134,8 @@ class MusaResidentSession:
         """Attempt one compiled physical timestep for every world, then publish atomically."""
         with self._owner._lock:
             self._check()
+            if self._has_isolated:
+                raise RuntimeError("continue the masked episode or reset before an all-world step")
             if self._ticks >= np.iinfo(np.int32).max:
                 raise OverflowError("resident logical tick exceeds i32")
             self._generation += 1
@@ -154,9 +160,95 @@ class MusaResidentSession:
                 ) from error
             d.publish()
             self._steps += 1
+            self._accepted_rows += d.nworld
             self._ticks += 1
             self._bias_valid = True
             return self.buffers()
+
+    def step_masked(self, active):
+        """Publish only accepted, active worlds of a native mixed-constraint MUSA model.
+
+        The boolean Torch mask is in world_keys order on this MUSA device.
+        Returns (fresh views, owned CPU int32 codes): 0 advanced, 5 rejected
+        by the mixed physical solve and isolated until reset, -1 paused or
+        previously isolated. Use codes == 0 for valid transitions, entry_bias
+        and contacts. Others retain q/v/time and expose zero load/bias and
+        zero motor commands. The underlying kernel still computes candidate
+        dynamics for all rows. Unrecognized codes or device errors abort the
+        complete attempt before publication. A full session reset clears isolation.
+        """
+        import torch
+
+        from .mujoco_tyx import _resident_mask_kernels as gates
+
+        with self._owner._lock:
+            self._check()
+            d = self._device
+            if (not hasattr(d, "constraint_solve") or not hasattr(d, "contact_wrench")
+                    or hasattr(d.plan, "area_pair_names")):
+                raise NotImplementedError("masked publication requires native mixed constraint rows")
+            if (not isinstance(active, torch.Tensor) or active.shape != (d.nworld,)
+                    or active.dtype != torch.bool or active.device.type != "musa"
+                    or active.device.index != d.controls.device_index):
+                raise ValueError("expected a boolean [world] Torch mask on the resident MUSA device")
+            if self._ticks >= np.iinfo(np.int32).max:
+                raise OverflowError("resident logical tick exceeds i32")
+            if self._mask_work is None:
+                self._mask_saved_ctrl = d.runtime.empty(d.controls.shape, np.float32)
+                self._mask_work = tuple(d.runtime.empty((d.nworld,), np.int32) for _ in range(3))
+            mask, *history = self._mask_work
+            prior = 0 if self._mask_history is None else self._mask_history
+            has_history = int(self._mask_history is not None)
+            old, new = d.active, 1-d.active
+            self._generation += 1
+            self._bias_valid = False
+            prepared = False
+            try:
+                mask.copy_from_torch(active.to(torch.int32).contiguous())
+                d.launch_kernel(gates.prepare, d.nworld, self.nu, has_history, mask, history[prior], d.controls,
+                                self._mask_saved_ctrl)
+                prepared = True
+                d.advance(d.controls, self._applied, d.body_force)
+                d.launch_kernel(
+                    gates.finish, d.nworld, self.nu, d.q[old].shape[1], d.v[old].shape[1],
+                    d.contact_map.shape[1], d.normal_rows.shape[1], has_history, mask, history[prior],
+                    history[1-prior], d.status, d.controls, d.q[old], d.v[old], d.time[old],
+                    d.q[new], d.v[new], d.time[new], d.bias, d.constraint_counts, d.contact_map,
+                    d.contact_wrench, d.normal_rows,
+                )
+                codes = d._get(d.status)
+                d.counts["completed_kernels"] += 2
+                self._status_readback += codes.nbytes
+                fatal = (codes != 0) & (codes != 5) & (codes != -1)
+                if np.any(fatal):
+                    rejected = {k:int(c) for k,c in zip(self.world_keys, codes, strict=True) if c not in (-1, 0, 5)}
+                    raise ValueError(f"unhandled per-world TYX solver status: {rejected}")
+            except Exception as error:
+                self._failures += 1
+                if prepared:
+                    try:
+                        d.controls.copy_from_device(self._mask_saved_ctrl)
+                    except Exception as restore_error:
+                        raise PhysicsStepFailure(
+                            f"MUSA masked step aborted: {error}; held control restore failed: {restore_error}",
+                            accepted_worlds=dict.fromkeys(self.world_keys, False),
+                        ) from restore_error
+                raise PhysicsStepFailure(
+                    f"MUSA masked candidate rejected before publication: {error}",
+                    accepted_worlds=dict.fromkeys(self.world_keys, False),
+                ) from error
+            d.publish()
+            self._mask_history = 1-prior
+            isolated = int(np.count_nonzero(codes == 5))
+            self._has_isolated = self._has_isolated or bool(isolated)
+            self._isolated_rows += isolated
+            self._inactive_rows += int(np.count_nonzero(codes == -1))
+            self._accepted_rows += int(np.count_nonzero(codes == 0))
+            self._masked_steps += 1
+            self._steps += 1
+            self._ticks += 1
+            self._bias_valid = True
+            return self.buffers(), codes.copy()
 
     def reset(self):
         """Restore all rows to their session-entry states, keeping the compiled owner."""
@@ -171,6 +263,8 @@ class MusaResidentSession:
                 destination.copy_from_device(source)
             d.publish()
             self._ticks = 0
+            self._mask_history = None
+            self._has_isolated = False
             self._resets += 1
             return self.buffers()
 
@@ -180,7 +274,11 @@ class MusaResidentSession:
             self._check()
             report = self._device.runtime.report()
             report.update(world_keys=list(self.world_keys), active_bank=self._device.active,
-                          resident_steps=self._steps, accepted_world_steps=self._steps*len(self.world_keys),
+                          resident_steps=self._steps, accepted_world_steps=self._accepted_rows,
+                          masked_steps=self._masked_steps, isolated_world_steps=self._isolated_rows,
+                          inactive_world_steps=self._inactive_rows,
+                          masked_workspace_bytes=(0 if self._mask_work is None else
+                                                  sum(x.nbytes for x in self._mask_work)+self._mask_saved_ctrl.nbytes),
                           failed_batches=self._failures, resident_resets=self._resets,
                           episode_steps=self._ticks, status_downloaded_bytes=self._status_readback,
                           explicit_readback_bytes=self._explicit_readback,

@@ -121,6 +121,24 @@ def test_sampler_all_worlds_have_unique_ids_and_checkpointed_outcomes(bank_modul
         bank_module.AssemblySampler.restore(replace(bank, digest="other"), snap)
 
 
+def test_numerical_interruptions_preserve_ids_without_training_the_sampler(bank_module):
+    bank = bank_module.AssemblyBank(("a", "b", "c"), ("holdout",), "id", {})
+    sampler = bank_module.AssemblySampler(bank, seed=9)
+    batch = sampler.sample(5)
+    sampler.update(batch, [None, True, False, None, True])
+    assert sampler.completed == 3 and sampler.interrupted == 2
+    assert int(sampler.sampler.visits.sum()) == 3
+    before = sampler.sampler.snapshot()
+    following = sampler.sample(5)
+    assert set(following.episode_ids).isdisjoint(batch.episode_ids)
+    restored = bank_module.AssemblySampler.restore(bank, sampler.snapshot())
+    assert restored.sample(5).episode_ids == following.episode_ids
+    restored.update(following, [None] * 5)
+    assert restored.interrupted == 7 and restored.completed == 3
+    assert restored.sampler.snapshot()["buffer"] == before["buffer"]
+    assert set(restored.sample(5).episode_ids).isdisjoint(following.episode_ids)
+
+
 def test_sgs_and_restored_sampler_use_alphanist_probabilities(bank_module):
     bank = bank_module.AssemblyBank(("fork", "gripped", "seated"), ("original",), "abc", {})
     sampler = bank_module.AssemblySampler(bank, mode="sgs", seed=9, history=100, epsilon=.05)

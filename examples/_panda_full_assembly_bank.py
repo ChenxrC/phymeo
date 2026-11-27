@@ -226,10 +226,11 @@ class AssemblySampler:
         method = "alphanist" if mode == "sgs" else "uniform"
         self.sampler = StateSampler(len(bank.train), seed, mode=method, history=history, epsilon=epsilon)
         self.completed = 0
+        self.interrupted = 0
         self.pending = None
 
     def _training_batch(self, indices):
-        return _batch(self.bank, "train", indices, self.completed, f"{self.mode}-{self.seed}")
+        return _batch(self.bank, "train", indices, self.completed + self.interrupted, f"{self.mode}-{self.seed}")
 
     def sample(self, worlds):
         if self.pending is None:
@@ -242,12 +243,20 @@ class AssemblySampler:
         if (self.pending is None or batch.split != "train" or batch.bank_sha256 != self.bank.digest
                 or batch.episode_ids != self.pending.episode_ids or batch.indices != self.pending.indices):
             raise ValueError("terminal results must match the outstanding training episodes")
-        self.sampler.update(self.pending.indices, terminal_success)
-        self.completed += len(self.pending.indices)
+        if len(terminal_success) != len(batch.indices):
+            raise ValueError("one outcome is required for each outstanding episode")
+        settled = [(idx, outcome) for idx, outcome in zip(batch.indices, terminal_success, strict=True)
+                   if outcome is not None]
+        if settled:
+            ids, outcomes = zip(*settled, strict=True)
+            self.sampler.update(ids, outcomes)
+        self.completed += len(settled)
+        self.interrupted += len(batch.indices) - len(settled)
         self.pending = None
 
     def snapshot(self):
         return dict(bank_sha256=self.bank.digest, mode=self.mode, seed=self.seed, completed=self.completed,
+                    interrupted=self.interrupted,
                     pending=None if self.pending is None else list(self.pending.indices), sampler=self.sampler.snapshot())
 
     @classmethod
@@ -263,6 +272,9 @@ class AssemblySampler:
         if sampler.n_states != len(bank.train) or state["completed"] != int(sampler.visits.sum()):
             raise ValueError("bank size or completed-episode count has changed")
         obj.sampler, obj.completed = sampler, int(state["completed"])
+        obj.interrupted = state.get("interrupted", 0)
+        if type(obj.interrupted) is not int or obj.interrupted < 0:
+            raise ValueError("invalid count of numerically interrupted episodes")
         if state["pending"] is not None:
             ids = np.asarray(state["pending"])
             if (ids.ndim != 1 or not ids.size or ids.dtype.kind not in "iu" or

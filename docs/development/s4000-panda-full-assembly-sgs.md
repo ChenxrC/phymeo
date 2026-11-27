@@ -28,7 +28,7 @@ python examples/panda_full_assembly_train.py \
   --mode paired --worlds 4096 --decisions 750 --repeat 8 --updates 12 --cache "$CACHE"
 ```
 
-每组的 `latest.pt` 是原子更新边界。每份 `update-*.json` 记录训练起点、各世界成败、有效决策数、参数更新统计及设备传输计数。默认每两次更新记录一次 `held_out_fork`。判断学习效果时使用这项完整任务评估，并用多组策略种子核实差异。
+当前训练器从各组的 `assembly-checkpoints.json` 读取已提交的恢复点。每份 `update-*.json.gz` 记录训练起点、各世界结果、有效决策数、参数更新统计及设备传输计数。默认每两次更新评估一次 `held_out_fork`，夜训配置每次更新都评估。应使用相同采样量的留出结果比较两种方法，并用多组策略种子核实差异。
 
 ## 2026-11-27 首批实测
 
@@ -46,3 +46,27 @@ python examples/panda_full_assembly_train.py \
 两种采样器均已完成 8 世界的 GPU 更新和独立托架评估，首批抽样起点相同。4096 世界另做了 32 个决策、合计 1,048,576 个物理世界步的规模测试，整批拒绝为 0；87,195 个有效决策产生 86 次 Adam 更新。此 0.512 s 窗口完整装配成功为 0/4096。最终三组聚焦测试共 27 项通过。[规模测试](../../artifacts/s4000-panda-full-assembly-sgs-20261127/width-4096.json) · [测试输出](../../artifacts/s4000-panda-full-assembly-sgs-20261127/tests-final.log)
 
 实际启动的首轮对照设为每组 2 次更新、每次训练后评估 5 个独立托架起点。每组每次 4096 回合，每回合最长 12 s，同卡串行交替。远端目录为 `/root/autodl-tmp/phymeo-assembly-sgs-cmeS4BUe`；`paired.log` 记录采样进度，`paired-pilot/{sgs,uniform}/update-*.json` 记录已完成的更新与验收。[实验配置](../../artifacts/s4000-panda-full-assembly-sgs-20261127/pilot-config.json)
+
+## S4000 夜训、恢复与空间预算
+
+首轮对照在物理输入 537（从零计）被 2186 号环境的求解状态 5 中断。旧任务以退出码 1 结束，两组都完成了 0 次更新。
+
+新训练用 `step_masked` 按世界发布已接受的状态与接触。在混合约束求解中，状态 5 会隔离该世界至重置，保留它上一步的位置、速度及物理时钟。已终止的世界暂停，电机指令及对外载荷清零。底层仍对固定宽度的整批计算候选。未知错误中止本次发布。PPO 仅使用有真实后继的决策，数值中断保留此前完整决策的价值自举，SGS 仅从已结算回合更新起点权重。报告分列成功、任务安全失败、超时及数值中断，并保留全部 4096 个起点作为保守成功率的分母。
+
+夜训从一次完整 SGS 更新开始，随后由新进程从已提交的恢复点继续。SGS 的预算为累计 12 小时训练及留出评估，到达预算后在该轮结束时停。均匀组单独运行两轮，用前两轮等采样量作比较。命令须使用同一个独立的 `OUT`、`SCENE`、`TRACE`、`SUMMARY` 与 `CACHE`。新进程按提交记录跳过已完成的轮次。128 是防止异常循环的轮数上限。
+
+```sh
+python examples/panda_full_assembly_train.py \
+  --scene "$SCENE" --trace "$TRACE" --summary "$SUMMARY" --cache "$CACHE" --out "$OUT" \
+  --mode paired --worlds 4096 --decisions 750 --repeat 8 --eval-every 1 \
+  --sgs-hours 12 --uniform-updates 2 --updates 128 --storage-mib 256
+```
+
+| 数据 | 保存方式与边界 |
+|---|---|
+| 逐步状态、动作、价值和接触 | 在设备上采样。当前轮 PPO 更新后释放采样张量。常规训练不落盘原始轨迹、相机帧或视频。 |
+| 策略、优化器、采样器和随机数状态 | 每种方法交替写两个无损 gzip 检查点。清单绑定 SHA-256。当前恢复点损坏时可读取已验证的上一份。 |
+| 指标 | 每种方法保留最近 4 轮完整 gzip 指标，更早轮次保留小摘要。摘要含各阶段结果、中断数、耗时和留出结果。 |
+| 用量 | `OUT` 下两个方法共享 256 MiB 逻辑文件字节限额，写入预检计入临时副本并核对文件系统可用空间。正式任务的文本日志在 `OUT` 外，最多保留两份 256 KiB。已有环境、输入与复用的编译缓存单独计量。 |
+
+本次夜训的远端目录位于原实验根下的 `overnight-v2`。聚焦测试 39 项通过。8 环境的第 1 轮保存后，新进程从磁盘恢复并完成第 2 轮。两个检查点分别为 663147 和 661582 字节。[本机留档的测试结果](../../artifacts/s4000-panda-full-assembly-sgs-20261127/night-qa01.log)

@@ -8,7 +8,6 @@ import torch
 from _panda_full_assembly_ppo import assembly_observation
 from _panda_full_assembly_reward import FullAssemblyReward, ResidentAssemblyLoads
 from _panda_grasp_insert_scene import TIP_Z
-from _panda_pickup_rl_musa import _transport
 from _panda_ppo_reach import ReachTask
 from panda_pickup_from_reach import DT, KD, KP
 from panda_pickup_musa_compare import handoff_reset
@@ -41,8 +40,52 @@ def rollout(compiled, batch, policy, *, decisions, repeat, cache, training):
     if device.type != "musa" or model.opt.timestep != DT or min(decisions, repeat) < 1:
         raise ValueError("resident assembly requires MUSA and the declared 2 ms physical step")
     worlds = len(batch.rows)
+    if not worlds:
+        raise ValueError("empty assembly reset batch")
     keys = tuple(range(worlds))
     initial = {i: handoff_reset(row) for i, row in enumerate(batch.rows)}
+    frames = AssemblyFrames(model, device)
+    with MuJoCoRuntime(compiled, mode="musa", initial_states=initial, world_keys=keys, cache_root=cache,
+                       contact_capacity=64, constraint_capacity=256) as runtime, runtime.musa_resident() as bank:
+        buffers = bank.reset()
+        meta = bank.report()
+        if ("S4000" not in meta["device_name"] or meta["device_index"] != device.index
+                or bank.world_keys != keys):
+            raise RuntimeError("unexpected GPU or resident world ordering")
+        reader = ResidentAssemblyLoads(torch, model, bank, device)
+        reward = FullAssemblyReward(torch, reader.weight_n, DT)
+        return _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward,
+                        decisions=decisions, repeat=repeat, training=training)
+
+
+def _masked_transport(begin, end, *, calls, worlds, observed, state_bytes, accepted, rejected):
+    fields = ("resident_steps", "masked_steps", "accepted_world_steps", "isolated_world_steps",
+              "inactive_world_steps", "resident_resets", "failed_batches", "uploaded_bytes",
+              "downloaded_bytes", "status_downloaded_bytes", "explicit_readback_bytes", "torch_to_tyx_bytes",
+              "tyx_to_torch_bytes", "tyx_to_tyx_bytes", "device_to_device_bytes", "launched_kernels",
+              "completed_kernels")
+    delta = {name: int(end[name] - begin[name]) for name in fields}
+    row_calls = calls * worlds
+    expected = dict(resident_steps=calls, masked_steps=calls, accepted_world_steps=accepted,
+                    isolated_world_steps=rejected, inactive_world_steps=row_calls-accepted-rejected,
+                    resident_resets=0, failed_batches=0, uploaded_bytes=0,
+                    downloaded_bytes=4*row_calls, status_downloaded_bytes=4*row_calls,
+                    explicit_readback_bytes=0, torch_to_tyx_bytes=4*(16+1)*row_calls,
+                    tyx_to_torch_bytes=state_bytes*observed)
+    for name, value in expected.items():
+        if delta[name] != value:
+            raise RuntimeError(f"assembly resident accounting differs for {name}: {delta[name]} vs {value}")
+    if (delta["completed_kernels"] <= 0 or delta["launched_kernels"] != delta["completed_kernels"]
+            or delta["device_to_device_bytes"] != sum(delta[n] for n in
+                 ("torch_to_tyx_bytes", "tyx_to_torch_bytes", "tyx_to_tyx_bytes"))):
+        raise RuntimeError("inconsistent assembly kernel completion or device-copy counters")
+    return delta
+
+
+@torch.no_grad()
+def _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward, *, decisions, repeat, training):
+    worlds = len(batch.rows)
+    device = next(policy.parameters()).device
 
     def tensor(values):
         return torch.as_tensor(np.asarray(values).copy(), dtype=torch.float32, device=device)
@@ -55,88 +98,151 @@ def rollout(compiled, batch, policy, *, decisions, repeat, cache, training):
     effort_limits[14:] = np.clip(effort_limits[14:], -20., 20.)
     elo, ehi = tensor(effort_limits.T)
     kp, kd = tensor(KP), tensor(KD)
-    frames = AssemblyFrames(model, device)
-    records = {k: [] for k in ("obs", "raw", "logp", "value", "reward", "active", "terminated",
-                                "truncated", "next_value")} if training else {}
+    records = {}
     alive = torch.ones(worlds, device=device, dtype=torch.bool)
     won = torch.zeros_like(alive)
     invalid = torch.zeros_like(alive)
     returns = torch.zeros_like(alive, dtype=torch.float32)
     ever = {k: won.clone() for k in ("hand_contact_seen", "seat_witness", "withdrawn", "holding")}
     count = torch.zeros_like(alive, dtype=torch.int32)
-    with MuJoCoRuntime(compiled, mode="musa", initial_states=initial, world_keys=keys, cache_root=cache,
-                       contact_capacity=64, constraint_capacity=256) as runtime, runtime.musa_resident() as bank:
-        buffers = bank.reset()
-        meta = bank.report()
-        if ("S4000" not in meta["device_name"] or meta["device_index"] != device.index
-                or bank.world_keys != keys):
-            raise RuntimeError("unexpected GPU or resident world ordering")
-        q, v, ctrl = [torch.empty(buffers[k].shape, dtype=torch.float32, device=device)
-                      for k in ("qpos", "qvel", "ctrl")]
-        bias = torch.zeros_like(v)
-        bias[:, :16] = tensor([s.bias for s in batch.rows])
-        buffers["qpos"].copy_to_torch(q)
-        buffers["qvel"].copy_to_torch(v)
-        if (not torch.equal(q[:, :23], tensor([initial[i].q for i in keys])) or
-                not torch.equal(v[:, :22], tensor([initial[i].v for i in keys]))):
-            raise RuntimeError("resident initial state differs from reset bank")
-        reader = ResidentAssemblyLoads(torch, model, bank, device)
-        reward = FullAssemblyReward(torch, reader.weight_n, DT)
-        reward.reset(worlds, device)
-        poses, tip = frames.read(q[:, :23])
-        obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip)
-        begin = bank.report()
-        for i in range(decisions):
-            active = alive
-            count += active.to(count.dtype)
-            prev_poses, prev_tip = poses, tip
-            action, raw, logp, value = policy.sample(obs, deterministic=not training)
-            proposed = torch.cat((target[:, :14]+.02*action[:, :14], .0175*(action[:, 14:]+1.)), 1)
-            target = torch.where(active[:, None], proposed.clamp(lo, hi), target)
-            amount = torch.zeros_like(returns)
-            for j in range(repeat):
-                effort = kp*(target-q[:, :16])-kd*v[:, :16]+bias[:, :16]
-                ctrl.copy_(effort.clamp(elo, ehi))
-                buffers["ctrl"].copy_from_torch(ctrl)
-                try:
-                    buffers = bank.step()
-                except RuntimeError as exc:
-                    raise RuntimeError(f"assembly rollout rejected at physics input {i*repeat+j}: {exc}") from exc
-                step, info = reward.step(poses=poses, qpos=q[:, :23], qvel=v[:, :22],
-                                         action=action, ctrl=ctrl, loads=reader.read(), tick=i*repeat+j)
-                invalid |= alive & ~info["valid"]
-                amount += torch.where(alive, step, 0.)
-                for key in ever:
-                    ever[key] |= alive & info[key]
-                won |= alive & info["new_success"]
-                alive = alive & info["safe"] & ~info["success"]
-                buffers["qpos"].copy_to_torch(q)
-                buffers["qvel"].copy_to_torch(v)
-                buffers["entry_bias"].copy_to_torch(bias)
-                poses, tip = frames.read(q[:, :23])
-            next_obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip,
-                                            previous_poses=prev_poses, previous_tip_xyz=prev_tip, dt=repeat*DT)
-            returns += amount
-            if training:
-                values = dict(obs=obs, raw=raw, logp=logp, value=value, reward=amount, active=active,
-                              terminated=active & ~alive, truncated=alive & (i == decisions-1),
-                              next_value=policy.value(next_obs))
-                for key, val in values.items():
-                    records[key].append(val)
-            obs = next_obs
-            if decisions >= 100 and (i+1) % 100 == 0:
-                print(f"decision {i+1}/{decisions}: active={int(alive.sum().item())} "
-                      f"successful={int(won.sum().item())}", flush=True)
-        if invalid.any().item() or not torch.isfinite(q).all().item() or not torch.isfinite(v).all().item():
-            raise RuntimeError("invalid measured contact or nonfinite assembly rollout")
-        state_bytes = sum(buf.numel()*buf.element_size() for buf in (q, v, bias, *reader.buffers.values()))
-        transport = _transport(begin, bank.report(), decisions*repeat, worlds, state_bytes)
-    success = won.cpu().tolist()
-    stages = Counter(row.stage for row in batch.rows)
-    wins = Counter(row.stage for row, ok in zip(batch.rows, success, strict=True) if ok)
-    report = dict(worlds=worlds, successes=sum(success), success_rate=sum(success)/worlds,
-                  by_start={s: dict(successes=wins[s], episodes=n) for s, n in stages.items()},
-                  ever={k: int(t.sum().item()) for k, t in ever.items()}, active_decisions=int(count.sum().item()),
-                  mean_return=float(returns.mean().item()), timeouts=int(alive.sum().item()),
-                  safety_failures=int((~alive & ~won).sum().item()), transport=transport)
-    return records, success, report
+    terminal_tick = torch.full_like(count, -1)
+    accepted_by_world = np.zeros(worlds, dtype=np.int32)
+    failures = {}
+    calls = observed = 0
+    q, v = [torch.empty(buffers[k].shape, dtype=torch.float32, device=device) for k in ("qpos", "qvel")]
+    bias = torch.zeros_like(v)
+    bias[:, :16] = tensor([s.bias for s in batch.rows])
+    buffers["qpos"].copy_to_torch(q)
+    buffers["qvel"].copy_to_torch(v)
+    if (not torch.equal(q[:, :23], tensor([initial[i].q for i in range(worlds)])) or
+            not torch.equal(v[:, :22], tensor([initial[i].v for i in range(worlds)]))):
+        raise RuntimeError("resident initial state differs from reset bank")
+    reward.reset(worlds, device)
+    poses, tip = frames.read(q[:, :23])
+    obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip)
+    begin = bank.report()
+    for i in range(decisions):
+        active = alive
+        prev_poses, prev_tip = poses, tip
+        action, raw, logp, value = policy.sample(obs, deterministic=not training)
+        proposed = torch.cat((target[:, :14]+.02*action[:, :14], .0175*(action[:, 14:]+1.)), 1)
+        target = torch.where(active[:, None], proposed.clamp(lo, hi), target)
+        amount = torch.zeros_like(returns)
+        interrupted = None
+        for j in range(repeat):
+            tick = i*repeat+j
+            effort = kp*(target-q[:, :16])-kd*v[:, :16]+bias[:, :16]
+            ctrl = torch.where(alive[:, None], effort.clamp(elo, ehi), 0.)
+            buffers["ctrl"].copy_from_torch(ctrl)
+            try:
+                buffers, codes = bank.step_masked(alive)
+            except RuntimeError as exc:
+                raise RuntimeError(f"assembly rollout rejected at physics input {tick}: {exc}") from exc
+            calls += 1
+            accepted = codes == 0
+            rejected = codes == 5
+            if codes.shape != (worlds,) or not (accepted | rejected | (codes == -1)).all():
+                raise RuntimeError(f"unexpected masked resident statuses at input {tick}")
+            accepted_by_world += accepted
+            if rejected.any():
+                rejected_worlds = np.flatnonzero(rejected).tolist()
+                print(f"solver code 5 at physics input {tick}: quarantined {len(rejected_worlds)} "
+                      f"world(s), first={rejected_worlds[0]}", flush=True)
+                for world in rejected_worlds:
+                    if world in failures:
+                        raise RuntimeError("resident attempted a quarantined world again")
+                    failures[world] = dict(world=world, episode_id=batch.episode_ids[world],
+                                           state_id=batch.rows[world].state_id, input_tick=tick,
+                                           input_time_s=tick*DT, attempt_1based=tick+1,
+                                           decision=i, substep=j, code=int(codes[world]))
+                # Status already resides on the host. Only send a mask back on a new rejection.
+                rejected_device = torch.as_tensor(rejected, device=device)
+                alive = alive & ~rejected_device
+                interrupted = rejected_device if interrupted is None else interrupted | rejected_device
+            if not accepted.any():
+                if alive.any().item():
+                    raise RuntimeError("resident skipped a live assembly world")
+                break
+            observed += 1
+            step, info = reward.step(poses=poses, qpos=q[:, :23], qvel=v[:, :22], action=action,
+                                     ctrl=ctrl, loads=reader.read(), tick=tick)
+            invalid |= alive & ~info["valid"]
+            amount += torch.where(alive, step, 0.)
+            for key in ever:
+                ever[key] |= alive & info[key]
+            won |= alive & info["new_success"]
+            done = alive & (~info["safe"] | info["success"])
+            terminal_tick = torch.where(done, tick, terminal_tick)
+            alive = alive & ~done
+            buffers["qpos"].copy_to_torch(q)
+            buffers["qvel"].copy_to_torch(v)
+            buffers["entry_bias"].copy_to_torch(bias)
+            poses, tip = frames.read(q[:, :23])
+        # A rejected substep has no complete action-repeat transition. Cut the
+        # previous decision at its own already-measured successor for bootstrapping.
+        if interrupted is not None:
+            active = active & ~interrupted
+            amount = torch.where(interrupted, 0., amount)
+            if training and i:
+                records["truncated"][i-1] |= interrupted & records["active"][i-1]
+        count += active.to(count.dtype)
+        returns += amount
+        next_obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip,
+                                        previous_poses=prev_poses, previous_tip_xyz=prev_tip, dt=repeat*DT)
+        if training:
+            values = dict(obs=obs, raw=raw, logp=logp, value=value, reward=amount, active=active,
+                          terminated=active & ~alive, truncated=alive & (i == decisions-1),
+                          next_value=torch.where(alive, policy.value(next_obs), 0.))
+            if not records:
+                # PPO can consume these contiguous arrays directly, avoiding a second
+                # full-size allocation to stack 750 decision slices at 4096 worlds.
+                records = {k: val.new_empty((decisions, *val.shape)) for k, val in values.items()}
+            for key, val in values.items():
+                records[key][i].copy_(val)
+        obs = next_obs
+        if not alive.any().item():
+            break
+        if (i+1) % 100 == 0:
+            print(f"decision {i+1}/{decisions}: active={int(alive.sum().item())} "
+                  f"successful={int(won.sum().item())} solver_interruptions={len(failures)}", flush=True)
+    if invalid.any().item() or not torch.isfinite(q).all().item() or not torch.isfinite(v).all().item():
+        raise RuntimeError("invalid measured contact or nonfinite accepted assembly state")
+    records = {k: val[:i+1] for k, val in records.items()}
+    contact_fields = reader.buffers.values() if observed else ()
+    state_bytes = sum(buf.numel()*buf.element_size() for buf in (q, v, bias, *contact_fields))
+    transport = _masked_transport(begin, bank.report(), calls=calls, worlds=worlds, observed=observed,
+                                  state_bytes=state_bytes, accepted=int(accepted_by_world.sum()), rejected=len(failures))
+
+    # Every world starts at zero and accepts a contiguous prefix. Check physics,
+    # PPO and episode accounting against independent resident status counts.
+    last = terminal_tick.cpu().numpy()
+    expected = np.where(last >= 0, last+1, decisions*repeat)
+    decision_counts = (expected + repeat - 1)//repeat
+    outcomes = won.cpu().tolist()
+    for world, event in failures.items():
+        if last[world] >= 0 or outcomes[world]:
+            raise RuntimeError("resident rejected a physically retired world")
+        expected[world] = event["input_tick"]
+        decision_counts[world] = event["input_tick"]//repeat
+        outcomes[world] = None
+    if not np.array_equal(accepted_by_world, expected) or not np.array_equal(count.cpu().numpy(), decision_counts):
+        raise RuntimeError("physical prefix or PPO decisions disagree with episode boundaries")
+    successes = outcomes.count(True)
+    completed = worlds-len(failures)
+    true_terminals = int((last >= 0).sum())
+    attempts = Counter(row.stage for row in batch.rows)
+    wins = Counter(row.stage for row, ok in zip(batch.rows, outcomes, strict=True) if ok is True)
+    interrupted_by_stage = Counter(batch.rows[w].stage for w in failures)
+    completed_returns = returns.cpu().numpy()[[ok is not None for ok in outcomes]]
+    report = dict(worlds=worlds, successes=successes, completed_episodes=completed,
+                  success_rate=successes/completed if completed else None, true_terminals=true_terminals,
+                  safety_failures=true_terminals-successes, timeouts=completed-true_terminals,
+                  numerical_interruptions=len(failures), numerical_events=list(failures.values()),
+                  reproduced_world_2186_tick_537=failures.get(2186, {}).get("input_tick") == 537,
+                  accepted_world_steps=int(accepted_by_world.sum()), active_decisions=int(decision_counts.sum()),
+                  decision_batches=i+1, rejected_decisions=len(failures),
+                  by_start={s: dict(successes=wins[s], attempts=n, episodes=n-interrupted_by_stage[s],
+                                    numerical_interruptions=interrupted_by_stage[s]) for s, n in attempts.items()},
+                  ever={k: int(t.sum().item()) for k, t in ever.items()},
+                  mean_return=float(completed_returns.mean()) if completed else None, transport=transport)
+    return records, outcomes, report

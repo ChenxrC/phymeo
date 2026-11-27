@@ -2,6 +2,7 @@
 
 import hashlib
 from pathlib import Path
+from time import perf_counter
 
 import mujoco as mj
 import numpy as np
@@ -17,6 +18,31 @@ from panda_pickup_musa_compare import handoff_reset
 from panda_state_ppo import model_digest, require_musa
 from phymeo.backends.mujoco_runtime import MuJoCoRuntime
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
+
+
+def _synchronized_stamp(device):
+    if torch.musa.current_device() == device.index:
+        torch.musa.synchronize()
+    else:
+        torch.musa.synchronize(device)
+    return perf_counter()
+
+
+def _allocator_metric(name, device, errors):
+    """Optional Torch allocator counters; TYX uses its own device allocations."""
+    fn = getattr(torch.musa, name, None) or getattr(getattr(torch.musa, "memory", None), name, None)
+    if not callable(fn):
+        errors[name] = "unavailable"
+        return None
+    try:
+        return fn(device)
+    except (AttributeError, RuntimeError, TypeError, ValueError) as error:
+        errors[name] = str(error)
+        return None
+
+
+def _tensor_bytes(tensors):
+    return sum(x.numel()*x.element_size() for x in tensors)
 
 
 def _transport(begin, end, steps, worlds, state_bytes):
@@ -40,7 +66,7 @@ def _transport(begin, end, steps, worlds, state_bytes):
 
 
 @torch.no_grad()
-def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=False, cache=None):
+def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=False, cache=None, timing=False):
     """Return device PPO tensors, independent per-world evaluation scores, and a JSON-ready summary."""
     if mode not in ("train", "prior", "candidate"):
         raise ValueError("mode must be train, prior or candidate")
@@ -50,6 +76,10 @@ def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=Fal
     device = next(policy.parameters()).device
     if device.type != "musa":
         raise ValueError("the resident learner and frozen policies must be on MUSA")
+    if timing:
+        started = _synchronized_stamp(device)
+        allocator_errors = {}
+        _allocator_metric("reset_peak_memory_stats", device, allocator_errors)
     steps, starts = decisions*repeat, domain.handoffs
     worlds = len(starts)
     capture = mode != "train" or bool(trace)
@@ -119,6 +149,8 @@ def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=Fal
         reader = ResidentPickupLoads(torch, model, bank, device)
         recorder = ResidentPickupTrace(model, bank, steps) if capture else None
         begin = bank.report()
+        if timing:
+            loop_started = _synchronized_stamp(device)
         for decision in range(decisions):
             features = pickup_features(torch, poses, q[:, :23], target, origin[:, 2])
             obs = policy.observation(features, v[:, :22])
@@ -154,6 +186,12 @@ def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=Fal
             returns += decision_reward
             if mode == "train":
                 records["reward"].append(decision_reward)
+            if timing and decision == 0:
+                # The first actual decision also constructs the shape-dependent
+                # contact and trace workspaces. Its samples remain in the rollout.
+                first_finished = _synchronized_stamp(device)
+        if timing:
+            loop_finished = first_finished if decisions == 1 else _synchronized_stamp(device)
         end = bank.report()
         reads = [q, v, bias, *reader.raw.values()]
         if capture:
@@ -182,4 +220,34 @@ def run_musa(domain, policy, *, decisions=160, repeat=8, mode="train", trace=Fal
         summary["trace_files"] = files
     elif trace:
         summary["traces"] = [{k: a.tolist() for k, a in row.items()} for row in traces]
-    return {k: torch.stack(values) for k, values in records.items()}, scores, summary
+    stacked = {k: torch.stack(values) for k, values in records.items()}
+    if timing:
+        finished = _synchronized_stamp(device)
+        # A backend without resettable counters cannot attribute lifetime
+        # peaks to this invocation. Leave those fields empty in that case.
+        reset_ok = "reset_peak_memory_stats" not in allocator_errors
+        allocated = _allocator_metric("max_memory_allocated", device, allocator_errors) if reset_ok else None
+        reserved = _allocator_metric("max_memory_reserved", device, allocator_errors) if reset_ok else None
+        summary["timing"] = dict(
+            setup_seconds=loop_started - started, first_decision_seconds=first_finished - loop_started,
+            rollout_seconds=loop_finished - loop_started, steady_decisions=decisions-1,
+            steady_seconds=loop_finished - first_finished if decisions > 1 else None,
+            finish_seconds=finished - loop_finished, total_seconds=finished - started,
+            torch_peak_allocated_bytes=allocated, torch_peak_reserved_bytes=reserved,
+            torch_allocator_api_errors=allocator_errors, tyx_live_payload_at_loop_end_bytes=end["live_payload_bytes"],
+            tyx_session_reset_storage_bytes=end["reset_storage_bytes"],
+            contact_raw_copy_bytes_per_physics_step=_tensor_bytes(reader.raw.values()),
+            state_and_contact_copy_bytes_per_physics_step=state_bytes,
+            contact_slots=int(reader.raw["normal_rows"].shape[1]), contact_capacity=int(reader.raw["contact_map"].shape[1]),
+            contact_reader_live_tensor_bytes=(_tensor_bytes(reader.raw.values()) +
+                _tensor_bytes(x for x in vars(reader).values() if isinstance(x, torch.Tensor))),
+            reward_state_tensor_bytes=_tensor_bytes(x for x in vars(reward_fn).values() if isinstance(x, torch.Tensor)),
+            funnel_state_tensor_bytes=_tensor_bytes((funnel.ever, funnel.maximum)),
+            trace_device_tensor_bytes=_tensor_bytes(recorder.channels.values()) if recorder is not None else 0,
+            ppo_stacked_tensor_bytes=_tensor_bytes(stacked.values()),
+            clock="host perf_counter after device synchronization at setup, rollout and finish boundaries",
+            rollout_scope="device FK, policy, PD, accepted physics, contact reduction, reward and any per-step trace recording",
+            finish_scope="acceptance accounting, optional trace scoring/writing, runtime close and PPO stacking",
+            memory_scope="Torch peaks cover the invocation and include pre-existing Torch allocations and cache; TYX reports its own live payload.",
+        )
+    return stacked, scores, summary

@@ -23,10 +23,10 @@ SGS 对每个起点保留最近 100 个已完成回合的二值结果。令成�
 python examples/panda_screw_sgs_train.py \
   --train-dir "$MUSA02" --blind-dir "$CPU03" --cache "$TYX_CACHE" \
   --out "$RUN_DIR" --worlds 4096 --decisions 450 --repeat 20 \
-  --updates 8 --epochs 3 --minibatch 1024 --eval-every 1 --null-controls
+  --updates 240 --epochs 3 --minibatch 1024 --eval-every 1 --null-controls
 ```
 
-单回合最多 18 秒模拟时间，SGS 和均匀组交替各跑 8 次完整采样与更新，每组每轮 4096 次尝试。每次更新检查策略权重摘要确实变化。第一对更新结束后，在训练与盲测起点分别测零动作、保持初始伺服目标两种对照。若它们也能成功，该起点的成功需要标记为可由被动运动或初始伺服解释。
+单回合最多 18 秒模拟时间。SGS 和均匀采样各以 **240 轮 × 每轮 3 个 PPO epoch = 累计 720 个 epoch** 为目标。每组每轮用当前策略重新采集 4096 次尝试，合计每组 983040 次。原任务已提交的更新计入 240 轮。续训使用同一输出目录、策略、Adam 与采样历史。每次更新检查策略权重摘要确实变化。第一对更新结束后，在训练与盲测起点分别测零动作、保持初始伺服目标两种对照。若它们也能成功，该起点的成功需要标记为可由被动运动或初始伺服解释。
 
 判断顺序如下。
 
@@ -40,3 +40,5 @@ python examples/panda_screw_sgs_train.py \
 2026-11-28 的短试每组 4096 环境、12 次策略决策、每决策 5 拍，仿真时长仅 0.12 秒。每组得到 245760 个有效世界物理步、49152 个有效动作样本和 48 次 Adam 更新，4096 次尝试均无数值中断。两组从相同策略权重开始，首轮更新后的策略权重摘要也相同。两组训练成功数均为 0，短时盲测均为 0/6。短试权重与正式长训分别保存，长训重新随机初始化。
 
 正式长训目录为 S4000 上的 `/root/autodl-tmp/phymeo-assembly-sgs-cmeS4BUe/screw-sgs-4096-01/out/study`。训练日志为同级 `out/paired-long.log`，两组每次完整更新各写入一个 summary。上述短试成功数不能作为正式长训的成功率。
+
+本次扩至 720 个 epoch 的接续任务在 `out/continue-720/` 持久保存目标、进度和日志（`target.json`、`phase`、`log`）。它等当前训练和已排队测试释放串行槽，再从原 `out/study` 恢复。原训练版本保存零动作对照时若报 `unknown assembly root metadata file`，接续任务核实该错误来源与两组检查点，验证存储修复后重新计算尚未落盘的对照。以每组最新完整 summary 的轮数乘以 3 统计已完成 epoch。

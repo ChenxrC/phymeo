@@ -30,6 +30,20 @@ def payload(t, update, mode="sgs"):
                 rng={"torch": t.get_rng_state()}, metrics=metric)
 
 
+def test_null_controls_survive_reopen_as_immutable_metadata(api, tmp_path):
+    _, mod = api
+    store = mod.AssemblyStorage(tmp_path)
+    result = {"contract": {"epochs": 3}, "results": {"holdout/hold_reset": {"outcomes": [False]}}}
+    store.write_json("null-controls.json", result)
+    reopened = mod.AssemblyStorage(tmp_path)
+    reopened.write_json("null-controls.json", result)
+    assert json.loads((tmp_path / "null-controls.json").read_bytes()) == result
+    with pytest.raises(ValueError, match="immutable"):
+        reopened.write_json("null-controls.json", {"results": {}})
+    with pytest.raises(ValueError, match="unknown"):
+        reopened.write_json("../null-controls.json", result)
+
+
 def test_exact_state_full_metrics_retention_and_independent_method(api, tmp_path):
     t, mod = api
     s = mod.AssemblyStorage(tmp_path, keep_full=2)

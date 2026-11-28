@@ -159,7 +159,7 @@ class AssemblyStorage:
 
     def write_json(self, name, value):
         """Write immutable root metadata under the same budget (e.g. config.json, bank.json)."""
-        if name not in {"config.json", "bank.json"}:
+        if name not in {"config.json", "bank.json", "null-controls.json"}:
             raise ValueError("unknown assembly root metadata file")
         p = _safe_file(self.root / name)
         encoded = _json(value)

@@ -38,6 +38,7 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     }
     if (c.ray_query && !shared) record_ray_update(c,state,frame.commands);
     if(progressive_rgb&&c.dielectric_info.enabled)dielectric_record_begin(c,frame.commands);
+    if(progressive_rgb)dielectric_adaptive_before_fragment(c,frame.commands);
     const VkBuffer input_buffers[]{state.transforms.handle,frame.uniform.handle,state.tlas.handle,state.studio.handle};
     std::array<VkBufferMemoryBarrier, 4> inputs{};
     uint32_t input_count=0;
@@ -122,7 +123,7 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     }
     vkCmdEndRenderPass(frame.commands);
     }
-    if(progressive_rgb)dielectric_guides_barrier(c,frame.commands);
+    if(progressive_rgb&&!c.dielectric_adaptive_pilot_phase)dielectric_guides_barrier(c,frame.commands);
     if (msaa_color) msaa_record(c,frame,params);
     if(progressive_rgb && c.spatial_info.enabled && progressive_batch==0)spatial_record_guide(c,frame,width,height);
     if(progressive_rgb)progressive_record(c,frame,params,progressive_batch,progressive_status_offset);

@@ -371,6 +371,7 @@ foreach(normal plain normal)
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_transport.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_guides.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_adaptive.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_spawn.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_rayquery.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_reflection.glsl"
@@ -408,6 +409,7 @@ foreach(normal plain normal)
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_transport.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_guides.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_adaptive.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_spawn.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_rayquery.glsl"
         "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_reflection.glsl"
@@ -419,6 +421,14 @@ foreach(normal plain normal)
     list(APPEND shader_outputs "${output}")
   endforeach()
 endforeach()
+set(output "${CMAKE_BINARY_DIR}/resident_dielectric_adaptive.comp.spv")
+add_custom_command(OUTPUT "${output}"
+  COMMAND "${GLSLANG_VALIDATOR}" -V --target-env vulkan1.1
+    "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_adaptive.comp" -o "${output}"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_adaptive.comp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_adaptive.glsl"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_display.glsl" VERBATIM)
+list(APPEND shader_outputs "${output}")
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/native_shader_manifest.txt"
   CONTENT "$<JOIN:${shader_outputs},\n>\n")
 add_custom_target(native_shaders ALL DEPENDS ${shader_outputs})

@@ -49,7 +49,7 @@ struct ProgressiveState {
     }
 };
 
-void progressive_setup(Context& c,uint32_t bounces,const uint32_t* code,size_t bytes,bool guided=false,bool settling=false) {
+void progressive_setup(Context& c,uint32_t bounces,const uint32_t* code,size_t bytes,bool guided=false,bool settling=false,bool adaptive=false) {
     require(c.progressive_info.supported&&c.progressive_info.shader_compatible&&(c.linear_output||c.indirect_info.enabled),
             "progressive requires explicit compatible indirect hardware shader");
     require(c.resident_state&&!c.poisoned&&!c.properties.captures&&!c.progressive_info.enabled,
@@ -57,13 +57,13 @@ void progressive_setup(Context& c,uint32_t bounces,const uint32_t* code,size_t b
     require((bounces==1||bounces==2)&&c.msaa_info.requested_samples==1,"progressive supports one/two bounces and MSAA1");
     require(!guided||c.spatial_info.shader_compatible,"spatial fragment/compute ABI mismatch");
     const auto interface=spirv_interface(code,bytes,5);
-    require(interface.valid&&interface.main&&interface.bindings==((guided&&!settling)?255u:15u)&&
-            named_shader_marker(code,bytes,(guided&&!settling)?69:67,(guided&&!settling)?"PR_SPATIAL_MEAN_ABI":"PR_PROGRESSIVE_MEAN_ABI",5),"progressive compute shader ABI unavailable");
+    require(interface.valid&&interface.main&&interface.bindings==(adaptive?31u:((guided&&!settling)?255u:15u))&&
+            named_shader_marker(code,bytes,adaptive?85:((guided&&!settling)?69:67),adaptive?"PR_DIELECTRIC_ADAPTIVE_MEAN_ABI":((guided&&!settling)?"PR_SPATIAL_MEAN_ABI":"PR_PROGRESSIVE_MEAN_ABI"),5),"progressive compute shader ABI unavailable");
     auto state=std::make_shared<ProgressiveState>(c);
     std::array<VkDescriptorSetLayoutBinding,8> bindings{};
-    const uint32_t binding_count=guided?8u:4u;
-    for(uint32_t i=0;i<binding_count;++i)bindings[i]={i,i>=4?VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
-        (i==3?VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
+    const uint32_t binding_count=adaptive?5u:(guided?8u:4u);
+    for(uint32_t i=0;i<binding_count;++i)bindings[i]={i,(adaptive&&i==4)?VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:(i>=4?VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+        (i==3?VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)),1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
     VkDescriptorSetLayoutCreateInfo layout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.bindingCount=binding_count;layout.pBindings=bindings.data();
     acquire(state->layout,"progressive descriptor layout",[&](auto* out){return vkCreateDescriptorSetLayout(c.device,&layout,nullptr,out);});
@@ -104,7 +104,7 @@ void progressive_prepare(Context& c,FrameResources& frame,uint32_t width,uint32_
         c.make_image(state.display,width,height,VK_FORMAT_R8G8B8A8_UNORM,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_STORAGE_BIT);
         if(c.settling_info.enabled)c.make_image(state.retained_guide,width,height,VK_FORMAT_R8G8B8A8_UNORM,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_SAMPLED_BIT);
         c.make_buffer(state.status,4,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        std::array<VkDescriptorPoolSize,3> sizes{{{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,3},{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,4}}};
+        std::array<VkDescriptorPoolSize,3> sizes{{{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,3},{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,c.dielectric_adaptive_info.enabled?2u:1u},{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,4}}};
         VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool.maxSets=1;pool.poolSizeCount=c.spatial_info.enabled?3u:2u;pool.pPoolSizes=sizes.data();
         acquire(state.pool,"progressive descriptor pool",[&](auto* out){return vkCreateDescriptorPool(c.device,&pool,nullptr,out);});
@@ -124,6 +124,7 @@ void progressive_prepare(Context& c,FrameResources& frame,uint32_t width,uint32_
         w.descriptorType=i==3?VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
         if(i==3)w.pBufferInfo=&status;else w.pImageInfo=&images[i];}
     vkUpdateDescriptorSets(c.device,4,writes.data(),0,nullptr);
+    dielectric_adaptive_bind_compute(c,state.set);
     if(c.spatial_info.enabled) {
         const uint32_t indices[4]={5,1,2,3};
         std::array<VkDescriptorImageInfo,4> sampled{};
@@ -160,6 +161,7 @@ void progressive_record(Context& c,FrameResources& frame,const PrParams& params,
         auto written=progressive_barrier(state.raw_batch.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
         vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&written);
     }
+    dielectric_adaptive_before_compute(c,commands);
     std::array<VkImageMemoryBarrier,3> before{{
         progressive_barrier(frame.images[0].handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT),
         progressive_barrier(state.mean.handle,state.initialized?VK_IMAGE_LAYOUT_GENERAL:VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,state.initialized?VK_ACCESS_MEMORY_WRITE_BIT:0,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT),
@@ -186,6 +188,7 @@ void progressive_record(Context& c,FrameResources& frame,const PrParams& params,
     vkCmdBindDescriptorSets(commands,VK_PIPELINE_BIND_POINT_COMPUTE,state.pipeline_layout,0,1,&state.set,0,nullptr);
     vkCmdPushConstants(commands,state.pipeline_layout,VK_SHADER_STAGE_COMPUTE_BIT,0,c.settling_info.enabled?24u:20u,&push);
     vkCmdDispatch(commands,(state.width+7)/8,(state.height+7)/8,1);
+    dielectric_adaptive_after_compute(c,commands);
     if(c.settling_info.enabled&&batch<15) {
         // Separate dispatch: every workgroup sees the complete immutable mean.
         auto mean_ready=progressive_barrier(state.mean.handle,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_GENERAL,
@@ -215,7 +218,7 @@ void progressive_record(Context& c,FrameResources& frame,const PrParams& params,
 
 void progressive_read(Context& c,void* output,size_t bytes,bool raw_batch=false) {
     auto& state=*c.progressive_state;auto& info=c.progressive_info;
-    require(!c.poisoned&&info.batches&&output&&bytes==static_cast<size_t>(state.width)*state.height*16,
+    require(!c.poisoned&&!c.dielectric_adaptive_pilot_phase&&info.batches&&output&&bytes==static_cast<size_t>(state.width)*state.height*16,
             "progressive mean read requires completed RGB history and exact RGBA32F extent");
     try {
     const auto errors=c.errors.load();

@@ -324,6 +324,7 @@ uint64_t upload_static(Context& c, const std::vector<StaticUpload>& uploads) {
 #include "resident_msaa.inc"
 #include "resident_progressive.inc"
 #include "resident_dielectric_accumulation.inc"
+#include "resident_dielectric_adaptive.inc"
 #include "resident_spatial.inc"
 
 void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vertex_count,
@@ -676,6 +677,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     if (c.normal_info.shader_compatible) { ++sizes[0].descriptorCount; ++sizes[2].descriptorCount; }
     if(c.dielectric_info.enabled)sizes[0].descriptorCount+=2;
     if(c.dielectric_guides_compatible)++sizes[0].descriptorCount;
+    if(c.dielectric_adaptive_info.supported)++sizes[0].descriptorCount;
     pool.maxSets = 1; pool.poolSizeCount = c.ray_query ? 4u : 3u; pool.pPoolSizes = sizes.data();
     acquire(frame->descriptors, "resident descriptor pool", [&](auto* out) {
         return vkCreateDescriptorPool(c.device, &pool, nullptr, out);
@@ -702,7 +704,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     }};
     VkDescriptorImageInfo image{state.textures->sampler,state.textures->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkDescriptorImageInfo environment_image{state.environment->sampler,state.environment->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 19> writes{};
+    std::array<VkWriteDescriptorSet, 20> writes{};
     VkWriteDescriptorSetAccelerationStructureKHR acceleration_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR};
     if (c.ray_query) {
         acceleration_write.accelerationStructureCount=1;
@@ -739,6 +741,14 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         dielectric_buffers[1]={c.dielectric_state->status.handle,0,64};
         for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             w.dstSet=set;w.dstBinding=16+i;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&dielectric_buffers[i];}
+    }
+    VkDescriptorBufferInfo adaptive_buffer{};
+    if(c.dielectric_adaptive_info.supported){
+        adaptive_buffer=c.dielectric_adaptive_state&&c.dielectric_adaptive_state->output.handle?
+            VkDescriptorBufferInfo{c.dielectric_adaptive_state->output.handle,0,c.dielectric_adaptive_state->bytes}:
+            VkDescriptorBufferInfo{c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
+        auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;w.dstSet=set;w.dstBinding=18;
+        w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&adaptive_buffer;
     }
     VkDescriptorBufferInfo guides_buffer{};
     if(c.dielectric_guides_compatible){
@@ -816,6 +826,24 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
                      uint32_t width, uint32_t height, uint8_t* output, size_t output_bytes,
                      uint32_t channel_mask=15u, bool compact=false, bool shared=false,
                      uint32_t camera_index=UINT32_MAX) {
+    if(c.dielectric_adaptive_info.enabled&&params.counts[2]!=0&&!c.dielectric_adaptive_pilot_phase){
+        auto& adaptive=*c.dielectric_adaptive_state;
+        const bool fresh=!adaptive.plan_ready||c.progressive_state->pending_reset||adaptive.width!=width||adaptive.height!=height;
+        if(fresh){
+            if(c.progressive_info.batches>0)++c.progressive_info.reset_calls;
+            c.progressive_info.batches=0;c.progressive_info.last_batch_index=0;
+            dielectric_guides_invalidate(c);dielectric_adaptive_new_exposure(c);
+            try{
+                for(uint32_t i=0;i<adaptive.settings.pilot_batches;++i){
+                    c.dielectric_adaptive_pilot_phase=true;c.dielectric_adaptive_pilot_index=i;
+                    c.progressive_state->armed=true;c.progressive_state->pending_reset=i==0;
+                    resident_render(c,matrices,instance_count,params,width,height,output,output_bytes,channel_mask,compact,shared,camera_index);
+                }
+                c.dielectric_adaptive_pilot_phase=false;adaptive.plan_ready=true;c.dielectric_adaptive_info.pilot_ready=1;
+                c.progressive_state->armed=true;c.progressive_state->pending_reset=true;
+            }catch(...){c.dielectric_adaptive_pilot_phase=false;dielectric_adaptive_invalidate(c);throw;}
+        }
+    }
     const auto prepare_begin=HostClock::now();
     require(c.resident && c.resident_state && !c.poisoned,
             "resident scene is not loaded or context failed; open an explicit new session");
@@ -844,12 +872,15 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     }
     const auto upload_begin=HostClock::now();
     try {
-    if(progressive_rgb&&c.dielectric_guides_state){
+    if(progressive_rgb&&c.dielectric_guides_state&&!c.dielectric_adaptive_pilot_phase){
         const bool reset=c.progressive_state->pending_reset||c.progressive_state->width!=width||c.progressive_state->height!=height;
         dielectric_guides_prepare(c,width,height,reset?0:c.progressive_info.batches,reset);
     }
+    const uint32_t adaptive_index=c.dielectric_adaptive_pilot_phase?c.dielectric_adaptive_pilot_index:(c.progressive_state&&c.progressive_state->pending_reset?0:c.progressive_info.batches);
+    if(progressive_rgb)dielectric_adaptive_prepare(c,width,height,adaptive_index);
     auto& frame = resident_target(c,state,width,height,state.target);
-    if(progressive_rgb&&c.dielectric_guides_state){
+    if(progressive_rgb)dielectric_adaptive_bind_fragment(c,frame.scene_set);
+    if(progressive_rgb&&c.dielectric_guides_state&&!c.dielectric_adaptive_pilot_phase){
         // A sensor-only target can already have this extent but still reference
         // the previous RGB guide allocation. Rebind after every RGB prepare.
         auto& g=*c.dielectric_guides_state;VkDescriptorBufferInfo buffer{g.output.handle,0,g.bytes};
@@ -860,7 +891,7 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
 
     if (msaa_color) msaa_prepare(c,frame,width,height);
     if(progressive_rgb)progressive_prepare(c,frame,width,height);
-    const uint32_t progressive_batch=progressive_rgb ? (c.progressive_state->pending_reset?0:c.progressive_info.batches):0;
+    const uint32_t progressive_batch=progressive_rgb ? (c.dielectric_adaptive_pilot_phase?c.dielectric_adaptive_pilot_index:(c.progressive_state->pending_reset?0:c.progressive_info.batches)):0;
     require(!progressive_rgb||progressive_batch<4096,"progressive sample budget exceeded");
     const size_t progressive_status_offset=(output_bytes+3)&~size_t(3);
     require(frame.readback_mapping && output_bytes<=frame.readback_capacity,
@@ -937,19 +968,23 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     }
     if(progressive_rgb) {
         auto& progressive=c.progressive_info;
+        if(!c.dielectric_adaptive_pilot_phase){
         if(c.progressive_state->pending_reset && (progressive.batches>0 || progressive.rgb_captures==0))++progressive.reset_calls;
         progressive.status_readback_bytes+=4;
         progressive.batches=progressive_batch+1;progressive.last_batch_index=progressive_batch;
         progressive.width=width;progressive.height=height;++progressive.rgb_captures;
 
+        }
         c.progressive_state->initialized=true;c.progressive_state->armed=false;c.progressive_state->pending_reset=false;
-        dielectric_guides_publish(c,progressive_batch);
+        if(!c.dielectric_adaptive_pilot_phase)dielectric_guides_publish(c,progressive_batch);
+        dielectric_adaptive_count_draw(c,progressive_batch,elapsed_ns(prepare_begin));
     }
     if(c.indirect_info.enabled){++c.indirect_info.captures;if(params.counts[2])++c.indirect_info.rgb_captures;}
     if (c.reflection_info.enabled) { ++c.reflection_info.captures; if(params.counts[2]) ++c.reflection_info.rgb_captures; }
     count_camera(c,params,msaa_color,center_pass);
     } catch (...) {
         dielectric_guides_invalidate(c);
+        dielectric_adaptive_invalidate(c);
         c.poisoned = true; // a failed GPU operation cannot publish or be silently retried
         throw;
     }

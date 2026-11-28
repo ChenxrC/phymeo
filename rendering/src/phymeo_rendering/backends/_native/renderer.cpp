@@ -102,6 +102,10 @@ void destroy_shared(Context&) noexcept;
 int drain_shared(Context&);
 void probe_msaa(Context&,const VkPhysicalDeviceLimits&);
 struct DielectricGuidesState;
+struct DielectricAdaptiveState;
+void dielectric_adaptive_bind_compute(Context&,VkDescriptorSet);
+void dielectric_adaptive_before_compute(Context&,VkCommandBuffer);
+void dielectric_adaptive_after_compute(Context&,VkCommandBuffer);
 struct Context {
     bool resident = false;
     bool shared_input=false;
@@ -113,6 +117,10 @@ struct Context {
     PrResidentDielectricInfo dielectric_info{};
     PrResidentDielectricCameraInfo dielectric_camera_info{};
     bool dielectric_normal_compatible=false;
+    bool dielectric_adaptive_fullscreen_compatible=false,dielectric_adaptive_pilot_phase=false;
+    uint32_t dielectric_adaptive_pilot_index=0;
+    PrResidentDielectricAdaptiveInfo dielectric_adaptive_info{};
+    std::shared_ptr<DielectricAdaptiveState> dielectric_adaptive_state;
     bool dielectric_guides_compatible=false,dielectric_guides_fullscreen_compatible=false;
     std::shared_ptr<DielectricGuidesState> dielectric_guides_state;
     bool dielectric_camera_accumulation_compatible=false;
@@ -171,6 +179,7 @@ struct Context {
         dielectric_info.dielectric_abi_version=1;
         dielectric_camera_info.camera_abi_version=1;dielectric_camera_info.camera_samples=1;
         dielectric_accumulation_info.accumulation_abi_version=1;
+        dielectric_adaptive_info.adaptive_abi_version=1;
         progressive_info.progressive_abi_version=1;
         spatial_info.spatial_abi_version=1;
         settling_info.settling_abi_version=1;
@@ -186,6 +195,7 @@ struct Context {
         VkResult waited = VK_SUCCESS;
         if (device) {
             waited = vkDeviceWaitIdle(device);
+            dielectric_adaptive_state.reset();
             dielectric_guides_state.reset();
             progressive_state.reset();
             dielectric_state.reset();
@@ -359,6 +369,7 @@ struct Context {
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
         dielectric_guides_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,83,"PR_DIELECTRIC_GUIDES_ABI");
+        dielectric_adaptive_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,84,"PR_DIELECTRIC_ADAPTIVE_ABI");
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
         require(!linear_output || (!progressive_shader&&(!ray_query||dielectric_info.shader_compatible)&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
@@ -613,8 +624,8 @@ struct Context {
         VkPhysicalDeviceFeatures enabled_features{};
         if(dielectric_info.shader_compatible){
             require(available_features.fragmentStoresAndAtomics,"dielectric diagnostic atomics unavailable");
-            require(p.limits.maxPerStageDescriptorStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u))&&
-                    p.limits.maxDescriptorSetStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)),"dielectric storage descriptors unavailable");
+            require(p.limits.maxPerStageDescriptorStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)+(dielectric_adaptive_info.supported?1u:0u))&&
+                    p.limits.maxDescriptorSetStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)+(dielectric_adaptive_info.supported?1u:0u)),"dielectric storage descriptors unavailable");
             enabled_features.fragmentStoresAndAtomics=VK_TRUE;
         }
         // The sky pipeline disables writes on the three sensor attachments.
@@ -665,7 +676,7 @@ struct Context {
         pool.queueFamilyIndex = queue_family; pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
             (resident ? VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT : 0u);
         acquire(command_pool, "vkCreateCommandPool", [&](auto* output) { return vkCreateCommandPool(device, &pool, nullptr, output); });
-        std::array<VkDescriptorSetLayoutBinding, 19> bindings{};
+        std::array<VkDescriptorSetLayoutBinding, 20> bindings{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[1] = {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -698,6 +709,7 @@ struct Context {
             bindings[binding_count++]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
             bindings[binding_count++]={17,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         }
+        if(dielectric_adaptive_info.supported)bindings[binding_count++]={18,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         if(dielectric_guides_compatible)bindings[binding_count++]={19,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         layout.bindingCount=binding_count; layout.pBindings=bindings.data();
         acquire(descriptor_layout, "descriptor layout", [&](auto* output) { return vkCreateDescriptorSetLayout(device, &layout, nullptr, output); });
@@ -1480,6 +1492,19 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_dielectric_adaptive_abi_version(){return 1;}
+int pr_resident_set_dielectric_adaptive(void* handle,const PrResidentDielectricAdaptiveSettings* settings,const uint32_t* code,size_t bytes){
+    try{require(handle&&settings,"null adaptive context/settings");dielectric_adaptive_setup(*static_cast<Context*>(handle),*settings,code,bytes);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_dielectric_adaptive_info(void* handle,PrResidentDielectricAdaptiveInfo* out){
+    if(!handle||!out){last_error="null adaptive info";return -1;}
+    auto& c=*static_cast<Context*>(handle);*out=c.dielectric_adaptive_info;if(c.poisoned)out->valid=0;return 0;
+}
+int pr_resident_read_dielectric_sampling(void* handle,void* output,size_t bytes){
+    try{require(handle,"null sampling context");dielectric_adaptive_read(*static_cast<Context*>(handle),output,bytes);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
 uint32_t pr_resident_dielectric_guides_abi_version(){return 1;}
 int pr_resident_set_dielectric_guides(void* handle,uint32_t enabled){
     try{require(handle,"null dielectric guides context");auto& c=*static_cast<Context*>(handle);
@@ -1550,7 +1575,7 @@ int pr_resident_begin_progressive(void* handle,uint32_t reset){
         require(handle,"null progressive context");auto& c=*static_cast<Context*>(handle);
         require(c.progressive_info.enabled&&!c.poisoned&&reset<=1,"invalid progressive begin");
         require(!c.linear_output||c.dielectric_accumulation_info.enabled||reset==1,"single-frame HDR cannot accumulate previous frames");
-        require(reset||c.progressive_info.batches<4096,"progressive maximum 4096 batches reached");
+        require(reset||c.progressive_info.batches<c.progressive_info.max_batches,"progressive maximum batches reached");
         c.progressive_state->armed=true;c.progressive_state->pending_reset=reset!=0;return 0;
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
@@ -1559,6 +1584,7 @@ int pr_resident_reset_progressive(void* handle){
         require(handle,"null progressive context");auto& c=*static_cast<Context*>(handle);
         require(c.progressive_info.enabled&&!c.poisoned,"progressive reset requires valid enabled session");
         dielectric_guides_invalidate(c);
+        dielectric_adaptive_invalidate(c);
         c.progressive_info.batches=0;c.progressive_info.last_batch_index=0;++c.progressive_info.reset_calls;
         c.progressive_state->armed=false;c.progressive_state->pending_reset=true;c.spatial_info.last_capture_filtered=0;c.settling_info.guide_valid=0;c.settling_info.last_capture_filtered=0;c.settling_info.last_filtered_fraction=0;c.settling_info.last_batch=0;c.settling_info.last_filtered_primary_samples=0;return 0;
     }catch(const std::exception& error){last_error=error.what();return -1;}

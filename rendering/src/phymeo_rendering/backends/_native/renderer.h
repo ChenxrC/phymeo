@@ -8,6 +8,7 @@
 #endif
 
 #include "resident_dielectric_guides.h"
+#include "resident_dielectric_adaptive.h"
 
 // All matrices use GLSL column-major order. Arrays are packed IEEE FP32/uint32.
 struct PrVertex {

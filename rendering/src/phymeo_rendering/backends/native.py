@@ -43,6 +43,7 @@ from ._native_linear import configure_linear
 from ._native_dielectric_camera import validate_camera_options,configure_camera_quality
 from ._native_dielectric_accumulation import validate_accumulation_option,configure_accumulation
 from ._native_dielectric_guides import validate_guides_options,configure_guides,read_guides
+from ._native_dielectric_adaptive import (DielectricAdaptiveSampling,normalize_adaptive,configure_adaptive,query_adaptive,read_sampling)
 from ._dielectric_clip import validate_dielectric_clipping
 from ._native_dielectric import (validate_options as validate_dielectric_options,
     validate_scene_declaration, pack_dielectrics, configure_dielectrics)
@@ -220,6 +221,27 @@ def _linear_exposure_metadata(history,dielectric=None):
         batch_index=history.batches-1,rgb_history_batches=history.batches,
         camera_samples_per_batch=getattr(history,'camera_samples',dielectric.get('camera_samples')),
         fresnel_samples_per_camera=getattr(history,'fresnel_samples',dielectric.get('samples_per_pixel')))
+
+
+def _adaptive_exposure_metadata(delegate,*,raw=False,allow_partial=False):
+    history=delegate.progressive_history
+    if getattr(history,'adaptive',None) is None:return {}
+    info=query_adaptive(delegate.device)
+    if not info or not info['valid'] or info['production_batches']!=history.batches or (info['width'],info['height'])!=history.key['extent']:
+        raise UnsupportedRequestError('adaptive statistics do not match accepted production history')
+    partial=raw and info['last_active_pixels']<info['width']*info['height']
+    if partial and not allow_partial:
+        raise UnsupportedRequestError('adaptive raw batch is partial; use allow_partial=True together with read_sampling_stats activity mask')
+    return dict(sampling_mode='independent-pilot-frozen-adaptive',pilot_excluded_from_mean=True,
+        raw_is_partial=partial,complete_pixel_coverage=not partial,
+        raw_inactive_policy='RGBA alpha0 / zero guide record means no production sample, not physical black or a missing-surface path',
+        activity_mask='read_sampling_stats.last_active (same exposure/batch)',
+        mean_denominator='per-pixel production_count, never global batch count or pilot',
+        actual_production_camera_rays=info['production_camera_rays'],actual_pilot_camera_rays=info['pilot_camera_rays'],
+        primary_samples_per_pixel=None,nominal_fresnel_path_budget_per_pixel=None,
+        nominal_fresnel_paths_per_pixel=None,
+        nominal_max_fresnel_paths_per_pixel=history.camera_samples*history.fresnel_samples*history.batches,
+        nominal_max_primary_samples_per_pixel=history.camera_samples*history.batches)
 
 
 class _NativeDelegate:
@@ -822,7 +844,7 @@ class NativeRenderSession(ValidatedRenderSession):
                         sensor_visibility='pixel-center first geometric boundary',
                         data=bytes(output),**_linear_exposure_metadata(history,delegate.dielectric_info))
 
-    def read_denoising_guides(self,*,accumulated=True):
+    def read_denoising_guides(self,*,accumulated=True,allow_partial=False):
         """Read noisy terminal guides matching the accepted RGB raw/mean history.
 
         The guides identify opaque terminals after dielectric events, not the
@@ -832,13 +854,27 @@ class NativeRenderSession(ValidatedRenderSession):
             self._check_open();delegate=self._delegate;history=delegate.progressive_history
             if not delegate.guides_enabled or history is None or not history.batches or history.key is None:
                 raise UnsupportedRequestError('read_denoising_guides requires matching accepted RGB history and dielectric_guides=True')
+            if type(allow_partial) is not bool:raise TypeError('allow_partial must be bool')
+            adaptive_metadata=_adaptive_exposure_metadata(delegate,raw=not accumulated,allow_partial=allow_partial)
             result=read_guides(delegate.device,accumulated=accumulated)
             if result['rgb_history_batches']!=history.batches or (result['width'],result['height'])!=history.key['extent']:
                 raise RuntimeError('native denoising guides do not match the accepted RGB history')
             result.update(_linear_exposure_metadata(history,delegate.dielectric_info))
+            result.update(adaptive_metadata)
             return result
 
-    def read_linear_batch(self):
+    def read_sampling_stats(self):
+        """Read same-exposure actual counts/mask and separate pilot/work costs."""
+        with self._lock:
+            self._check_open();delegate=self._delegate;history=delegate.progressive_history
+            if getattr(history,'adaptive',None) is None or not history.batches:
+                raise UnsupportedRequestError('sampling statistics require an accepted adaptive production capture')
+            _adaptive_exposure_metadata(delegate)
+            result=read_sampling(delegate.device)
+            result.update(_linear_exposure_metadata(history,delegate.dielectric_info))
+            return result
+
+    def read_linear_batch(self,*,allow_partial=False):
         """Copy the latest independent dielectric RGB batch, before exposure.
 
         Accumulating capture RGB displays the mean. This separate raw image is
@@ -848,14 +884,20 @@ class NativeRenderSession(ValidatedRenderSession):
             self._check_open();delegate=self._delegate;history=delegate.progressive_history
             if not getattr(history,'dielectric_accumulation',False) or not history.batches:
                 raise UnsupportedRequestError('read_linear_batch requires an accepted dielectric accumulation batch')
+            if type(allow_partial) is not bool:raise TypeError('allow_partial must be bool')
+            adaptive_metadata=_adaptive_exposure_metadata(delegate,raw=True,allow_partial=allow_partial)
             width,height=history.key['extent'];output=(ct.c_ubyte*(width*height*16))()
             if delegate.device._dielectric_batch_read(delegate.device._handle,output,ct.sizeof(output)):
                 raise RuntimeError(delegate.device._error())
-            return dict(width=width,height=height,format='RGBA32F_LE',space='scene-linear-before-exposure',
+            result=dict(width=width,height=height,format='RGBA32F_LE',space='scene-linear-before-exposure',
                 source='single independent dielectric batch',batches=1,
                 camera_samples_per_pixel=history.camera_samples,
                 sensor_visibility='pixel-center first geometric boundary',alpha='one, not opacity/coverage',data=bytes(output),
                 **_linear_exposure_metadata(history,delegate.dielectric_info))
+
+            result.update(adaptive_metadata)
+            if adaptive_metadata:result['alpha']='one for active production samples, zero for inactive pixels; not opacity'
+            return result
 
     def read_linear_mean(self):
         """Read the current GPU mean without a new exposure or sample batch."""
@@ -869,12 +911,15 @@ class NativeRenderSession(ValidatedRenderSession):
             output = (ct.c_ubyte * (width * height * 16))()
             if delegate.device._progressive_read(delegate.device._handle, output, ct.sizeof(output)):
                 raise RuntimeError(delegate.device._error())
-            return dict(width=width, height=height, batches=history.batches,
+            result=dict(width=width, height=height, batches=history.batches,
                         primary_samples_per_pixel=(history.camera_samples if getattr(history,'dielectric_accumulation',False) else 16) * history.batches,
                         source='scene-linear accumulated mean',
                         nominal_fresnel_path_budget_per_pixel=(history.camera_samples*history.fresnel_samples*history.batches if getattr(history,'dielectric_accumulation',False) else None),
                         format='RGBA32F_LE', space='scene-linear-before-exposure', data=bytes(output),
                         **_linear_exposure_metadata(history,delegate.dielectric_info))
+
+            result.update(_adaptive_exposure_metadata(delegate))
+            return result
 
 class NativeBackend:
     """Open one real Vulkan raster session; unsupported paths never fall back.
@@ -970,6 +1015,15 @@ class NativeBackend:
     guides with exactly the RGB camera/Fresnel/batch weights. Read with
     read_denoising_guides(accumulated=False/True); cleanAux is explicitly false.
     It requires a fullscreen RGB pass (camera_samples>1 or accumulation).
+    dielectric_adaptive=True or DielectricAdaptiveSampling(...) is experimental:
+    independent private pilot captures freeze a bounded production schedule;
+    pilot colors never enter production RGB/AOV means. Periodic exploration is
+    finite and does not guarantee every rare event. read_sampling_stats exposes
+    actual counts and pilot+production costs. Inactive raw pixels require explicit
+    allow_partial=True plus the same-batch activity mask; mean stays valid.
+    Thresholds use exposure-before-display luminance. For the conditional
+    no-stopping-bias claim, choose the global production count without inspecting
+    production image values. Defaults remain fixed-budget accumulation.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
     """
@@ -1003,6 +1057,7 @@ class NativeBackend:
         dielectric_smooth_normals=False,
         dielectric_accumulation=False,
         dielectric_guides=False,
+        dielectric_adaptive=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -1069,6 +1124,7 @@ class NativeBackend:
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
         validate_accumulation_option(dielectric_accumulation,dielectric_mode)
         validate_guides_options(dielectric_guides,mode=dielectric_mode,camera_samples=dielectric_camera_samples,accumulation=dielectric_accumulation)
+        adaptive=normalize_adaptive(dielectric_adaptive,mode=dielectric_mode,accumulation=dielectric_accumulation,camera_samples=dielectric_camera_samples,fresnel_samples=dielectric_samples)
         if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
                                           or progressive or indirect_mode!='none' or reflection_mode!='environment'
                                           or msaa_samples!=1 or shared_cuda_device is not None):
@@ -1086,6 +1142,7 @@ class NativeBackend:
         self.dielectric_smooth_normals=dielectric_smooth_normals
         self.dielectric_accumulation=dielectric_accumulation
         self.dielectric_guides=dielectric_guides
+        self.dielectric_adaptive=adaptive
         self.dielectric_seed=dielectric_seed
         self.dielectric_camera_media=dielectric_camera_media
         if type(progressive) is not bool:
@@ -1251,6 +1308,9 @@ class NativeBackend:
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
             if self.dielectric_accumulation:
                 progressive_history=configure_accumulation(device,self.dielectric_camera_samples,self.dielectric_samples)
+            if self.dielectric_adaptive is not None:
+                configure_adaptive(device,self.dielectric_adaptive)
+                progressive_history.adaptive=self.dielectric_adaptive
             configure_guides(device,self.dielectric_guides)
             spatial_info = configure_spatial(device, self.spatial_filter)
             if self.progressive:

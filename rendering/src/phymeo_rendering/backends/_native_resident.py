@@ -483,6 +483,8 @@ class ResidentDevice(NativeDevice):
         result = super().info()
         from ._native_dielectric_accumulation import query_accumulation
         result['resident_dielectric_accumulation_info']=query_accumulation(self)
+        from ._native_dielectric_adaptive import query_adaptive
+        result['resident_dielectric_adaptive_info']=query_adaptive(self)
         from ._native_dielectric_guides import query_guides
         if self._handle:
             self._dielectric_guides_info=query_guides(self)

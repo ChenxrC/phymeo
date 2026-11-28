@@ -1,9 +1,11 @@
 #include "resident_dielectric_spawn.glsl"
 #include "resident_dielectric_guides.glsl"
+#include "resident_dielectric_adaptive.glsl"
 layout(constant_id=80) const uint PR_DIELECTRIC_CAMERA_ABI=1u;
 layout(constant_id=82) const uint PR_DIELECTRIC_ACCUMULATION_ABI=1u;
 uint dielectricHash(uint x);
 uint dielectricBatchSalt(){
+    if(dielectricAdaptiveEnabled())return dielectricAdaptiveSalt();
     if((dielectric.control.w&1024u)==0u)return 0u;
     if(PR_DIELECTRIC_ACCUMULATION_ABI!=1u){dielectricFail(8u);return 0u;}
     uint batch=uint(u.options.w);
@@ -188,7 +190,9 @@ vec3 residentDielectricRadiance() {
 // Uniform box-filter pixel integral: distinct primary intersections in square
 // strata. Camera paths and Fresnel branches have independent dimensions/seeds.
 vec3 residentDielectricCameraRadiance() {
-    dielectricGuidesBeginPixel();
+    bool samplePixel=dielectricAdaptiveBeginPixel();
+    dielectricGuidesBeginPixel(!dielectricAdaptivePilot());
+    if(!samplePixel){dielectricGuidesSkipPixel();return vec3(0.0);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
     uint count=dielectric.control.w&255u;
     uint columns=uint(sqrt(float(count)));
@@ -206,6 +210,6 @@ vec3 residentDielectricCameraRadiance() {
         vec3 radiance=dielectricCameraRay(D,i);
         mean+=(radiance-mean)/float(i+1u);
     }
-    dielectricGuidesCommitPixel(1.0,(dielectric.control.w&1024u)!=0u?float(uint(u.options.w)):0.0);
+    dielectricGuidesCommitPixel(1.0,dielectricAdaptiveHistoryWeight());
     return mean;
 }

@@ -19,6 +19,7 @@ class DielectricAccumulationHistory(ProgressiveHistory):
         super().__init__(0)
         self.camera_samples=camera_samples
         self.fresnel_samples=fresnel_samples
+        self.adaptive=None
 
     def prepare(self,frame,camera,lights=()):
         key=dict(world=frame.key.world_id,epoch=frame.key.epoch,extent=(camera.width,camera.height),
@@ -28,12 +29,12 @@ class DielectricAccumulationHistory(ProgressiveHistory):
         # conservatively starts a new sequence; there is no motion reprojection.
         key['exposure']=(frame.key,frame.time_s)
         reasons=[self.pending] if self.key is None else [name for name in key if key[name]!=self.key[name]]
-        if not reasons and self.batches>=MAX_BATCHES:
-            raise UnsupportedRequestError('dielectric accumulation reached 4096 batches; reset explicitly')
+        if not reasons and self.batches>=(self.adaptive.max_batches if self.adaptive is not None else MAX_BATCHES):
+            raise UnsupportedRequestError('dielectric accumulation reached its maximum production batches; reset explicitly')
         return key,reasons
 
     def diagnostics(self):
-        return dict(enabled=True,mode='independent-dielectric-batches',batches=self.batches,
+        result=dict(enabled=True,mode='independent-dielectric-batches',batches=self.batches,
             batch_index=self.batches-1 if self.batches else None,max_batches=MAX_BATCHES,
             camera_samples_per_batch=self.camera_samples,fresnel_samples_per_camera=self.fresnel_samples,
             primary_samples_per_pixel=self.camera_samples*self.batches,
@@ -45,6 +46,13 @@ class DielectricAccumulationHistory(ProgressiveHistory):
             state_scope='complete frame_key and time_s, camera, extent, node transforms and effective directional lights; static assets/materials/environment immutable per session',
             revision_scope='even revision-only frame_key changes reset; repeated batches must use the same exposure',
             non_rgb='does not advance or replace raw or mean history',temporal_reprojection=False)
+        if self.adaptive is not None:
+            result.update(max_batches=self.adaptive.max_batches,mode='frozen-pilot-adaptive-production',
+                primary_samples_per_pixel=None,nominal_fresnel_path_budget_per_pixel=None,
+                effective_samples='per-pixel production_count in read_sampling_stats; pilot excluded',
+                nominal_max_primary_samples_per_pixel=self.camera_samples*self.batches)
+        return result
+
 
 
 def validate_accumulation_option(enabled,mode):

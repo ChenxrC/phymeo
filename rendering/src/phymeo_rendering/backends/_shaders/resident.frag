@@ -178,7 +178,7 @@ vec3 encodeSRGB(vec3 linearColor) {
                greaterThan(x, vec3(0.0031308)));
 }
 #ifdef PR_DIELECTRIC_CAMERA_PASS
-void main(){rgb=vec4(residentDielectricCameraRadiance(),1.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
+void main(){vec3 color=residentDielectricCameraRadiance();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
 #else
 void main() {
     forwardDepth = -(u.view*vec4(worldPosition, 1.0)).z;
@@ -187,6 +187,7 @@ void main() {
 #ifdef PR_RESIDENT_DIELECTRIC
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
     if(PR_DIELECTRIC_GUIDES_ABI!=1u)dielectricFail(8u);
+    if(PR_DIELECTRIC_ADAPTIVE_ABI!=1u)dielectricFail(8u);
     rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u&&(dielectric.control.w&512u)==0u?residentDielectricRadiance():vec3(0.0),1.0);
     return;
 #endif

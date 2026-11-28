@@ -108,6 +108,7 @@ struct Context {
     bool shared_blas_compatible=false;
     SharedSlot shared_slot{};
     DeviceOutput device_output{};
+    bool linear_output = false; // explicit single-frame scene-linear HDR shader
     bool surface_maps_compatible = false;
     bool display_compatible = false;
     PrResidentMsaaInfo msaa_info{};
@@ -336,14 +337,18 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
-        progressive_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
-        require(!progressive_info.shader_compatible || (ray_query&&indirect_info.shader_compatible),"progressive shader requires explicit indirect ray-query context");
+        linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
+        const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
+        require(!linear_output || (!progressive_shader&&!ray_query&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
+                "single-frame HDR requires its software direct-light shader");
+        require(!progressive_shader || (ray_query&&indirect_info.shader_compatible),"progressive shader requires explicit indirect ray-query context");
+        progressive_info.shader_compatible=progressive_shader||linear_output;
         progressive_info.supported=progressive_info.shader_compatible;
         // Reserved environment info words expose optional producer/consumer
         // compatibility without changing either public structure size.
         environment_info.reserved[0]=progressive_info.shader_compatible &&
             named_shader_marker(frag,frag_bytes,72,"PR_ENVIRONMENT_CDF_ABI");
-        spatial_info.shader_compatible=progressive_info.shader_compatible;
+        spatial_info.shader_compatible=progressive_info.shader_compatible&&!linear_output;
         require(!spatial_info.shader_compatible||progressive_info.shader_compatible,"spatial guide requires progressive shader");
         spatial_info.supported=spatial_info.shader_compatible;
         surface_maps_compatible=resident && surface_maps_shader_marker(frag,frag_bytes);
@@ -1440,19 +1445,27 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_linear_output_abi_version(){return 1;}
+int pr_resident_set_linear_output(void* handle,const uint32_t* code,size_t bytes){
+    try{require(handle,"null linear-output context");auto& c=*static_cast<Context*>(handle);
+        require(c.linear_output,"single-frame HDR shader ABI unavailable");
+        progressive_setup(c,1,code,bytes);return 0;}
+    catch(const std::exception& e){last_error=e.what();return -1;}
+}
 uint32_t pr_resident_progressive_abi_version(){return 1;}
 int pr_resident_progressive_info(void* handle,PrResidentProgressiveInfo* output){
     if(!handle||!output){last_error="null progressive info";return -1;}
     *output=static_cast<Context*>(handle)->progressive_info;return 0;
 }
 int pr_resident_set_progressive(void* handle,uint32_t bounces,const uint32_t* code,size_t bytes){
-    try{require(handle,"null progressive context");progressive_setup(*static_cast<Context*>(handle),bounces,code,bytes);return 0;}
+    try{require(handle,"null progressive context");require(!static_cast<Context*>(handle)->linear_output,"single-frame HDR requires its own setup ABI");progressive_setup(*static_cast<Context*>(handle),bounces,code,bytes);return 0;}
     catch(const std::exception& error){last_error=error.what();return -1;}
 }
 int pr_resident_begin_progressive(void* handle,uint32_t reset){
     try{
         require(handle,"null progressive context");auto& c=*static_cast<Context*>(handle);
         require(c.progressive_info.enabled&&!c.poisoned&&reset<=1,"invalid progressive begin");
+        require(!c.linear_output||reset==1,"single-frame HDR cannot accumulate previous frames");
         require(reset||c.progressive_info.batches<4096,"progressive maximum 4096 batches reached");
         c.progressive_state->armed=true;c.progressive_state->pending_reset=reset!=0;return 0;
     }catch(const std::exception& error){last_error=error.what();return -1;}

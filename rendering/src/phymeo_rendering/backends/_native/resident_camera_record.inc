@@ -10,7 +10,7 @@ void upload_camera_params(Context& c,FrameResources& frame,const PrParams& param
     // Resident shaders do not use the legacy triangle-count word. The caller
     // still supplies/validates it; only explicit indirect variants read a seed.
     if(c.indirect_info.enabled) submitted.counts[1]=c.indirect_info.seed;
-    if(progressive_rgb)submitted.options[3]=static_cast<float>(2*progressive_batch+c.progressive_info.bounces-1);
+    if(progressive_rgb&&!c.linear_output)submitted.options[3]=static_cast<float>(2*progressive_batch+c.progressive_info.bounces-1);
     c.upload(frame.uniform, &submitted, sizeof(submitted));
     info.parameter_upload_bytes += sizeof(params);
 }

@@ -144,6 +144,9 @@ bool occluded(vec3 worldOrigin, vec3 worldDirection, float tMax) {
 #include "resident_environment.glsl"
 #define PR_RESIDENT_DIRECTIONAL_ENVIRONMENT
 #include "resident_studio.glsl"
+#ifdef PR_RESIDENT_LINEAR
+layout(constant_id=76) const uint PR_LINEAR_OUTPUT_ABI=1u;
+#endif
 #if defined(PR_RESIDENT_REFLECTION) || defined(PR_RESIDENT_INDIRECT)
 #ifdef PR_RESIDENT_PROGRESSIVE
 layout(constant_id=66) const uint PR_PROGRESSIVE_ABI=1u;
@@ -266,7 +269,9 @@ void main() {
         color += residentStudioRadiance(worldPosition,N,Ng,V,albedo,metalRough.x,surfaceRoughness);
     }
 #endif
-#ifdef PR_RESIDENT_PROGRESSIVE
+#ifdef PR_RESIDENT_LINEAR
+    rgb=vec4(PR_LINEAR_OUTPUT_ABI==1u?color:vec3(0.0),1.0);
+#elif defined(PR_RESIDENT_PROGRESSIVE)
     rgb=vec4(PR_PROGRESSIVE_ABI==1u?color:vec3(0.0),1.0);
 #else
     rgb = vec4(encodeSRGB(residentDisplayLinear(color*u.options.x,u.options.z)), 1.0);

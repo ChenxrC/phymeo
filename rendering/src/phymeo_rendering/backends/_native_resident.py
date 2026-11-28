@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -138,6 +138,8 @@ class ResidentDevice(NativeDevice):
         self._indirect_requested=indirect
         if type(progressive) is not bool: raise TypeError("progressive must be bool")
         self._progressive_requested=progressive
+        if type(linear_output) is not bool: raise TypeError("linear_output must be bool")
+        self._linear_output_requested=linear_output
         if type(spatial) is not bool:
             raise TypeError('spatial must be bool')
         self._spatial_requested = spatial
@@ -166,7 +168,7 @@ class ResidentDevice(NativeDevice):
             if type(shared_cuda_device) is not int or shared_cuda_device < 0:
                 raise ValueError('shared_cuda_device must be a nonnegative CUDA ordinal')
             if (self._shader_prefix not in ('resident', 'resident_rayquery') or area_light_grid != 2 or
-                    any((normal_maps, reflection, indirect, progressive, spatial, settling))):
+                    any((normal_maps, reflection, indirect, progressive, linear_output, spatial, settling))):
                 raise UnsupportedRequestError('shared matrices require standard resident direct-light raster shaders')
             from ._native_shared_matrices import cuda_identity
             self._shared_identity = cuda_identity(shared_cuda_device)
@@ -215,6 +217,7 @@ class ResidentDevice(NativeDevice):
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
         if stage=='frag' and getattr(self,'_progressive_requested',False):prefix+='_progressive'
+        if stage=='frag' and getattr(self,'_linear_output_requested',False):prefix+='_linear'
         grid=f'_area{self._area_light_grid}' if stage=='frag' and self._area_light_grid!=2 else ''
         secondary = '_secondary2' if stage=='frag' and getattr(self, '_secondary_area_light_grid', self._area_light_grid)!=self._area_light_grid else ''
         return f'{prefix}{grid}{secondary}.{stage}.spv'
@@ -256,6 +259,14 @@ class ResidentDevice(NativeDevice):
             version.restype = ct.c_uint32
             if version() != 1:
                 raise BackendUnavailableError('unsupported native spatial ABI')
+        if self._linear_output_requested:
+            version = getattr(lib, 'pr_resident_linear_output_abi_version', None)
+            if version is None:
+                raise BackendUnavailableError('native linear-output ABI unavailable; no fallback')
+            version.argtypes = []
+            version.restype = ct.c_uint32
+            if version() != 1:
+                raise BackendUnavailableError('unsupported native linear-output ABI')
         if self._progressive_requested:
             version = getattr(lib, 'pr_resident_progressive_abi_version', None)
             if version is None:
@@ -576,7 +587,7 @@ class ResidentDevice(NativeDevice):
             raise TypeError('environment upload must be EnvironmentUpload')
         shaders=[]; hashes={}
         for stage in ('vert','frag'):
-            suffix = '_progressive' if stage == 'frag' and self._progressive_requested else ''
+            suffix = ('_linear' if getattr(self,'_linear_output_requested',False) else '_progressive' if self._progressive_requested else '') if stage=='frag' else ''
             path=self.shader_directory/f'resident_sky{suffix}.{stage}.spv'
             try:
                 with path.open('rb') as stream: raw=stream.read(4*1024*1024+1)

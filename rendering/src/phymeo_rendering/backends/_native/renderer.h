@@ -403,6 +403,14 @@ PR_API uint32_t pr_resident_indirect_abi_version();
 PR_API int pr_resident_indirect_info(void* context,PrResidentIndirectInfo* output);
 PR_API int pr_resident_set_indirect(void* context,uint32_t mode,uint32_t seed);
 
+// Optional single-frame HDR ABI1: software resident direct-light fragment/sky
+// carry PR_LINEAR_OUTPUT_ABI=1 (specialization ID 76). GPU RGBA32F radiance is
+// retained before exposure; the existing GPU display compute runs batch zero.
+// begin_progressive(reset=1), reset and read_progressive_mean are reused, with
+// samples_per_batch=1, max_batches=1 and bounces=0. No temporal averaging.
+PR_API uint32_t pr_resident_linear_output_abi_version();
+PR_API int pr_resident_set_linear_output(void*,const uint32_t*,size_t);
+
 // Optional progressive ABI1. Counters describe published RGB batches, not hits.
 struct PrResidentProgressiveInfo {
     uint32_t progressive_abi_version, supported, shader_compatible, enabled;

@@ -10,7 +10,7 @@ import ctypes as ct
 from collections.abc import Mapping, Set
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 import hashlib
 from itertools import islice
 import json
@@ -18,7 +18,7 @@ import math
 from numbers import Real
 from pathlib import Path
 
-from ..assets import TexturedMaterial
+from ..assets import TexturedMaterial, DielectricMaterial
 from ..outputs import Capture, Channel
 from ..studio import StudioLighting
 from ..pipeline import DefaultPassPlanner, RenderPath
@@ -39,6 +39,7 @@ from ._native_normal import pack_normal_maps, configure_normal_maps
 from ._native_reflection import reflection_declaration, configure_reflection
 from ._native_indirect import indirect_declaration, configure_indirect
 from ._native_progressive import configure_progressive
+from ._native_linear import configure_linear
 from ._native_spatial import configure_spatial, query_settling, settling_fraction
 from ._native_device import (
     NativeDevice,
@@ -439,10 +440,10 @@ class _NativeDelegate:
             readback_channels_mode=('compact requested attachments' if self.resident and self.limits.get('resident_render_planes_available',False)
                                     else 'legacy all attachments'),
             published_ownership='immutable CPU bytes; private resident host buffer may be reused after each copy',
-            attachment_formats=["RGBA32F -> GPU mean -> RGBA8_UNORM" if self.progressive_history else "RGBA8_UNORM", "R32_SFLOAT", "R32_UINT", "R8_UINT"],
+            attachment_formats=["RGBA32F -> GPU display -> RGBA8_UNORM" if getattr(self.progressive_history,"single_frame",False) else "RGBA32F -> GPU mean -> RGBA8_UNORM" if self.progressive_history else "RGBA8_UNORM", "R32_SFLOAT", "R32_UINT", "R8_UINT"],
             last_passes=list(self.last_passes),
             last_request=self.last_request,
-            stage_execution=("visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
+            stage_execution=("visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
             lifecycle_counts="DLL-wide owned contexts, frames, and explicit Vulkan handles; pools own descriptor sets",
             path_trace=False,
             textures=self.textures is not None,
@@ -451,7 +452,8 @@ class _NativeDelegate:
             reflection=deepcopy(self.reflection_info),
             indirect=indirect,
             environment_sampling=sampling,
-            progressive=self.progressive_history.diagnostics() if self.progressive_history else None,
+            progressive=(self.progressive_history.diagnostics() if self.progressive_history and not getattr(self.progressive_history,'single_frame',False) else None),
+            linear_output=(self.progressive_history.diagnostics() if getattr(self.progressive_history,'single_frame',False) else None),
             spatial_filter=(deepcopy(self.spatial_info) if self.spatial_info is not None else
                             dict(mode='none', last_capture_filtered=False, filtered_captures=0)),
             physics_steps=0,
@@ -715,7 +717,7 @@ class NativeRenderSession(ValidatedRenderSession):
         with self._lock:
             self._check_open()
             delegate = self._delegate
-            if delegate.progressive_history is None:
+            if delegate.progressive_history is None or getattr(delegate.progressive_history,'single_frame',False):
                 raise UnsupportedRequestError('reset_accumulation requires progressive=True')
             if delegate.device._progressive_reset(delegate.device._handle):
                 raise RuntimeError(delegate.device._error())
@@ -726,11 +728,11 @@ class NativeRenderSession(ValidatedRenderSession):
                     delegate.spatial_info.update(last_batch=0, last_filtered_fraction=0., scheduled_filtered_fraction=0., last_filtered_primary_samples=0)
 
     def set_directional_lights(self, lights):
-        """Atomically override 0..4 directional lights in a progressive session."""
+        """Atomically override 0..4 lights in a progressive or linear-output session."""
         with self._lock:
             self._check_open()
             if self._delegate.progressive_history is None:
-                raise UnsupportedRequestError('set_directional_lights requires progressive=True')
+                raise UnsupportedRequestError('set_directional_lights requires progressive=True or linear_output=True')
             if not isinstance(lights, tuple) or any(not isinstance(light, DirectionalLight) for light in lights):
                 raise TypeError('lights must be a tuple of DirectionalLight')
             if len(lights) > 4:
@@ -757,13 +759,35 @@ class NativeRenderSession(ValidatedRenderSession):
             return dict(width=width, height=height, format='RGBA8_UNORM',
                         space='display-srgb-direct', data=bytes(output))
 
+    def read_linear_frame(self):
+        """Copy the last accepted single-frame HDR RGB exposure, without sampling.
+
+        RGBA32F_LE contains scene-linear radiance before exposure/display mapping.
+        Alpha is one, not opacity or coverage. Sensor-only captures preserve it;
+        failed RGB publication invalidates it. Requires linear_output=True.
+        """
+        with self._lock:
+            self._check_open()
+            delegate = self._delegate
+            history = delegate.progressive_history
+            if history is None or not getattr(history,'single_frame',False) or not history.batches:
+                raise UnsupportedRequestError('read_linear_frame requires an accepted linear_output RGB exposure')
+            width,height = history.key['extent']
+            output = (ct.c_ubyte * (width*height*16))()
+            if delegate.device._progressive_read(delegate.device._handle,output,ct.sizeof(output)):
+                raise RuntimeError(delegate.device._error())
+            return dict(width=width,height=height,format='RGBA32F_LE',
+                        space='scene-linear-before-exposure',alpha='constant-one',
+                        frame_key=asdict(history.key['frame_key']),time_s=history.key['time_s'],
+                        primary_visibility_samples=1,exposure=delegate.exposure,data=bytes(output))
+
     def read_linear_mean(self):
         """Read the current GPU mean without a new exposure or sample batch."""
         with self._lock:
             self._check_open()
             delegate = self._delegate
             history = delegate.progressive_history
-            if history is None or not history.batches:
+            if history is None or getattr(history,'single_frame',False) or not history.batches:
                 raise UnsupportedRequestError('read_linear_mean requires an accumulated RGB exposure')
             width, height = history.key['extent']
             output = (ct.c_ubyte * (width * height * 16))()
@@ -835,6 +859,12 @@ class NativeBackend:
     The guide belongs to RGB history, surviving sensor-only target recreation.
     First output matches guided; the sixteenth onward matches none. Both anchors
     preserve the raw mean and sensors exactly. This mode needs its own optional ABI.
+    linear_output=True retains a single-frame GPU RGBA32F image before exposure,
+    with one GPU display conversion. Requires independent resident software
+    direct lighting and MSAA1; no averaging, indirect bounce or shared poses.
+    read_linear_frame() explicitly copies the last accepted RGB exposure.
+    Sensor-only captures preserve it; failed RGB publication invalidates it.
+    This opaque HDR foundation does not implement dielectric transport.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
     """
@@ -860,6 +890,7 @@ class NativeBackend:
         indirect_mode='none',
         indirect_seed=0,
         progressive=False,
+        linear_output=False,
         indirect_bounces=1,
         spatial_filter='none',
     ):
@@ -919,6 +950,12 @@ class NativeBackend:
         if indirect_mode!='none' and (not resident or shadow_mode!='ray_query'):
             raise UnsupportedRequestError('diffuse_bounce requires resident=True and shadow_mode=ray_query')
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
+        if type(linear_output) is not bool:
+            raise TypeError('linear_output must be bool')
+        if linear_output and (not resident or progressive or shadow_mode!='software' or indirect_mode!='none'
+                              or reflection_mode!='environment' or msaa_samples!=1 or shared_cuda_device is not None):
+            raise UnsupportedRequestError('linear_output requires independent resident software direct-light MSAA1; no progressive/shared/reflection/indirect fallback')
+        self.linear_output = linear_output
         if type(progressive) is not bool:
             raise TypeError('progressive must be bool')
         if type(indirect_bounces) is not int:
@@ -1007,6 +1044,9 @@ class NativeBackend:
             scene = scene.scene
         if not isinstance(scene, VisualScene):
             raise TypeError("scene must be VisualScene")
+        bound_materials={item.material_id for item in scene.instances}
+        if any(isinstance(m,DielectricMaterial) and m.id in bound_materials for m in scene.materials):
+            raise UnsupportedRequestError('native dielectric transmission is not implemented; no opaque approximation')
         if not self.resident and any(isinstance(m,TexturedMaterial) for m in scene.materials):
             raise UnsupportedRequestError('native base-color textures require resident=True; no legacy approximation')
         reflection = reflection_declaration(scene,self.reflection_mode)
@@ -1059,7 +1099,8 @@ class NativeBackend:
             reflection_info=configure_reflection(device,reflection)
             indirect_info=configure_indirect(device,indirect)
             msaa_info = configure_msaa(device, self.msaa_samples)
-            progressive_history = configure_progressive(device, self.progressive, self.indirect_bounces)
+            progressive_history = (configure_linear(device) if self.linear_output else
+                                   configure_progressive(device, self.progressive, self.indirect_bounces))
             spatial_info = configure_spatial(device, self.spatial_filter)
             if self.progressive:
                 indirect_info = dict(indirect_info)
@@ -1091,6 +1132,7 @@ class NativeBackend:
             **({'reflection': True} if self.reflection_mode=='single_bounce' else {}),
             **({'indirect': True} if self.indirect_mode!='none' else {}),
             **({'progressive': True} if self.progressive else {}),
+            **({'linear_output': True} if self.linear_output else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

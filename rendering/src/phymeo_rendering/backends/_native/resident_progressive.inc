@@ -50,7 +50,7 @@ struct ProgressiveState {
 };
 
 void progressive_setup(Context& c,uint32_t bounces,const uint32_t* code,size_t bytes,bool guided=false,bool settling=false) {
-    require(c.progressive_info.supported&&c.progressive_info.shader_compatible&&c.indirect_info.enabled,
+    require(c.progressive_info.supported&&c.progressive_info.shader_compatible&&(c.linear_output||c.indirect_info.enabled),
             "progressive requires explicit compatible indirect hardware shader");
     require(c.resident_state&&!c.poisoned&&!c.properties.captures&&!c.progressive_info.enabled,
             "progressive setup requires uploaded uncaptured session");
@@ -90,8 +90,9 @@ void progressive_setup(Context& c,uint32_t bounces,const uint32_t* code,size_t b
     c.progressive_state=std::move(state);
     if(guided){c.spatial_info.enabled=1;c.spatial_info.kernel_radius=2;c.spatial_info.guide_code_limit=2;}
     auto& info=c.progressive_info;info.enabled=1;info.bounces=bounces;info.seed=c.indirect_info.seed;
-    info.samples_per_batch=16;info.max_batches=4096;
-    c.indirect_info.max_bounces=bounces;
+    info.samples_per_batch=c.linear_output?1u:16u;info.max_batches=c.linear_output?1u:4096u;
+    if(c.linear_output){info.bounces=0;info.seed=0;}
+    else c.indirect_info.max_bounces=bounces;
 }
 
 void progressive_prepare(Context& c,FrameResources& frame,uint32_t width,uint32_t height) {

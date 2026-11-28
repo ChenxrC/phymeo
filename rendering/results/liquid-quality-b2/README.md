@@ -1,6 +1,6 @@
 # 液体画质 B2：收敛与保边降噪
 
-四场景静态验收在旧候选dc56701e上完成；其300帧影片在frame48第7批失败。后续精度修复候选已通过该帧，但完整复验在frame58第2批再次触发原生介质栈失败，尚无完成demo，也没有该新候选的四场景静态结果。下表高光标准差降低65.29%、≥2px折射纹理对比保留99.96%等数字只属于旧静态数据与选定profile，不能代表新版本或长序列验收完成。选定profile仍为每时间点8批独立采样，加真实OIDN与mean的全图0.1强度FP32混合。Q04近成本质量实验未达标，保持默认关闭。
+四场景静态验收只在旧候选dc56701e上完成；之后的三次完整影片尝试分别在frame48、58、85失败。最新整段阴影精度候选虽已通过48/58帧，仍在85帧第6批被原生严格检查拒绝，尚无完成demo，该候选的新静态采集也未开始。下表高光标准差降低65.29%、≥2px折射纹理对比保留99.96%等数字只属于旧静态数据与选定profile，不能代表新版本或长序列验收完成。选定profile仍为每时间点8批独立采样，加真实OIDN与mean的全图0.1强度FP32混合。Q04近成本质量实验未达标，保持默认关闭。
 
 ## 版本与数据来源
 
@@ -18,6 +18,10 @@ B1基线源 `d81f88c3ba5b89c379b85185ec9715bcaa3268b3`、DLL+89shader组合 `08c
 后续精度修复候选冻结在 `quality_b2/frame48-fixed-measured-fp64`：DLL SHA256为 `16176180e247f359bcdf416467aa3ecae23527b0e45c265455dbb04abf145f7c`，native_product_identity组合为 `4923cc878aef16896129de07e0537f50c2402175adb36da9ad621ada6e59520b`，含91个运行二进制与27份冻结源码，core commit为 `bf15b029a6464729deb39f99ea246fbc4c796db1`。正式采集前逐hash核验冻结二进制、冻结/活动源码，frame58失败后再次核验91个运行文件均未变化。
 
 该修复只在直线shadow发生membership失败前，且原候选被条件FP64区间证明在外时，按同origin/direction/range重查一次；不是主反射/折射遍历替换或一般精度保证。真实23.39µm近切段候选在同fragment区间helper测试中被保留，不能写成硬件rayQuery端到端穿越该弦；既有薄层端到端测试另行区分。完整影片仍失败，不能把局部门槛通过称整体正确性通过。
+
+最新整段阴影精度候选冻结在 `quality_b2/frame58-fixed-whole-shadow`，core commit为 `116722715afb8de84749379a158e862ffe6cb9d4`，DLL SHA256为 `2d5b4c763ee5987b024979c77d9ef9e39b3e3a95b8c1c5df71219a6a66eda9dd`，JSON组合为 `cb01a1433e9e2f02dc71c8fd1dd00a07fb10385b627ec912dd20d24b370820cf`。正式启动前核验91个产品与30份冻结/活动源码；frame85失败后再次核验91个产品均未变化。`root-integration-receipt.json` 绑定清单父HEAD与实际提交，`whole-shadow-preflight.json` 记录本次身份，实际现代SYNC环境记录于 `runner-preflights`。
+
+该候选将特殊shadow恢复限定为原始整段origin/direction/range及初始介质栈，软件几何测试独立记账，不混成硬件ray query。生产序列的frame48/58分别实际执行1次恢复，软件hits分别0/2，均正常完成；这些局部通过没有覆盖整个序列。frame85失败的precision attempts=0不足以说明根因，仍待原生诊断；不能据此宣称shadow问题已普遍解决或推断主光路原因。
 
 GPU前冻结 `quality_b2/acceptance-protocol-v1.json` 的场景、ROI、曝光和预算：8测量seed为0/7/19/42/59/71/83/97；8独立参考seed为113/127/139/151/163/179/191/211。测量8批、参考每seed64批，C16×F8、max_events32。原始四case静态共2304真实子采集，wall591.676秒。
 
@@ -72,7 +76,13 @@ GPU前冻结的128×96混合场景另用8+8seed/独立64批参考。成本包含
 
 ## 影片与复现
 
-当前精度修复候选的完整复验目录是 `final-revalidated`，只完成frame0..57共58个输出帧；frame58（t=1.9333333333秒）batch_index1即第2批触发fatal_flags=1。累计465个子采集被接受，第466次尝试拒绝。frame48全部8批已通过，但后续失败表明300帧整体未通过。Vulkan validation errors/warnings均0，counter_overflow=false，failed counters_valid=false，candidate_checks=1/rejections=0；这两个候选计数不足以判定根因。失败RGB/guide未发布，旧mean也被禁止读取。
+最新完整尝试目录 `final-whole-shadow` 完成frame0..84共85个输出帧；frame85（t=2.8333333333秒）batch_index5即第6批触发fatal_flags=9。685个子采集已接受，第686次尝试拒绝；其中包含frame85此前5个接受批次，不能将它们计为第86个完成输出帧。新静态子采集为0，完成demo为0。
+
+实际receipt保存 `native_capture_returned=false`、`failure_stage=native_capture`、`rgb_published=false`，发布范围明确为B2 consumer accepted output/evidence。Vulkan errors/warnings均0，overflow=false、failed counters_valid=false；precision.valid=0/error_flags=9，attempts/triangle_tests/hits/budget_failures/ambiguous_failures均0，失败计数不纳接受成本汇总，不据其0值推断原因。旧mean读取被拒绝。实际诊断为关闭前活动context，不能当作closed0；失败driver没有保存最终teardown telemetry，不能声称关闭计数验收完成。采集器和编码器进程均已结束，GPU交回诊断，scene/seed/轨迹/C16×F8/max_events32未改变。
+
+全部685条接受记录及完整失败诊断保留在原目录，小范围汇总和91产品后验hash结论为 `quality_b2/frame85-failure-audit.json`。此前接受批次的precision均valid且budget/ambiguous失败0；失败draw另存，不混进这些成功统计。所有旧目录与本次失败目录完整保留，无部分影片作demo。
+
+上一精度修复候选的完整复验目录是 `final-revalidated`，只完成frame0..57共58个输出帧；frame58（t=1.9333333333秒）batch_index1即第2批触发fatal_flags=1。累计465个子采集被接受，第466次尝试拒绝。frame48全部8批已通过，但后续失败表明300帧整体未通过。Vulkan validation errors/warnings均0，counter_overflow=false，failed counters_valid=false，candidate_checks=1/rejections=0；这两个候选计数不足以判定根因。失败RGB/guide未发布，旧mean也被禁止读取。
 
 完整诊断与465条接受记录保留于 `final-revalidated`，小范围汇总为 `quality_b2/frame58-failure-audit.json`。失败前活动context的资源数不能称关闭后泄漏；本次失败driver没有保存最终teardown telemetry，不能声称关闭后的计数验收已完成。所有本次采集/编码器进程已经结束，GPU交回原生诊断；未启动新静态采集或改动scene/seed/轨迹/32events来避开失败。该目录不作demo。
 
@@ -84,7 +94,7 @@ GPU前冻结的128×96混合场景另用8+8seed/独立64批参考。成本包含
 
 目标三档仍为raw第一批、原生8批mean、真实OIDN后全图strength0.1混合；每时间点独立8批，不跨时间点平均，Q07未实现。完整解码/ffprobe、资源、原始PNG/contact验收完成后才填交付地址。
 
-精确独立重放入口为 `quality_b2/replay_frame48.py`，其frame参数可重用：旧失败用 `--frame 48 --batches 7`，state SHA256为 `39bd6f9dc0e2b0af297c9cc4ee5aad906a8d56229a4d6ee113b3b5ebbada78b9`；新失败用 `--frame 58 --batches 2` 配上述精度修复bundle，state SHA256为 `53c8faeb95d8228403c13e7d00db748dc8985d1a291fd29b449ad7f6f2f193aa`。均需 `--library <对应冻结DLL> --output <新目录> --device-index 1`，保留完整300帧/30fps的10秒周期、C16×F8、max_events32、seed0及guide，只重现原生采样，不需OIDN。
+精确独立重放入口为 `quality_b2/replay_frame48.py`，其frame参数可重用：首次失败用 `--frame 48 --batches 7`，state SHA256为 `39bd6f9dc0e2b0af297c9cc4ee5aad906a8d56229a4d6ee113b3b5ebbada78b9`；第二次用 `--frame 58 --batches 2` 配上一精度修复bundle，state SHA256为 `53c8faeb95d8228403c13e7d00db748dc8985d1a291fd29b449ad7f6f2f193aa`；最新失败用 `--frame 85 --batches 6` 配whole-shadow bundle，state SHA256为 `30bd9779efaa24b7472f5f83a056ebcfbcd66639dcdd3c6a6aaea6e5e105f8c6`。均需 `--library <对应冻结DLL> --output <新目录> --device-index 1`，保留完整300帧/30fps的10秒周期、C16×F8、max_events32、seed0及guide，只重现原生采样，不需OIDN。
 
 下列是采集/分析接口示例，不代表失败候选已经可以完成影片。须先取得单GPU窗口并核验修复后的DLL+shader清单，再用新目录运行：
 

@@ -72,9 +72,24 @@ def device_evidence(owner):
     device = owner.diagnostics()['device']
     # Avoid storing mesh arrays or multi-megabyte scene dumps per batch.
     result = {key:value for key,value in device.items() if isinstance(value,(str,int,float,bool,type(None)))}
-    for key in ('resident_dielectric_info','resident_dielectric_accumulation_info','resident_dielectric_guides_info','resident_telemetry'):
+    for key in ('resident_dielectric_info','resident_dielectric_accumulation_info','resident_dielectric_guides_info',
+            'resident_dielectric_shadow_precision_info','resident_telemetry'):
         if key in device:result[key]=device[key]
     return result
+
+
+def summarize_shadow_precision(accepted_draws):
+    """Sum valid software costs separately from hardware ray-query counters."""
+    counted=[info for info in accepted_draws if isinstance(info,dict) and info.get('precision_abi_version')==1
+        and all(info.get(name)==1 for name in ('supported','enabled','valid')) and info.get('error_flags')==0]
+    fields=('attempts','triangle_tests','hits','budget_failures','ambiguous_failures','segments_completed')
+    budgets=sorted({(info['ray_budget'],info['triangle_budget'],info['hit_budget']) for info in counted})
+    return dict(accepted_draws=len(accepted_draws),counted_draws=len(counted),
+        unavailable_or_invalid_draws=len(accepted_draws)-len(counted),complete_coverage=len(counted)==len(accepted_draws),
+        counts={name:sum(info[name] for info in counted) if counted else None for name in fields},
+        budgets=[dict(ray_budget_per_draw=ray,triangle_budget_per_call=tri,hit_budget_per_call=hit) for ray,tri,hit in budgets],
+        scope='valid supported/enabled accepted RGB draws only; failed-draw counters excluded; unknown is not zero',
+        cost_scope='software attempts/triangle tests/hits reported separately; aggregate_optical ray_queries and shadow_queries remain hardware-only counts')
 
 
 def checked_status(owner):
@@ -133,6 +148,7 @@ def backend(args,protocol,studio,exposure,transform,seed):
 
 def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_each_batch=False):
     first = None;half = None
+    precision_draws = []
     counters = {name:0 for name in ('paths','ray_queries','shadow_queries','boundary_events','shadow_boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')}
     capture_seconds = 0.
     signature = state_digest(frame,camera)
@@ -159,12 +175,15 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_
             except BaseException:pass
             raise
         status = device['resident_dielectric_info']
+        precision = device.get('resident_dielectric_shadow_precision_info')
+        precision_draws.append(precision)
         elapsed = time.perf_counter()-started;capture_seconds += elapsed
         for name in counters:counters[name] += status[name]
         batch_receipt = dict(tag=tag,batch_index=index,frame_key=asdict(frame.key),time_s=frame.time_s,
             state_sha256=signature,capture_seconds=elapsed,
             display_rgb_sha256=hashlib.sha256(capture.planes[0].data).hexdigest(),
-            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','shadow_queries','boundary_events','shadow_boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')})
+            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','shadow_queries','boundary_events','shadow_boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')},
+            shadow_precision=precision)
         if hash_each_batch:
             batch_receipt.update(raw_hdr_sha256=hashlib.sha256(owner.read_linear_batch()['data']).hexdigest(),
                 mean_hdr_sha256=hashlib.sha256(owner.read_linear_mean()['data']).hexdigest())
@@ -181,7 +200,8 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_
     rgba,packed = paired_readback(rgb,guides,frame,camera,history_batches=batches,accumulated=True)
     return dict(raw=first[0],raw_guides=first[1],raw_metadata=first[2],raw_guide_metadata=first[3],
         mean=rgba.copy(),mean_guides=packed.copy(),mean_metadata=without_data(rgb),mean_guide_metadata=without_data(guides),
-        half_reference=half,state_sha256=signature,device=device,aggregate_optical=counters,capture_seconds=capture_seconds)
+        half_reference=half,state_sha256=signature,device=device,aggregate_optical=counters,capture_seconds=capture_seconds,
+        accepted_shadow_precision=precision_draws,aggregate_shadow_precision=summarize_shadow_precision(precision_draws))
 
 
 def save_complete(store,prefix,values,filtered,exposure,transform):
@@ -245,7 +265,7 @@ def static_capture(args,protocol,store,oidn):
                     # full archive is not persisted under the10MiB pilot cap.
                     receipt = (dict(source='pilot PNG/hash diagnostics only; no reconstructable ROI/HDR sample archive',roi_float_samples_saved=False) if args.pilot
                                else store.npz(tag+'-roi.npz',**arrays))
-                    metadata = {key:values[key] for key in ('raw_metadata','raw_guide_metadata','mean_metadata','mean_guide_metadata','state_sha256','device','aggregate_optical','capture_seconds')}
+                    metadata = {key:values[key] for key in ('raw_metadata','raw_guide_metadata','mean_metadata','mean_guide_metadata','state_sha256','device','aggregate_optical','aggregate_shadow_precision','capture_seconds')}
                     metadata.update(seed=seed,batches=batches,roi=receipt,oidn=filter_metadata,
                         full_hdr_sha256={name:hashlib.sha256(values[name].tobytes()).hexdigest() for name in ('raw','mean','raw_guides','mean_guides')})
                     if not reference and seed==protocol['seeds'][0]:
@@ -270,7 +290,7 @@ def static_capture(args,protocol,store,oidn):
 
 def film_capture(args,protocol,store,oidn):
     scene,poses,_,_,studio,_,exposure,transform,_ = fixture('film_frame0',store.root/'assets/film_frame0',protocol,args.hdr)
-    encoders = {};logs = {};frames = []
+    encoders = {};logs = {};frames = [];precision_draws = []
     names = ('raw','mean','denoised')
     try:
         for name in names:
@@ -293,9 +313,11 @@ def film_capture(args,protocol,store,oidn):
                 receipt = dict(frame=index,time_s=frame.time_s,state_sha256=values['state_sha256'],batches=protocol['uniform_batches'],
                     raw_metadata=values['raw_metadata'],mean_metadata=values['mean_metadata'],guide_metadata=values['mean_guide_metadata'],
                     source_float_sha256={name:hashlib.sha256(image.tobytes()).hexdigest() for name,image in images.items()},
-                    oidn=filtered.metadata,optical=values['device']['resident_dielectric_info'],aggregate_optical=values['aggregate_optical'],capture_seconds=values['capture_seconds'])
+                    oidn=filtered.metadata,optical=values['device']['resident_dielectric_info'],aggregate_optical=values['aggregate_optical'],
+                    aggregate_shadow_precision=values['aggregate_shadow_precision'],capture_seconds=values['capture_seconds'])
                 if index in (0,150,299):receipt['representative']=save_complete(store,f'film-{index:04d}',values,filtered.rgb,exposure,transform)
                 store.append('film-frames.jsonl',receipt);frames.append(receipt)
+                precision_draws.extend(values['accepted_shadow_precision'])
                 store.check(1024*1024)
                 if index%30==0:print(json.dumps(dict(completed_output_frames=index+1,actual_subcaptures=(index+1)*protocol['uniform_batches'])),flush=True)
         closed = checked_close(owner)
@@ -321,6 +343,7 @@ def film_capture(args,protocol,store,oidn):
         denoised_strength_requested=args.denoise_strength,denoised_strength_float32=frames[0]['oidn']['strength'],
         display='existing package transform once, exposure1.5 PBR-neutral then sRGB for all three',closed_device=closed,
         aggregate_optical={name:sum(row['aggregate_optical'][name] for row in frames) for name in frames[0]['aggregate_optical']},
+        aggregate_shadow_precision=summarize_shadow_precision(precision_draws),
         total_capture_seconds=sum(row['capture_seconds'] for row in frames),total_oidn_seconds=sum(row['oidn']['wall_seconds'] for row in frames),
         sensor_scope='unchanged pixel-center first geometry boundary; guides do not replace sensor labels'))
 

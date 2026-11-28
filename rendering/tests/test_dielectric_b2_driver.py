@@ -1,10 +1,12 @@
 """CPU analytic checker fixtures test consumer gates, not fake GPU/OIDN quality."""
 import copy
+from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
@@ -16,10 +18,11 @@ except ImportError:
 
 sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
 if np is not None:
-    from capture_dielectric_b2 import capture_batches,validate_protocol
+    from capture_dielectric_b2 import capture_batches,summarize_shadow_precision,validate_protocol
     from analyze_dielectric_b2 import analyze
     from _dielectric_b2_io import CompactStore
     from phymeo_rendering.cameras import Camera
+    from phymeo_rendering.backends._native_dielectric_guides import guide_frame
     from phymeo_rendering.scene import FrameKey,Pose,SceneFrame
 
 
@@ -33,8 +36,71 @@ def protocol():
             edge_shift_px_max=.5,refracted_detail_contrast_reference_ratio_min=.9))
 
 
+def precision_info(**changes):
+    result=dict(precision_abi_version=1,supported=1,enabled=1,valid=1,error_flags=0,
+        ray_budget=4,triangle_budget=65536,hit_budget=64,attempts=0,triangle_tests=0,hits=0,
+        budget_failures=0,ambiguous_failures=0,segments_completed=0)
+    result.update(changes)
+    return result
+
+
 @unittest.skipUnless(np is not None,'B2 example consumers need optional NumPy/Pillow')
 class B2DriverContractTests(unittest.TestCase):
+    def test_shadow_precision_batch_passthrough_and_accepted_cost_totals(self):
+        key=FrameKey('cpu-precision-receipt','authored',0,0,0,'authored')
+        frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
+        draws=[precision_info(attempts=1,triangle_tests=10,hits=2,segments_completed=1),
+            precision_info(attempts=2,triangle_tests=20,hits=3,segments_completed=2)]
+        history=[0];owner=Mock()
+        def capture(*args):
+            history[0]+=1
+            return SimpleNamespace(planes=(SimpleNamespace(data=b'CPU mock capture only'),))
+        owner.capture.side_effect=capture
+        owner.diagnostics.side_effect=lambda:{'device':dict(validation_errors=0,validation_warnings=0,
+            resident_dielectric_info=dict(fatal_flags=0,paths=1,ray_queries=2,shadow_queries=3,boundary_events=0,
+                shadow_boundary_events=0,event_limit_terminations=0,shadow_event_limit_terminations=0,normal_fallbacks=0),
+            resident_dielectric_shadow_precision_info=draws[history[0]-1])}
+        rgba=np.ones((2,2,4),dtype='<f4');packed=np.zeros((2,2,12),dtype='<f4')
+        packed[...,:3]=.2;packed[...,3]=1.;packed[...,6]=1.;packed[...,7]=1.
+        def rgb(accumulated):
+            return dict(width=2,height=2,format='RGBA32F_LE',space='scene-linear-before-exposure',data=rgba.tobytes(),
+                batches=history[0] if accumulated else 1,rgb_history_batches=history[0],frame_key=asdict(key),
+                time_s=0.,batch_index=history[0]-1,camera_samples_per_pixel=16,fresnel_samples_per_camera=8,
+                nominal_fresnel_path_budget_per_pixel=16*8*history[0])
+        def guides(*,accumulated):
+            value=guide_frame(packed.tobytes(),width=2,height=2,batches=history[0] if accumulated else 1,
+                camera_samples=16,fresnel_samples=8,accumulated=accumulated)
+            value.update(frame_key=asdict(key),time_s=0.,batch_index=history[0]-1,rgb_history_batches=history[0])
+            return value
+        owner.read_linear_batch.side_effect=lambda:rgb(False)
+        owner.read_linear_mean.side_effect=lambda:rgb(True)
+        owner.read_denoising_guides.side_effect=guides
+        with TemporaryDirectory() as directory:
+            values=capture_batches(owner,frame,camera,2,CompactStore(directory,reserve_bytes=0),'cpu-precision')
+            rows=[json.loads(line) for line in (Path(directory)/'batches.jsonl').read_text().splitlines()]
+            self.assertEqual([row['shadow_precision'] for row in rows],draws)
+            self.assertEqual(values['device']['resident_dielectric_shadow_precision_info'],draws[-1])
+            summary=values['aggregate_shadow_precision']
+            self.assertEqual(summary['accepted_draws'],2)
+            self.assertEqual(summary['counted_draws'],2)
+            self.assertTrue(summary['complete_coverage'])
+            self.assertEqual(summary['counts'],dict(attempts=3,triangle_tests=30,hits=5,budget_failures=0,
+                ambiguous_failures=0,segments_completed=3))
+            self.assertEqual(summary['budgets'],[dict(ray_budget_per_draw=4,triangle_budget_per_call=65536,hit_budget_per_call=64)])
+            self.assertEqual(values['aggregate_optical']['ray_queries'],4)
+            self.assertEqual(values['aggregate_optical']['shadow_queries'],6)
+        self.assertEqual(owner.capture.call_count,2)
+
+    def test_optional_or_invalid_precision_is_never_summed_as_valid_cost(self):
+        invalid=precision_info(valid=0,error_flags=1,attempts=999,triangle_tests=999)
+        summary=summarize_shadow_precision([None,invalid,precision_info(attempts=1,triangle_tests=10)])
+        self.assertEqual(summary['counted_draws'],1)
+        self.assertEqual(summary['unavailable_or_invalid_draws'],2)
+        self.assertFalse(summary['complete_coverage'])
+        self.assertEqual(summary['counts']['attempts'],1)
+        self.assertEqual(summary['counts']['triangle_tests'],10)
+        self.assertTrue(all(value is None for value in summarize_shadow_precision([None])['counts'].values()))
+
     def test_successful_capture_rejected_by_warning_keeps_actual_failure_evidence(self):
         key=FrameKey('cpu-warning-receipt','authored',0,0,0,'authored')
         frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
@@ -73,7 +139,8 @@ class B2DriverContractTests(unittest.TestCase):
         owner=Mock()
         owner.capture.side_effect=RuntimeError('strict optical capture rejected')
         owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,
-            resident_dielectric_info={'fatal_flags':1,'counters_valid':False})}
+            resident_dielectric_info={'fatal_flags':1,'counters_valid':False},
+            resident_dielectric_shadow_precision_info=precision_info(valid=0,error_flags=1,attempts=999))}
         owner.read_linear_mean.side_effect=RuntimeError('old mean unavailable')
         with TemporaryDirectory() as directory:
             store=CompactStore(directory,reserve_bytes=0)
@@ -81,6 +148,8 @@ class B2DriverContractTests(unittest.TestCase):
                 capture_batches(owner,frame,camera,8,store,'cpu-optical')
             failure=json.loads((Path(directory)/'capture-failures.jsonl').read_text())
             self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],1)
+            self.assertEqual(failure['device']['resident_dielectric_shadow_precision_info']['attempts'],999)
+            self.assertFalse(failure['device']['resident_dielectric_shadow_precision_info']['valid'])
             self.assertFalse(failure['rgb_published'])
             self.assertEqual(failure['rgb_publication_scope'],'B2 consumer accepted output/evidence only')
             self.assertFalse(failure['native_capture_returned'])

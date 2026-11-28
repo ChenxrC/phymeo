@@ -38,6 +38,9 @@ def main():
     parser.add_argument('--seconds',type=float,default=10.)
     parser.add_argument('--max-events',type=int,default=16)
     parser.add_argument('--samples',type=int,default=16)
+    parser.add_argument('--camera-samples',type=int,choices=(1,4,16,64),default=1,
+                        help='true independent primary camera samples per pixel; separate from Fresnel paths')
+    parser.add_argument('--smooth-normals',action='store_true',help='enable guarded interpolated optical normals')
     parser.add_argument('--hdr',type=Path)
     args=parser.parse_args()
     encode_fps=args.fps if args.encode_fps is None else args.encode_fps
@@ -45,6 +48,7 @@ def main():
         parser.error('positive even dimensions, positive fps and finite positive seconds required')
     count=round(args.seconds*args.fps)
     if count<1: parser.error('duration must contain at least one frame')
+    if args.camera_samples*args.samples>256:parser.error('camera samples times transport samples exceeds the explicit 256-path budget')
     output=args.output.resolve(); output.mkdir(parents=True,exist_ok=True)
     scene,base_poses=demo_scene(output/'assets')
     hdr=args.hdr or Path(__file__).parent/'materials/university_workshop_1k.hdr'
@@ -52,10 +56,13 @@ def main():
     if hdr.exists():
         environment=RadianceEnvironment(str(hdr.resolve()),hashlib.sha256(hdr.read_bytes()).hexdigest(),strength=.075,yaw_degrees=25.,face_size=128)
     studio=StudioLighting(center_m=(0.,0.,-3.),scale_m=1.2,panel_strength=.8,environment_radiance=.35,environment_map=environment)
+    quality_options={}
+    if args.camera_samples!=1 or args.smooth_normals:
+        quality_options=dict(dielectric_camera_samples=args.camera_samples,dielectric_smooth_normals=args.smooth_normals)
     backend=NativeBackend(library_path=args.library,shader_directory=args.shader_directory or args.library.parent,
         device_index=args.device_index,resident=True,shadow_mode='ray_query',linear_output=True,
         dielectric_mode='smooth',dielectric_max_events=args.max_events,dielectric_samples=args.samples,dielectric_seed=0,validation=True,
-        display_transform='pbr-neutral',exposure=1.5,studio=studio)
+        display_transform='pbr-neutral',exposure=1.5,studio=studio,**quality_options)
     movie=output/f'native-water-glass-{count/args.fps:g}s.mp4'
     command=['ffmpeg','-hide_banner','-loglevel','warning','-y','-f','rawvideo','-pix_fmt','rgb24',
         '-s',f'{args.width}x{args.height}','-r',str(args.fps),'-i','pipe:0','-an','-c:v','libx264','-preset','medium',
@@ -111,9 +118,12 @@ def main():
             shader_directory=str(shader_root),shader_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(shader_root.glob('*.spv'))}),
         wall_seconds=time.perf_counter()-started,source='native Vulkan smooth dielectric RGB captures',motion='authored rigid animation; no fluid simulation',
         optical_postprocessing=False,
-        rgb_primary_ray_scope='deterministic per-pixel primary jitter bounded +/-0.025 pixel; this differs from sensor pixel-center rays',
+        rgb_primary_ray_scope=('one fixed per-pixel primary jitter bounded +/-0.025 pixel; not camera AA'
+            if args.camera_samples==1 else f'{args.camera_samples} true stratified primary camera samples per pixel; each intersects independently'),
+        camera_samples_per_pixel=args.camera_samples,smooth_optical_normals=args.smooth_normals,
         sensors='unjittered pixel-center first geometric boundary depth/ID/mask; not exact labels for jittered RGB samples; no refracted target identity or separate behind-depth/transmittance output',
         event_budget=dict(maximum_events=args.max_events,samples_per_pixel=args.samples,
+            camera_samples_per_pixel=args.camera_samples,maximum_configured_paths_per_pixel=args.samples*args.camera_samples,
             camera_path_terminations_sum=sum((r['transport_counters']['event_limit_terminations'] or 0) for r in records),
             shadow_path_terminations_sum=sum((r['transport_counters']['shadow_event_limit_terminations'] or 0) for r in records),
             interpretation='finite-path truncations are recorded, not a claim of full convergence'),

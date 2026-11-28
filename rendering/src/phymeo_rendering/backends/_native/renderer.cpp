@@ -115,6 +115,7 @@ struct Context {
     SharedSlot shared_slot{};
     DeviceOutput device_output{};
     PrResidentDielectricInfo dielectric_info{};
+    bool dielectric_shadow_precision_compatible=false;uint32_t dielectric_shadow_precision_counts[6]{};
     PrResidentDielectricCameraInfo dielectric_camera_info{};
     bool dielectric_normal_compatible=false;
     bool dielectric_adaptive_fullscreen_compatible=false,dielectric_adaptive_pilot_phase=false;
@@ -362,10 +363,14 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
-        dielectric_info.shader_compatible=resident&&named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI");
+        const bool dielectric_layout2=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,2);
+        dielectric_info.shader_compatible=resident&&(dielectric_layout2||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI"));
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
+        dielectric_shadow_precision_compatible=named_shader_marker(frag,frag_bytes,87,"PR_DIELECTRIC_SHADOW_PRECISION_ABI");
+        require(dielectric_layout2==dielectric_shadow_precision_compatible,"whole-shadow precision requires status shader layout2 and marker87 together");
         dielectric_info.reserved[0]=named_shader_marker(frag,frag_bytes,86,"PR_DIELECTRIC_CANDIDATE_ABI")?1u:0u;
+        require(!dielectric_layout2||dielectric_info.reserved[0],"status shader layout2 requires FP64 interval marker86");
         dielectric_info.spawn_abi_version=named_shader_marker(frag,frag_bytes,81,"PR_DIELECTRIC_SPAWN_ABI")?1u:0u;
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
@@ -1561,6 +1566,15 @@ int pr_resident_set_dielectrics(void* handle,const PrResidentDielectric* records
 }
 int pr_resident_dielectric_info(void* handle,PrResidentDielectricInfo* info){
     if(!handle||!info){last_error="null dielectric info";return -1;}*info=static_cast<Context*>(handle)->dielectric_info;return 0;
+}
+uint32_t pr_resident_dielectric_shadow_precision_abi_version(){return 1;}
+int pr_resident_dielectric_shadow_precision_info(void* handle,PrResidentDielectricShadowPrecisionInfo* out){
+    if(!handle||!out){last_error="null shadow precision info";return -1;}
+    auto& c=*static_cast<Context*>(handle);*out={};out->precision_abi_version=1;
+    out->supported=c.dielectric_shadow_precision_compatible;out->enabled=out->supported&&c.dielectric_info.enabled;
+    out->valid=out->enabled&&c.dielectric_info.rgb_captures&&!c.poisoned&&c.dielectric_info.fatal_flags==0;
+    out->ray_budget=4;out->triangle_budget=65536;out->hit_budget=64;out->error_flags=c.dielectric_info.fatal_flags;
+    std::memcpy(&out->attempts,c.dielectric_shadow_precision_counts,24);return 0;
 }
 uint32_t pr_resident_linear_output_abi_version(){return 1;}
 int pr_resident_set_linear_output(void* handle,const uint32_t* code,size_t bytes){

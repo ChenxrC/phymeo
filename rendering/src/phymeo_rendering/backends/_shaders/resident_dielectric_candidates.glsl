@@ -64,3 +64,8 @@ bool dielectricCandidateOutside(vec3 origin,vec3 direction,mat4 world,vec3 a,vec
     if(determinant.high<0.0lf)return u.low>0.0lf||v.low>0.0lf||w.low>0.0lf;
     return false;
 }
+
+DcInterval dcDiv(DcInterval a,DcInterval b){
+    precise dvec4 q=dvec4(a.low/b.low,a.low/b.high,a.high/b.low,a.high/b.high);
+    return dcOut(min(min(q.x,q.y),min(q.z,q.w)),max(max(q.x,q.y),max(q.z,q.w)));
+}

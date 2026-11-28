@@ -166,9 +166,9 @@ def dielectric_info(value):
         candidate_validation_arithmetic_profile=('conditional binary64 scalar-arithmetic assumption; finite dynamic GPU conformance evidence must identify device/driver/compiler/bundle; not a Vulkan-wide precision guarantee' if value.reserved[0] else 'legacy'),
         candidate_validation_shader_float64_enabled=bool(value.reserved[1]),
         candidate_validation_precision=('conditional FP64 outward intervals from original FP32 inputs; ambiguous candidates retained' if value.reserved[0] else 'legacy hardware candidates'),
-        candidate_validation_trigger='straight shadow membership mismatch plus interval-outside candidate; at most one same-ray precision retry per interface query',
+        candidate_validation_trigger=('optional shadow-precision info declares bounded whole-call recovery; older ABI86 bundles retain outside-only same-ray retry' if value.reserved[0] else 'not available; legacy hardware traversal'),
         candidate_checks=int(value.reserved[2]),candidate_rejections=int(value.reserved[3]),
-        candidate_validation_limit='only certifies false-positive reported triangle edges; no recovery of missing hardware intersections or equal-t ordering guarantee',
+        candidate_validation_limit='interval predicate alone does not recover missing hits or t ordering; optional whole-shadow precision ABI declares separate bounded recovery; main-path hardware traversal remains unchanged',
         status_scope='last attempted RGB optical draw, including rejected attempts; may include raster overdraw',
         counters_valid=value.fatal_flags==0,
         reflection_origin_model=('incoming retreat plus geometric-normal reconstruction/transform error projection' if value.spawn_abi_version==1 else 'legacy incoming retreat'),
@@ -176,7 +176,7 @@ def dielectric_info(value):
         counter_overflow=bool(value.fatal_flags&32),
         counter_overflow_policy='uint32 atomic overflow sets fatal bit32; all failed-draw counters are invalid and may have wrapped; rejected RGB/HDR are never published',
         event_budget='nonfatal truncation counters record finite-path energy loss',
-        fatal_policy='stack/IOR/nonfinite/overflow/clipped-boundary failures reject publication',
+        fatal_policy='stack/IOR/nonfinite/overflow/clipped-boundary and bounded precision failures reject publication',
     )
     return result
 
@@ -224,3 +224,34 @@ def configure_dielectrics(device,upload):
         raise BackendUnavailableError('dielectric admission differs from the requested native configuration')
     device._dielectric_info=actual
     return declaration
+
+
+class ResidentDielectricShadowPrecisionInfo(ct.Structure):
+    _fields_=[(name,ct.c_uint32) for name in ('precision_abi_version','supported','enabled','valid','ray_budget','triangle_budget','hit_budget','error_flags','attempts','triangle_tests','hits','budget_failures','ambiguous_failures','segments_completed','reserved0','reserved1')]
+
+def query_shadow_precision(device):
+    if not getattr(device,'_dielectric_requested',False):return None
+    query=getattr(device,'_dielectric_shadow_precision_query',None)
+    if query is None and getattr(device,'_handle',None):
+        try:
+            version=device._lib.pr_resident_dielectric_shadow_precision_abi_version
+            query=device._lib.pr_resident_dielectric_shadow_precision_info
+        except AttributeError:return None
+        version.argtypes=[];version.restype=ct.c_uint32
+        if version()!=1 or ct.sizeof(ResidentDielectricShadowPrecisionInfo)!=64:return None
+        query.argtypes=[ct.c_void_p,ct.POINTER(ResidentDielectricShadowPrecisionInfo)];query.restype=ct.c_int
+        device._dielectric_shadow_precision_query=query
+    if query is not None and getattr(device,'_handle',None):
+        value=ResidentDielectricShadowPrecisionInfo()
+        if query(device._handle,ct.byref(value)):raise RuntimeError(device._error())
+        if value.precision_abi_version!=1:raise RuntimeError('unsupported shadow precision diagnostics ABI')
+        result={name:int(getattr(value,name)) for name,_ in value._fields_ if not name.startswith('reserved')}
+        result.update(shader_status_layout_abi=2 if value.supported else 1,recovery_scope='entire original shadow-call origin/direction/range and initial medium stack; replaces speculative prefix throughput',
+            trigger='geometric membership mismatch before strict boundary validation',
+            distance='FP64 globally ordered interval midpoints and double segment differences; no FP32 interface offsets during recovery',
+            arithmetic='conditional binary64 scalar arithmetic assumption; finite measured conformance is not a Vulkan-wide guarantee',
+            failure_policy='budget fatal128 or unresolved interval/order fatal256 rejects and invalidates all current RGB/HDR/guides',
+            statistics='last attempted draw; triangle tests include software geometry work separately from hardware ray query counts')
+        device._dielectric_shadow_precision_info=result
+    cached=getattr(device,'_dielectric_shadow_precision_info',None)
+    return (dict(cached,valid=0) if not getattr(device,'_handle',None) else dict(cached)) if cached is not None else None

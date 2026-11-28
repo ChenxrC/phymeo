@@ -45,8 +45,8 @@ class CandidateDevice(unittest.TestCase):
   self.assertEqual(state_digest(frame,camera),'39bd6f9dc0e2b0af297c9cc4ee5aad906a8d56229a4d6ee113b3b5ebbada78b9')
   o=self.open(scene,dielectric_camera_samples=16,dielectric_samples=8,dielectric_max_events=32,dielectric_smooth_normals=True,dielectric_accumulation=True,dielectric_guides=True,studio=studio,display_transform='pbr-neutral',exposure=1.5)
   for index in range(7):self.shot(o,frame,camera);self.assertEqual(o.diagnostics()['device']['resident_dielectric_info']['fatal_flags'],0)
-  status=o.diagnostics()['device']['resident_dielectric_info'];self.assertEqual(status['candidate_validation_abi_version'],1);self.assertGreaterEqual(status['candidate_rejections'],2);self.assertEqual(o.read_linear_mean()['batches'],7);self.assertEqual(o.read_denoising_guides()['batches'],7)
-  self.records.append(dict(state_sha256=state_digest(frame,camera),accepted_batches=7,optical=status))
+  status=o.diagnostics()['device']['resident_dielectric_info'];self.assertEqual(status['candidate_validation_abi_version'],1);precision=o.diagnostics()['device']['resident_dielectric_shadow_precision_info'];self.assertTrue(precision['valid']);self.assertEqual(o.read_linear_mean()['batches'],7);self.assertEqual(o.read_denoising_guides()['batches'],7)
+  self.records.append(dict(state_sha256=state_digest(frame,camera),accepted_batches=7,optical=status,shadow_precision=precision))
  def test_gpu_interval_keeps_real_twenty_three_micrometre_chord_and_exact_edge(self):
   repo=Path(__file__).parents[2];compiler=Path(os.environ.get('PHYMEO_NATIVE_CANDIDATE_GLSLANG',repo/'artifacts/rendering/g3-table/toolchain/glslang-16.6.0-windows-x86_64-release/bin/glslang.exe'))
   if not compiler.exists():self.skipTest('explicit glslang tool unavailable')
@@ -57,7 +57,7 @@ class CandidateDevice(unittest.TestCase):
   def test(origin,tri):return 'dielectricCandidateOutside('+','.join((vec(origin)+'+u.camera.xyz',vec(D),matrix,*map(vec,tri)))+')'
   original='&&'.join(test(O,t) for t in TRIANGLES);valid='&&'.join('!'+test((*O[:2],ulp_up(O[2])),t) for t in TRIANGLES)
   edge='!dielectricCandidateOutside(vec3(.5,.5,1),vec3(0,0,-1),mat4(1),vec3(0),vec3(1,0,0),vec3(0,1,0))'
-  arithmetic='precise double one=double(u.camera.x)+1.0lf; precise double a=one+1.4901161193847656e-8lf,b=one-1.4901161193847656e-8lf; precise double product=a*b; precise double residual=product-one; precise double fine=(one+9.0949470177292824e-13lf)-one; precise double wide=(double(u.camera.x)+16777217.0lf)-16777216.0lf; precise double even=one+1.1102230246251565e-16lf; precise double odd=(one+2.2204460492503131e-16lf)+1.1102230246251565e-16lf; precise double large=one*1.6069380442589903e60lf,small=one*6.2230152778611417e-61lf; precise double inverse=large*small; bool arithmetic=residual == -2.2204460492503131e-16lf && fine==9.0949470177292824e-13lf && wide==1.0lf && even==one && odd==one+4.4408920985006262e-16lf && inverse==one;'
+  arithmetic='precise double one=double(u.camera.x)+1.0lf; precise double a=one+1.4901161193847656e-8lf,b=one-1.4901161193847656e-8lf; precise double product=a*b; precise double residual=product-one; precise double fine=(one+9.0949470177292824e-13lf)-one; precise double wide=(double(u.camera.x)+16777217.0lf)-16777216.0lf; precise double even=one+1.1102230246251565e-16lf; precise double odd=(one+2.2204460492503131e-16lf)+1.1102230246251565e-16lf; precise double large=one*1.6069380442589903e60lf,small=one*6.2230152778611417e-61lf; precise double inverse=large*small; precise double fraction=one/10.0lf; bool arithmetic=residual == -2.2204460492503131e-16lf && fine==9.0949470177292824e-13lf && wide==1.0lf && even==one && odd==one+4.4408920985006262e-16lf && inverse==one && fraction==0.10000000000000001lf;'
   a0,b0,c0=map(vec,TRIANGLES[0]);a1,b1,c1=map(vec,TRIANGLES[1])
   packed='uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);uint group=(pixel/8u)%4u;vec3 origin='+vec(O)+'+u.camera.xyz;if(group>=2u)origin.z='+repr(ulp_up(O[2]))+';DcInterval det,uu,vv,ww;dielectricCandidateIntervals(origin,'+vec(D)+','+matrix+',group%2u==0u?'+a0+':'+a1+',group%2u==0u?'+b0+':'+b1+',group%2u==0u?'+c0+':'+c1+',det,uu,vv,ww);DcInterval terms[4]=DcInterval[4](det,uu,vv,ww);uint k=pixel%8u;double bound=k%2u==0u?terms[k/2u].low:terms[k/2u].high;uvec2 bits=unpackDouble2x32(bound);rgb=vec4(float(bits.x&0x3fffffu),float((bits.x>>22u)|((bits.y&0xfffu)<<10u)),float(bits.y>>12u),1.0);'
   source=(sources/'resident.frag').read_text(encoding='utf-8');old=next(x for x in source.splitlines() if 'rgb=vec4(u.counts.z' in x);replacement=arithmetic+'if(u.clipping.x==8.0){'+packed+'}else{rgb=vec4(float('+original+'),float('+valid+'),float(('+edge+')&&arithmetic),1.0);} if(u.options.w < -1.0)rgb+=vec4(residentDielectricRadiance(),0.0);';source=source.replace(old,replacement);fragment=directory/'probe.frag';fragment.write_text(source,encoding='utf-8')
@@ -75,7 +75,7 @@ class CandidateDevice(unittest.TestCase):
    if op==54:function=names.get(a[1],'')
    if function.startswith('dc') and op in (129,131,133,136) and a[0] in double_types:
     self.assertIn(42,decor.get(a[1],()));self.assertNotIn(0,decor.get(a[1],()));checked+=1
-  self.assertGreaterEqual(checked,11)
+  self.assertGreaterEqual(checked,15)
 
   mesh=fixture.quad(self.root,'probe-board',-100.,100.,-100.,100.,-2.);scene=VisualScene('candidate-probe',(mesh,),(Material('white',(1.,)*3,0.,1.),),(Instance(7,'probe-board','white','board'),));frame,camera=fixture.exposure(scene,width=4,height=4)
   owner=self.open(scene,shader_directory=directory,dielectric_camera_samples=1);self.shot(owner,frame,camera);rgba=struct.unpack('<64f',owner.read_linear_frame()['data']);self.assertTrue(all(x==1. for x in rgba))
@@ -95,9 +95,9 @@ class CandidateDevice(unittest.TestCase):
  def test_new_library_renders_explicit_legacy_bundle_and_rejects_mixed_camera(self):
   legacy=os.environ.get('PHYMEO_NATIVE_CANDIDATE_LEGACY')
   if not legacy:self.skipTest('explicit frozen legacy shader bundle unavailable')
-  scene=fixture.slab_scene(self.root,ior=1.5);frame,camera=fixture.exposure(scene,width=16,height=12);o=self.open(scene,shader_directory=Path(legacy));self.shot(o,frame,camera);self.assertEqual(o.diagnostics()['device']['resident_dielectric_info']['candidate_validation_abi_version'],0)
+  scene=fixture.slab_scene(self.root,ior=1.5);frame,camera=fixture.exposure(scene,width=16,height=12);o=self.open(scene,shader_directory=Path(legacy));self.shot(o,frame,camera);self.assertEqual(o.diagnostics()['device']['resident_dielectric_shadow_precision_info']['shader_status_layout_abi'],1)
   mixed=self.root/'mixed';mixed.mkdir();build=Path(os.environ['PHYMEO_NATIVE_CANDIDATE_DLL']).parent
   for name in ('resident_rayquery.vert.spv','resident_rayquery_dielectric.frag.spv','resident_sky.vert.spv'):shutil.copy2(build/name,mixed/name)
   shutil.copy2(Path(legacy)/'resident_rayquery_dielectric_camera.frag.spv',mixed/'resident_rayquery_dielectric_camera.frag.spv')
-  with self.assertRaisesRegex(BackendUnavailableError,'candidate certification ABI mismatch'):self.open(scene,shader_directory=mixed)
+  with self.assertRaisesRegex(BackendUnavailableError,'ABI mismatch'):self.open(scene,shader_directory=mixed)
 if __name__=='__main__':unittest.main()

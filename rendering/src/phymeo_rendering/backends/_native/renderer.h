@@ -420,6 +420,15 @@ struct PrResidentDielectricInfo {
     uint32_t stack_peak,event_peak,shadow_boundary_events,normal_fallbacks,reserved[4];
 };
 static_assert(sizeof(PrResidentDielectricInfo)==128,"dielectric info ABI");
+// Optional bounded whole-shadow precision ABI1; counters are last attempted draw.
+struct PrResidentDielectricShadowPrecisionInfo {
+    uint32_t precision_abi_version,supported,enabled,valid;
+    uint32_t ray_budget,triangle_budget,hit_budget,error_flags;
+    uint32_t attempts,triangle_tests,hits,budget_failures,ambiguous_failures,segments_completed,reserved[2];
+};
+static_assert(sizeof(PrResidentDielectricShadowPrecisionInfo)==64,"shadow precision info ABI");
+PR_API uint32_t pr_resident_dielectric_shadow_precision_abi_version();
+PR_API int pr_resident_dielectric_shadow_precision_info(void*,PrResidentDielectricShadowPrecisionInfo*);
 // Optional independent dielectric batches, separate from opaque/linear ABI.
 struct PrResidentDielectricAccumulationInfo {
     uint32_t accumulation_abi_version,supported,enabled,batches,batch_index,max_batches,camera_samples,fresnel_samples;

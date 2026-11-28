@@ -53,5 +53,27 @@ class CandidateIntervals(unittest.TestCase):
    if certified(bounds):self.assertTrue(any(x/exact[0]<0 for x in exact[1:]))
  def test_optional_precision_uses_reserved_fields_without_changing_info_size(self):
   v=ResidentDielectricInfo();v.dielectric_abi_version=1;self.assertEqual(ct.sizeof(v),128);self.assertEqual(dielectric_info(v)['candidate_validation_abi_version'],0)
-  v.reserved[:]=(1,1,4,4);d=dielectric_info(v);self.assertEqual(d['candidate_checks'],4);self.assertEqual(d['candidate_rejections'],4);self.assertIn('one same-ray',d['candidate_validation_trigger'])
+  v.reserved[:]=(1,1,4,4);d=dielectric_info(v);self.assertEqual(d['candidate_checks'],4);self.assertEqual(d['candidate_rejections'],4);self.assertIn('whole-call recovery',d['candidate_validation_trigger'])
+
+# Original frame58 ray and source faces, before any FP32 world transform.
+O58=(-3.0320889949798584,.22509123384952545,-4.999989986419678)
+D58=(.736284077167511,.12921544909477234,.6642206907272339)
+WORLD58=((1.,0.,0.,-.7200000286102295),(0.,1.,0.,.04217768833041191),(0.,0.,1.,-3.))
+TRIANGLES58=(((-.08510367572307587,.5737223625183105,3.551475806322538e-17),(-.11301609128713608,.5681702494621277,-.028459250926971436),(-.1131523847579956,.5688554644584656,3.551475806322538e-17)),
+ ((-.08500116318464279,.5730313062667847,.028459250926971436),(-.08510367572307587,.5737223625183105,3.551475806322538e-17),(-.1131523847579956,.5688554644584656,3.551475806322538e-17)))
+def exact_time(triangle,origin,direction,world):
+ a,b,c=[tuple(sum(Fraction(row[i])*Fraction(p[i]) for i in range(3))+Fraction(row[3]) for row in world) for p in triangle]
+ e1,e2=sub(b,a),sub(c,a);s=sub(tuple(map(Fraction,origin)),a);d=tuple(map(Fraction,direction));return dot(e2,cross(s,e1))/dot(e1,cross(d,e2))
+class WholeShadowPrecisionHost(unittest.TestCase):
+ def test_true_submicrometre_order_and_beer_oracle(self):
+  a,b=[exact_time(t,O58,D58,WORLD58) for t in TRIANGLES58];chord=float(b-a)
+  self.assertGreater(chord,6e-7);self.assertLess(chord,6.4e-7)
+  self.assertLess(abs(chord-6.183050171e-7),1e-15)
+  self.assertGreater(math.exp(math.log(f32(.2))*chord/f32(1e-6)),.36)
+ def test_optional_precision_shape_and_legacy_dll_absence(self):
+  from types import SimpleNamespace
+  from phymeo_rendering.backends._native_dielectric import ResidentDielectricShadowPrecisionInfo,query_shadow_precision
+  self.assertEqual(ct.sizeof(ResidentDielectricShadowPrecisionInfo),64);self.assertEqual(ResidentDielectricShadowPrecisionInfo.attempts.offset,32)
+  self.assertIsNone(query_shadow_precision(SimpleNamespace(_dielectric_requested=True,_handle=1,_lib=object())))
+
 if __name__=='__main__':unittest.main()

@@ -177,7 +177,7 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
 }
 
 vec3 residentDielectricRadiance() {
-    if(PR_DIELECTRIC_ABI!=1u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
+    if(PR_DIELECTRIC_ABI!=2u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
     uint jitterState=dielectricHash(uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y)^dielectric.control.y);
     // Fixed deterministic micro-jitter avoids measure-zero sharp triangle edges.
     // RGB ray stays within +/-0.025 pixel; sensors retain the pixel-center ray.

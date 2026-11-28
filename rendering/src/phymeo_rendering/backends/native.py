@@ -1018,11 +1018,13 @@ class NativeBackend:
     FP64 interval candidate bundles require shaderFloat64. Their interval error
     model assumes binary64 scalar arithmetic; finite same-fragment probes record
     measured device/driver/compiler/bundle evidence, not a Vulkan-wide guarantee.
-    A single
-    same-ray retry applies only before a straight-shadow membership failure
-    when the original reported triangle is provably outside. This does not
-    replace hardware traversal or recover missing intersections. Explicit old
-    shader bundles retain legacy behavior and report no certification ABI.
+    A bounded recovery triggers before a straight-shadow membership failure.
+    It recomputes the entire original shadow call using ordered FP64 geometry
+    intervals and segment lengths, replacing speculative prefix throughput.
+    Per draw: at most4 recovered calls; per call:65536 triangles/64 hits.
+    Budget exhaustion or unresolved intervals reject publication. Main camera
+    reflection/refraction traversal stays hardware based. Explicit old
+    shader bundles retain their declared legacy or outside-only recovery behavior.
 
     dielectric_adaptive=True or DielectricAdaptiveSampling(...) is experimental:
     independent private pilot captures freeze a bounded production schedule;

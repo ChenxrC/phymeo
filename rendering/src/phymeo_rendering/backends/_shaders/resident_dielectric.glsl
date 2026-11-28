@@ -1,6 +1,6 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
-layout(constant_id=77) const uint PR_DIELECTRIC_ABI=1u;
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=2u;
 layout(constant_id=78) const uint PR_DIELECTRIC_NORMAL_ABI=1u;
 struct DielectricRecord { vec4 optical; vec4 attenuation; };
 layout(set=0,binding=16,std430) readonly buffer Dielectrics {
@@ -9,7 +9,8 @@ layout(set=0,binding=16,std430) readonly buffer Dielectrics {
     uvec4 initial[2]; // outer-to-inner instance slots; unused words UINT_MAX
     DielectricRecord records[];
 } dielectric;
-layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[18]; } dielectricStatus;
+struct DielectricPrecisionHit { dvec2 interval; double value; uvec2 identity; };
+layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[24]; DielectricPrecisionHit shadowHits[256]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
     // One bounded hardware atomic per event; no global CAS retry loop under
@@ -44,9 +45,9 @@ float dielectricFresnel(float ci,float ni,float nt,out float ct,out bool tir) {
     float rp=(t*ci-i*ct)/(t*ci+i*ct);
     return clamp(.5*(rs*rs+rp*rp),0.0,1.0);
 }
-bool dielectricBoundary(uint slot,vec3 D,vec3 face,uint stack[8],uint depth,
-                        out bool entering,out float ni,out float nt,out vec3 oriented) {
-    entering=dot(D,face)<0.0;oriented=entering?face:-face;
+bool dielectricBoundaryKnown(uint slot,vec3 face,bool entering,uint stack[8],uint depth,
+                             out float ni,out float nt,out vec3 oriented) {
+    oriented=entering?face:-face;
     ni=dielectricIor(stack,depth);
     DielectricRecord record=dielectric.records[slot];
     if(entering) {
@@ -62,6 +63,11 @@ bool dielectricBoundary(uint slot,vec3 D,vec3 face,uint stack[8],uint depth,
         }
     }
     return true;
+}
+bool dielectricBoundary(uint slot,vec3 D,vec3 face,uint stack[8],uint depth,
+                        out bool entering,out float ni,out float nt,out vec3 oriented){
+    entering=dot(D,face)<0.0;
+    return dielectricBoundaryKnown(slot,face,entering,stack,depth,ni,nt,oriented);
 }
 struct DielectricIntersection { uint slot,primitive; float distance; vec2 bary; vec3 P,face; };
 // Q02: bounded shading-normal optics, not curved geometry or silhouette repair.
@@ -211,7 +217,9 @@ vec3 dielectricOffset(vec3 P,vec3 face,vec3 D) {
 // It accounts for Fresnel losses and volume absorption; it does not bend light,
 // generate caustics or solve refracted emitter visibility.
 uint dielectricShadowStack[8];uint dielectricShadowDepth=0u;
+#include "resident_dielectric_shadow_precision.glsl"
 vec3 residentDielectricShadow(vec3 P,vec3 D,float maximum) {
+    const vec3 originalOrigin=P;const float originalMaximum=maximum;
     uint stack[8];uint depth=dielectricShadowDepth;
     for(uint i=0u;i<depth;++i)stack[i]=dielectricShadowStack[i];
     vec3 throughput=vec3(1.0);float remaining=maximum;
@@ -219,13 +227,10 @@ vec3 residentDielectricShadow(vec3 P,vec3 D,float maximum) {
     for(uint event=0u;event<64u;++event) {
         DielectricIntersection hit;
         bool found=dielectricClosestFiltered(P,D,remaining,hit,true,false,previousSlot,previousPrimitive,previousP,previousFace);
-        // One bounded precision retry, only BEFORE a membership failure and only
-        // after proving the reported triangle cannot intersect this exact ray.
-        // Reuse origin/direction/range; no nudging, stack edits or fatal clearing.
-        // Every candidate of that retry is certified; uncertain ones survive.
-        if(found&&dielectricEnabled(hit.slot)&&!dielectricMembership(hit.slot,D,hit.face,stack,depth)&&
-           dielectricCandidateReject(hit.slot,hit.primitive,P,D))
-            found=dielectricClosestFiltered(P,D,remaining,hit,true,false,previousSlot,previousPrimitive,previousP,previousFace,true);
+        // Recompute the ENTIRE original call, replacing speculative prefix
+        // throughput. Never resume from a rounded offset inside a short chord.
+        if(found&&dielectricEnabled(hit.slot)&&!dielectricMembership(hit.slot,D,hit.face,stack,depth))
+            return dielectricShadowPrecision(originalOrigin,D,originalMaximum,dielectricShadowStack,dielectricShadowDepth);
         if(!found) {
             if(depth!=0u)throughput*=dielectricAttenuation(stack[depth-1u],remaining);
             return throughput;

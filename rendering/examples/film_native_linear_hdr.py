@@ -119,8 +119,10 @@ def main():
     closed=owners[-1].diagnostics()['device']
     assert closed['validation_errors']==0 and closed['validation_warnings']==0
     assert all(closed[k]==0 for k in ('live_contexts','live_frames','live_resources'))
-    evidence=dict(scope='native opaque single-frame HDR; not liquid transport',native_frames=args.frames,
-                  native_fps=args.fps,encoded_fps=30,duration_s=args.frames/args.fps,
+    evidence=dict(scope='native opaque single-frame HDR; not liquid transport',camera_frames=args.frames,
+                  native_captures=args.frames*len(exposures),authored_fps=args.fps,
+                  sampling_note='authored_fps describes animation sampling, not measured render throughput',
+                  encoded_fps=30,duration_s=args.frames/args.fps,
                   elapsed_s=time.perf_counter()-start,device=device['device_name'],measurements=measurements,
                   validation_errors=closed['validation_errors'],validation_warnings=closed['validation_warnings'],
                   video=str(movie),preview=str(args.output/'native_hdr_preview.png'),

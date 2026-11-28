@@ -1,3 +1,4 @@
+layout(constant_id=80) const uint PR_DIELECTRIC_CAMERA_ABI=1u;
 // Included after the existing opaque terminal-light helpers.
 void dielectricSetShadow(uint stack[8],uint depth) {
     dielectricShadowDepth=depth;
@@ -62,14 +63,7 @@ vec3 dielectricEnvironment(vec3 D) {
     return residentEnvironmentEnabled()?textureLod(environmentCube,D.xzy,0.0).rgb:
         (studio.environment.w!=0.0?studio.environment.rgb:vec3(0.0));
 }
-vec3 residentDielectricRadiance() {
-    if(PR_DIELECTRIC_ABI!=1u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
-    uint jitterState=dielectricHash(uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y)^dielectric.control.y);
-    // Fixed deterministic micro-jitter avoids measure-zero sharp triangle edges.
-    // RGB ray stays within +/-0.025 pixel; sensors retain the pixel-center ray.
-    vec2 jitter=(vec2(dielectricRandom(jitterState),dielectricRandom(jitterState))-.5)*.05;
-    vec2 sensor=(gl_FragCoord.xy+jitter-u.intrinsics.zw)/u.intrinsics.xy;
-    vec3 D=transpose(mat3(u.view))*normalize(vec3(sensor.x,-sensor.y,-1.0));
+vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
     DielectricIntersection first;
     if(!dielectricClosest(u.camera.xyz,D,u.clipping.w/max(-(mat3(u.view)*D).z,1e-20),first,false,true)) {
         if(dielectric.control.x!=0u)dielectricFail(16u);
@@ -86,7 +80,7 @@ vec3 residentDielectricRadiance() {
     }
     vec3 result=vec3(0.0);
     uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
-    uint base=dielectricHash(pixel^dielectric.control.y);
+    uint base=dielectricHash(pixel^dielectric.control.y^(cameraIndex*0x632be59bu));
     for(uint sampleIndex=0u;sampleIndex<64u;++sampleIndex) {
         if(sampleIndex>=dielectric.limits.w)break;
         dielectricCount(1u,1u);
@@ -107,17 +101,23 @@ vec3 residentDielectricRadiance() {
             if(!dielectricBoundary(hit.slot,dir,hit.face,stack,depth,entering,ni,nt,normal))break;
             float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0);
             float f=dielectricFresnel(ci,ni,nt,ct,tir);
+            bool opticalNormals=(dielectric.control.w&256u)!=0u;
+            vec3 opticalR=vec3(0.0),opticalT=vec3(0.0),opticalN=normal;
+            if(opticalNormals) {
+                bool safe=dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);
+                if(!safe)dielectricCount(15u,1u);
+            }
             ++events;dielectricCount(3u,1u);atomicMax(dielectricStatus.words[13],events);
             float choice=events==1u?(float(sampleIndex)+dielectricRandom(random))/float(dielectric.limits.w):dielectricRandom(random);
             vec3 incoming=dir;
             // Float RNG endpoints must never transmit when the Fresnel limit is one.
             bool reflected=tir||f>=1.0||choice<f;
             if(reflected) {
-                dir=normalize(reflect(dir,normal));dielectricCount(4u,1u);
+                dir=opticalNormals?opticalR:normalize(reflect(dir,normal));dielectricCount(4u,1u);
                 if(tir)dielectricCount(6u,1u);
             } else {
                 float eta=ni/nt;
-                dir=normalize(eta*(dir+ci*normal)-ct*normal);
+                dir=opticalNormals?opticalT:normalize(eta*(dir+ci*normal)-ct*normal);
                 // Fresnel probabilities cancel the sampled reflection/transmission
                 // coefficients. eta^2 is the radiance-mode refraction Jacobian.
                 weight*=dielectric.records[hit.slot].optical.z*eta*eta;
@@ -151,4 +151,38 @@ vec3 residentDielectricRadiance() {
         }
     }
     return result/float(dielectric.limits.w);
+}
+
+vec3 residentDielectricRadiance() {
+    if(PR_DIELECTRIC_ABI!=1u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
+    uint jitterState=dielectricHash(uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y)^dielectric.control.y);
+    // Fixed deterministic micro-jitter avoids measure-zero sharp triangle edges.
+    // RGB ray stays within +/-0.025 pixel; sensors retain the pixel-center ray.
+    vec2 jitter=(vec2(dielectricRandom(jitterState),dielectricRandom(jitterState))-.5)*.05;
+    vec2 sensor=(gl_FragCoord.xy+jitter-u.intrinsics.zw)/u.intrinsics.xy;
+    vec3 D=transpose(mat3(u.view))*normalize(vec3(sensor.x,-sensor.y,-1.0));
+    return dielectricCameraRay(D,0u);
+}
+
+// Uniform box-filter pixel integral: distinct primary intersections in square
+// strata. Camera paths and Fresnel branches have independent dimensions/seeds.
+vec3 residentDielectricCameraRadiance() {
+    if(PR_DIELECTRIC_CAMERA_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
+    uint count=dielectric.control.w&255u;
+    uint columns=uint(sqrt(float(count)));
+    uint base=dielectricHash((uint(gl_FragCoord.x)^dielectricHash(uint(gl_FragCoord.y)))^dielectric.control.y);
+    vec3 mean=vec3(0.0);
+    for(uint i=0u;i<64u;++i) {
+        if(i>=count)break;
+        uint state=dielectricHash(base^(i*0x9e3779b9u));
+        state=dielectricHash(state);float x=(float(state>>9)+.5)/8388608.0;
+        state=dielectricHash(state);float y=(float(state>>9)+.5)/8388608.0;
+        vec2 offset=(vec2(i%columns,i/columns)+vec2(x,y))/float(columns)-.5;
+        offset=clamp(offset,vec2(-.49999997),vec2(.49999997));
+        vec2 sensor=(gl_FragCoord.xy+offset-u.intrinsics.zw)/u.intrinsics.xy;
+        vec3 D=transpose(mat3(u.view))*normalize(vec3(sensor.x,-sensor.y,-1.0));
+        vec3 radiance=dielectricCameraRay(D,i);
+        mean+=(radiance-mean)/float(i+1u);
+    }
+    return mean;
 }

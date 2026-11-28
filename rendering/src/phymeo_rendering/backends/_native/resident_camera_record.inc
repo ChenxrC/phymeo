@@ -114,6 +114,11 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
         vkCmdDrawIndexed(frame.commands, mesh.index_count, 1, mesh.first_index,
                          static_cast<int32_t>(mesh.first_vertex), slot);
     }
+    if(progressive_rgb&&c.dielectric_camera_info.camera_samples>1){
+        require(c.dielectric_state->camera&&c.dielectric_state->camera->pipeline,"camera reconstruction pipeline missing");
+        vkCmdBindPipeline(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,c.dielectric_state->camera->pipeline);
+        vkCmdDraw(frame.commands,3,1,0,0);
+    }
     vkCmdEndRenderPass(frame.commands);
     }
     if (msaa_color) msaa_record(c,frame,params);

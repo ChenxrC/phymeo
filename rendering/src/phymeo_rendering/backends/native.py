@@ -40,6 +40,7 @@ from ._native_reflection import reflection_declaration, configure_reflection
 from ._native_indirect import indirect_declaration, configure_indirect
 from ._native_progressive import configure_progressive
 from ._native_linear import configure_linear
+from ._native_dielectric_camera import validate_camera_options,configure_camera_quality
 from ._dielectric_clip import validate_dielectric_clipping
 from ._native_dielectric import (validate_options as validate_dielectric_options,
     validate_scene_declaration, pack_dielectrics, configure_dielectrics)
@@ -252,6 +253,10 @@ class _NativeDelegate:
         ):
             return False
         try:
+            if getattr(self, 'dielectric_info', None) and Channel.RGB in request.channels and self.dielectric_info.get('camera_samples',1)>1:
+                q=self.dielectric_info
+                budget=camera.width*camera.height*q['camera_samples']*(1+q['samples_per_pixel']*(q['max_events']+1))
+                if budget>2**32-1:return False
             _parameters(self.scene, request, self.triangles, self.exposure, lights=self.effective_lights)
         except (ValueError, OverflowError):
             return False
@@ -450,7 +455,7 @@ class _NativeDelegate:
             attachment_formats=["RGBA32F -> GPU display -> RGBA8_UNORM" if getattr(self.progressive_history,"single_frame",False) else "RGBA32F -> GPU mean -> RGBA8_UNORM" if self.progressive_history else "RGBA8_UNORM", "R32_SFLOAT", "R32_UINT", "R8_UINT"],
             last_passes=list(self.last_passes),
             last_request=self.last_request,
-            stage_execution=("raster pixel-center sensors + bounded smooth dielectric RGB ray paths + GPU HDR/display" if self.dielectric_info else "visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
+            stage_execution=(("raster pixel-center sensors + fullscreen stratified camera rays + independent bounded Fresnel paths + scene-linear HDR box mean + one GPU display conversion" if self.dielectric_info.get("camera_samples",1)>1 else "raster pixel-center sensors + bounded smooth dielectric RGB ray paths + GPU HDR/display") if self.dielectric_info else "visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
             lifecycle_counts="DLL-wide owned contexts, frames, and explicit Vulkan handles; pools own descriptor sets",
             path_trace=False,
             textures=self.textures is not None,
@@ -617,7 +622,7 @@ class NativeRenderSession(ValidatedRenderSession):
     def capture_device_poses_batch(self, exposure, requests) -> tuple[Capture, ...]:
         """Capture 1..16 ordered fixed or mounted views in one native submission.
 
-        Requests share the active world exposure and a combined budget of 4096²
+        Requests share the active world exposure and a combined budget of 4096**2
         pixels. View dimensions and channels may differ. The entire tuple is
         validated before publication, and each plane owns its immutable bytes.
         """
@@ -787,8 +792,11 @@ class NativeRenderSession(ValidatedRenderSession):
             return dict(width=width,height=height,format='RGBA32F_LE',
                         space='scene-linear-before-exposure',alpha='constant-one',
                         frame_key=asdict(history.key['frame_key']),time_s=history.key['time_s'],
-                        primary_visibility_samples=1,exposure=delegate.exposure,
+                        primary_visibility_samples=(delegate.dielectric_info.get('camera_samples',1) if delegate.dielectric_info else 1),
+                        sensor_visibility_samples=1,exposure=delegate.exposure,
                         dielectric_samples_per_pixel=(delegate.dielectric_info['samples_per_pixel'] if delegate.dielectric_info else None),
+                        camera_samples_per_pixel=(delegate.dielectric_info.get('camera_samples',1) if delegate.dielectric_info else 1),
+                        max_fresnel_paths_per_pixel=(delegate.dielectric_info.get('max_paths_per_pixel') if delegate.dielectric_info else None),
                         rgb_ray_jitter_px=(delegate.dielectric_info['rgb_ray_jitter_px'] if delegate.dielectric_info else 0.),
                         rgb_ray_sampling=(delegate.dielectric_info['rgb_ray_sampling'] if delegate.dielectric_info else 'pixel-center'),
                         sensor_visibility='pixel-center first geometric boundary',
@@ -882,8 +890,15 @@ class NativeBackend:
     It requires resident ray_query, linear_output, MSAA1, white base color,
     roughness zero and full transmission. It supports strict nested boundaries;
     initial water/glass camera media are explicit outer-to-inner instance IDs.
-    RGB rays have one fixed seed/pixel jitter within +/-0.025px; sensor depth/ID
-    remain pixel-center first geometry, not refracted-background labels. No rough
+    Default RGB uses one fixed seed/pixel micro-jitter within +/-0.025px.
+    dielectric_camera_samples=4/16/64 instead stratifies the complete pixel in a
+    fullscreen RGB pass, re-intersecting each camera ray and box-averaging linear
+    HDR before one display conversion. dielectric_samples independently controls
+    Fresnel paths; their product must be <=256. Resolution/events also have an
+    explicit uint32 optical-counter budget; no silent sample reduction.
+    dielectric_smooth_normals=True uses validated interpolated optical normals
+    with complete geometric-normal fallback. Sensor depth/ID/valid always remain
+    pixel-center first geometry, not refracted-background labels. No rough
     BTDF, thin wall, caustics, arbitrary overlap or automatic camera containment.
     Event limits and straight-ray shadow approximations are explicit diagnostics.
     display_transform='pbr-neutral' requires a declared resident display ABI;
@@ -915,6 +930,8 @@ class NativeBackend:
         dielectric_mode='none',
         dielectric_max_events=16,
         dielectric_samples=16,
+        dielectric_camera_samples=1,
+        dielectric_smooth_normals=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -978,6 +995,7 @@ class NativeBackend:
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
+        validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
         if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
                                           or progressive or indirect_mode!='none' or reflection_mode!='environment'
                                           or msaa_samples!=1 or shared_cuda_device is not None):
@@ -991,6 +1009,8 @@ class NativeBackend:
         self.dielectric_mode=dielectric_mode
         self.dielectric_max_events=dielectric_max_events
         self.dielectric_samples=dielectric_samples
+        self.dielectric_camera_samples=dielectric_camera_samples
+        self.dielectric_smooth_normals=dielectric_smooth_normals
         self.dielectric_seed=dielectric_seed
         self.dielectric_camera_media=dielectric_camera_media
         if type(progressive) is not bool:
@@ -1140,6 +1160,17 @@ class NativeBackend:
             indirect_info=configure_indirect(device,indirect)
             msaa_info = configure_msaa(device, self.msaa_samples)
             dielectric_info=(configure_dielectrics(device,dielectric_upload) if dielectric_upload else None)
+            if dielectric_info is not None:
+                configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals)
+                dielectric_info.update(camera_samples=self.dielectric_camera_samples,
+                    fresnel_samples_per_camera_ray=self.dielectric_samples,
+                    max_paths_per_pixel=self.dielectric_camera_samples*self.dielectric_samples,
+                    camera_path_product_limit=256,smooth_normals=self.dielectric_smooth_normals,
+                    reconstruction_filter='linear HDR box average' if self.dielectric_camera_samples>1 else 'legacy single camera ray',
+                    rgb_fullscreen=self.dielectric_camera_samples>1,
+                    rgb_ray_jitter_px=.5 if self.dielectric_camera_samples>1 else .025,
+                    rgb_ray_sampling='seeded jittered square pixel strata; each primary ray independently intersects current TLAS' if self.dielectric_camera_samples>1 else dielectric_info['rgb_ray_sampling'],
+                    normal_scope='validated interpolated optical Ns with geometric Ng stack/offset/filter and full Ng fallback' if self.dielectric_smooth_normals else 'geometric facet optical normals')
             progressive_history = (configure_linear(device) if self.linear_output else
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
             spatial_info = configure_spatial(device, self.spatial_filter)

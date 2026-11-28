@@ -24,7 +24,7 @@ _INFO_NAMES = (
     'fatal_flags','paths','ray_queries','boundary_events','reflections',
     'transmissions','tir','event_limit_terminations','opaque_hits',
     'environment_misses','shadow_queries','shadow_event_limit_terminations',
-    'stack_peak','event_peak','shadow_boundary_events','reserved1',
+    'stack_peak','event_peak','shadow_boundary_events','normal_fallbacks',
 )
 
 
@@ -163,6 +163,9 @@ def dielectric_info(value):
     result={name:int(getattr(value,name)) for name in _INFO_NAMES if not name.startswith('reserved')}
     result.update(
         status_scope='last attempted RGB optical draw, including rejected attempts; may include raster overdraw',
+        counters_valid=value.fatal_flags==0,
+        counter_overflow=bool(value.fatal_flags&32),
+        counter_overflow_policy='uint32 atomic overflow sets fatal bit32; all failed-draw counters are invalid and may have wrapped; rejected RGB/HDR are never published',
         event_budget='nonfatal truncation counters record finite-path energy loss',
         fatal_policy='stack/IOR/nonfinite/overflow/clipped-boundary failures reject publication',
     )

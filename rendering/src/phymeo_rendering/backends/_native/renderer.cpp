@@ -110,6 +110,8 @@ struct Context {
     SharedSlot shared_slot{};
     DeviceOutput device_output{};
     PrResidentDielectricInfo dielectric_info{};
+    PrResidentDielectricCameraInfo dielectric_camera_info{};
+    bool dielectric_normal_compatible=false;
     std::shared_ptr<DielectricState> dielectric_state;
     bool linear_output = false; // explicit single-frame scene-linear HDR shader
     bool surface_maps_compatible = false;
@@ -162,6 +164,7 @@ struct Context {
         texture_info.texture_abi_version=1;
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
+        dielectric_camera_info.camera_abi_version=1;dielectric_camera_info.camera_samples=1;
         progressive_info.progressive_abi_version=1;
         spatial_info.spatial_abi_version=1;
         settling_info.settling_abi_version=1;
@@ -344,6 +347,8 @@ struct Context {
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
         dielectric_info.shader_compatible=resident&&named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI");
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
+        dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
+        dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
         require(!linear_output || (!progressive_shader&&(!ray_query||dielectric_info.shader_compatible)&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
@@ -1464,6 +1469,14 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_dielectric_camera_abi_version(){return 1;}
+int pr_resident_set_dielectric_camera_quality(void* handle,uint32_t samples,uint32_t normals,const uint32_t* vertex,size_t vb,const uint32_t* fragment,size_t fb){
+    try{require(handle,"null camera quality context");dielectric_camera_setup(*static_cast<Context*>(handle),samples,normals,vertex,vb,fragment,fb);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_dielectric_camera_info(void* handle,PrResidentDielectricCameraInfo* output){
+    if(!handle||!output){last_error="null camera quality info";return -1;}*output=static_cast<Context*>(handle)->dielectric_camera_info;return 0;
+}
 uint32_t pr_resident_dielectric_abi_version(){return 1;}
 int pr_resident_set_dielectrics(void* handle,const PrResidentDielectric* records,size_t count,
                               uint32_t events,uint32_t samples,uint32_t seed,const uint32_t* camera,size_t depth){

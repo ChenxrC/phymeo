@@ -553,6 +553,8 @@ class ResidentDevice(NativeDevice):
             value=ResidentDielectricInfo()
             if self._dielectric_info_function(self._handle,ct.byref(value)):raise RuntimeError(self._error())
             self._dielectric_info=dielectric_info(value)
+        from ._native_dielectric_camera import query_camera_quality
+        result['resident_dielectric_camera_info']=query_camera_quality(self)
         result['resident_dielectric_info']=dict(self._dielectric_info) if self._dielectric_info is not None else None
         if getattr(self,'_indirect_info_function',None) is not None and self._handle:
             from ._native_indirect import ResidentIndirectInfo,indirect_info

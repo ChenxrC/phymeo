@@ -414,9 +414,20 @@ struct PrResidentDielectricInfo {
     uint32_t fatal_flags,paths,ray_queries,boundary_events;
     uint32_t reflections,transmissions,tir,event_limit_terminations;
     uint32_t opaque_hits,environment_misses,shadow_queries,shadow_event_limit_terminations;
-    uint32_t stack_peak,event_peak,shadow_boundary_events,reserved1,reserved[4];
+    uint32_t stack_peak,event_peak,shadow_boundary_events,normal_fallbacks,reserved[4];
 };
 static_assert(sizeof(PrResidentDielectricInfo)==128,"dielectric info ABI");
+// Optional camera-quality ABI1. Samples are independent primary rays, not
+// Fresnel branches. Pixel-center sensors remain unfiltered. filter_mode 1=box.
+struct PrResidentDielectricCameraInfo {
+    uint32_t camera_abi_version,supported,enabled,camera_samples;
+    uint32_t fresnel_samples,paths_per_pixel,smooth_normals,filter_mode;
+    uint64_t rgb_captures,nominal_camera_rays,nominal_fresnel_path_budget,maximum_ray_query_bound;
+};
+static_assert(sizeof(PrResidentDielectricCameraInfo)==64,"dielectric camera info ABI");
+PR_API uint32_t pr_resident_dielectric_camera_abi_version();
+PR_API int pr_resident_set_dielectric_camera_quality(void*,uint32_t,uint32_t,const uint32_t*,size_t,const uint32_t*,size_t);
+PR_API int pr_resident_dielectric_camera_info(void*,PrResidentDielectricCameraInfo*);
 PR_API uint32_t pr_resident_dielectric_abi_version();
 PR_API int pr_resident_set_dielectrics(void*,const PrResidentDielectric*,size_t,uint32_t,uint32_t,uint32_t,const uint32_t*,size_t);
 PR_API int pr_resident_dielectric_info(void*,PrResidentDielectricInfo*);

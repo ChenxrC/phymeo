@@ -1,8 +1,18 @@
 // Optional smooth-dielectric transport resources, separate from opaque ABI.
+struct DielectricCameraState {
+    Context& c;VkShaderModule vertex{},fragment{};VkPipeline pipeline{};
+    explicit DielectricCameraState(Context& owner):c(owner){}
+    ~DielectricCameraState(){
+        release(pipeline,[&](auto h){vkDestroyPipeline(c.device,h,nullptr);});
+        release(fragment,[&](auto h){vkDestroyShaderModule(c.device,h,nullptr);});
+        release(vertex,[&](auto h){vkDestroyShaderModule(c.device,h,nullptr);});
+    }
+};
 struct DielectricState {
     Context& c;Buffer records{},status{};size_t bytes{};
+    std::unique_ptr<DielectricCameraState> camera;
     explicit DielectricState(Context& owner):c(owner){}
-    ~DielectricState(){for(auto* buffer:{&records,&status}){
+    ~DielectricState(){camera.reset();for(auto* buffer:{&records,&status}){
         release(buffer->handle,[&](auto h){vkDestroyBuffer(c.device,h,nullptr);});
         c.free_memory(buffer->memory,buffer->allocation);
     }}
@@ -36,7 +46,7 @@ void dielectric_setup(Context& c,const PrResidentDielectric* records,size_t coun
     }
     std::vector<uint8_t> payload(bytes);auto* header=reinterpret_cast<uint32_t*>(payload.data());
     header[0]=1;header[1]=static_cast<uint32_t>(count);header[2]=max_events;header[3]=samples;
-    header[4]=static_cast<uint32_t>(depth);header[5]=seed;header[6]=64;
+    header[4]=static_cast<uint32_t>(depth);header[5]=seed;header[6]=64;header[7]=1;
     for(uint32_t i=0;i<8;++i)header[8+i]=i<depth?camera[i]:UINT32_MAX;
     if(count)std::memcpy(payload.data()+64,records,count*sizeof(*records));
     auto state=std::make_shared<DielectricState>(c);state->bytes=bytes;

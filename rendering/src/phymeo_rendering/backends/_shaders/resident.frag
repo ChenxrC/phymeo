@@ -29,6 +29,7 @@ layout(set=0,binding=1,std140) uniform Parameters {
     uvec4 counts;
     vec4 options;
 } u;
+#ifndef PR_DIELECTRIC_CAMERA_PASS
 layout(location=0) in vec3 worldPosition;
 layout(location=1) in vec3 worldNormal;
 layout(location=2) in vec3 baseColor;
@@ -36,6 +37,9 @@ layout(location=3) in vec2 metalRough;
 layout(location=4) flat in uvec2 ids;
 layout(location=5) in vec2 meshUV;
 layout(location=6) flat in uint textureSlot;
+#else
+vec3 worldPosition,worldNormal,baseColor;vec2 metalRough,meshUV;uvec2 ids;uint textureSlot;
+#endif
 layout(set=0,binding=9) uniform sampler2DArray baseColorTextures;
 layout(set=0,binding=10,std430) readonly buffer TextureMetadata { uint words[]; } textureData;
 layout(location=0) out vec4 rgb;
@@ -173,12 +177,16 @@ vec3 encodeSRGB(vec3 linearColor) {
     return mix(12.92*x, 1.055*pow(x, vec3(1.0/2.4))-0.055,
                greaterThan(x, vec3(0.0031308)));
 }
+#ifdef PR_DIELECTRIC_CAMERA_PASS
+void main(){rgb=vec4(residentDielectricCameraRadiance(),1.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
+#else
 void main() {
     forwardDepth = -(u.view*vec4(worldPosition, 1.0)).z;
     instanceId = ids.x;
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
-    rgb=vec4(u.counts.z!=0u?residentDielectricRadiance():vec3(0.0),1.0);
+    if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
+    rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u?residentDielectricRadiance():vec3(0.0),1.0);
     return;
 #endif
     vec3 color = vec3(0.0);
@@ -287,3 +295,5 @@ void main() {
     rgb = vec4(encodeSRGB(residentDisplayLinear(color*u.options.x,u.options.z)), 1.0);
 #endif
 }
+
+#endif

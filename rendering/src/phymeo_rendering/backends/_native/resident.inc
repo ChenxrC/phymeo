@@ -120,6 +120,7 @@ struct ResidentState {
 };
 
 #include "resident_dielectric.inc"
+#include "resident_dielectric_camera.inc"
 
 void record_shared_ray_update(Context&,ResidentState&,VkCommandBuffer);
 #include "resident_shared.inc"
@@ -822,6 +823,7 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     require(!c.progressive_info.shader_compatible||c.progressive_info.enabled,"progressive shader requires setup");
     const bool progressive_rgb=c.progressive_info.enabled&&params.counts[2]!=0;
     require(!progressive_rgb||c.progressive_state->armed,"progressive RGB capture requires explicit history begin");
+    if(progressive_rgb&&c.dielectric_info.enabled)dielectric_camera_admit(c,width,height);
     const bool msaa_color=c.msaa_info.requested_samples==4 && params.counts[2]!=0;
     const bool center_pass=!msaa_color || (channel_mask&14u)!=0;
     std::vector<GpuTransform> transforms;
@@ -876,6 +878,8 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
         const size_t offset=progressive_status_offset+4;
         std::memcpy(&c.dielectric_info.fatal_flags,static_cast<const uint8_t*>(frame.readback_mapping)+offset,64);
         ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=64;
+        if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
+            ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}
         require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient or counter overflow; no publication");
         c.telemetry.readback_bytes+=64;c.readback_info.copied_bytes+=64;
     }

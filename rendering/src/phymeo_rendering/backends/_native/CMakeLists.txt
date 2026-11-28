@@ -381,6 +381,40 @@ foreach(normal plain normal)
   endforeach()
 endforeach()
 
+
+# Fullscreen RGB-only camera reconstruction uses the same scene, optical and
+# normal shaders; camera rays cover the entire pixel, including center misses.
+foreach(normal plain normal)
+  set(prefix resident_rayquery)
+  set(normal_options "")
+  if(normal STREQUAL "normal")
+    set(prefix resident_rayquery_normal)
+    set(normal_options -DPR_RESIDENT_NORMAL_MAPS=1)
+  endif()
+  foreach(grid 2 4 8)
+    set(suffix "")
+    if(NOT grid EQUAL 2)
+      set(suffix "_area${grid}")
+    endif()
+    set(output "${CMAKE_BINARY_DIR}/${prefix}_dielectric_camera${suffix}.frag.spv")
+    add_custom_command(OUTPUT "${output}"
+      COMMAND "${GLSLANG_VALIDATOR}" -V --target-env vulkan1.2 --glsl-version 460
+        -DPR_RESIDENT_RAY_QUERY=1 -DPR_RESIDENT_LINEAR=1 -DPR_RESIDENT_DIELECTRIC=1 -DPR_DIELECTRIC_CAMERA_PASS=1
+        ${normal_options} -DPR_STUDIO_AREA_GRID=${grid}
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident.frag" -o "${output}"
+      DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident.frag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_dielectric_transport.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_rayquery.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_reflection.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_studio.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_normal.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_environment.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_display.glsl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../_shaders/resident_msaa.glsl" VERBATIM)
+    list(APPEND shader_outputs "${output}")
+  endforeach()
+endforeach()
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/native_shader_manifest.txt"
   CONTENT "$<JOIN:${shader_outputs},\n>\n")
 add_custom_target(native_shaders ALL DEPENDS ${shader_outputs})

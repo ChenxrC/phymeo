@@ -49,3 +49,15 @@ read_sampling_stats提供逐像素实际生产count、冻结目标、pilot矩、
 root复跑native345项：258执行通过、87按GPU/SDK条件跳过；新Q04五项GPU和B1/Q03/Q05原27项设备回归均通过，后者启用SyncVal，另有混合active/skip同步验证。实际validation0错误/警告，关闭资源归零。详细源码/91个二进制文件hash与日志在quality_b2/q04-manifest.json。
 
 最终DLL为dc56701ec4808f9c87cdef9d1bc99d7f8fd0e7976d5702000aecb08c47c9a482。manifest按其newline算法计算组合ffe1486b417aa65c97dc52d0b3bf2c30a9ac0323a4f01ef0fc186e758e308ef2；采集入口native_product_identity按既有JSON算法计算abc8d1ff4aec8e29f54111d1f949835feeda6723151648cd211f2b0d7a32c683。二者算法不同，逐91文件hash核验一致；正式run均保留JSON算法身份。固定frame0/seed0的raw/mean及两份guide完整缓冲与Q05小试逐位一致，仅作为该曝光的兼容证明。
+
+## 静态保细节修正与Q04质量结果
+
+全强度OIDN的20个显式数字gate虽然通过，但折射棋盘的ensemble RMSE/gradient相对原生mean增加约21%/23%，不透明斜边带coverage误差从.00349升至.02482，因此未作为最终画质配置。原始全强度数据完整保留在quality_b2/final。
+
+在相同真实HDR与完整OIDN输出上评估全图统一0/.1/.25/.5/1强度，未改变物理采样、参考、ROI或原有门槛，并增加细节RMSE/gradient相对mean增幅不超过1%的保护。选择最高满足该保护的非零值0.1，所有像素使用同一曝光前FP32权重。该配置高光std比单批下降65.29%，细节对比保留99.9556%，RMSE/gradient相对mean增幅仅.168%/.109%，控制轮廓位移最大.01996px。它是明确标注的OIDN全图强度混合，不是full-strength OIDN，也不按ROI局部修图。
+
+公共API/CLI强度参数在74d9dea62972accb088bd0811e83553c9bd84fb7，派生与完整性守卫在7795f8550ccab1375543e2f6c0707e6093846ee2。默认strength1保持既有行为；最终影片显式使用0.1。四个代表全图经真实OIDN API重新推理后，与CPU派生逐位一致。派生静态0新GPU，复用原2304子采集，保留源ROI/原始guide/reference的不可变路径/hash。root再次运行完整分析的20gate全true；每场景/种子必须使用同一全局参数，缺失或篡改像素/ROI拒绝。完整300输出帧仍需独立新采2400子帧后验收。
+
+Q04冻结近似等query成本实验未通过质量门槛，保持默认关闭。adaptive总查询7,922,299，uniform7,845,723，前者多.976%；全场/球内/边带的pooled RGB RMSE比分别1.267/1.262/1.495，亮度仍符合3%。24会话fatal/validation/资源均正常。这是质量分配失败，不是光学或同步失败，不能作为本批影片配置。
+
+成本审计发现99.87%像素分配到最小目标，探索后平均有效生产7.006批，独立pilot占36.0%查询预算，均匀对照有11批有效生产样本。后续优先区分误差阈值停采与固定总预算分配，减少pilot弃样开销或改进预算策略；保持本次失败数据，并在新策略执行前预声明原场景及独立场景的比较方式。不能事后挑seed、改原门槛或把省camera射线当作同成本画质通过。

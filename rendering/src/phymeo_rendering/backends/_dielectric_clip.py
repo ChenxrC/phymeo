@@ -21,6 +21,7 @@ emulator. It never changes the scene, frame, GPU state or input buffers.
 """
 
 import ctypes as ct
+from itertools import product
 import math
 
 from . import UnsupportedRequestError
@@ -74,6 +75,41 @@ def _clip_side(polygon, plane, expansion):
     return result
 
 
+def _safe_depth_box(mesh, matrix, view, near, far):
+    """Accept-only broad phase; ambiguity and synthetic-corner overflow fall back.
+
+    The exact world/view composition is affine, so its depth extrema occur at
+    local AABB corners. Rounded FP32 corner/vertex transforms may differ from
+    that affine result. A global dot-product error bound covers every point in
+    the box, rather than assuming the error at a depth-extreme corner is largest.
+    Four such bounds cover rounded corner extrema, interior vertex error and the
+    detailed path's own admission margin. No AABB result ever rejects geometry.
+    """
+    try:
+        bounds = tuple((_f32(min(p[axis] for p in mesh.positions)),
+                        _f32(max(p[axis] for p in mesh.positions))) for axis in range(3))
+        local_magnitude = tuple(max(abs(low),abs(high)) for low,high in bounds) + (1.,)
+        world_error = tuple(_ROUND_GUARD * math.fsum(
+            abs(matrix[4*c+r]) * local_magnitude[c] for c in range(4)) for r in range(4))
+        depths, world_magnitude = [], [0.,0.,0.,0.]
+        for corner in product(*bounds):
+            world, error = _matvec(matrix, corner+(1.,))
+            point, _ = _matvec(view, world, error)
+            depths.append(-point[2])
+            for axis in range(4):
+                world_magnitude[axis] = max(world_magnitude[axis],abs(world[axis])+world_error[axis])
+        depth_error = (_ROUND_GUARD * math.fsum(abs(view[4*c+2])*world_magnitude[c] for c in range(4))
+                       + math.fsum(abs(view[4*c+2])*world_error[c] for c in range(4)))
+        low,high = min(depths)-4*depth_error,max(depths)+4*depth_error
+        depth_scale = max(abs(low),abs(high))
+        return (low > near + _ROUND_GUARD * max(depth_scale,abs(near))
+                and high < far - _ROUND_GUARD * max(depth_scale,abs(far)))
+    except UnsupportedRequestError:
+        # A synthetic corner may overflow even though every actual mesh vertex
+        # is representable. Only the existing detailed path may reject it.
+        return False
+
+
 def validate_dielectric_clipping(scene, decoded, instance_matrices, parameters, *, camera_media=()) -> None:
     """Reject unrepresentable primary near/far dielectric boundary clipping.
 
@@ -87,6 +123,10 @@ def validate_dielectric_clipping(scene, decoded, instance_matrices, parameters, 
     are side/behind-camera polygons. Crossing/touching far is rejected. Seeded
     instances require every vertex at forward depth < far, with a roundoff margin.
     No automatic inside/outside test or stack repair is performed.
+
+    An accept-only AABB broad phase skips vertex/triangle work when the entire
+    transformed box is strictly within the guarded near/far interval. Otherwise
+    the original detailed side-polygon path runs, including for underwater boxes.
     """
     materials = {m.id: m for m in scene.materials}
     bound = [(slot, instance) for slot, instance in enumerate(scene.instances)
@@ -109,6 +149,8 @@ def validate_dielectric_clipping(scene, decoded, instance_matrices, parameters, 
     for slot, instance in bound:
         mesh = decoded[instance.mesh_id]
         matrix = tuple(_f32(x) for x in instance_matrices[16*slot:16*(slot+1)])
+        if _safe_depth_box(mesh,matrix,view,near,far):
+            continue
         points, errors = [], []
         for position in mesh.positions:
             vertex = tuple(_f32(c) for c in position) + (1.,)

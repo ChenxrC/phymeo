@@ -5,10 +5,13 @@ separately before this per-frame check; the underwater fixture is a full box.
 """
 import ctypes as ct
 from dataclasses import replace
+import math
 import unittest
+from unittest.mock import patch
 
 from phymeo_rendering.assets import DielectricMaterial, Material, Mesh
 from phymeo_rendering.backends import UnsupportedRequestError
+from phymeo_rendering.backends import _dielectric_clip as clipping
 from phymeo_rendering.backends._dielectric_clip import validate_dielectric_clipping
 from phymeo_rendering.backends._native_device import Parameters, validate_parameters
 from phymeo_rendering.mesh_data import TriangleMesh
@@ -51,6 +54,30 @@ def box_fixture(*, front=1., back=1., width=1.):
     faces = ((0,2,1),(0,3,2),(4,5,6),(4,6,7),(0,1,5),(0,5,4),
              (3,7,6),(3,6,2),(0,4,7),(0,7,3),(1,2,6),(1,6,5))
     return fixture(points,faces=faces)
+
+
+def sphere_fixture(*, radius=.58, segments=48, rings=24):
+    points = [(0.,0.,radius)]
+    for i in range(1,rings):
+        theta = math.pi*i/rings
+        points.extend((radius*math.sin(theta)*math.cos(2*math.pi*j/segments),
+                       radius*math.sin(theta)*math.sin(2*math.pi*j/segments),
+                       radius*math.cos(theta)) for j in range(segments))
+    south = len(points);points.append((0.,0.,-radius))
+    faces = [(0,1+j,1+(j+1)%segments) for j in range(segments)]
+    for i in range(rings-2):
+        a,b = 1+i*segments,1+(i+1)*segments
+        for j in range(segments):
+            k = (j+1)%segments
+            faces.extend(((a+j,b+j,b+k),(a+j,b+k,a+k)))
+    a = 1+(rings-2)*segments
+    faces.extend((a+j,south,a+(j+1)%segments) for j in range(segments))
+    return fixture(points,faces=faces)
+
+
+def rigid(angle, translation):
+    c,s = math.cos(angle),math.sin(angle)
+    return (c,0.,-s,0., 0.,1.,0.,0., s,0.,c,0., *translation,1.)
 
 
 class DielectricClipTests(unittest.TestCase):
@@ -187,6 +214,45 @@ class DielectricClipTests(unittest.TestCase):
         bad = list(IDENTITY);bad[14]=float('inf')
         with self.assertRaisesRegex(UnsupportedRequestError,'FP32'):
             self.admit((scene,decoded),world=bad)
+
+    def test_safe_detailed_sphere_uses_bounded_corner_work_without_polygon_clipping(self):
+        data = sphere_fixture()
+        world = rigid(.37,(-.72,.1,-3.))
+        with patch.object(clipping,'_matvec',wraps=clipping._matvec) as transform:
+            with patch.object(clipping,'_clip_side',side_effect=AssertionError('unexpected detailed clipping')):
+                self.assertIsNone(self.admit(data,world=world,params=parameters(far=20.)))
+        # Work depends on eight bounds corners, not the sphere's 1106 vertices.
+        self.assertLess(transform.call_count,len(data[1]['mesh'].positions)//10)
+
+    def test_fast_and_detailed_agree_for_rotated_translated_closed_sphere_and_box(self):
+        for data in (sphere_fixture(),box_fixture()):
+            for angle,translation in ((0.,(-.72,0.,-3.)),(.37,(.72,.2,-5.)),(1.4,(2.,-.5,-7.))):
+                for camera in (IDENTITY,rigid(-.17,(.1,-.2,.3))):
+                    with self.subTest(vertices=len(data[1]['mesh'].positions),angle=angle,camera=camera):
+                        params = parameters(far=20.,view=camera)
+                        world = rigid(angle,translation)
+                        self.assertIsNone(self.admit(data,world=world,params=params))
+                        with patch.object(clipping,'_safe_depth_box',return_value=False):
+                            self.assertIsNone(self.admit(data,world=world,params=params))
+
+    def test_unsafe_aabb_does_not_reject_underwater_or_secondary_sidewall(self):
+        for data,params,seed in ((box_fixture(),parameters(),(7,)),
+                                (fixture(((1.,-1.,1.),(1.,1.,1.),(1.,0.,-3.))),parameters(far=4.),())):
+            with patch.object(clipping,'_clip_side',wraps=clipping._clip_side) as polygons:
+                self.assertIsNone(self.admit(data,params=params,camera_media=seed))
+            self.assertGreater(polygons.call_count,0)
+
+    def test_synthetic_aabb_corner_overflow_falls_back_instead_of_rejecting(self):
+        # x=y=3e38 is only an AABB corner; the actual triangle never contains it.
+        # A 45-degree rotation overflows that synthetic sum but actual vertices
+        # have finite FP32 transforms. The optimization must defer to detail.
+        data = fixture(((3e38,0.,-1.),(0.,3e38,-1.),(0.,0.,-1.)))
+        c = math.sqrt(.5)
+        world = (c,c,0.,0., -c,c,0.,0., 0.,0.,1.,0., 0.,0.,0.,1.)
+        params = parameters();params.intrinsics[:]=(1.,1.,50.,50.)
+        with patch.object(clipping,'_clip_side',wraps=clipping._clip_side) as polygons:
+            self.assertIsNone(self.admit(data,world=world,params=params))
+        self.assertGreater(polygons.call_count,0)
 
 
 if __name__ == '__main__':

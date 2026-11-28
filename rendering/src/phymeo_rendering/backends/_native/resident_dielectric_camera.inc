@@ -24,6 +24,8 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
                 "camera fullscreen reflection-origin bundle mismatch");
         require(!normals||named_shader_marker(fragment,fragment_bytes,78,"PR_DIELECTRIC_NORMAL_ABI"),
                 "camera fullscreen optical-normal ABI unavailable");
+        require(c.dielectric_guides_compatible==named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI"),
+                "camera fullscreen guide bundle mismatch");
         camera=std::make_unique<DielectricCameraState>(c);
         VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         module.codeSize=vertex_bytes;module.pCode=vertex;
@@ -55,6 +57,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         if(temporary){camera->pipeline=temporary;++live_resources;}check(result,"dielectric camera fullscreen pipeline");
     } else require(vertex_bytes==0&&fragment_bytes==0,"single camera sample must not upload a fullscreen shader");
     c.dielectric_camera_accumulation_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
+    c.dielectric_guides_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI");
     const uint32_t word=samples|(normals<<8)|(fullscreen?512u:0u);
     void* mapping{};check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,VK_WHOLE_SIZE,0,&mapping),"camera quality map");
     std::memcpy(static_cast<uint8_t*>(mapping)+28,&word,4);vkUnmapMemory(c.device,c.dielectric_state->records.memory);

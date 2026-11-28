@@ -42,6 +42,7 @@ from ._native_progressive import configure_progressive
 from ._native_linear import configure_linear
 from ._native_dielectric_camera import validate_camera_options,configure_camera_quality
 from ._native_dielectric_accumulation import validate_accumulation_option,configure_accumulation
+from ._native_dielectric_guides import validate_guides_options,configure_guides,read_guides
 from ._dielectric_clip import validate_dielectric_clipping
 from ._native_dielectric import (validate_options as validate_dielectric_options,
     validate_scene_declaration, pack_dielectrics, configure_dielectrics)
@@ -211,8 +212,18 @@ def _environment_sampling_diagnostics(device_info, indirect, progressive):
     )
 
 
+def _linear_exposure_metadata(history,dielectric=None):
+    key=history.key
+    exposure=key.get('exposure',(key.get('frame_key'),key.get('time_s')))
+    dielectric=dielectric or {}
+    return dict(frame_key=asdict(exposure[0]) if exposure[0] is not None else None,time_s=exposure[1],
+        batch_index=history.batches-1,rgb_history_batches=history.batches,
+        camera_samples_per_batch=getattr(history,'camera_samples',dielectric.get('camera_samples')),
+        fresnel_samples_per_camera=getattr(history,'fresnel_samples',dielectric.get('samples_per_pixel')))
+
+
 class _NativeDelegate:
-    def __init__(self, scene, meshes, device, exposure, *, resident=False, studio=None, textures=None, environment=None, shadow_mode='software', area_light_grid=2, secondary_area_light_grid=None, display_info=None, msaa_info=None, normal_info=None, reflection_info=None, indirect_info=None, progressive_history=None, spatial_info=None, dielectric_info=None):
+    def __init__(self, scene, meshes, device, exposure, *, resident=False, studio=None, textures=None, environment=None, shadow_mode='software', area_light_grid=2, secondary_area_light_grid=None, display_info=None, msaa_info=None, normal_info=None, reflection_info=None, indirect_info=None, progressive_history=None, spatial_info=None, dielectric_info=None, guides_enabled=False):
         self.scene, self.meshes, self.device, self.exposure = scene, meshes, device, exposure
         self.display_info = display_info or {'display_transform':'clip', 'display_transform_abi':None}
         self.resident = resident
@@ -223,6 +234,7 @@ class _NativeDelegate:
         self.reflection_info = deepcopy(reflection_info)
         self.indirect_info = deepcopy(indirect_info)
         self.dielectric_info = dielectric_info
+        self.guides_enabled = guides_enabled
         self.progressive_history = progressive_history
         self.spatial_info = spatial_info
         self._progressive_pending_publication = None
@@ -457,7 +469,7 @@ class _NativeDelegate:
             attachment_formats=["RGBA32F -> GPU display -> RGBA8_UNORM" if getattr(self.progressive_history,"single_frame",False) else "RGBA32F -> GPU mean -> RGBA8_UNORM" if self.progressive_history else "RGBA8_UNORM", "R32_SFLOAT", "R32_UINT", "R8_UINT"],
             last_passes=list(self.last_passes),
             last_request=self.last_request,
-            stage_execution=(("raster pixel-center sensors + fullscreen stratified camera rays + independent bounded Fresnel paths + scene-linear HDR box mean + one GPU display conversion" if self.dielectric_info.get("camera_samples",1)>1 else "raster pixel-center sensors + bounded smooth dielectric RGB ray paths + GPU HDR/display") if self.dielectric_info else "visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
+            stage_execution=(("raster pixel-center sensors + fullscreen stratified camera rays + independent bounded Fresnel paths + scene-linear HDR box mean + one GPU display conversion" if self.dielectric_info.get("rgb_fullscreen",False) else "raster pixel-center sensors + bounded smooth dielectric RGB ray paths + GPU HDR/display") if self.dielectric_info else "visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
             lifecycle_counts="DLL-wide owned contexts, frames, and explicit Vulkan handles; pools own descriptor sets",
             path_trace=False,
             textures=self.textures is not None,
@@ -696,7 +708,8 @@ class NativeRenderSession(ValidatedRenderSession):
                     settling_info = query_settling(self._delegate.device)
             except BaseException:
                 if (getattr(self._delegate, "_progressive_pending_publication", None) is not None or
-                        getattr(getattr(self._delegate,"progressive_history",None),"dielectric_accumulation",False)):
+                        getattr(getattr(self._delegate,"progressive_history",None),"dielectric_accumulation",False) or
+                        getattr(self._delegate,"guides_enabled",False)):
                     device = self._delegate.device
                     device._progressive_reset(device._handle)
                     self._delegate.progressive_history.reset('failed_capture')
@@ -759,7 +772,7 @@ class NativeRenderSession(ValidatedRenderSession):
                 values = (*[x / length for x in light.direction], *light.illuminance)
                 if any(not math.isfinite(ct.c_float(x).value) for x in values):
                     raise ValueError('directional light is not finite in FP32')
-            if (getattr(self._delegate.progressive_history,'dielectric_accumulation',False)
+            if ((getattr(self._delegate.progressive_history,'dielectric_accumulation',False) or self._delegate.guides_enabled)
                     and lights!=self._delegate.effective_lights):
                 if self._delegate.device._progressive_reset(self._delegate.device._handle):
                     raise RuntimeError(self._delegate.device._error())
@@ -799,7 +812,6 @@ class NativeRenderSession(ValidatedRenderSession):
                 raise RuntimeError(delegate.device._error())
             return dict(width=width,height=height,format='RGBA32F_LE',
                         space='scene-linear-before-exposure',alpha='constant-one',
-                        frame_key=asdict(history.key['frame_key']),time_s=history.key['time_s'],
                         primary_visibility_samples=(delegate.dielectric_info.get('camera_samples',1) if delegate.dielectric_info else 1),
                         sensor_visibility_samples=1,exposure=delegate.exposure,
                         dielectric_samples_per_pixel=(delegate.dielectric_info['samples_per_pixel'] if delegate.dielectric_info else None),
@@ -808,7 +820,23 @@ class NativeRenderSession(ValidatedRenderSession):
                         rgb_ray_jitter_px=(delegate.dielectric_info['rgb_ray_jitter_px'] if delegate.dielectric_info else 0.),
                         rgb_ray_sampling=(delegate.dielectric_info['rgb_ray_sampling'] if delegate.dielectric_info else 'pixel-center'),
                         sensor_visibility='pixel-center first geometric boundary',
-                        data=bytes(output))
+                        data=bytes(output),**_linear_exposure_metadata(history,delegate.dielectric_info))
+
+    def read_denoising_guides(self,*,accumulated=True):
+        """Read noisy terminal guides matching the accepted RGB raw/mean history.
+
+        The guides identify opaque terminals after dielectric events, not the
+        unchanged first-boundary sensor IDs. Mean normals remain unnormalized.
+        """
+        with self._lock:
+            self._check_open();delegate=self._delegate;history=delegate.progressive_history
+            if not delegate.guides_enabled or history is None or not history.batches or history.key is None:
+                raise UnsupportedRequestError('read_denoising_guides requires matching accepted RGB history and dielectric_guides=True')
+            result=read_guides(delegate.device,accumulated=accumulated)
+            if result['rgb_history_batches']!=history.batches or (result['width'],result['height'])!=history.key['extent']:
+                raise RuntimeError('native denoising guides do not match the accepted RGB history')
+            result.update(_linear_exposure_metadata(history,delegate.dielectric_info))
+            return result
 
     def read_linear_batch(self):
         """Copy the latest independent dielectric RGB batch, before exposure.
@@ -824,9 +852,10 @@ class NativeRenderSession(ValidatedRenderSession):
             if delegate.device._dielectric_batch_read(delegate.device._handle,output,ct.sizeof(output)):
                 raise RuntimeError(delegate.device._error())
             return dict(width=width,height=height,format='RGBA32F_LE',space='scene-linear-before-exposure',
-                source='single independent dielectric batch',batch_index=history.batches-1,
-                camera_samples_per_pixel=history.camera_samples,fresnel_samples_per_camera=history.fresnel_samples,
-                sensor_visibility='pixel-center first geometric boundary',alpha='one, not opacity/coverage',data=bytes(output))
+                source='single independent dielectric batch',batches=1,
+                camera_samples_per_pixel=history.camera_samples,
+                sensor_visibility='pixel-center first geometric boundary',alpha='one, not opacity/coverage',data=bytes(output),
+                **_linear_exposure_metadata(history,delegate.dielectric_info))
 
     def read_linear_mean(self):
         """Read the current GPU mean without a new exposure or sample batch."""
@@ -844,7 +873,8 @@ class NativeRenderSession(ValidatedRenderSession):
                         primary_samples_per_pixel=(history.camera_samples if getattr(history,'dielectric_accumulation',False) else 16) * history.batches,
                         source='scene-linear accumulated mean',
                         nominal_fresnel_path_budget_per_pixel=(history.camera_samples*history.fresnel_samples*history.batches if getattr(history,'dielectric_accumulation',False) else None),
-                        format='RGBA32F_LE', space='scene-linear-before-exposure', data=bytes(output))
+                        format='RGBA32F_LE', space='scene-linear-before-exposure', data=bytes(output),
+                        **_linear_exposure_metadata(history,delegate.dielectric_info))
 
 class NativeBackend:
     """Open one real Vulkan raster session; unsupported paths never fall back.
@@ -936,6 +966,10 @@ class NativeBackend:
     only changes reset. Repeat the same exposure to accumulate up to4096 batches.
     Failed captures discard history; reset_accumulation repeats batch zero.
     There is no motion reprojection or averaging across distinct movie frames.
+    dielectric_guides=True adds optional noisy terminal albedo/world-normal/path
+    guides with exactly the RGB camera/Fresnel/batch weights. Read with
+    read_denoising_guides(accumulated=False/True); cleanAux is explicitly false.
+    It requires a fullscreen RGB pass (camera_samples>1 or accumulation).
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
     """
@@ -968,6 +1002,7 @@ class NativeBackend:
         dielectric_camera_samples=1,
         dielectric_smooth_normals=False,
         dielectric_accumulation=False,
+        dielectric_guides=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -1033,6 +1068,7 @@ class NativeBackend:
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
         validate_accumulation_option(dielectric_accumulation,dielectric_mode)
+        validate_guides_options(dielectric_guides,mode=dielectric_mode,camera_samples=dielectric_camera_samples,accumulation=dielectric_accumulation)
         if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
                                           or progressive or indirect_mode!='none' or reflection_mode!='environment'
                                           or msaa_samples!=1 or shared_cuda_device is not None):
@@ -1049,6 +1085,7 @@ class NativeBackend:
         self.dielectric_camera_samples=dielectric_camera_samples
         self.dielectric_smooth_normals=dielectric_smooth_normals
         self.dielectric_accumulation=dielectric_accumulation
+        self.dielectric_guides=dielectric_guides
         self.dielectric_seed=dielectric_seed
         self.dielectric_camera_media=dielectric_camera_media
         if type(progressive) is not bool:
@@ -1214,6 +1251,7 @@ class NativeBackend:
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
             if self.dielectric_accumulation:
                 progressive_history=configure_accumulation(device,self.dielectric_camera_samples,self.dielectric_samples)
+            configure_guides(device,self.dielectric_guides)
             spatial_info = configure_spatial(device, self.spatial_filter)
             if self.progressive:
                 indirect_info = dict(indirect_info)
@@ -1221,7 +1259,7 @@ class NativeBackend:
 
                 indirect_info['seed_scope'] = 'seed + capture-local pixel + 0-based batch; state changes reset batch zero'
             return NativeRenderSession(scene, _NativeDelegate(
-                scene, meshes, device, self.exposure, resident=self.resident, studio=studio_info, textures=texture_info, environment=environment_info, shadow_mode=self.shadow_mode, area_light_grid=self.area_light_grid, secondary_area_light_grid=self.secondary_area_light_grid, display_info=display_info, msaa_info=msaa_info, normal_info=normal_info, reflection_info=reflection_info, indirect_info=indirect_info, progressive_history=progressive_history, spatial_info=spatial_info, dielectric_info=dielectric_info), shared_cuda_device=self.shared_cuda_device)
+                scene, meshes, device, self.exposure, resident=self.resident, studio=studio_info, textures=texture_info, environment=environment_info, shadow_mode=self.shadow_mode, area_light_grid=self.area_light_grid, secondary_area_light_grid=self.secondary_area_light_grid, display_info=display_info, msaa_info=msaa_info, normal_info=normal_info, reflection_info=reflection_info, indirect_info=indirect_info, progressive_history=progressive_history, spatial_info=spatial_info, dielectric_info=dielectric_info, guides_enabled=self.dielectric_guides), shared_cuda_device=self.shared_cuda_device)
         except BaseException as primary:
             try:
                 device.close()

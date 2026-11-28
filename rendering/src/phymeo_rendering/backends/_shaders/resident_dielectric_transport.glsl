@@ -1,4 +1,5 @@
 #include "resident_dielectric_spawn.glsl"
+#include "resident_dielectric_guides.glsl"
 layout(constant_id=80) const uint PR_DIELECTRIC_CAMERA_ABI=1u;
 layout(constant_id=82) const uint PR_DIELECTRIC_ACCUMULATION_ABI=1u;
 uint dielectricHash(uint x);
@@ -44,6 +45,7 @@ vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth
     }
 #endif
     if(dot(Ng,V)<0.0){Ng=-Ng;N=-N;}
+    dielectricGuidesSurface(albedo,N);
     if(dot(N,V)<=0.0)return vec3(0.0);
     dielectricSetShadow(stack,depth);
     vec3 color=reflectionDirect(hit.P,N,face,V,albedo,instance.material.x,roughness);
@@ -76,6 +78,8 @@ vec3 dielectricEnvironment(vec3 D) {
 vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
     DielectricIntersection first;
     if(!dielectricClosest(u.camera.xyz,D,u.clipping.w/max(-(mat3(u.view)*D).z,1e-20),first,false,true)) {
+        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));
+        dielectricGuidesOutcome(0u);
         if(dielectric.control.x!=0u)dielectricFail(16u);
         return dielectricEnvironment(D);
     }
@@ -84,6 +88,8 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
     atomicMax(dielectricStatus.words[12],initialDepth);
     if(!dielectricEnabled(first.slot)) {
         dielectricCount(1u,1u);dielectricCount(8u,1u);
+        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));
+        dielectricGuidesAdvance(first.distance);
         vec3 result=dielectricOpaque(first,D,initialStack,initialDepth);
         if(initialDepth!=0u)result*=dielectricAttenuation(initialStack[initialDepth-1u],first.distance);
         return result;
@@ -94,6 +100,7 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
     for(uint sampleIndex=0u;sampleIndex<64u;++sampleIndex) {
         if(sampleIndex>=dielectric.limits.w)break;
         dielectricCount(1u,1u);
+        dielectricGuidesBeginPath(1.0/(float(dielectric.control.w&255u)*float(dielectric.limits.w)));
         uint stack[8];uint depth=initialDepth;
         for(uint i=0u;i<depth;++i)stack[i]=initialStack[i];
         vec3 P=u.camera.xyz,dir=D,weight=vec3(1.0);
@@ -101,12 +108,13 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
         uint random=dielectricHash(base^(sampleIndex*0x9e3779b9u));
         uint events=0u;
         for(uint step=0u;step<33u;++step) {
+            dielectricGuidesAdvance(hit.distance);
             if(depth!=0u)weight*=dielectricAttenuation(stack[depth-1u],hit.distance);
-            if(all(lessThanEqual(weight,vec3(0.0))))break;
+            if(all(lessThanEqual(weight,vec3(0.0)))){dielectricGuidesOutcome(3u);break;}
             if(!dielectricEnabled(hit.slot)) {
                 dielectricCount(8u,1u);result+=weight*dielectricOpaque(hit,dir,stack,depth);break;
             }
-            if(events>=dielectric.limits.z){dielectricCount(7u,1u);break;}
+            if(events>=dielectric.limits.z){dielectricCount(7u,1u);dielectricGuidesOutcome(2u);break;}
             bool entering;float ni,nt;vec3 normal;
             if(!dielectricBoundary(hit.slot,dir,hit.face,stack,depth,entering,ni,nt,normal))break;
             float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0);
@@ -150,11 +158,12 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
             // A reflected/refracted ray can reach their actual rectangle.
             if(dielectricEmitter(P,dir,found?hit.distance:3.402823466e38,emitter,emitterDistance)) {
                 if(depth!=0u)weight*=dielectricAttenuation(stack[depth-1u],emitterDistance);
-                result+=weight*emitter;break;
+                dielectricGuidesAdvance(length(P+dir*emitterDistance-physicalOrigin));
+                dielectricGuidesOutcome(1u);result+=weight*emitter;break;
             }
             if(!found) {
                 if(depth!=0u){dielectricFail(16u);break;}
-                dielectricCount(9u,1u);result+=weight*dielectricEnvironment(dir);break;
+                dielectricCount(9u,1u);dielectricGuidesOutcome(0u);result+=weight*dielectricEnvironment(dir);break;
             }
             // Absorption follows actual reconstructed surface-to-surface length,
             // not the numerical ray-origin offset distance.
@@ -179,6 +188,7 @@ vec3 residentDielectricRadiance() {
 // Uniform box-filter pixel integral: distinct primary intersections in square
 // strata. Camera paths and Fresnel branches have independent dimensions/seeds.
 vec3 residentDielectricCameraRadiance() {
+    dielectricGuidesBeginPixel();
     if(PR_DIELECTRIC_CAMERA_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
     uint count=dielectric.control.w&255u;
     uint columns=uint(sqrt(float(count)));
@@ -196,5 +206,6 @@ vec3 residentDielectricCameraRadiance() {
         vec3 radiance=dielectricCameraRay(D,i);
         mean+=(radiance-mean)/float(i+1u);
     }
+    dielectricGuidesCommitPixel(1.0,(dielectric.control.w&1024u)!=0u?float(uint(u.options.w)):0.0);
     return mean;
 }

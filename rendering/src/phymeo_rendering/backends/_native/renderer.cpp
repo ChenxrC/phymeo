@@ -101,6 +101,7 @@ void destroy_device_output(Context&) noexcept;
 void destroy_shared(Context&) noexcept;
 int drain_shared(Context&);
 void probe_msaa(Context&,const VkPhysicalDeviceLimits&);
+struct DielectricGuidesState;
 struct Context {
     bool resident = false;
     bool shared_input=false;
@@ -112,6 +113,8 @@ struct Context {
     PrResidentDielectricInfo dielectric_info{};
     PrResidentDielectricCameraInfo dielectric_camera_info{};
     bool dielectric_normal_compatible=false;
+    bool dielectric_guides_compatible=false,dielectric_guides_fullscreen_compatible=false;
+    std::shared_ptr<DielectricGuidesState> dielectric_guides_state;
     bool dielectric_camera_accumulation_compatible=false;
     PrResidentDielectricAccumulationInfo dielectric_accumulation_info{};
     std::shared_ptr<DielectricState> dielectric_state;
@@ -183,6 +186,7 @@ struct Context {
         VkResult waited = VK_SUCCESS;
         if (device) {
             waited = vkDeviceWaitIdle(device);
+            dielectric_guides_state.reset();
             progressive_state.reset();
             dielectric_state.reset();
             destroy_shared(*this);
@@ -354,6 +358,7 @@ struct Context {
         dielectric_info.spawn_abi_version=named_shader_marker(frag,frag_bytes,81,"PR_DIELECTRIC_SPAWN_ABI")?1u:0u;
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
+        dielectric_guides_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,83,"PR_DIELECTRIC_GUIDES_ABI");
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
         require(!linear_output || (!progressive_shader&&(!ray_query||dielectric_info.shader_compatible)&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
@@ -608,8 +613,8 @@ struct Context {
         VkPhysicalDeviceFeatures enabled_features{};
         if(dielectric_info.shader_compatible){
             require(available_features.fragmentStoresAndAtomics,"dielectric diagnostic atomics unavailable");
-            require(p.limits.maxPerStageDescriptorStorageBuffers>=(normal_info.shader_compatible?11u:10u)&&
-                    p.limits.maxDescriptorSetStorageBuffers>=(normal_info.shader_compatible?11u:10u),"dielectric storage descriptors unavailable");
+            require(p.limits.maxPerStageDescriptorStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u))&&
+                    p.limits.maxDescriptorSetStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)),"dielectric storage descriptors unavailable");
             enabled_features.fragmentStoresAndAtomics=VK_TRUE;
         }
         // The sky pipeline disables writes on the three sensor attachments.
@@ -660,7 +665,7 @@ struct Context {
         pool.queueFamilyIndex = queue_family; pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
             (resident ? VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT : 0u);
         acquire(command_pool, "vkCreateCommandPool", [&](auto* output) { return vkCreateCommandPool(device, &pool, nullptr, output); });
-        std::array<VkDescriptorSetLayoutBinding, 18> bindings{};
+        std::array<VkDescriptorSetLayoutBinding, 19> bindings{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[1] = {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -693,6 +698,7 @@ struct Context {
             bindings[binding_count++]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
             bindings[binding_count++]={17,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         }
+        if(dielectric_guides_compatible)bindings[binding_count++]={19,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         layout.bindingCount=binding_count; layout.pBindings=bindings.data();
         acquire(descriptor_layout, "descriptor layout", [&](auto* output) { return vkCreateDescriptorSetLayout(device, &layout, nullptr, output); });
         VkPipelineLayoutCreateInfo pipeline_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -1474,6 +1480,20 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_dielectric_guides_abi_version(){return 1;}
+int pr_resident_set_dielectric_guides(void* handle,uint32_t enabled){
+    try{require(handle,"null dielectric guides context");auto& c=*static_cast<Context*>(handle);
+        dielectric_guides_setup(c,enabled,bool(c.dielectric_state&&c.dielectric_state->camera&&c.dielectric_state->camera->pipeline));return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_dielectric_guides_info(void* handle,PrResidentDielectricGuidesInfo* out){
+    try{require(handle,"null dielectric guides context");dielectric_guides_query(*static_cast<Context*>(handle),out);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_read_dielectric_guides(void* handle,uint32_t accumulated,void* output,size_t bytes){
+    try{require(handle,"null dielectric guides context");dielectric_guides_read(*static_cast<Context*>(handle),accumulated,output,bytes);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
 uint32_t pr_resident_dielectric_accumulation_abi_version(){return 1;}
 int pr_resident_set_dielectric_accumulation(void* handle){
     try{require(handle,"null dielectric accumulation context");dielectric_accumulation_setup(*static_cast<Context*>(handle));return 0;}
@@ -1538,6 +1558,7 @@ int pr_resident_reset_progressive(void* handle){
     try{
         require(handle,"null progressive context");auto& c=*static_cast<Context*>(handle);
         require(c.progressive_info.enabled&&!c.poisoned,"progressive reset requires valid enabled session");
+        dielectric_guides_invalidate(c);
         c.progressive_info.batches=0;c.progressive_info.last_batch_index=0;++c.progressive_info.reset_calls;
         c.progressive_state->armed=false;c.progressive_state->pending_reset=true;c.spatial_info.last_capture_filtered=0;c.settling_info.guide_valid=0;c.settling_info.last_capture_filtered=0;c.settling_info.last_filtered_fraction=0;c.settling_info.last_batch=0;c.settling_info.last_filtered_primary_samples=0;return 0;
     }catch(const std::exception& error){last_error=error.what();return -1;}

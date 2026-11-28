@@ -7,6 +7,8 @@
 #define PR_API extern "C" __attribute__((visibility("default")))
 #endif
 
+#include "resident_dielectric_guides.h"
+
 // All matrices use GLSL column-major order. Arrays are packed IEEE FP32/uint32.
 struct PrVertex {
     float position[4];

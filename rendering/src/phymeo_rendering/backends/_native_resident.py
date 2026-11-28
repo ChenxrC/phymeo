@@ -483,6 +483,12 @@ class ResidentDevice(NativeDevice):
         result = super().info()
         from ._native_dielectric_accumulation import query_accumulation
         result['resident_dielectric_accumulation_info']=query_accumulation(self)
+        from ._native_dielectric_guides import query_guides
+        if self._handle:
+            self._dielectric_guides_info=query_guides(self)
+        guides=getattr(self,'_dielectric_guides_info',None)
+        result['resident_dielectric_guides_info']=(dict(guides,valid=0) if guides is not None and not self._handle else guides)
+
         if self._handle is not None:
             value = ResidentInfo()
             if self._lib.pr_resident_info(self._handle, ct.byref(value)):

@@ -120,6 +120,7 @@ struct ResidentState {
 };
 
 #include "resident_dielectric.inc"
+#include "resident_dielectric_guides.inc"
 #include "resident_dielectric_camera.inc"
 
 void record_shared_ray_update(Context&,ResidentState&,VkCommandBuffer);
@@ -674,6 +675,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     if (c.normal_info.shader_compatible) { ++sizes[0].descriptorCount; ++sizes[2].descriptorCount; }
     if(c.dielectric_info.enabled)sizes[0].descriptorCount+=2;
+    if(c.dielectric_guides_compatible)++sizes[0].descriptorCount;
     pool.maxSets = 1; pool.poolSizeCount = c.ray_query ? 4u : 3u; pool.pPoolSizes = sizes.data();
     acquire(frame->descriptors, "resident descriptor pool", [&](auto* out) {
         return vkCreateDescriptorPool(c.device, &pool, nullptr, out);
@@ -700,7 +702,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     }};
     VkDescriptorImageInfo image{state.textures->sampler,state.textures->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkDescriptorImageInfo environment_image{state.environment->sampler,state.environment->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 18> writes{};
+    std::array<VkWriteDescriptorSet, 19> writes{};
     VkWriteDescriptorSetAccelerationStructureKHR acceleration_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR};
     if (c.ray_query) {
         acceleration_write.accelerationStructureCount=1;
@@ -737,6 +739,13 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         dielectric_buffers[1]={c.dielectric_state->status.handle,0,64};
         for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             w.dstSet=set;w.dstBinding=16+i;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&dielectric_buffers[i];}
+    }
+    VkDescriptorBufferInfo guides_buffer{};
+    if(c.dielectric_guides_compatible){
+        guides_buffer=c.dielectric_guides_state&&c.dielectric_guides_state->output.handle?VkDescriptorBufferInfo{c.dielectric_guides_state->output.handle,0,c.dielectric_guides_state->bytes}:
+            VkDescriptorBufferInfo{c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
+        auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;w.dstSet=set;w.dstBinding=19;
+        w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&guides_buffer;
     }
     vkUpdateDescriptorSets(c.device,write_count,writes.data(),0,nullptr);
     make_commands(c,*frame,&owner==&state.target);
@@ -835,7 +844,20 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     }
     const auto upload_begin=HostClock::now();
     try {
+    if(progressive_rgb&&c.dielectric_guides_state){
+        const bool reset=c.progressive_state->pending_reset||c.progressive_state->width!=width||c.progressive_state->height!=height;
+        dielectric_guides_prepare(c,width,height,reset?0:c.progressive_info.batches,reset);
+    }
     auto& frame = resident_target(c,state,width,height,state.target);
+    if(progressive_rgb&&c.dielectric_guides_state){
+        // A sensor-only target can already have this extent but still reference
+        // the previous RGB guide allocation. Rebind after every RGB prepare.
+        auto& g=*c.dielectric_guides_state;VkDescriptorBufferInfo buffer{g.output.handle,0,g.bytes};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=frame.scene_set;write.dstBinding=19;
+        write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&buffer;
+        vkUpdateDescriptorSets(c.device,1,&write,0,nullptr);
+    }
+
     if (msaa_color) msaa_prepare(c,frame,width,height);
     if(progressive_rgb)progressive_prepare(c,frame,width,height);
     const uint32_t progressive_batch=progressive_rgb ? (c.progressive_state->pending_reset?0:c.progressive_info.batches):0;
@@ -921,11 +943,13 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
         progressive.width=width;progressive.height=height;++progressive.rgb_captures;
 
         c.progressive_state->initialized=true;c.progressive_state->armed=false;c.progressive_state->pending_reset=false;
+        dielectric_guides_publish(c,progressive_batch);
     }
     if(c.indirect_info.enabled){++c.indirect_info.captures;if(params.counts[2])++c.indirect_info.rgb_captures;}
     if (c.reflection_info.enabled) { ++c.reflection_info.captures; if(params.counts[2]) ++c.reflection_info.rgb_captures; }
     count_camera(c,params,msaa_color,center_pass);
     } catch (...) {
+        dielectric_guides_invalidate(c);
         c.poisoned = true; // a failed GPU operation cannot publish or be silently retried
         throw;
     }

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
 
 try:
     import numpy as np
@@ -15,8 +16,11 @@ except ImportError:
 
 sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
 if np is not None:
-    from capture_dielectric_b2 import validate_protocol
+    from capture_dielectric_b2 import capture_batches,validate_protocol
     from analyze_dielectric_b2 import analyze
+    from _dielectric_b2_io import CompactStore
+    from phymeo_rendering.cameras import Camera
+    from phymeo_rendering.scene import FrameKey,Pose,SceneFrame
 
 
 def protocol():
@@ -31,6 +35,64 @@ def protocol():
 
 @unittest.skipUnless(np is not None,'B2 example consumers need optional NumPy/Pillow')
 class B2DriverContractTests(unittest.TestCase):
+    def test_successful_capture_rejected_by_warning_keeps_actual_failure_evidence(self):
+        key=FrameKey('cpu-warning-receipt','authored',0,0,0,'authored')
+        frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
+        owner=Mock()
+        owner.capture.return_value=object()
+        owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=1,
+            resident_dielectric_info={'fatal_flags':0})}
+        # A validation warning need not poison native buffers. Record the
+        # readable mean truthfully while withholding the driver publication.
+        owner.read_linear_mean.return_value={}
+        with TemporaryDirectory() as directory:
+            store=CompactStore(directory,reserve_bytes=0)
+            with self.assertRaisesRegex(RuntimeError,'fatal optical/validation status'):
+                capture_batches(owner,frame,camera,8,store,'cpu-warning')
+            rows=(Path(directory)/'capture-failures.jsonl').read_text().splitlines()
+            self.assertEqual(len(rows),1)
+            failure=json.loads(rows[0])
+            self.assertEqual(failure['device']['validation_warnings'],1)
+            self.assertEqual(failure['device']['validation_errors'],0)
+            self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],0)
+            self.assertFalse(failure['rgb_published'])
+            self.assertEqual(failure['rgb_publication_scope'],'B2 consumer accepted output/evidence only')
+            self.assertTrue(failure['native_capture_returned'])
+            self.assertEqual(failure['failure_stage'],'status_guard')
+            self.assertTrue(failure['old_mean_readable_after_rejection'])
+            self.assertEqual(failure['batch_index'],0)
+            self.assertFalse((Path(directory)/'batches.jsonl').exists())
+        owner.capture.assert_called_once()
+        owner.read_linear_mean.assert_called_once()
+        owner.read_linear_batch.assert_not_called()
+        owner.read_denoising_guides.assert_not_called()
+
+    def test_optical_capture_exception_still_records_unreadable_mean(self):
+        key=FrameKey('cpu-optical-receipt','authored',0,0,0,'authored')
+        frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
+        owner=Mock()
+        owner.capture.side_effect=RuntimeError('strict optical capture rejected')
+        owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,
+            resident_dielectric_info={'fatal_flags':1,'counters_valid':False})}
+        owner.read_linear_mean.side_effect=RuntimeError('old mean unavailable')
+        with TemporaryDirectory() as directory:
+            store=CompactStore(directory,reserve_bytes=0)
+            with self.assertRaisesRegex(RuntimeError,'strict optical capture rejected'):
+                capture_batches(owner,frame,camera,8,store,'cpu-optical')
+            failure=json.loads((Path(directory)/'capture-failures.jsonl').read_text())
+            self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],1)
+            self.assertFalse(failure['rgb_published'])
+            self.assertEqual(failure['rgb_publication_scope'],'B2 consumer accepted output/evidence only')
+            self.assertFalse(failure['native_capture_returned'])
+            self.assertEqual(failure['failure_stage'],'native_capture')
+            self.assertFalse(failure['old_mean_readable_after_rejection'])
+            self.assertIn('old mean unavailable',failure['mean_rejection'])
+            self.assertFalse((Path(directory)/'batches.jsonl').exists())
+        owner.capture.assert_called_once()
+        owner.read_linear_mean.assert_called_once()
+        owner.read_linear_batch.assert_not_called()
+        owner.read_denoising_guides.assert_not_called()
+
     def fixture(self,root,*,erase_detail=False):
         p = protocol();name = 'detail_glass_checker'
         (root/'static-run-configuration.json').write_text(json.dumps(dict(protocol=p,protocol_sha256='CPU-unit-fixture',native_binary={'source':'analytic checker CPU fixture, not native capture'})))

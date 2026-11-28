@@ -139,11 +139,16 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_
     for index in range(batches):
         store.check(1024*1024)
         started = time.perf_counter()
+        native_capture_returned = False
         try:
             capture = owner.capture(frame,CaptureRequest(camera,RenderPath.RASTER,(Channel.RGB,)))
+            native_capture_returned = True
+            device = checked_status(owner)
         except BaseException as error:
             failure = dict(tag=tag,batch_index=index,frame_key=asdict(frame.key),time_s=frame.time_s,
-                state_sha256=signature,camera=asdict(camera),scene_frame=asdict(frame),exception=repr(error),rgb_published=False)
+                state_sha256=signature,camera=asdict(camera),scene_frame=asdict(frame),exception=repr(error),rgb_published=False,
+                rgb_publication_scope='B2 consumer accepted output/evidence only',native_capture_returned=native_capture_returned,
+                failure_stage='status_guard' if native_capture_returned else 'native_capture')
             try:failure['device']=device_evidence(owner)
             except BaseException as diagnostic_error:failure['diagnostic_error']=repr(diagnostic_error)
             try:
@@ -153,7 +158,6 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_
             try:store.append('capture-failures.jsonl',failure)
             except BaseException:pass
             raise
-        device = checked_status(owner)
         status = device['resident_dielectric_info']
         elapsed = time.perf_counter()-started;capture_seconds += elapsed
         for name in counters:counters[name] += status[name]

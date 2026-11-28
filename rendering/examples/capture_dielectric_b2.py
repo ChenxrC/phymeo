@@ -71,7 +71,7 @@ def device_evidence(owner):
     device = owner.diagnostics()['device']
     # Avoid storing mesh arrays or multi-megabyte scene dumps per batch.
     result = {key:value for key,value in device.items() if isinstance(value,(str,int,float,bool,type(None)))}
-    for key in ('resident_dielectric_info','resident_dielectric_accumulation_info','resident_dielectric_guides_info'):
+    for key in ('resident_dielectric_info','resident_dielectric_accumulation_info','resident_dielectric_guides_info','resident_telemetry'):
         if key in device:result[key]=device[key]
     return result
 
@@ -88,6 +88,11 @@ def checked_close(owner):
     closed = device_evidence(owner)
     for key in ('validation_errors','validation_warnings','live_contexts','live_resources','live_frames'):
         if closed.get(key) != 0:raise RuntimeError(f'nonzero closed device {key}')
+    telemetry = closed.get('resident_telemetry')
+    if not telemetry or telemetry.get('allocation_count')!=telemetry.get('free_count') or telemetry.get('allocation_count') is None:
+        raise RuntimeError('resident allocation/free telemetry missing or unbalanced after close')
+    for key in ('device_local_bytes_current','host_visible_bytes_current'):
+        if telemetry.get(key)!=0:raise RuntimeError('nonzero closed resident memory telemetry '+key)
     return closed
 
 

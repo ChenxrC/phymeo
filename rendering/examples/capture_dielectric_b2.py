@@ -127,7 +127,7 @@ def backend(args,protocol,studio,exposure,transform,seed):
 
 def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_each_batch=False):
     first = None;half = None
-    counters = {name:0 for name in ('paths','ray_queries','boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')}
+    counters = {name:0 for name in ('paths','ray_queries','shadow_queries','boundary_events','shadow_boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')}
     capture_seconds = 0.
     signature = state_digest(frame,camera)
     for index in range(batches):
@@ -154,7 +154,7 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_
         batch_receipt = dict(tag=tag,batch_index=index,frame_key=asdict(frame.key),time_s=frame.time_s,
             state_sha256=signature,capture_seconds=elapsed,
             display_rgb_sha256=hashlib.sha256(capture.planes[0].data).hexdigest(),
-            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')})
+            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','shadow_queries','boundary_events','shadow_boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')})
         if hash_each_batch:
             batch_receipt.update(raw_hdr_sha256=hashlib.sha256(owner.read_linear_batch()['data']).hexdigest(),
                 mean_hdr_sha256=hashlib.sha256(owner.read_linear_mean()['data']).hexdigest())

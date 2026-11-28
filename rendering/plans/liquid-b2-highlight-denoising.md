@@ -116,3 +116,10 @@ HDR结束85 no-confirm后临时交GPU给该collector，同时仅CPU设计/实现
 主恢复接线现采用当前尚未terminal的Fresnel sample单次重放：membership提交前丢弃未入RGB的speculative prefix，从原camera O/D、initial stack、该sample原RNG重跑持续precision路径，不二次BeginPath，不清已有完成samples或fatal。距离在本地累计、仅terminal Surface/Outcome前提交一次；同IOR保持原线global t。32的准确单位是activation request（primary F循环外一次可启动F个precision样本），另有global256 nearest query、每sample33 query、每query16384 node/4096 tri上限。80B可选main info与128B header、layout3精确区分legacy；shadow容量依据152改为新layout3的16，旧layout2仍4，实际storage32896B并完整清理。
 
 0afe6734282eef7373643ebc0d557a0c61be5133加入main独立逐批成本与汇总，13driver+5IO CPU通过；requests不是sample数量，main/shadow软件工作与hardware查询分别记录，invalid/unknown不补假0。新main实际GPU约0.996586µm IOR1吸收单例RGB0.201102003455对Fraction路长参考0.201101983203，差2.03e-8，双透射/3 nearest/145 node/110 tri且guide env coverage1。单例不等于原85全景通过；原85首轮另发现fullscreen入口仍检查77=2的接线遗漏，已同步3重建，后续原85/152全8批及所有新旧回归仍待过。
+## BVH恢复候选门槛与最终输入范围检查
+
+v4候选的9项新GPU门槛已通过：原85与152各全8批、约1µm IOR1吸收、独立Ng反射/Snell下一段及TIR、64分支、旋转绿色终点且多mesh非零BVH/index偏移、严格seed/IOR、预算拒绝及真实旧116 DLL与新布局的兼容拒绝。原152第3批实际8恢复/744 node/816 triangle/16 hit/8 completed，Vulkan0错误/警告、关闭资源0；这些局部门槛不代表完整影片通过。14driver+5IO CPU通过，cecb2c45af78fd7c783577fa38555d8653ae11e0记录ABI2节点已知/未知覆盖与失败计数分离。
+
+中间layout3全扫描候选在152发生GPU device-lost；冻结116控制探针确认设备恢复，不改TDR或系统设置。该候选的原始二进制在下一次构建前未完整留存，只有日志/产品身份hash及部分门槛证据，不能声称具备可重放的完整原快照，也不能据后续成功断言device-lost根因已被严格证明。v4在再次改动前已留存只读91产品/35相关源码，DLL e45450dfb39a534dfca5fe51f1ec80ea980b21b767051429fade7fbcc3d4db61，JSON产品组合504b1a12fc7deef8fa646105251cf18f8634069413a873f7b3c19bb7fa5d71e1。
+
+当前shadow改为保守BVH搜集原始完整线段的全部交点，不按nearest best裁掉出口；每draw16恢复、每call16384 node/65536 triangle/64 hit。layout4为144B头+32768B scratch=32912B，shadow可选info仍64B、ABI2新增node遥测，main info保持80B ABI1。旧layout1/2/3语义单独保留，旧DLL遇新77=4在pre-device明确拒绝。最终还需补齐原F32输入在提升前的profile守卫，防止unsupported输入被包围盒提前裁掉而绕过叶子拒绝，再冻结最终组合并复跑全部新旧门槛。正式300×8影片和2304静态子采集尚未完成，CSV不填写失败影片demo。

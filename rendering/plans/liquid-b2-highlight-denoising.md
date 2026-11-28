@@ -102,3 +102,10 @@ frame85首fault已定位为primary第一界面、event0/depth0/no previous的真
 为一次收集尚未探索的后半段，liquid_geometry准备仅诊断的frame86..299扫描，使用只读1167227产品，保持原300周期、C16F8×8、事件32、seed0、guide/累积及曝光。每draw仍调用正常严格capture并验证状态；失败即记录actual source/diag、旧HDR可读性，关闭当前context并记录实际资源归零，再从下一时间点新context开始。失败帧余批明确未测试，不清fatal、不续poisoned context；诊断不保存RGB/视频、不执行OIDN，不作为输出帧或画质验收。新目录diagnostic-remaining-86-299采用64MiB证据上限及100MiB free保护，源码/环境和逐frame结果可追溯。
 
 HDR结束85 no-confirm后临时交GPU给该collector，同时仅CPU设计/实现主光路恢复，不构建活动runtime、不改scene/helper。collector始终使用冻结bundle及启动时载入的Python模块；结束后再重建和GPU门槛。后续正式交付仍须新组合从frame0完整300×8和四case2304新静态通过，不用诊断的部分成功替代。
+## 主光路持续精度路径方案与152额外工作容量
+
+85 no-confirm已见front9566与exit9549均报告相同硬件t=3.1371493339538574，而Fraction真实相差0.996586µm。主恢复拟增加spec88与layout3：128B诊断头、shadow scratch后移，新DLL兼容layout1/2，旧DLL在创建设备前拒绝77=3。membership失配前有预算地恢复最近真实界面；恢复后的Fresnel sample path各转向段持续高精度求交，不回FP32界面offset。每draw拟最多32条recovered sample path，每path最多33次nearest；每query最多16384个BVH节点/4096个真实三角形测试，未决/预算超限仍拒绝。BVH原F32顶点min/max盒经interval affine世界包围与保守slab裁剪，叶子才求交；不依赖rounded inverse。严格原stack、IOR、原随机分支及guide权重保持；同IOR直通保持原D并沿原线global t推进，double段差Beer。最终以CPU/GPU证明与冻结合同为准，当前仅CPU实现未过新GPU。
+
+独立CPU针对actual85入口检验了两种反射方向和六组origin表示（含原1.55nm更宽t enclosure），排除上一primitive8554后，其余16127面全部证实miss、无unresolved。该case保守origin box可用，不需人为缩界；bary代表点重建的误差语义只包选定代表点，不能冒充原命中全集。小脚本/JSON位于frame85-origin-interval-cpu。
+
+冻结116产品的剩余诊断扫描在frame152/batch_index2出现fatal128：8次恢复请求、4次完成，triangle_tests147968、hits8、budget_failures4、ambiguous0；超限计数属于failed draw，不作成功成本。尾5批明确未测，旧mean拒读；原context实际关闭资源/当前bytes0，alloc39=free39，然后从下一timepoint新context继续。该证据提示layout3可将whole-shadow额外恢复容量拟由4升16（旧layout2仍4），待剩余扫描完成再定最终值，并同步实际storage、元数据、cap+1负例与成本。此为额外恢复工作量上限，原C16F8×8、32事件、scene/seed/曝光和画质门槛不变，不改旧只读产品或隐藏152失败。

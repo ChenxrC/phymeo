@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from _panda_full_assembly_ppo import assembly_observation
-from _panda_full_assembly_reward import FullAssemblyReward, ResidentAssemblyLoads
+from _panda_full_assembly_reward import FullAssemblyReward, ReleaseDiagnostics, ReleaseProgress, ResidentAssemblyLoads
 from _panda_grasp_insert_scene import TIP_Z
 from _panda_ppo_reach import ReachTask
 from panda_pickup_from_reach import DT, KD, KP
@@ -34,7 +34,8 @@ class AssemblyFrames:
 
 
 @torch.no_grad()
-def rollout(compiled, batch, policy, *, decisions, repeat, cache, training):
+def rollout(compiled, batch, policy, *, decisions, repeat, cache, training, release_curriculum=False):
+    """Optionally shape training with measured release progress. Evaluation always uses the sparse award."""
     model = compiled.mj_model
     device = next(policy.parameters()).device
     if device.type != "musa" or model.opt.timestep != DT or min(decisions, repeat) < 1:
@@ -55,7 +56,7 @@ def rollout(compiled, batch, policy, *, decisions, repeat, cache, training):
         reader = ResidentAssemblyLoads(torch, model, bank, device)
         reward = FullAssemblyReward(torch, reader.weight_n, DT)
         return _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward,
-                        decisions=decisions, repeat=repeat, training=training)
+                        decisions=decisions, repeat=repeat, training=training, release_curriculum=release_curriculum)
 
 
 def _masked_transport(begin, end, *, calls, worlds, observed, state_bytes, accepted, rejected):
@@ -83,7 +84,8 @@ def _masked_transport(begin, end, *, calls, worlds, observed, state_bytes, accep
 
 
 @torch.no_grad()
-def _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward, *, decisions, repeat, training):
+def _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward, *, decisions, repeat, training,
+             release_curriculum=False):
     worlds = len(batch.rows)
     device = next(policy.parameters()).device
 
@@ -118,6 +120,9 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
             not torch.equal(v[:, :22], tensor([initial[i].v for i in range(worlds)]))):
         raise RuntimeError("resident initial state differs from reset bank")
     reward.reset(worlds, device)
+    diagnostics = ReleaseDiagnostics(torch, worlds, device)
+    progress = ReleaseProgress(torch, worlds, device, reader.weight_n, DT) if training and release_curriculum else None
+    aux_returns = torch.zeros_like(returns) if progress else None
     poses, tip = frames.read(q[:, :23])
     obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip)
     begin = bank.report()
@@ -128,6 +133,7 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
         proposed = torch.cat((target[:, :14]+.02*action[:, :14], .0175*(action[:, 14:]+1.)), 1)
         target = torch.where(active[:, None], proposed.clamp(lo, hi), target)
         amount = torch.zeros_like(returns)
+        aux_amount = torch.zeros_like(returns) if progress else None
         interrupted = None
         for j in range(repeat):
             tick = i*repeat+j
@@ -140,13 +146,14 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
                 raise RuntimeError(f"assembly rollout rejected at physics input {tick}: {exc}") from exc
             calls += 1
             accepted = codes == 0
-            rejected = codes == 5
+            rejected = (codes == 5) | (codes == 7)
             if codes.shape != (worlds,) or not (accepted | rejected | (codes == -1)).all():
                 raise RuntimeError(f"unexpected masked resident statuses at input {tick}")
             accepted_by_world += accepted
             if rejected.any():
                 rejected_worlds = np.flatnonzero(rejected).tolist()
-                print(f"solver code 5 at physics input {tick}: quarantined {len(rejected_worlds)} "
+                counts = Counter(codes[rejected].tolist())
+                print(f"solver rejections {dict(counts)} at physics input {tick}: quarantined {len(rejected_worlds)} "
                       f"world(s), first={rejected_worlds[0]}", flush=True)
                 for world in rejected_worlds:
                     if world in failures:
@@ -164,8 +171,12 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
                     raise RuntimeError("resident skipped a live assembly world")
                 break
             observed += 1
+            loads = reader.read()
             step, info = reward.step(poses=poses, qpos=q[:, :23], qvel=v[:, :22], action=action,
-                                     ctrl=ctrl, loads=reader.read(), tick=tick)
+                                     ctrl=ctrl, loads=loads, tick=tick)
+            diagnostics.observe(alive, info, tick)
+            if progress:
+                aux_amount += progress.observe(alive, info, poses, loads, v[:, :22])
             invalid |= alive & ~info["valid"]
             amount += torch.where(alive, step, 0.)
             for key in ever:
@@ -183,10 +194,15 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
         if interrupted is not None:
             active = active & ~interrupted
             amount = torch.where(interrupted, 0., amount)
+            if progress:
+                aux_amount = torch.where(interrupted, 0., aux_amount)
             if training and i:
                 records["truncated"][i-1] |= interrupted & records["active"][i-1]
-        count += active.to(count.dtype)
         returns += amount
+        if progress:
+            amount += aux_amount
+            aux_returns += aux_amount
+        count += active.to(count.dtype)
         next_obs = assembly_observation(poses, q[:, :23], v[:, :22], target, tip_xyz=tip,
                                         previous_poses=prev_poses, previous_tip_xyz=prev_tip, dt=repeat*DT)
         if training:
@@ -233,11 +249,13 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
     attempts = Counter(row.stage for row in batch.rows)
     wins = Counter(row.stage for row, ok in zip(batch.rows, outcomes, strict=True) if ok is True)
     interrupted_by_stage = Counter(batch.rows[w].stage for w in failures)
+    interrupted_by_code = Counter(event["code"] for event in failures.values())
     completed_returns = returns.cpu().numpy()[[ok is not None for ok in outcomes]]
     report = dict(worlds=worlds, successes=successes, completed_episodes=completed,
                   success_rate=successes/completed if completed else None, true_terminals=true_terminals,
                   safety_failures=true_terminals-successes, timeouts=completed-true_terminals,
                   numerical_interruptions=len(failures), numerical_events=list(failures.values()),
+                  numerical_interruptions_by_code={str(code): interrupted_by_code[code] for code in (5, 7)},
                   reproduced_world_2186_tick_537=failures.get(2186, {}).get("input_tick") == 537,
                   accepted_world_steps=int(accepted_by_world.sum()), active_decisions=int(decision_counts.sum()),
                   decision_batches=i+1, rejected_decisions=len(failures),
@@ -245,4 +263,17 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
                                     numerical_interruptions=interrupted_by_stage[s]) for s, n in attempts.items()},
                   ever={k: int(t.sum().item()) for k, t in ever.items()},
                   mean_return=float(completed_returns.mean()) if completed else None, transport=transport)
+    report["release_diagnostics"] = diagnostics.report(batch, outcomes, include_worlds=not training and worlds <= 64)
+    report["reward_mode"] = "sparse_plus_release_progress" if progress else "sparse"
+    report["mean_sparse_return"] = report["mean_return"]
+    report["mean_auxiliary_return"] = 0. if completed else None
+    if progress:
+        accepted_aux = aux_returns.cpu().numpy()
+        report["mean_auxiliary_return"] = (float(accepted_aux[[ok is not None for ok in outcomes]].mean())
+                                           if completed else None)
+        if completed:
+            report["mean_return"] += report["mean_auxiliary_return"]
+        report["release_progress"] = dict(contract=progress.contract, bound_worlds=int(progress.bound.sum().item()),
+                                          revoked_worlds=int(progress.revoked.sum().item()),
+                                          sum_on_complete_transitions=float(accepted_aux.sum()))
     return records, outcomes, report

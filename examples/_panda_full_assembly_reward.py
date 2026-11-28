@@ -230,11 +230,15 @@ class FullAssemblyReward:
         separation_gain = separation - initial_distance
         hand_gain = (hand - self.seat_part).square().sum(1).sqrt() - initial_distance
         withdrawn = self.witness & (separation_gain >= .040) & (hand_gain >= .040)
-        released = ((q[:, 14:16].amin(1) > .01202) & (measured["pad_peak_n"] <= .02 * weight)
-                    & (measured["hand_normal_n"] <= .02 * weight)
-                    & (measured["foreign_normal_n"] <= .05 * weight)
+        finger_min = q[:, 14:16].amin(1)
+        opened = finger_min > .01202
+        pad_unloaded = measured["pad_peak_n"] <= .02 * weight
+        hand_unloaded = measured["hand_normal_n"] <= .02 * weight
+        foreign_normal_clear = measured["foreign_normal_n"] <= .05 * weight
+        released = (opened & pad_unloaded & hand_unloaded & foreign_normal_clear
                     & (measured["foreign_abs_up_n"] <= .05 * weight))
-        bearing = ((measured["seat_up_n"] >= .80 * weight) & (measured["other_board_up_n"].abs() <= .05 * weight))
+        shoulder_bearing = measured["seat_up_n"] >= .80 * weight
+        bearing = shoulder_bearing & (measured["other_board_up_n"].abs() <= .05 * weight)
         speed = v[:, 16:19].square().sum(1).sqrt()
         hold = withdrawn & released & bearing & (speed <= .008)
         self.intervals = t.where(hold & self.previous_hold, self.intervals + 1, 0)
@@ -249,7 +253,158 @@ class FullAssemblyReward:
         self.tick += 1
         return reward, dict(new_success=new_success, success=self.succeeded, safe=self.safe, valid=valid,
                             seated=seated, seat_witness=self.witness, hand_contact_seen=self.hand_contact_seen,
+                            opened=opened, finger_min_m=finger_min, pad_unloaded=pad_unloaded,
+                            hand_unloaded=hand_unloaded, foreign_normal_clear=foreign_normal_clear,
                             released=released, withdrawn=withdrawn,
+                            shoulder_bearing=shoulder_bearing,
                             board_bearing=bearing, holding=hold, dwell_s=self.intervals.to(q.dtype) * self.dt,
                             depth_m=depth, lateral_m=lateral, tilt_rad=cos_tilt.clamp(-1., 1.).acos(),
                             separation_gain_m=separation_gain, hand_gain_m=hand_gain, part_speed_m_s=speed)
+
+
+class ReleaseDiagnostics:
+    """Ordered same-solve milestones at accepted input ticks. Retain O(worlds) device state."""
+
+    gates = ("hand_contact_seen", "seat_witness", "opened", "pad_unloaded", "hand_unloaded", "foreign_normal_clear",
+             "released", "withdrawn_from_pin", "withdrawn", "shoulder_bearing", "board_bearing", "holding",
+             "bearing_dwell_started", "success")
+
+    def __init__(self, torch, worlds, device):
+        self.t = torch
+        # The final two columns retain the timing of withdrawal and shoulder
+        # support even if either occurred before the preceding release gate.
+        self.first = torch.full((worlds, len(self.gates)+2), -1, dtype=torch.int32, device=device)
+        self.max_dwell = torch.zeros(worlds, device=device, dtype=torch.float32)
+
+    def observe(self, active, info, tick):
+        # Every gate from "opened" onwards requires the earlier gates of this
+        # same seat witness at this input. A lost witness cannot join two attempts.
+        opened = info["seat_witness"] & info["opened"]
+        pad = opened & info["pad_unloaded"]
+        hand = pad & info["hand_unloaded"]
+        normal = hand & info["foreign_normal_clear"]
+        released = info["seat_witness"] & info["released"]
+        from_pin = released & (info["separation_gain_m"] >= .040)
+        withdrawn = released & info["withdrawn"]
+        shoulder = withdrawn & info["shoulder_bearing"]
+        bearing = withdrawn & info["board_bearing"]
+        gates = self.t.stack((info["hand_contact_seen"], info["seat_witness"], opened, pad, hand, normal, released,
+                              from_pin, withdrawn, shoulder, bearing, info["holding"], info["dwell_s"] > 0.,
+                              info["success"], info["withdrawn"], info["seat_witness"] & info["board_bearing"]), dim=1)
+        self.first = self.t.where((self.first < 0) & active[:, None] & gates, tick, self.first)
+        self.max_dwell = self.t.maximum(self.max_dwell, self.t.where(active, info["dwell_s"], 0.))
+
+    def report(self, batch, outcomes, *, include_worlds):
+        observations = self.first.cpu().numpy()
+        first, unconstrained = observations[:, :len(self.gates)], observations[:, len(self.gates):]
+        dwell = self.max_dwell.cpu().numpy()
+        passed = first >= 0
+        if not np.array_equal(passed[:, -1], [outcome is True for outcome in outcomes]):
+            raise RuntimeError("accepted release diagnostics disagree with measured terminal successes")
+
+        def summary(indices):
+            missing = {}
+            for i in indices:
+                if outcomes[i] is False:
+                    gate = self.gates[int(np.flatnonzero(~passed[i])[0])]
+                    missing[gate] = missing.get(gate, 0) + 1
+            ordered = dict(sorted(missing.items(), key=lambda pair: -pair[1]))
+            return dict(attempts=len(indices), numerical_interruptions=sum(outcomes[i] is None for i in indices),
+                        worlds_ever=dict(zip(self.gates, passed[indices].sum(0).tolist(), strict=True)),
+                        first_missing_completed_failures=ordered,
+                        max_bearing_dwell_s=float(dwell[indices].max()))
+
+        groups = {}
+        for i, row in enumerate(batch.rows):
+            groups.setdefault(row.stage, []).append(i)
+        result = summary(list(range(len(batch.rows))))
+        release_tick = first[:, self.gates.index("released")]
+        withdrawal_tick = first[:, self.gates.index("withdrawn")]
+        def before(first_event, other):
+            return int(((first_event >= 0) & ((other < 0) | (first_event < other))).sum())
+
+        result.update(gates=list(self.gates), basis="coincident gates on accepted inputs; first ticks are zero-based",
+                      first_missing_definition="Earliest ordered milestone never observed in a completed non-success.",
+                      bearing_dwell_started_definition="Hold passed at both ends of at least one physics interval.",
+                      withdrawn_before_first_release=before(unconstrained[:, 0], release_tick),
+                      board_bearing_before_first_released_withdrawal=before(unconstrained[:, 1], withdrawal_tick),
+                      by_start={stage: summary(ids) for stage, ids in groups.items()})
+        result["first_tick_p10_p50_p90"] = {}
+        for j, key in enumerate(self.gates):
+            ticks = first[passed[:, j], j]
+            result["first_tick_p10_p50_p90"][key] = (np.quantile(ticks, [.1, .5, .9], method="nearest").tolist()
+                                                     if ticks.size else None)
+        if include_worlds:
+            result["worlds"] = [dict(world=i, episode_id=batch.episode_ids[i], state_id=row.state_id, stage=row.stage,
+                                     outcome=outcomes[i], first_ticks=first[i].tolist(), max_bearing_dwell_s=float(dwell[i]),
+                                     first_witnessed_withdrawn_tick=int(unconstrained[i, 0]),
+                                     first_witnessed_board_bearing_tick=int(unconstrained[i, 1]))
+                                for i, row in enumerate(batch.rows)]
+        return result
+
+
+class ReleaseProgress:
+    """Bounded auxiliary return for a loaded, stationary seat at the end of training.
+
+    Bind one physical seat per episode. Pay improvements above the world's best
+    score, revoke its credit on loss of geometry, safety, or reference pose, and
+    never rearm. The original terminal award and success gates are independent.
+    """
+
+    contract = dict(finger_gain_m=.006, pose_drift_m=.002, rotation_drift_deg=2., pin_speed_m_s=.008,
+                    pin_angular_speed_rad_s=.50, board_speed_m_s=.015, board_angular_speed_rad_s=.35,
+                    opening_reward=.08, unloading_reward=.08, withdrawal_reward=.10, dwell_reward=.04)
+
+    def __init__(self, torch, worlds, device, weight_n, dt):
+        self.t, self.weight, self.dt = torch, weight_n, dt
+        self.credit = torch.zeros(worlds, dtype=torch.float32, device=device)
+        self.bound = torch.zeros_like(self.credit, dtype=torch.bool)
+        self.revoked = self.bound.clone()
+        self.reference = torch.zeros((worlds, 24), dtype=torch.float32, device=device)
+        self.finger0, self.hand_load0 = self.credit.clone(), self.credit.clone()
+        self.hand_distance0 = self.credit.clone()
+        self.previous_board = None
+
+    def observe(self, active, info, poses, loads, qvel):
+        t, cfg = self.t, self.contract
+        (entry, er), (hand, _), (part, pr) = poses
+        n = len(entry)
+        pose = t.cat((entry, part, er.reshape(n, 9), pr.reshape(n, 9)), dim=1)
+        slow = ((info["part_speed_m_s"] <= cfg["pin_speed_m_s"])
+                & (qvel[:, 19:22].square().sum(1) <= cfg["pin_angular_speed_rad_s"]**2))
+        board = t.cat((entry, er.reshape(n, 9)), 1)
+        if self.previous_board is not None:
+            delta = board - self.previous_board
+            # Squared Frobenius distance on SO(3) is 8*sin(angle/2)^2.
+            slow = (slow & (delta[:, :3].square().sum(1) <= (cfg["board_speed_m_s"]*self.dt)**2)
+                    & (delta[:, 3:].square().sum(1) <= 8.*math.sin(.5*cfg["board_angular_speed_rad_s"]*self.dt)**2))
+        self.previous_board = board
+        real_grip = (loads["pad_peak_n"] >= .02*self.weight) & (loads["hand_normal_n"] >= .02*self.weight)
+        separation = (hand-part).square().sum(1).sqrt()
+        bind = active & ~self.bound & info["seat_witness"] & info["seated"] & slow & real_grip & (separation <= .020)
+        self.reference = t.where(bind[:, None], pose, self.reference)
+        self.finger0 = t.where(bind, info["finger_min_m"], self.finger0)
+        self.hand_load0 = t.where(bind, loads["hand_normal_n"], self.hand_load0)
+        self.hand_distance0 = t.where(bind, separation, self.hand_distance0)
+        self.bound |= bind
+        translation = (pose[:, :6] - self.reference[:, :6]).reshape(n, 2, 3)
+        rotation_trace = (pose[:, 6:]*self.reference[:, 6:]).reshape(n, 2, 9).sum(2)
+        near = ((translation.square().sum(2).amax(1) <= cfg["pose_drift_m"]**2)
+                & (rotation_trace.amin(1) >= 1.+2.*math.cos(math.radians(cfg["rotation_drift_deg"]))))
+        self.revoked |= active & self.bound & (~info["seat_witness"] | ~info["safe"] | ~near)
+        eligible = active & self.bound & ~self.revoked & info["seated"] & slow
+        opening = ((info["finger_min_m"]-self.finger0)/cfg["finger_gain_m"]).clamp(0., 1.)
+        # Unloading and withdrawal need a released hand and independently loaded seat.
+        unload = (1.-loads["hand_normal_n"]/self.hand_load0.clamp_min(.02*self.weight)).clamp(0., 1.)
+        anchor_distance = (hand-self.reference[:, 3:6]).square().sum(1).sqrt()
+        withdraw = ((t.minimum(anchor_distance, separation)-self.hand_distance0)/.040).clamp(0., 1.)
+        supported_release = info["released"] & info["board_bearing"]
+        score = (cfg["opening_reward"]*opening
+                 + cfg["unloading_reward"]*t.where(supported_release, opening*unload, 0.)
+                 + cfg["withdrawal_reward"]*t.where(supported_release, withdraw, 0.)
+                 + cfg["dwell_reward"]*(info["dwell_s"]/.100).clamp(0., 1.))
+        new_credit = t.maximum(self.credit, t.where(eligible, score, 0.))
+        new_credit = t.where(self.revoked, 0., new_credit)
+        increment = new_credit - self.credit
+        self.credit = new_credit
+        return increment

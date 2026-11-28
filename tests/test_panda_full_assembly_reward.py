@@ -177,6 +177,129 @@ def test_costs_tick_order_and_reset(runtime):
     assert info["dwell_s"].item() == 0. and not info["hand_contact_seen"].item()
 
 
+def test_measured_release_progress_is_bounded_and_revoked_on_reference_loss(runtime):
+    t, _, assembly = runtime
+    n = 5
+    row = inputs(t, assembly, n)
+    (entry, er), (hand, _), (part, pr) = row["poses"]
+    r = assembly.FullAssemblyReward(t, 1., .025)
+    r.reset(n, "cpu")
+    p = assembly.ReleaseProgress(t, n, "cpu", 1., .025)
+    diag = assembly.ReleaseDiagnostics(t, n, "cpu")
+    active = t.ones(n, dtype=t.bool)
+
+    def step(tick):
+        sparse, info = r.step(tick=tick, **row)
+        diag.observe(active, info, tick)
+        return sparse, p.observe(active, info, row["poses"], row["loads"], row["qvel"])
+
+    row["qpos"][:, 14:16] = .010
+    contact(row, slice(0, 4), .2)
+    # World 4 never had hand load. A jaw command alone cannot earn credit.
+    row["action"][:, 14:] = 1.
+    for tick in [0, 1]:
+        sparse, bonus = step(tick)
+        assert not sparse.any() and not bonus.any()
+    assert p.bound.tolist() == [True, True, True, True, False]
+    row["qpos"][:, 14:16] = .013
+    _, bonus = step(2)
+    assert bonus.tolist() == pytest.approx([.04]*4+[0.], abs=1e-6)
+    row["qpos"][:, 14:16] = .016
+    contact(row, slice(None), 0.)
+    hand[:, 0] += .020
+    _, bonus = step(3)
+    assert p.credit.tolist() == pytest.approx([.21]*4+[0.], abs=1e-6)
+
+    # Repeat the same physical opening, unloading and 20 mm separation.
+    row["qpos"][:, 14:16] = .010
+    contact(row, slice(0, 4), .2)
+    hand[:, 0] -= .020
+    assert not step(4)[1].any()
+    row["qpos"][:, 14:16] = .016
+    contact(row, slice(None), 0.)
+    hand[:, 0] += .020
+    assert not step(5)[1].any()
+
+    # Translate board and pin together (unchanged relative insertion), drop
+    # the pin, or rotate both frames about the seated pin axis.
+    entry[1, 0] += .005
+    part[1, 0] += .005
+    part[2, 2] -= .005
+    a = math.radians(3.)
+    rotation = t.tensor([[math.cos(a), -math.sin(a), 0.], [math.sin(a), math.cos(a), 0.], [0., 0., 1.]])
+    er[3] = rotation
+    pr[3] = rotation
+    _, bonus = step(6)
+    assert bonus.tolist() == pytest.approx([0., -.21, -.21, -.21, 0.], abs=1e-6)
+    entry[1, 0] -= .005
+    part[1, 0] -= .005
+    part[2, 2] += .005
+    er[3] = t.eye(3)
+    pr[3] = t.eye(3)
+    hand[:, 0] += .030
+    sparse_awards = []
+    for tick in range(7, 12):
+        sparse, bonus = step(tick)
+        sparse_awards.append(sparse)
+        assert not bonus[1:].any()
+    assert t.stack(sparse_awards).sum(0)[0].item() == 1.
+    assert p.credit.tolist() == pytest.approx([.30, 0., 0., 0., 0.], abs=1e-6)
+    first = dict(zip(diag.gates, diag.first[0, :len(diag.gates)].tolist(), strict=True))
+    assert [first[k] for k in ("seat_witness", "opened", "released", "withdrawn", "holding",
+                                "bearing_dwell_started", "success")] == [0, 2, 3, 7, 7, 8, 11]
+    assert diag.max_dwell[0].item() == pytest.approx(.100)
+
+
+def test_withdrawal_credit_requires_the_supported_unloaded_pin_and_low_speed(runtime):
+    t, _, assembly = runtime
+    row = inputs(t, assembly, 6)
+    r = assembly.FullAssemblyReward(t, 1., .002)
+    r.reset(6, "cpu")
+    p = assembly.ReleaseProgress(t, 6, "cpu", 1., .002)
+    active = t.ones(6, dtype=t.bool)
+    row["qpos"][:, 14:16] = .010
+    contact(row, slice(None), .2)
+    _, info = r.step(tick=0, **row)
+    p.observe(active, info, row["poses"], row["loads"], row["qvel"])
+    row["qpos"][:, 14:16] = .020
+    row["poses"][1][0][:, 0] += .045
+    contact(row, slice(None), 0.)
+    row["loads"]["seat_up_n"][0] = .5
+    row["loads"]["foreign_abs_up_n"][1] = .051
+    row["qvel"][2, 16] = .01
+    active[3] = False
+    row["qvel"][4, 19] = 1.
+    row["poses"][0][0][5, 0] += .0001  # 0.05 m/s while still inside both position tolerances
+    _, info = r.step(tick=1, **row)
+    bonus = p.observe(active, info, row["poses"], row["loads"], row["qvel"])
+    assert bonus.tolist() == pytest.approx([.08, .08, 0., 0., 0., 0.], abs=1e-6)
+
+
+def test_diagnostic_distinguishes_early_withdrawal_from_withdrawal_while_released(runtime):
+    t, _, assembly = runtime
+    row = inputs(t, assembly, 1)
+    r = assembly.FullAssemblyReward(t, 1., .002)
+    r.reset(1, "cpu")
+    d = assembly.ReleaseDiagnostics(t, 1, "cpu")
+    active = t.ones(1, dtype=t.bool)
+    row["qpos"][:, 14:16] = .01
+    contact(row, 0, .2)
+    for tick in range(3):
+        if tick == 1:
+            row["poses"][1][0][:, 0] += .05
+        if tick == 2:
+            row["qpos"][:, 14:16] = .02
+            contact(row, 0, 0.)
+        _, info = r.step(tick=tick, **row)
+        d.observe(active, info, tick)
+    batch = SimpleNamespace(rows=[SimpleNamespace(stage="seated", state_id="s")], episode_ids=["e"])
+    report = d.report(batch, [False], include_worlds=True)
+    w = report["worlds"][0]
+    assert report["withdrawn_before_first_release"] == report["board_bearing_before_first_released_withdrawal"] == 1
+    assert w["first_witnessed_board_bearing_tick"] == 0 and w["first_witnessed_withdrawn_tick"] == 1
+    assert w["first_ticks"][d.gates.index("released")] == w["first_ticks"][d.gates.index("withdrawn")] == 2
+
+
 def test_native_and_resident_contact_attribution(runtime, monkeypatch):
     t, mj, assembly = runtime
     from _panda_grasp_insert_scene import build_scene

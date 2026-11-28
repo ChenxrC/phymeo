@@ -45,9 +45,12 @@ def collector(monkeypatch):
             # inactive lanes even though this measurement double ignores them.
             success = (lane == 3) & (tick >= 2)
             safe = ~((lane == 4) & (tick >= 0))
-            flags = dict.fromkeys(("valid", "hand_contact_seen", "seat_witness", "withdrawn", "holding"),
+            flags = dict.fromkeys(("valid", "hand_contact_seen", "seat_witness", "opened", "pad_unloaded",
+                                   "hand_unloaded", "foreign_normal_clear", "released", "withdrawn", "shoulder_bearing",
+                                   "board_bearing", "holding"),
                                   torch.ones_like(safe))
-            return torch.ones(len(lane)), dict(flags, success=success, new_success=success, safe=safe)
+            return torch.ones(len(lane)), dict(flags, success=success, new_success=success, safe=safe,
+                                               dwell_s=torch.zeros(len(lane)), separation_gain_m=torch.full((len(lane),), .05))
 
     class View:
         def __init__(self, bank, shape):
@@ -94,7 +97,7 @@ def collector(monkeypatch):
             self.views["qpos"].data[:, 0] += torch.tensor(codes == 0)
             return self.views, codes
 
-    def collect(worlds, rejection, training=True):
+    def collect(worlds, rejection, training=True, release_curriculum=False):
         bank = Bank(worlds, rejection)
         model = SimpleNamespace(jnt_range=np.tile([-2., 2.], (16, 1)), actuator_trnid=np.arange(16)[:, None],
                                 actuator_ctrlrange=np.tile([-20., 20.], (16, 1)))
@@ -102,10 +105,10 @@ def collector(monkeypatch):
                 for i in range(worlds)]
         batch = SimpleNamespace(rows=rows, episode_ids=[f"episode-{i}" for i in range(worlds)])
         initial = dict.fromkeys(range(worlds), SimpleNamespace(q=np.zeros(23), v=np.zeros(22)))
-        reader = SimpleNamespace(read=lambda: {}, buffers={})
+        reader = SimpleNamespace(read=lambda: {}, buffers={}, weight_n=1.)
         reward = Reward()
         result = module._collect(model, bank, bank.views, batch, initial, Policy(), Frames(), reader, reward,
-                                 decisions=3, repeat=2, training=training)
+                                 decisions=3, repeat=2, training=training, release_curriculum=release_curriculum)
         return *result, bank, reward
 
     return collect
@@ -129,6 +132,12 @@ def test_row_quarantine_keeps_only_measured_decisions_and_real_terminal_scores(c
     assert bank.masks[1] == [False, True, True, True, False, True]
     assert bank.masks[3] == [False, True, True, False, False, True]
     assert reward.ticks == list(range(6))
+    assert report["reward_mode"] == "sparse"
+    gates = report["release_diagnostics"]
+    assert gates["worlds_ever"]["seat_witness"] == 5  # World zero never had an accepted contact/input.
+    assert gates["worlds_ever"]["success"] == 1
+    assert sum(gates["first_missing_completed_failures"].values()) == 2
+    assert ("worlds" in gates) == (not training)
     if not training:
         assert records == {}
         return
@@ -146,6 +155,41 @@ def test_row_quarantine_keeps_only_measured_decisions_and_real_terminal_scores(c
     assert returns[0, 1].item() == pytest.approx(2.+.5*2.)
     assert returns[1, 2].item() == pytest.approx(2.+.5*4.)
     assert returns[1, 3].item() == pytest.approx(1.)
+
+
+def test_eval_with_training_curriculum_requested_still_uses_sparse_reward_only(collector):
+    _, outcomes, report, _, _ = collector(6, {}, training=False, release_curriculum=True)
+    assert outcomes == [False, False, False, True, False, False]
+    assert report["reward_mode"] == "sparse"
+    assert report["mean_return"] == report["mean_sparse_return"]
+    assert report["mean_auxiliary_return"] == 0.
+    assert report["release_diagnostics"]["worlds"][3]["first_ticks"][-1] == 2
+
+
+def test_training_auxiliary_credit_uses_only_complete_transitions(collector, monkeypatch):
+    module = import_module("_panda_full_assembly_rollout")
+    t = module.torch
+
+    class FixedProgress:
+        contract = {}
+
+        def __init__(self, torch, worlds, device, weight, dt):
+            self.bound = self.revoked = torch.zeros(worlds, dtype=torch.bool, device=device)
+
+        def observe(self, active, info, poses, loads, qvel):
+            return active.to(t.float32)*.1
+
+    monkeypatch.setattr(module, "ReleaseProgress", FixedProgress)
+    records, outcomes, report, _, _ = collector(6, {0: [0], 3: [1], 4: [2]}, release_curriculum=True)
+    assert outcomes == [None, None, None, True, False, False]
+    assert report["reward_mode"] == "sparse_plus_release_progress"
+    assert report["mean_sparse_return"] == pytest.approx(10./3.)
+    assert report["mean_auxiliary_return"] == pytest.approx(1./3.)
+    assert report["mean_return"] == pytest.approx(11./3.)
+    # World 1's accepted third physics tick belongs to an incomplete decision.
+    assert report["release_progress"]["sum_on_complete_transitions"] == pytest.approx(1.6)
+    assert records["reward"][0, 1].item() == pytest.approx(2.2)
+    assert records["reward"][1, 1].item() == 0.
 
 
 def test_every_first_solver_attempt_rejected_has_no_episode_or_sample(collector):

@@ -410,7 +410,7 @@ static_assert(sizeof(PrResidentDielectric)==32,"dielectric record ABI");
 struct PrResidentDielectricInfo {
     uint32_t dielectric_abi_version,supported,shader_compatible,enabled;
     uint32_t record_count,max_events,samples_per_pixel,seed;
-    uint32_t camera_depth,rgb_captures,status_readback_bytes,reserved0;
+    uint32_t camera_depth,rgb_captures,status_readback_bytes,spawn_abi_version;
     uint32_t fatal_flags,paths,ray_queries,boundary_events;
     uint32_t reflections,transmissions,tir,event_limit_terminations;
     uint32_t opaque_hits,environment_misses,shadow_queries,shadow_event_limit_terminations;

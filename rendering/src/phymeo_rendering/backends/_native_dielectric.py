@@ -20,7 +20,7 @@ class ResidentDielectric(ct.Structure):
 _INFO_NAMES = (
     'dielectric_abi_version','supported','shader_compatible','enabled',
     'record_count','max_events','samples_per_pixel','seed','camera_depth',
-    'rgb_captures','status_readback_bytes','reserved0',
+    'rgb_captures','status_readback_bytes','spawn_abi_version',
     'fatal_flags','paths','ray_queries','boundary_events','reflections',
     'transmissions','tir','event_limit_terminations','opaque_hits',
     'environment_misses','shadow_queries','shadow_event_limit_terminations',
@@ -164,6 +164,8 @@ def dielectric_info(value):
     result.update(
         status_scope='last attempted RGB optical draw, including rejected attempts; may include raster overdraw',
         counters_valid=value.fatal_flags==0,
+        reflection_origin_model=('incoming retreat plus geometric-normal reconstruction/transform error projection' if value.spawn_abi_version==1 else 'legacy incoming retreat'),
+        reflection_origin_scope=('NVIDIA RTX traversal constants; affine world/local inverse consistency; not an arbitrary-mesh or sub-error-gap guarantee' if value.spawn_abi_version==1 else 'legacy shader; no triangle-error projection marker'),
         counter_overflow=bool(value.fatal_flags&32),
         counter_overflow_policy='uint32 atomic overflow sets fatal bit32; all failed-draw counters are invalid and may have wrapped; rejected RGB/HDR are never published',
         event_budget='nonfatal truncation counters record finite-path energy loss',

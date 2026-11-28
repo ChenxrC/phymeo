@@ -63,10 +63,13 @@ class CameraSamplingContract(unittest.TestCase):
         self.assertEqual(DielectricCameraInfo.maximum_ray_query_bound.offset,56)
         self.assertEqual(ct.sizeof(ResidentDielectricInfo),128)
         self.assertEqual(ResidentDielectricInfo.normal_fallbacks.offset,108)
+        self.assertEqual(ResidentDielectricInfo.spawn_abi_version.offset,44)
 
     def test_fatal_counters_are_explicitly_invalid(self):
         value=ResidentDielectricInfo();value.dielectric_abi_version=1
         self.assertTrue(dielectric_info(value)['counters_valid'])
+        value.spawn_abi_version=1
+        self.assertIn('error projection',dielectric_info(value)['reflection_origin_model'])
         value.fatal_flags=32;value.paths=7
         result=dielectric_info(value)
         self.assertFalse(result['counters_valid'])
@@ -75,6 +78,28 @@ class CameraSamplingContract(unittest.TestCase):
         value.fatal_flags=16
         self.assertFalse(dielectric_info(value)['counters_valid'])
         self.assertFalse(dielectric_info(value)['counter_overflow'])
+
+    def test_shared_edge_origin_sidedness_anchor(self):
+        # Recorded frame112, camera stratum1, Fresnel path6: the incoming ray
+        # is nearly tangent to the OTHER triangle at a real shared edge.
+        # Its retreat-only FP32 origin is on the wrong side of that neighbour.
+        p=(-.7003124952316284,.1515362560749054,-2.7685883045196533)
+        old=(-.700302004814148,.15153366327285767,-2.768580198287964)
+        previous_normal=(-.6327206341290481,.2263906459287515,.7405483607323008)
+        neighbour_normal=(-.5613134444004886,.20084079195748314,.8028637452402185)
+        # The neighbour's measured signed plane value at p, independently
+        # computed from the authored FP32 triangle and instance translation.
+        side_at_p=4.7345512356120056e-8
+        dot=lambda a,b:sum(x*y for x,y in zip(a,b))
+        old_side=side_at_p+dot(tuple(a-b for a,b in zip(old,p)),neighbour_normal)
+        self.assertGreater(old_side,1e-7)
+        # An inward geometric-normal margin separates both planes; moving
+        # along the almost tangent incoming ray alone cannot ensure that.
+        f32=lambda x:ct.c_float(x).value
+        corrected=tuple(f32(x-1e-6*n) for x,n in zip(old,previous_normal))
+        corrected_side=side_at_p+dot(tuple(a-b for a,b in zip(corrected,p)),neighbour_normal)
+        self.assertLess(corrected_side,-5e-7)
+        self.assertGreater(dot(previous_normal,neighbour_normal),.99)
 
     def test_pixel_coverage_is_stratified_over_entire_pixel(self):
         for count in (4,16,64):

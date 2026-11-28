@@ -1,3 +1,4 @@
+#include "resident_dielectric_spawn.glsl"
 layout(constant_id=80) const uint PR_DIELECTRIC_CAMERA_ABI=1u;
 // Included after the existing opaque terminal-light helpers.
 void dielectricSetShadow(uint stack[8],uint depth) {
@@ -129,7 +130,9 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
             if(reflected) {
                 float eps=max(1e-7,4.7683716e-7*max(abs(hit.P.x),max(abs(hit.P.y),abs(hit.P.z))));
                 float retreat=min(.25*hit.distance,eps/max(abs(dot(incoming,hit.face)),1e-3));
-                P=hit.P-incoming*retreat;
+                float margin=dielectricReflectionMargin(hit,incoming,retreat);
+                precise vec3 retreatP=fma(vec3(-retreat),incoming,hit.P);
+                P=fma(vec3(margin),normal,retreatP);
             } else P=dielectricOffset(hit.P,hit.face,dir);
             uint previousSlot=hit.slot,previousPrimitive=hit.primitive;vec3 previousFace=hit.face;
             bool found=dielectricClosestFiltered(P,dir,3.402823466e38,hit,false,false,previousSlot,previousPrimitive,physicalOrigin,previousFace);

@@ -19,6 +19,8 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
                 named_shader_marker(fragment,fragment_bytes,80,"PR_DIELECTRIC_CAMERA_ABI"),"camera fullscreen fragment ABI unavailable");
         require(bool(c.normal_info.shader_compatible)==named_shader_marker(fragment,fragment_bytes,62,"PR_NORMAL_MAPS_ABI"),
                 "camera fullscreen normal-map bundle mismatch");
+        require(bool(c.dielectric_info.spawn_abi_version)==named_shader_marker(fragment,fragment_bytes,81,"PR_DIELECTRIC_SPAWN_ABI"),
+                "camera fullscreen reflection-origin bundle mismatch");
         require(!normals||named_shader_marker(fragment,fragment_bytes,78,"PR_DIELECTRIC_NORMAL_ABI"),
                 "camera fullscreen optical-normal ABI unavailable");
         camera=std::make_unique<DielectricCameraState>(c);

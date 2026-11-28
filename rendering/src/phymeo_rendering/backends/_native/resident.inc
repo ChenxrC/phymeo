@@ -119,6 +119,8 @@ struct ResidentState {
     }
 };
 
+#include "resident_dielectric.inc"
+
 void record_shared_ray_update(Context&,ResidentState&,VkCommandBuffer);
 #include "resident_shared.inc"
 #include "resident_device_output.inc"
@@ -628,7 +630,7 @@ std::vector<GpuBvhNode> resident_tlas(const ResidentState& state,
 
 void ensure_host_readback(Context& c,FrameResources& frame,uint32_t width,uint32_t height) {
     if (frame.readback_mapping) return;
-    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0);
+    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0)+(c.dielectric_info.enabled?64:0);
     c.make_buffer(frame.readback,frame.readback_capacity,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                   VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -669,6 +671,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,2},{VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,1}}};
     VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     if (c.normal_info.shader_compatible) { ++sizes[0].descriptorCount; ++sizes[2].descriptorCount; }
+    if(c.dielectric_info.enabled)sizes[0].descriptorCount+=2;
     pool.maxSets = 1; pool.poolSizeCount = c.ray_query ? 4u : 3u; pool.pPoolSizes = sizes.data();
     acquire(frame->descriptors, "resident descriptor pool", [&](auto* out) {
         return vkCreateDescriptorPool(c.device, &pool, nullptr, out);
@@ -695,7 +698,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     }};
     VkDescriptorImageInfo image{state.textures->sampler,state.textures->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkDescriptorImageInfo environment_image{state.environment->sampler,state.environment->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 16> writes{};
+    std::array<VkWriteDescriptorSet, 18> writes{};
     VkWriteDescriptorSetAccelerationStructureKHR acceleration_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR};
     if (c.ray_query) {
         acceleration_write.accelerationStructureCount=1;
@@ -725,6 +728,13 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         auto& metadata_write=writes[write_count++]; metadata_write.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         metadata_write.dstSet=set; metadata_write.dstBinding=15; metadata_write.descriptorCount=1;
         metadata_write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; metadata_write.pBufferInfo=&normal_buffer;
+    }
+    std::array<VkDescriptorBufferInfo,2> dielectric_buffers{};
+    if(c.dielectric_info.enabled){
+        dielectric_buffers[0]={c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
+        dielectric_buffers[1]={c.dielectric_state->status.handle,0,64};
+        for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w.dstSet=set;w.dstBinding=16+i;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&dielectric_buffers[i];}
     }
     vkUpdateDescriptorSets(c.device,write_count,writes.data(),0,nullptr);
     make_commands(c,*frame,&owner==&state.target);
@@ -808,6 +818,7 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     if (shared) require(c.shared_slot.phase==SharedPhase::reading && !c.progressive_info.shader_compatible &&
                         (!c.ray_query || state.acceleration->built),
                         "shared raster capture requires an acquired publication and current acceleration structures");
+    require(!c.dielectric_info.shader_compatible||c.dielectric_info.enabled,"dielectric shader requires explicit records before capture");
     require(!c.progressive_info.shader_compatible||c.progressive_info.enabled,"progressive shader requires setup");
     const bool progressive_rgb=c.progressive_info.enabled&&params.counts[2]!=0;
     require(!progressive_rgb||c.progressive_state->armed,"progressive RGB capture requires explicit history begin");
@@ -860,6 +871,13 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     if(progressive_rgb) {
         uint32_t invalid=0;std::memcpy(&invalid,static_cast<const uint8_t*>(frame.readback_mapping)+progressive_status_offset,4);
         require(invalid==0,"progressive shader produced nonfinite or negative radiance; no publication");
+    }
+    if(progressive_rgb&&c.dielectric_info.enabled){
+        const size_t offset=progressive_status_offset+4;
+        std::memcpy(&c.dielectric_info.fatal_flags,static_cast<const uint8_t*>(frame.readback_mapping)+offset,64);
+        ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=64;
+        require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient or counter overflow; no publication");
+        c.telemetry.readback_bytes+=64;c.readback_info.copied_bytes+=64;
     }
     std::memcpy(output, frame.readback_mapping, output_bytes);
     c.telemetry.readback_bytes += output_bytes+(progressive_rgb?4:0);

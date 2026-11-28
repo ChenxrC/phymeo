@@ -36,6 +36,7 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
         vkCmdWriteTimestamp(frame.commands,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,frame.timestamps,0);
     }
     if (c.ray_query && !shared) record_ray_update(c,state,frame.commands);
+    if(progressive_rgb&&c.dielectric_info.enabled)dielectric_record_begin(c,frame.commands);
     const VkBuffer input_buffers[]{state.transforms.handle,frame.uniform.handle,state.tlas.handle,state.studio.handle};
     std::array<VkBufferMemoryBarrier, 4> inputs{};
     uint32_t input_count=0;
@@ -136,6 +137,7 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
                               device_slice ? c.device_output.buffer.handle : frame.readback.handle, 1, &copy);
         offset += pixels*bytes_per_pixel[i];
     }
+    if(progressive_rgb&&c.dielectric_info.enabled)dielectric_record_finish(c,frame,progressive_status_offset+4);
     if (device_slice) {
         if (device_slice->release) device_output_ownership(c,frame.commands,false);
     } else {

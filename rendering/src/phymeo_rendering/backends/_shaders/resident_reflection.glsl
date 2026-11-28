@@ -22,7 +22,11 @@ vec3 reflectionDirect(vec3 P,vec3 N,vec3 Ng,vec3 V,vec3 albedo,float metallic,fl
         vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
         vec3 specular=D*Gv*Gl*F/max(4.0*nv*nl,1e-8);
         vec3 diffuse=(1.0-F)*(1.0-metallic)*albedo/PI;
+#ifdef PR_RESIDENT_DIELECTRIC
+        color+=(diffuse+specular)*u.lightColors[i].rgb*nl*residentDielectricShadow(P+Ng*u.options.y,L,3.402823466e38);
+#else
         color+=(diffuse+specular)*u.lightColors[i].rgb*nl;
+#endif
     }
     return color;
 }

@@ -1,4 +1,8 @@
 layout(set=0,binding=13) uniform accelerationStructureEXT sceneAcceleration;
+#ifdef PR_RESIDENT_DIELECTRIC
+// Colored transparent visibility is evaluated by residentDielectricShadow.
+bool occluded(vec3 origin,vec3 direction,float tMax) { return false; }
+#else
 bool occluded(vec3 origin,vec3 direction,float tMax) {
     if (u.counts.w==0u || tMax<=u.options.y) return false;
     rayQueryEXT query;
@@ -15,3 +19,5 @@ bool occluded(vec3 origin,vec3 direction,float tMax) {
     }
     return rayQueryGetIntersectionTypeEXT(query,true)!=gl_RayQueryCommittedIntersectionNoneEXT;
 }
+
+#endif

@@ -176,7 +176,11 @@ vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
             float pdfGGX = studioD(clamp(dot(N,H),0.0,1.0),a2)*gv/(4.0*nv);
             float w = studioMIS(float(studioAreaSamples)*pdfArea,float(studioBrdfSamples)*pdfGGX);
             vec3 brdfCos = (1.0-F)*diffuse*(nl/PI) + F*(w*pdfGGX*studioG1(nl,a2));
+#ifdef PR_RESIDENT_DIELECTRIC
+            result += panel.radiance.rgb*brdfCos*residentDielectricShadow(biasP,L,dist)/(float(studioAreaSamples)*pdfArea);
+#else
             result += panel.radiance.rgb*brdfCos/(float(studioAreaSamples)*pdfArea);
+#endif
         }
     }
     for (int i=0; i<studioBrdfSamples; ++i) {
@@ -204,7 +208,11 @@ vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
             if (occluded(biasP,L,dist)) continue;
             float pdfArea = dist*dist/(4.0*size*emit);
             float w = studioMIS(float(studioBrdfSamples)*pdfGGX,float(studioAreaSamples)*pdfArea);
+#ifdef PR_RESIDENT_DIELECTRIC
+            result += response*panel.radiance.rgb*w*residentDielectricShadow(biasP,L,dist);
+#else
             result += response*panel.radiance.rgb*w;
+#endif
         }
     }
     return result;

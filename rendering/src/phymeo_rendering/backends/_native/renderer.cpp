@@ -78,6 +78,7 @@ struct Image { VkImage handle{}; VkDeviceMemory memory{}; VkImageView view{}; Al
 struct ResidentState;
 struct MsaaState;
 struct ProgressiveState;
+struct DielectricState;
 struct Context;
 struct ExternalSync {
     VkSemaphore writable{},ready{};
@@ -108,6 +109,8 @@ struct Context {
     bool shared_blas_compatible=false;
     SharedSlot shared_slot{};
     DeviceOutput device_output{};
+    PrResidentDielectricInfo dielectric_info{};
+    std::shared_ptr<DielectricState> dielectric_state;
     bool linear_output = false; // explicit single-frame scene-linear HDR shader
     bool surface_maps_compatible = false;
     bool display_compatible = false;
@@ -158,6 +161,7 @@ struct Context {
         readback_info.readback_abi_version=1; readback_info.memory_type_index=UINT32_MAX;
         texture_info.texture_abi_version=1;
         normal_info.normal_abi_version=1;
+        dielectric_info.dielectric_abi_version=1;
         progressive_info.progressive_abi_version=1;
         spatial_info.spatial_abi_version=1;
         settling_info.settling_abi_version=1;
@@ -174,6 +178,7 @@ struct Context {
         if (device) {
             waited = vkDeviceWaitIdle(device);
             progressive_state.reset();
+            dielectric_state.reset();
             destroy_shared(*this);
             destroy_device_output(*this);
             resident_state.reset(); // dependent buffers/targets die before VkDevice
@@ -337,11 +342,15 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
+        dielectric_info.shader_compatible=resident&&named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI");
+        dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
-        require(!linear_output || (!progressive_shader&&!ray_query&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
+        require(!linear_output || (!progressive_shader&&(!ray_query||dielectric_info.shader_compatible)&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
                 "single-frame HDR requires its software direct-light shader");
         require(!progressive_shader || (ray_query&&indirect_info.shader_compatible),"progressive shader requires explicit indirect ray-query context");
+        require(!dielectric_info.shader_compatible||(linear_output&&ray_query&&!progressive_shader&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
+                "dielectric shader requires explicit single-frame HDR ray query mode");
         progressive_info.shader_compatible=progressive_shader||linear_output;
         progressive_info.supported=progressive_info.shader_compatible;
         // Reserved environment info words expose optional producer/consumer
@@ -587,6 +596,12 @@ struct Context {
         VkDeviceCreateInfo device_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         device_info.queueCreateInfoCount = 1; device_info.pQueueCreateInfos = &queue_info;
         VkPhysicalDeviceFeatures enabled_features{};
+        if(dielectric_info.shader_compatible){
+            require(available_features.fragmentStoresAndAtomics,"dielectric diagnostic atomics unavailable");
+            require(p.limits.maxPerStageDescriptorStorageBuffers>=(normal_info.shader_compatible?11u:10u)&&
+                    p.limits.maxDescriptorSetStorageBuffers>=(normal_info.shader_compatible?11u:10u),"dielectric storage descriptors unavailable");
+            enabled_features.fragmentStoresAndAtomics=VK_TRUE;
+        }
         // The sky pipeline disables writes on the three sensor attachments.
         // Optional support is reported false when independentBlend is absent.
         enabled_features.independentBlend=resident ? available_features.independentBlend : VK_FALSE;
@@ -635,7 +650,7 @@ struct Context {
         pool.queueFamilyIndex = queue_family; pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
             (resident ? VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT : 0u);
         acquire(command_pool, "vkCreateCommandPool", [&](auto* output) { return vkCreateCommandPool(device, &pool, nullptr, output); });
-        std::array<VkDescriptorSetLayoutBinding, 16> bindings{};
+        std::array<VkDescriptorSetLayoutBinding, 18> bindings{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[1] = {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -663,6 +678,10 @@ struct Context {
         if (normal_info.shader_compatible) {
             bindings[binding_count++]={14,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
             bindings[binding_count++]={15,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        }
+        if(dielectric_info.shader_compatible){
+            bindings[binding_count++]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+            bindings[binding_count++]={17,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         }
         layout.bindingCount=binding_count; layout.pBindings=bindings.data();
         acquire(descriptor_layout, "descriptor layout", [&](auto* output) { return vkCreateDescriptorSetLayout(device, &layout, nullptr, output); });
@@ -1445,6 +1464,15 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_dielectric_abi_version(){return 1;}
+int pr_resident_set_dielectrics(void* handle,const PrResidentDielectric* records,size_t count,
+                              uint32_t events,uint32_t samples,uint32_t seed,const uint32_t* camera,size_t depth){
+    try{require(handle,"null dielectric context");dielectric_setup(*static_cast<Context*>(handle),records,count,events,samples,seed,camera,depth);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_dielectric_info(void* handle,PrResidentDielectricInfo* info){
+    if(!handle||!info){last_error="null dielectric info";return -1;}*info=static_cast<Context*>(handle)->dielectric_info;return 0;
+}
 uint32_t pr_resident_linear_output_abi_version(){return 1;}
 int pr_resident_set_linear_output(void* handle,const uint32_t* code,size_t bytes){
     try{require(handle,"null linear-output context");auto& c=*static_cast<Context*>(handle);

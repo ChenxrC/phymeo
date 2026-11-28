@@ -138,6 +138,9 @@ bool occluded(vec3 worldOrigin, vec3 worldDirection, float tMax) {
 #include "resident_rayquery.glsl"
 #endif
 
+#ifdef PR_RESIDENT_DIELECTRIC
+#include "resident_dielectric.glsl"
+#endif
 #ifdef PR_RESIDENT_NORMAL_MAPS
 #include "resident_normal.glsl"
 #endif
@@ -147,7 +150,7 @@ bool occluded(vec3 worldOrigin, vec3 worldDirection, float tMax) {
 #ifdef PR_RESIDENT_LINEAR
 layout(constant_id=76) const uint PR_LINEAR_OUTPUT_ABI=1u;
 #endif
-#if defined(PR_RESIDENT_REFLECTION) || defined(PR_RESIDENT_INDIRECT)
+#if defined(PR_RESIDENT_REFLECTION) || defined(PR_RESIDENT_INDIRECT) || defined(PR_RESIDENT_DIELECTRIC)
 #ifdef PR_RESIDENT_PROGRESSIVE
 layout(constant_id=66) const uint PR_PROGRESSIVE_ABI=1u;
 struct BounceSurface { vec3 P,N,Ng,V,albedo; float metal,roughness; bool valid; };
@@ -158,6 +161,9 @@ struct BounceSurface { vec3 P,N,Ng,V,albedo; float metal,roughness; bool valid; 
 #include "resident_indirect.glsl"
 #endif
 
+#ifdef PR_RESIDENT_DIELECTRIC
+#include "resident_dielectric_transport.glsl"
+#endif
 #include "resident_display.glsl"
 #include "resident_msaa.glsl"
 
@@ -171,6 +177,10 @@ void main() {
     forwardDepth = -(u.view*vec4(worldPosition, 1.0)).z;
     instanceId = ids.x;
     valid = 1u;
+#ifdef PR_RESIDENT_DIELECTRIC
+    rgb=vec4(u.counts.z!=0u?residentDielectricRadiance():vec3(0.0),1.0);
+    return;
+#endif
     vec3 color = vec3(0.0);
     vec3 albedo=baseColor;
     float surfaceRoughness=metalRough.y;

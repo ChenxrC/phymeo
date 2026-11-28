@@ -1,0 +1,158 @@
+// Explicit smooth solid dielectric ABI. All distances are world metres.
+// No display-space compositor: returns radiance to the native FP32 attachment.
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=1u;
+struct DielectricRecord { vec4 optical; vec4 attenuation; };
+layout(set=0,binding=16,std430) readonly buffer Dielectrics {
+    uvec4 limits; // ABI, slot count, maximum boundary events/path, paths/pixel
+    uvec4 control; // camera depth, deterministic seed, shadow event bound, 0
+    uvec4 initial[2]; // outer-to-inner instance slots; unused words UINT_MAX
+    DielectricRecord records[];
+} dielectric;
+layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[16]; } dielectricStatus;
+
+void dielectricCount(uint index,uint amount) {
+    uint old=atomicAdd(dielectricStatus.words[index],amount);
+    if(old>0xffffffffu-amount) atomicOr(dielectricStatus.words[0],32u);
+}
+void dielectricFail(uint flag) { atomicOr(dielectricStatus.words[0],flag); }
+bool dielectricEnabled(uint slot) { return dielectric.records[slot].optical.w==1.0; }
+uint dielectricInitial(uint i) { return dielectric.initial[i/4u][i%4u]; }
+vec3 dielectricAttenuation(uint slot,float distance) {
+    vec4 a=dielectric.records[slot].attenuation;
+    if(a.w==0.0 || distance<=0.0) return vec3(1.0);
+    vec3 result;
+    for(uint i=0u;i<3u;++i) result[i]=a[i]==0.0?0.0:a[i]==1.0?1.0:exp(log(a[i])*(distance/a.w));
+    return result;
+}
+float dielectricIor(uint stack[8],uint depth) {
+    return depth==0u?1.0:dielectric.records[stack[depth-1u]].optical.x;
+}
+bool dielectricSameIor(float a,float b) { return abs(a-b)<=1e-5*max(a,b); }
+float dielectricFresnel(float ci,float ni,float nt,out float ct,out bool tir) {
+    if(ni==nt){ct=ci;tir=false;return 0.0;}
+    float eta=ni/nt,sinTransmitted=eta*sqrt(max(0.0,1.0-ci*ci));
+    tir=sinTransmitted>=1.0;
+    ct=sqrt(max(0.0,1.0-sinTransmitted*sinTransmitted));
+    if(tir)return 1.0;
+    float scale=max(ni,nt),i=ni/scale,t=nt/scale;
+    float rs=(i*ci-t*ct)/(i*ci+t*ct);
+    float rp=(t*ci-i*ct)/(t*ci+i*ct);
+    return clamp(.5*(rs*rs+rp*rp),0.0,1.0);
+}
+bool dielectricBoundary(uint slot,vec3 D,vec3 face,uint stack[8],uint depth,
+                        out bool entering,out float ni,out float nt,out vec3 oriented) {
+    entering=dot(D,face)<0.0;oriented=entering?face:-face;
+    ni=dielectricIor(stack,depth);
+    DielectricRecord record=dielectric.records[slot];
+    if(entering) {
+        if(depth==8u){dielectricFail(2u);return false;}
+        for(uint i=0u;i<depth;++i)if(stack[i]==slot){dielectricFail(1u);return false;}
+        if(!dielectricSameIor(ni,record.optical.y)){dielectricFail(4u);return false;}
+        nt=record.optical.x;
+    } else {
+        if(depth==0u||stack[depth-1u]!=slot){dielectricFail(1u);return false;}
+        nt=depth==1u?1.0:dielectric.records[stack[depth-2u]].optical.x;
+        if(!dielectricSameIor(ni,record.optical.x)||!dielectricSameIor(nt,record.optical.y)) {
+            dielectricFail(4u);return false;
+        }
+    }
+    return true;
+}
+struct DielectricIntersection { uint slot,primitive; float distance; vec2 bary; vec3 P,face; };
+bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary,uint previousSlot,uint previousPrimitive,vec3 previousP,vec3 previousFace) {
+    dielectricCount(shadow?10u:2u,1u);
+    if(u.counts.w==0u)return false;
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query,sceneAcceleration,gl_RayFlagsNoOpaqueEXT,0xffu,P,primary?u.options.y:0.0,D,maximum);
+    while(rayQueryProceedEXT(query)) {
+        if(rayQueryGetIntersectionTypeEXT(query,false)==gl_RayQueryCandidateIntersectionTriangleEXT) {
+            float t=rayQueryGetIntersectionTEXT(query,false);
+            if(t>(primary?u.options.y:0.0)&&t<maximum) {
+                uint candidateSlot=uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query,false));
+                uint candidatePrimitive=uint(rayQueryGetIntersectionPrimitiveIndexEXT(query,false));
+                // A straight ray spawned from a triangle cannot encounter that
+                // same plane again. Ignore its numerical self-hit, including
+                // the neighboring coplanar triangle of a triangulated face.
+                if(!primary&&candidateSlot==previousSlot) {
+                    if(candidatePrimitive==previousPrimitive)continue;
+                    Instance selfInstance=scene.instances[candidateSlot];Mesh selfMesh=assets.meshes[selfInstance.binding.x];
+                    uint si=selfMesh.range.z+3u*candidatePrimitive;
+                    uvec3 svi=selfMesh.range.x+uvec3(topology.indices[si],topology.indices[si+1u],topology.indices[si+2u]);
+                    mat4 transform=motion.transforms[candidateSlot].world;
+                    vec3 q0=(transform*vec4(geometry.vertices[svi.x].position.xyz,1.0)).xyz;
+                    vec3 qe1=mat3(transform)*(geometry.vertices[svi.y].position.xyz-geometry.vertices[svi.x].position.xyz);
+                    vec3 qe2=mat3(transform)*(geometry.vertices[svi.z].position.xyz-geometry.vertices[svi.x].position.xyz);
+                    vec3 qface=normalize(cross(qe1,qe2));
+                    float eps=max(1e-7,4.7683716e-7*max(abs(previousP.x),max(abs(previousP.y),abs(previousP.z))));
+                    if(dot(qface,previousFace)>0.999999&&abs(dot(q0-previousP,previousFace))<=4.0*eps)continue;
+                }
+                float nearDistance=u.clipping.z/max(-(mat3(u.view)*D).z,1e-20);
+                if(primary&&t<nearDistance) {
+                    uint slot=uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query,false));
+                    if(dielectricEnabled(slot))dielectricFail(64u);
+                } else rayQueryConfirmIntersectionEXT(query);
+            }
+        }
+    }
+    if(rayQueryGetIntersectionTypeEXT(query,true)!=gl_RayQueryCommittedIntersectionTriangleEXT)return false;
+    hit.slot=uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query,true));
+    hit.primitive=uint(rayQueryGetIntersectionPrimitiveIndexEXT(query,true));
+    hit.distance=rayQueryGetIntersectionTEXT(query,true);
+    hit.bary=rayQueryGetIntersectionBarycentricsEXT(query,true);
+    Instance instance=scene.instances[hit.slot];Mesh mesh=assets.meshes[instance.binding.x];
+    uint first=mesh.range.z+3u*hit.primitive;
+    uvec3 vi=mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
+    vec3 p0=geometry.vertices[vi.x].position.xyz;
+    vec3 e1=mat3(motion.transforms[hit.slot].world)*(geometry.vertices[vi.y].position.xyz-p0);
+    vec3 e2=mat3(motion.transforms[hit.slot].world)*(geometry.vertices[vi.z].position.xyz-p0);
+    vec3 face=cross(e1,e2);float scale=max(abs(face.x),max(abs(face.y),abs(face.z)));
+    if(scale<=0.0||any(isnan(face))||any(isinf(face))){dielectricFail(8u);return false;}
+    hit.face=normalize(face/scale);
+    vec3 weights=vec3(1.0-hit.bary.x-hit.bary.y,hit.bary.x,hit.bary.y);
+    hit.P=(motion.transforms[hit.slot].world*vec4(p0+hit.bary.x*(geometry.vertices[vi.y].position.xyz-p0)+hit.bary.y*(geometry.vertices[vi.z].position.xyz-p0),1.0)).xyz;
+    return true;
+}
+
+bool dielectricClosest(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary) {
+    return dielectricClosestFiltered(P,D,maximum,hit,shadow,primary,0xffffffffu,0u,vec3(0.0),vec3(0.0));
+}
+bool dielectricClosest(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow) {
+    return dielectricClosest(P,D,maximum,hit,shadow,false);
+}
+vec3 dielectricOffset(vec3 P,vec3 face,vec3 D) {
+    float magnitude=max(abs(P.x),max(abs(P.y),abs(P.z)));
+    float epsilon=max(1e-7,4.7683716e-7*magnitude);
+    return P+face*(dot(D,face)>=0.0?epsilon:-epsilon);
+}
+// Terminal direct lighting calls this explicit straight-segment approximation.
+// It accounts for Fresnel losses and volume absorption; it does not bend light,
+// generate caustics or solve refracted emitter visibility.
+uint dielectricShadowStack[8];uint dielectricShadowDepth=0u;
+vec3 residentDielectricShadow(vec3 P,vec3 D,float maximum) {
+    uint stack[8];uint depth=dielectricShadowDepth;
+    for(uint i=0u;i<depth;++i)stack[i]=dielectricShadowStack[i];
+    vec3 throughput=vec3(1.0);float remaining=maximum;
+    uint previousSlot=0xffffffffu,previousPrimitive=0u;vec3 previousP=vec3(0.0),previousFace=vec3(0.0);
+    for(uint event=0u;event<64u;++event) {
+        DielectricIntersection hit;
+        bool found=dielectricClosestFiltered(P,D,remaining,hit,true,false,previousSlot,previousPrimitive,previousP,previousFace);
+        if(!found) {
+            if(depth!=0u)throughput*=dielectricAttenuation(stack[depth-1u],remaining);
+            return throughput;
+        }
+        if(depth!=0u)throughput*=dielectricAttenuation(stack[depth-1u],hit.distance);
+        if(!dielectricEnabled(hit.slot))return vec3(0.0);
+        dielectricCount(14u,1u);
+        bool entering;float ni,nt;vec3 normal;
+        if(!dielectricBoundary(hit.slot,D,hit.face,stack,depth,entering,ni,nt,normal))return vec3(0.0);
+        float ct;bool tir;
+        float f=dielectricFresnel(clamp(-dot(D,normal),0.0,1.0),ni,nt,ct,tir);
+        if(tir)return vec3(0.0);
+        throughput*=vec3((1.0-f)*dielectric.records[hit.slot].optical.z);
+        if(entering)stack[depth++]=hit.slot;else --depth;
+        previousSlot=hit.slot;previousPrimitive=hit.primitive;previousP=hit.P;previousFace=hit.face;
+        P=dielectricOffset(hit.P,hit.face,D);remaining-=hit.distance;
+        if(remaining<=u.options.y||all(lessThanEqual(throughput,vec3(0.0))))return throughput;
+    }
+    dielectricCount(11u,1u);return vec3(0.0);
+}

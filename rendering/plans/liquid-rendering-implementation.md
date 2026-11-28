@@ -68,3 +68,7 @@ demo只记录实际存在的路径；保留原生/第三方参考/历史合成�
 ## B1验收完成
 
 Q00—Q02的首版通过固定静态、匹配短窗和300次真实采集验收；真实共享边故障已以几何起点误差投影修复，严格介质检查保留。最终结果与未完成范围见[画质B1结果](../results/liquid-quality-b1/README.md)。下一批先由liquid_hdr推进Q03累积、liquid_materials推进Q05引导数据，再接Q04自适应与liquid_geometry的Q06降噪；这些仍为待开始，不能标作已派工或已完成。
+
+## B2已启动
+
+用户已确认以“高光颗粒明显减少，同时保住亮度、轮廓和折射细节”为验收目标。具体量化、派工和文件边界见[B2实施与验收](liquid-b2-highlight-denoising.md)。Q03由liquid_hdr、Q05由liquid_materials、Q06由liquid_geometry实际启动，Q04在Q03验收后实施。CSV按稳定ID逐单元更新，不把开始开发视为通过。

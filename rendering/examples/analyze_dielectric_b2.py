@@ -20,12 +20,28 @@ def reconstruct(values,indices,height,width):
 
 def read_case(root,name,metadata):
     width = metadata['camera']['width'];height = metadata['camera']['height']
-    with np.load(root/(name+'-roi-masks.npz')) as source:
+    mask_path=Path(metadata.get('roi_masks_path',root/(name+'-roi-masks.npz')))
+    if metadata.get('roi_masks_sha256') and hashlib.sha256(mask_path.read_bytes()).hexdigest()!=metadata['roi_masks_sha256']:
+        raise ValueError('frozen ROI mask hash differs from profile provenance')
+    with np.load(mask_path) as source:
         indices = source['indices'];masks = {key:source[key].copy() for key in source.files if key!='indices'}
     stages = {name:[] for name in ('raw','mean','denoised')};references = [];halves = []
     for receipt in metadata['measurements']:
         with np.load(receipt['roi']['path']) as source:
-            for stage in stages:stages[stage].append(reconstruct(source[stage],indices,height,width))
+            for stage in stages:
+                values = source[stage]
+                override = receipt.get('derived_denoised') if stage=='denoised' else None
+                if override:
+                    if override.get('kind')!='global-fp32-strength-v1' or hashlib.sha256(Path(receipt['roi']['path']).read_bytes()).hexdigest()!=override['source_roi_sha256']:
+                        raise ValueError('derived profile source/kind mismatch')
+                    weight = np.float32(override['strength_float32'])
+                    if not np.isfinite(weight) or not 0<weight<=1:
+                        raise ValueError('derived denoised profile requires one positive strength within1')
+                    expected = source['mean']*(np.float32(1)-weight)+source['denoised']*weight
+                    with np.load(override['path']) as derived:values=derived['denoised'].copy()
+                    if values.dtype!=np.dtype('<f4') or not np.array_equal(values,expected):
+                        raise ValueError('derived pixels differ from one global FP32 strength blend')
+                stages[stage].append(reconstruct(values,indices,height,width))
     for receipt in metadata['references']:
         with np.load(receipt['roi']['path']) as source:
             references.append(reconstruct(source['reference'],indices,height,width))
@@ -70,15 +86,28 @@ def analyze(root,baseline=None):
     run = json.loads((root/'static-run-configuration.json').read_text())
     protocol = run['protocol']
     validate_protocol(protocol)
+    derived_profile=run.get('data_acquisition',{}).get('kind')=='CPU-derived strength profile'
+    configured_strength=run.get('oidn_strength_float32')
+    if derived_profile and (isinstance(configured_strength,bool) or not isinstance(configured_strength,(int,float))
+            or not np.isfinite(configured_strength) or not 0<configured_strength<=1):
+        raise ValueError('CPU-derived profile requires one configured finite positive strength within1')
     manifest = json.loads((root/'static-captures.json').read_text())
     if manifest.get('pilot'):
         raise ValueError('a one-seed pilot is not B2 image-quality acceptance')
     result = dict(schema='phymeo-b2-quality-v1',native_binary=run['native_binary'],protocol_sha256=run['protocol_sha256'],
         analysis_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        oidn_strength_requested=run.get('oidn_strength_requested',1.),
+        data_acquisition=run.get('data_acquisition',{'kind':'original native sampling'}),
         cases={},gates={},limitations=['native high-sample self-reference is finite and not an independent full renderer',
             'CPU OIDN is single-frame spatial denoising; no Q07 temporal reprojection/history',
             'fixed geometric ROI samples reconstructed only for measurement; missing non-ROI pixels are never used as display images'])
     for case,metadata in manifest['cases'].items():
+        for receipt in metadata['measurements']:
+            override=receipt.get('derived_denoised')
+            if derived_profile and not override:
+                raise ValueError('CPU-derived profile is incomplete: every scene/seed requires derived_denoised')
+            if override and override['strength_float32']!=run.get('oidn_strength_float32'):
+                raise ValueError('derived profile must use one global configured strength for every scene/seed')
         if [v['seed'] for v in metadata['measurements']] != protocol['seeds'] or [v['seed'] for v in metadata['references']] != protocol['reference_seeds']:
             raise ValueError('measurement/reference seed list differs from predeclared protocol')
         if any(v['batches'] != protocol['uniform_batches'] for v in metadata['measurements']) or any(v['batches'] != protocol['reference_batches'] for v in metadata['references']):

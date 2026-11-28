@@ -1,5 +1,6 @@
 """CPU analytic checker fixtures test consumer gates, not fake GPU/OIDN quality."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -91,6 +92,35 @@ class B2DriverContractTests(unittest.TestCase):
             root = Path(directory);manifest = self.fixture(root);manifest['pilot']=True
             (root/'static-captures.json').write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError,'pilot'):analyze(root)
+
+    def test_derived_profile_cannot_substitute_a_different_pixel_or_mask(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory);manifest=self.fixture(root,erase_detail=True)
+            config_path=root/'static-run-configuration.json';config=json.loads(config_path.read_text())
+            config['oidn_strength_float32']=float(np.float32(.1));config_path.write_text(json.dumps(config))
+            metadata=manifest['cases']['detail_glass_checker'];receipt=metadata['measurements'][0]
+            original=Path(receipt['roi']['path'])
+            with np.load(original) as values:
+                a=np.float32(.1);expected=values['mean']*(np.float32(1)-a)+values['denoised']*a
+            expected[0,0]+=.01
+            override=root/'incorrect-derived.npz';np.savez_compressed(override,denoised=expected)
+            receipt['derived_denoised']=dict(kind='global-fp32-strength-v1',path=str(override),
+                source_roi_sha256=hashlib.sha256(original.read_bytes()).hexdigest(),strength_float32=float(a))
+            (root/'static-captures.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError,'differ from one global'):analyze(root)
+            metadata['roi_masks_sha256']='0'*64
+            (root/'static-captures.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError,'ROI mask hash'):analyze(root)
+
+    def test_cpu_derived_profile_cannot_fall_back_for_a_missing_seed(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory);self.fixture(root)
+            config_path=root/'static-run-configuration.json';config=json.loads(config_path.read_text())
+            config['data_acquisition']={'kind':'CPU-derived strength profile'}
+            config['oidn_strength_float32']=float(np.float32(.1));config_path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError,'every scene/seed'):analyze(root)
+            config['oidn_strength_float32']=0.;config_path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError,'finite positive strength'):analyze(root)
 
 
 if __name__=='__main__':unittest.main()

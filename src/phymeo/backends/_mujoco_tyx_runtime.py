@@ -238,6 +238,10 @@ def _require_musa_plan(plan, model, mj):
     base = plan.base if type(plan) is TyxConstraintModel else plan
     scalar = np.isin(model.jnt_type, (mj.mjtJoint.mjJNT_SLIDE, mj.mjtJoint.mjJNT_HINGE))
     fixed = type(base) is TyxTreeModel and base.kind == 2 and np.all(scalar)
+    wide_fixed = (
+        type(base) is TyxFloatingModel and base.kind == 3 and not base.free_root_bodies
+        and 8 < model.nv <= 35 and model.nq == model.nv and np.all(scalar) and not model.na
+    )
     single_free = (
         type(base) is TyxFloatingModel
         and base.kind == 3
@@ -259,7 +263,7 @@ def _require_musa_plan(plan, model, mj):
         return
     if (
         type(plan) is TyxConstraintModel
-        and (fixed or floating or payload_with_arms)
+        and (fixed or wide_fixed or floating or payload_with_arms)
         and (plan.npair or plan.nlimit or plan.nfriction)
         and _musa_t4_pairs_supported(plan, model, mj)
     ):
@@ -288,8 +292,10 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
     Floating domain: one native free root and 0..29 hinge/slide joints, full
     root/joint coupling, origin world linear and local angular velocities.
-    Rotational domain: fixed-root 1..8 hinge/slide DOFs, complete live M/J/bias,
-    welded bodies and off-center world wrenches. Both tree domains admit the
+    Rotational domain: fixed-root 1..8 hinge/slide DOFs, plus 9..35 fixed-root
+    scalar DOFs for the stateless mixed-constraint solver. The native-address
+    kernels build the latter's complete live M/J/bias from its joint forest.
+    Both tree domains admit the
     bounded primitive condim=1 manifold with coupled normal forces.
     Ball extension: fixed-root ball/hinge/slide with at most 8 velocity and 10
     position coordinates, complete SO(3) integration and full M/J/bias. This
@@ -622,7 +628,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         ):
             # A T4 wrapper also represents joint-only models. Report its actual
             # declared row families without borrowing the contact-only labels.
-            family = "free" if self._plan.kind == 3 else "fixed"
+            family = "free" if getattr(self._plan, "free_root_bodies", ()) else "fixed"
             joints = "scalar" if mode == "musa" else "ball"
             rows = "mixed-contact-joint-constraints" if self._plan.npair else "joint-constraints"
             activation = "-filterexact" if hasattr(self._plan, "activation") else ""
@@ -663,7 +669,14 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 max_generalized_velocities=35,
                 max_generalized_positions=36 if mode == "musa" else 45,
             )
-            if mode == "musa":
+            if not self._plan.free_root_bodies:
+                info.update(
+                    articulation_root_scope="fixed-scalar-forest",
+                    floating_mixed_constraints_supported=False,
+                    max_generalized_positions=35,
+                    g1_supported=False,
+                )
+            elif mode == "musa":
                 info["articulation_root_scope"] = (
                     "single-free-root" if len(tree_roots) == 1 else "free-payload-with-fixed-arms"
                 )

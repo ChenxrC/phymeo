@@ -566,8 +566,9 @@ class ResidentDevice(NativeDevice):
         from ._native_dielectric_camera import query_camera_quality
         result['resident_dielectric_camera_info']=query_camera_quality(self)
         result['resident_dielectric_info']=dict(self._dielectric_info) if self._dielectric_info is not None else None
-        from ._native_dielectric import query_shadow_precision
+        from ._native_dielectric import query_shadow_precision,query_main_precision
         result['resident_dielectric_shadow_precision_info']=query_shadow_precision(self)
+        result['resident_dielectric_main_precision_info']=query_main_precision(self)
         if getattr(self,'_indirect_info_function',None) is not None and self._handle:
             from ._native_indirect import ResidentIndirectInfo,indirect_info
             value=ResidentIndirectInfo()

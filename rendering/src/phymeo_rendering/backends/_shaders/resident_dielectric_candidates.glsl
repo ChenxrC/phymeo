@@ -50,9 +50,14 @@ void dielectricCandidateIntervals(vec3 origin,vec3 direction,mat4 world,vec3 a,v
 bool dcInput(vec3 value){
     // Inspect storage bits BEFORE conversion/arithmetic; a source subnormal is
     // outside this arithmetic profile and can never certify rejection.
-    uvec3 bits=floatBitsToUint(value)&uvec3(0x7fffffffu);
-    bool tiny=(bits.x>0u&&bits.x<0x00800000u)||(bits.y>0u&&bits.y<0x00800000u)||(bits.z>0u&&bits.z<0x00800000u);
-    return !tiny&&all(lessThan(bits,uvec3(0x7f800000u)));
+    // Keep classification in explicit integer bitfields. A dynamic GPU probe
+    // found that the equivalent uint magnitude-range idiom misclassified a
+    // retained subnormal origin in one measured shader context. Do not infer
+    // a universal compiler/driver cause from that finite conformance result.
+    uvec3 bits=floatBitsToUint(value);
+    uvec3 exponent=(bits>>23u)&uvec3(255u),mantissa=bits&uvec3(0x007fffffu);
+    bool tiny=(exponent.x==0u&&mantissa.x!=0u)||(exponent.y==0u&&mantissa.y!=0u)||(exponent.z==0u&&mantissa.z!=0u);
+    return !tiny&&all(notEqual(exponent,uvec3(255u)));
 }
 bool dielectricCandidateOutside(vec3 origin,vec3 direction,mat4 world,vec3 a,vec3 b,vec3 c){
     if(PR_DIELECTRIC_CANDIDATE_ABI!=1u||!dcInput(origin)||!dcInput(direction)||!dcInput(a)||!dcInput(b)||!dcInput(c))return false;

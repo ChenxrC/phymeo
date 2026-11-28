@@ -27,7 +27,7 @@ class WholeShadowDevice(unittest.TestCase):
   directory=self.root/name;directory.mkdir();build=Path(os.environ['PHYMEO_NATIVE_CANDIDATE_DLL']).parent
   for filename in ('resident_rayquery.vert.spv','resident_rayquery_dielectric.frag.spv','resident_sky.vert.spv','resident_linear.comp.spv'):shutil.copy2(build/filename,directory/filename)
   source=(sources/'resident.frag').read_text(encoding='utf-8');old=next(line for line in source.splitlines() if line.startswith('void main(){') and 'residentDielectricCameraRadiance' in line)
-  main='void main(){if(PR_DIELECTRIC_ABI!=2u||PR_DIELECTRIC_CANDIDATE_ABI!=1u||PR_DIELECTRIC_SHADOW_PRECISION_ABI!=1u)dielectricFail(8u);'+body+'if(u.options.w < -1.0)probeResult+=residentDielectricCameraRadiance();rgb=vec4(probeResult,1);forwardDepth=0;instanceId=0u;valid=0u;}'
+  main='void main(){if(PR_DIELECTRIC_ABI!=4u||PR_DIELECTRIC_CANDIDATE_ABI!=1u||PR_DIELECTRIC_SHADOW_PRECISION_ABI!=2u)dielectricFail(8u);'+body+'if(u.options.w < -1.0)probeResult+=residentDielectricCameraRadiance();rgb=vec4(probeResult,1);forwardDepth=0;instanceId=0u;valid=0u;}'
   source=source.replace(old,main);fragment=directory/'probe.frag';fragment.write_text(source,encoding='utf-8')
   command=[str(compiler),'-V','--target-env','vulkan1.2','--glsl-version','460','-DPR_RESIDENT_RAY_QUERY=1','-DPR_RESIDENT_LINEAR=1','-DPR_RESIDENT_DIELECTRIC=1','-DPR_DIELECTRIC_CAMERA_PASS=1','-DPR_STUDIO_AREA_GRID=2','-I'+str(sources),str(fragment),'-o',str(directory/'resident_rayquery_dielectric_camera.frag.spv')]
   subprocess.run(command,check=True,capture_output=True)
@@ -52,20 +52,28 @@ class WholeShadowDevice(unittest.TestCase):
   studio=StudioLighting(center_m=(0.,0.,-3.),scale_m=1.2,panel_strength=.8,environment_radiance=.35,environment_map=env)
   owner=self.open(scene,dielectric_camera_samples=16,dielectric_samples=8,dielectric_max_events=32,dielectric_smooth_normals=True,dielectric_accumulation=True,dielectric_guides=True,studio=studio,exposure=1.5,display_transform='pbr-neutral')
   for index in range(2):self.shot(owner,frame,camera)
-  info=owner.diagnostics()['device']['resident_dielectric_shadow_precision_info'];self.assertTrue(info['valid']);self.assertEqual(info['shader_status_layout_abi'],2);self.assertEqual(owner.read_linear_mean()['batches'],2);self.assertEqual(owner.read_denoising_guides()['batches'],2)
+  info=owner.diagnostics()['device']['resident_dielectric_shadow_precision_info'];self.assertTrue(info['valid']);self.assertEqual(info['shader_status_layout_abi'],4);self.assertEqual(owner.read_linear_mean()['batches'],2);self.assertEqual(owner.read_denoising_guides()['batches'],2)
   self.records.append(dict(state_sha256=state_digest(frame,camera),accepted_batches=2,shadow_precision=info))
  def test_matched_ior_submicrometre_beer_processes_both_interfaces(self):
   scene,frame,camera=self.oracle_scene();directory=self.beer_probe('beer');owner=self.open(scene,shader_directory=directory)
   self.shot(owner,frame,camera);rgba=struct.unpack('<4f',owner.read_linear_frame()['data']);times=[exact_time(tri,O58,D58,WORLD58) for tri in TRIANGLES58];chord=float(times[1]-times[0]);expected=math.exp(math.log(f32(.2))*chord/f32(1e-6))
   for channel in rgba[:3]:self.assertAlmostEqual(channel,expected,delta=3e-4)
-  device=owner.diagnostics()['device'];p=device['resident_dielectric_shadow_precision_info'];self.assertEqual(p['attempts'],1);self.assertEqual(p['segments_completed'],1);self.assertEqual(p['hits'],2);self.assertEqual(p['triangle_tests'],16130);self.assertEqual(device['resident_dielectric_info']['shadow_boundary_events'],2)
+  device=owner.diagnostics()['device'];p=device['resident_dielectric_shadow_precision_info'];self.assertEqual(p['attempts'],1);self.assertEqual(p['segments_completed'],1);self.assertEqual(p['hits'],2);self.assertGreater(p['triangle_tests'],0);self.assertLess(p['triangle_tests'],16130);self.assertGreater(p['node_tests'],0);self.assertEqual(device['resident_dielectric_info']['shadow_boundary_events'],2)
   self.records.append(dict(actual_rgb=list(rgba[:3]),reference_beer=expected,exact_chord_m=chord,shadow_precision=p,shadow_boundary_events=2))
  def test_ray_budget_exhaustion_invalidates_previous_hdr(self):
   scene,frame,camera=self.oracle_scene();owner=self.open(scene,shader_directory=self.beer_probe('budget'));self.shot(owner,frame,camera);self.assertTrue(owner.read_linear_frame()['data'])
-  with self.assertRaises(RuntimeError):self.shot(owner,frame,replace(camera,width=5))
+  with self.assertRaises(RuntimeError):self.shot(owner,frame,replace(camera,width=owner.diagnostics()['device']['resident_dielectric_shadow_precision_info']['ray_budget']+1))
   device=owner.diagnostics()['device'];p=device['resident_dielectric_shadow_precision_info'];self.assertFalse(p['valid']);self.assertTrue(p['error_flags']&128);self.assertGreaterEqual(p['budget_failures'],1)
   with self.assertRaises((RuntimeError,UnsupportedRequestError)):owner.read_linear_frame()
   self.records.append(dict(failed_publication=True,old_hdr_readable=False,shadow_precision=p))
+ def test_subnormal_source_ray_rejects_before_box_only_miss_can_publish(self):
+  mesh=fixture.quad(self.root,'far-board',100.,101.,100.,101.,-2.);scene=VisualScene('profile-input',(mesh,),(Material('white',(1.,)*3,0.,1.),),(Instance(7,'far-board','white','board'),));frame,camera=fixture.exposure(scene,width=2,height=1)
+  body='bool first=uint(gl_FragCoord.x)==0u;vec3 O=first?u.camera.xyz:vec3(0);vec3 D=first?vec3(0,0,-1):vec3(u.camera.x,0,-1);vec3 probeResult=dielectricShadowPrecision(O,D,10.0,dielectricShadowStack,0u);'
+  owner=self.open(scene,shader_directory=self.compile_camera('input-profile',body));self.shot(owner,frame,camera);owner.read_linear_frame()
+  with self.assertRaises(RuntimeError):self.shot(owner,frame,replace(camera,world_pose=Pose((1e-40,0.,0.))))
+  info=owner.diagnostics()['device']['resident_dielectric_shadow_precision_info'];self.assertFalse(info['valid']);self.assertTrue(info['error_flags']&256);self.assertEqual(info['triangle_tests'],0);self.assertEqual(info['node_tests'],0);self.assertGreaterEqual(info['ambiguous_failures'],1)
+  with self.assertRaises((RuntimeError,UnsupportedRequestError)):owner.read_linear_frame()
+  self.records.append(dict(dynamic_subnormal_origin_and_direction_rejected=True,shadow_precision=info,old_hdr_readable=False))
  def test_unresolved_shared_edge_rejects_instead_of_guessing(self):
   mesh=fixture.quad(self.root,'plane',0.,1.,0.,1.,0.);scene=VisualScene('unresolved',(mesh,),(Material('white',(1.,)*3,0.,1.),),(Instance(7,'plane','white','plane'),));frame,camera=fixture.exposure(scene,width=1,height=1,camera_pose=Pose((.25,0.,2.)))
   body='vec3 probeResult=dielectricShadowPrecision(vec3(.5+u.camera.x,.5,1),vec3(0,0,-1),2.0,dielectricShadowStack,0u);';owner=self.open(scene,shader_directory=self.compile_camera('ambiguous',body));self.shot(owner,frame,camera);owner.read_linear_frame()

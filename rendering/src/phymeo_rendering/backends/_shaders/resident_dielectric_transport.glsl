@@ -77,107 +77,136 @@ vec3 dielectricEnvironment(vec3 D) {
     return residentEnvironmentEnabled()?textureLod(environmentCube,D.xzy,0.0).rgb:
         (studio.environment.w!=0.0?studio.environment.rgb:vec3(0.0));
 }
-vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
-    DielectricIntersection first;
-    if(!dielectricClosest(u.camera.xyz,D,u.clipping.w/max(-(mat3(u.view)*D).z,1e-20),first,false,true)) {
-        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));
-        dielectricGuidesOutcome(0u);
-        if(dielectric.control.x!=0u)dielectricFail(16u);
-        return dielectricEnvironment(D);
-    }
+vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
     uint initialStack[8];uint initialDepth=dielectric.control.x;
     for(uint i=0u;i<initialDepth;++i)initialStack[i]=dielectricInitial(i);
+    float primaryMaximum=u.clipping.w/max(-(mat3(u.view)*D).z,1e-20);
+    DielectricIntersection first;bool firstFound=dielectricClosest(u.camera.xyz,D,primaryMaximum,first,false,true);
+    bool firstPrecise=false;DmpRay initialRay=dmpRay(vec3(0.0),vec3(0.0),0.0lf,0.0lf);DmpHit preciseFirst=DmpHit(dvec2(0.0lf),0.0lf,0u,0u,vec2(0.0),false);
+    // Recover before any medium update, absorption, RNG choice or guide path.
+    // A true inside-camera/wrong stack still fails the original strict checks.
+    if(forcePrecision||(firstFound&&dielectricEnabled(first.slot)&&!dielectricMembership(first.slot,D,first.face,initialStack,initialDepth))||(!firstFound&&initialDepth!=0u)){
+        if(!dmpBegin(u.camera.xyz,D))return vec3(0.0);
+        initialRay=dmpRay(u.camera.xyz,D,double(u.options.y),double(primaryMaximum));
+        uint state=dmpNearest(initialRay,preciseFirst);if(state==2u)return vec3(0.0);
+        firstFound=state==1u;firstPrecise=true;
+        if(firstFound){
+            first=dmpLegacyHit(initialRay,preciseFirst);
+            float nearDistance=u.clipping.z/max(-(mat3(u.view)*D).z,1e-20);
+            if(preciseFirst.interval.x<double(nearDistance)&&dielectricEnabled(first.slot)){dielectricFail(64u);return vec3(0.0);}
+        }
+    }
+    if(!firstFound){
+        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));dielectricGuidesOutcome(0u);
+        if(initialDepth!=0u)dielectricFail(16u);else if(firstPrecise)dielectricCount(31u,1u);return dielectricEnvironment(D);
+    }
     atomicMax(dielectricStatus.words[12],initialDepth);
     if(!dielectricEnabled(first.slot)) {
         dielectricCount(1u,1u);dielectricCount(8u,1u);
-        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));
-        dielectricGuidesAdvance(first.distance);
+        dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));dielectricGuidesAdvance(first.distance);
         vec3 result=dielectricOpaque(first,D,initialStack,initialDepth);
         if(initialDepth!=0u)result*=dielectricAttenuation(initialStack[initialDepth-1u],first.distance);
-        return result;
+        if(firstPrecise)dielectricCount(31u,1u);return result;
     }
     vec3 result=vec3(0.0);
     uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
     uint base=dielectricHash(pixel^dielectric.control.y^(cameraIndex*0x632be59bu)^dielectricBatchSalt());
     for(uint sampleIndex=0u;sampleIndex<64u;++sampleIndex) {
         if(sampleIndex>=dielectric.limits.w)break;
-        dielectricCount(1u,1u);
-        dielectricGuidesBeginPath(1.0/(float(dielectric.control.w&255u)*float(dielectric.limits.w)));
+        dielectricCount(1u,1u);dielectricGuidesBeginPath(1.0/(float(dielectric.control.w&255u)*float(dielectric.limits.w)));
+        bool recoveredPath=firstPrecise;
+        // Secondary membership failure discards only the uncommitted sample.
+        // Its retry starts from the original camera ray/stack and RNG state,
+        // rather than inheriting a rounded prefix point or Beer throughput.
+        for(uint attempt=0u;attempt<2u;++attempt){
+        DmpRay preciseRay=initialRay;DmpHit preciseHit=preciseFirst;
+        DielectricIntersection startHit=first;
+        if(attempt==1u){
+            if(!dmpBegin(u.camera.xyz,D))break;
+            preciseRay=dmpRay(u.camera.xyz,D,double(u.options.y),double(primaryMaximum));
+            uint initialState=dmpNearest(preciseRay,preciseHit);if(initialState==2u)break;
+            if(initialState==0u){if(initialDepth!=0u)dielectricFail(16u);else{dielectricGuidesOutcome(0u);result+=dielectricEnvironment(D);dielectricCount(31u,1u);}break;}
+            startHit=dmpLegacyHit(preciseRay,preciseHit);
+            float nearDistance=u.clipping.z/max(-(mat3(u.view)*D).z,1e-20);
+            if(preciseHit.interval.x<double(nearDistance)&&dielectricEnabled(startHit.slot)){dielectricFail(64u);break;}
+        }
         uint stack[8];uint depth=initialDepth;
         for(uint i=0u;i<depth;++i)stack[i]=initialStack[i];
-        vec3 P=u.camera.xyz,dir=D,weight=vec3(1.0);
-        DielectricIntersection hit=first;
-        uint random=dielectricHash(base^(sampleIndex*0x9e3779b9u));
-        uint events=0u;
+        vec3 P=u.camera.xyz,dir=D,weight=vec3(1.0);DielectricIntersection hit=startHit;float pathDistance=0.0;bool restart=false;
+        uint random=dielectricHash(base^(sampleIndex*0x9e3779b9u)),events=0u;
         for(uint step=0u;step<33u;++step) {
-            dielectricGuidesAdvance(hit.distance);
+            pathDistance+=hit.distance;
+            if(isnan(pathDistance)||isinf(pathDistance)){dielectricFail(8u);break;}
             if(depth!=0u)weight*=dielectricAttenuation(stack[depth-1u],hit.distance);
-            if(all(lessThanEqual(weight,vec3(0.0)))){dielectricGuidesOutcome(3u);break;}
-            if(!dielectricEnabled(hit.slot)) {
-                dielectricCount(8u,1u);result+=weight*dielectricOpaque(hit,dir,stack,depth);break;
-            }
-            if(events>=dielectric.limits.z){dielectricCount(7u,1u);dielectricGuidesOutcome(2u);break;}
+            if(all(lessThanEqual(weight,vec3(0.0)))){dielectricGuidesAdvance(pathDistance);dielectricGuidesOutcome(3u);break;}
+            if(!dielectricEnabled(hit.slot)){dielectricCount(8u,1u);dielectricGuidesAdvance(pathDistance);result+=weight*dielectricOpaque(hit,dir,stack,depth);break;}
+            if(events>=dielectric.limits.z){dielectricCount(7u,1u);dielectricGuidesAdvance(pathDistance);dielectricGuidesOutcome(2u);break;}
             bool entering;float ni,nt;vec3 normal;
-            if(!dielectricBoundary(hit.slot,dir,hit.face,stack,depth,entering,ni,nt,normal))break;
-            float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0);
-            float f=dielectricFresnel(ci,ni,nt,ct,tir);
+            if(recoveredPath){
+                entering=preciseHit.entering;
+                if((dot(dir,hit.face)<0.0)!=entering){dielectricCount(30u,1u);dielectricFail(1024u);break;}
+                if(!dielectricBoundaryKnown(hit.slot,hit.face,entering,stack,depth,ni,nt,normal))break;
+            }else if(!dielectricBoundary(hit.slot,dir,hit.face,stack,depth,entering,ni,nt,normal))break;
+            float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0),f=dielectricFresnel(ci,ni,nt,ct,tir);
             bool opticalNormals=(dielectric.control.w&256u)!=0u;
             vec3 opticalR=vec3(0.0),opticalT=vec3(0.0),opticalN=normal;
-            if(opticalNormals) {
-                bool safe=dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);
-                if(!safe)dielectricCount(15u,1u);
-            }
+            if(opticalNormals){bool safe=recoveredPath?dielectricOpticalDirectionsKnown(hit,dir,entering,ni,nt,opticalN,opticalR,opticalT,f,tir):dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);if(!safe)dielectricCount(15u,1u);}
             ++events;dielectricCount(3u,1u);atomicMax(dielectricStatus.words[13],events);
             float choice=events==1u?(float(sampleIndex)+dielectricRandom(random))/float(dielectric.limits.w):dielectricRandom(random);
-            vec3 incoming=dir;
-            // Float RNG endpoints must never transmit when the Fresnel limit is one.
-            bool reflected=tir||f>=1.0||choice<f;
-            if(reflected) {
-                dir=opticalNormals?opticalR:normalize(reflect(dir,normal));dielectricCount(4u,1u);
-                if(tir)dielectricCount(6u,1u);
-            } else {
+            vec3 incoming=dir;bool reflected=tir||f>=1.0||choice<f;
+            if(reflected){dir=opticalNormals?opticalR:normalize(reflect(dir,normal));dielectricCount(4u,1u);if(tir)dielectricCount(6u,1u);}
+            else{
                 float eta=ni/nt;
-                dir=opticalNormals?opticalT:normalize(eta*(dir+ci*normal)-ct*normal);
-                // Fresnel probabilities cancel the sampled reflection/transmission
-                // coefficients. eta^2 is the radiance-mode refraction Jacobian.
+                // Matched media have no optical direction change. Keep the
+                // original line exactly in recovered mode, including its cursor.
+                dir=recoveredPath&&ni==nt?incoming:(opticalNormals?opticalT:normalize(eta*(dir+ci*normal)-ct*normal));
                 weight*=dielectric.records[hit.slot].optical.z*eta*eta;
                 if(entering)stack[depth++]=hit.slot;else --depth;
                 atomicMax(dielectricStatus.words[12],depth);dielectricCount(5u,1u);
             }
             if(any(isnan(weight))||any(isinf(weight))||any(isnan(dir))||any(isinf(dir))){dielectricFail(8u);break;}
-            vec3 physicalOrigin=hit.P;
-            if(reflected) {
-                float eps=max(1e-7,4.7683716e-7*max(abs(hit.P.x),max(abs(hit.P.y),abs(hit.P.z))));
-                float retreat=min(.25*hit.distance,eps/max(abs(dot(incoming,hit.face)),1e-3));
-                float margin=dielectricReflectionMargin(hit,incoming,retreat);
-                precise vec3 retreatP=fma(vec3(-retreat),incoming,hit.P);
-                P=fma(vec3(margin),normal,retreatP);
-            } else P=dielectricOffset(hit.P,hit.face,dir);
-            uint previousSlot=hit.slot,previousPrimitive=hit.primitive;vec3 previousFace=hit.face;
-            bool found=dielectricClosestFiltered(P,dir,3.402823466e38,hit,false,false,previousSlot,previousPrimitive,physicalOrigin,previousFace);
-            vec3 emitter;float emitterDistance;
-            // Panels are analytic emitters in the existing lighting contract.
-            // A reflected/refracted ray can reach their actual rectangle.
-            if(dielectricEmitter(P,dir,found?hit.distance:3.402823466e38,emitter,emitterDistance)) {
+            DielectricIntersection previous=hit;vec3 physicalOrigin=hit.P;bool found;uint preciseState=0u;
+            if(recoveredPath){
+                dmpAdvance(preciseRay,preciseHit,dir,!reflected&&ni==nt);preciseState=dmpNearest(preciseRay,preciseHit);
+                if(preciseState==2u)break;found=preciseState==1u;if(found)hit=dmpLegacyHit(preciseRay,preciseHit);
+            }else{
+                if(reflected){
+                    float eps=max(1e-7,4.7683716e-7*max(abs(hit.P.x),max(abs(hit.P.y),abs(hit.P.z))));
+                    float retreat=min(.25*hit.distance,eps/max(abs(dot(incoming,hit.face)),1e-3));
+                    float margin=dielectricReflectionMargin(hit,incoming,retreat);
+                    precise vec3 retreatP=fma(vec3(-retreat),incoming,hit.P);P=fma(vec3(margin),normal,retreatP);
+                }else P=dielectricOffset(hit.P,hit.face,dir);
+                found=dielectricClosestFiltered(P,dir,3.402823466e38,hit,false,false,previous.slot,previous.primitive,physicalOrigin,previous.face);
+                if((found&&dielectricEnabled(hit.slot)&&!dielectricMembership(hit.slot,dir,hit.face,stack,depth))||(!found&&depth!=0u)){
+                    restart=true;break;
+                }
+            }
+            vec3 emitter;float emitterDistance;bool emitterFound;
+            if(recoveredPath){uint emitterState=dmpEmitter(preciseRay,found,preciseHit,emitter,emitterDistance);if(emitterState==2u)break;emitterFound=emitterState==1u;}
+            else emitterFound=dielectricEmitter(P,dir,found?hit.distance:3.402823466e38,emitter,emitterDistance);
+            if(emitterFound){
                 if(depth!=0u)weight*=dielectricAttenuation(stack[depth-1u],emitterDistance);
-                dielectricGuidesAdvance(length(P+dir*emitterDistance-physicalOrigin));
+                dielectricGuidesAdvance(pathDistance+(recoveredPath?emitterDistance:length(P+dir*emitterDistance-physicalOrigin)));
                 dielectricGuidesOutcome(1u);result+=weight*emitter;break;
             }
-            if(!found) {
+            if(!found){
                 if(depth!=0u){dielectricFail(16u);break;}
-                dielectricCount(9u,1u);dielectricGuidesOutcome(0u);result+=weight*dielectricEnvironment(dir);break;
+                dielectricCount(9u,1u);dielectricGuidesAdvance(pathDistance);dielectricGuidesOutcome(0u);result+=weight*dielectricEnvironment(dir);break;
             }
-            // Absorption follows actual reconstructed surface-to-surface length,
-            // not the numerical ray-origin offset distance.
-            hit.distance=length(hit.P-physicalOrigin);
+            if(!recoveredPath)hit.distance=length(hit.P-physicalOrigin);
             if(any(isnan(weight))||any(isinf(weight))){dielectricFail(8u);break;}
+        }
+        if(restart&&!recoveredPath){recoveredPath=true;continue;}
+        if(recoveredPath)dielectricCount(31u,1u);break;
         }
     }
     return result/float(dielectric.limits.w);
 }
 
+vec3 dielectricCameraRay(vec3 D,uint cameraIndex){return dielectricCameraRay(D,cameraIndex,false);}
+
 vec3 residentDielectricRadiance() {
-    if(PR_DIELECTRIC_ABI!=2u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
+    if(PR_DIELECTRIC_ABI!=4u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
     uint jitterState=dielectricHash(uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y)^dielectric.control.y);
     // Fixed deterministic micro-jitter avoids measure-zero sharp triangle edges.
     // RGB ray stays within +/-0.025 pixel; sensors retain the pixel-center ray.

@@ -1,4 +1,4 @@
-constexpr size_t DIELECTRIC_STATUS_COPY_BYTES=96,DIELECTRIC_STATUS_STORAGE_BYTES=96+4*64*32;
+constexpr size_t DIELECTRIC_STATUS_COPY_BYTES=144,DIELECTRIC_STATUS_STORAGE_BYTES=144+16*64*32;
 // Optional smooth-dielectric transport resources, separate from opaque ABI.
 struct DielectricCameraState {
     Context& c;VkShaderModule vertex{},fragment{};VkPipeline pipeline{};

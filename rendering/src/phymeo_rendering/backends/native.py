@@ -1021,9 +1021,15 @@ class NativeBackend:
     A bounded recovery triggers before a straight-shadow membership failure.
     It recomputes the entire original shadow call using ordered FP64 geometry
     intervals and segment lengths, replacing speculative prefix throughput.
-    Per draw: at most4 recovered calls; per call:65536 triangles/64 hits.
-    Budget exhaustion or unresolved intervals reject publication. Main camera
-    reflection/refraction traversal stays hardware based. Explicit old
+    Per call:65536 triangles/64 hits; per-draw recovered-call budget is
+    reported by diagnostics (layout2:4, layout3:16). Newer bundles also recover
+    main membership failures by replaying the uncommitted camera sample from
+    its original ray/stack/RNG with bounded interval-BVH nearest interfaces.
+    Recovered main paths preserve double physical segments across Snell and
+    reflection; matched-IOR straight segments retain the original ray cursor.
+    Main limits:32 activation requests/256 nearest queries per draw, each query
+    at most16384 nodes/4096 triangles; each recovered sample at most33 queries.
+    Budget exhaustion or unresolved intervals reject publication. Explicit old
     shader bundles retain their declared legacy or outside-only recovery behavior.
 
     dielectric_adaptive=True or DielectricAdaptiveSampling(...) is experimental:

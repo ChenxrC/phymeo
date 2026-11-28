@@ -933,10 +933,14 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
         std::memcpy(&c.dielectric_info.fatal_flags,static_cast<const uint8_t*>(frame.readback_mapping)+offset,64);
         std::memcpy(&c.dielectric_info.reserved[2],static_cast<const uint8_t*>(frame.readback_mapping)+offset+64,8);
         std::memcpy(c.dielectric_shadow_precision_counts,static_cast<const uint8_t*>(frame.readback_mapping)+offset+72,24);
+        if(c.dielectric_main_precision_compatible)std::memcpy(c.dielectric_main_precision_counts,static_cast<const uint8_t*>(frame.readback_mapping)+offset+96,32);
+        else std::fill(std::begin(c.dielectric_main_precision_counts),std::end(c.dielectric_main_precision_counts),0u);
+        if(c.dielectric_status_layout>=4)std::memcpy(&c.dielectric_shadow_precision_nodes,static_cast<const uint8_t*>(frame.readback_mapping)+offset+128,4);
+        else c.dielectric_shadow_precision_nodes=0;
         ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=DIELECTRIC_STATUS_COPY_BYTES;
         if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
             ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}
-        require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient, counter overflow or bounded shadow precision failure; no publication");
+        require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient, counter overflow or bounded precision failure; no publication");
         c.telemetry.readback_bytes+=DIELECTRIC_STATUS_COPY_BYTES;c.readback_info.copied_bytes+=DIELECTRIC_STATUS_COPY_BYTES;
     }
     std::memcpy(output, frame.readback_mapping, output_bytes);

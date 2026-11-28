@@ -1,6 +1,6 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
-layout(constant_id=77) const uint PR_DIELECTRIC_ABI=2u;
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=4u;
 layout(constant_id=78) const uint PR_DIELECTRIC_NORMAL_ABI=1u;
 struct DielectricRecord { vec4 optical; vec4 attenuation; };
 layout(set=0,binding=16,std430) readonly buffer Dielectrics {
@@ -10,7 +10,7 @@ layout(set=0,binding=16,std430) readonly buffer Dielectrics {
     DielectricRecord records[];
 } dielectric;
 struct DielectricPrecisionHit { dvec2 interval; double value; uvec2 identity; };
-layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[24]; DielectricPrecisionHit shadowHits[256]; } dielectricStatus;
+layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[36]; DielectricPrecisionHit shadowHits[1024]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
     // One bounded hardware atomic per event; no global CAS retry loop under
@@ -107,10 +107,9 @@ bool dielectricInterpolatedNormal(DielectricIntersection hit,out vec3 Ns) {
     // transformed vertex before mixing under nonuniform scale.
     return dielectricNormalUnit(normalMatrix*(weights.x*n0+weights.y*n1+weights.z*n2),Ns);
 }
-bool dielectricOpticalDirections(DielectricIntersection hit,vec3 incident,float eta_i,float eta_t,
+bool dielectricOpticalDirectionsKnown(DielectricIntersection hit,vec3 incident,bool entering,float eta_i,float eta_t,
                                 out vec3 oriented_Ns,out vec3 reflectedDir,out vec3 refractedDir,
                                 out float fresnel,out bool tir) {
-    bool entering=dot(incident,hit.face)<0.0;
     vec3 Ng=entering?hit.face:-hit.face;
     oriented_Ns=Ng;
     if(!dielectricDirectionsForNormal(incident,Ng,eta_i,eta_t,reflectedDir,refractedDir,fresnel,tir)) {
@@ -130,7 +129,15 @@ bool dielectricOpticalDirections(DielectricIntersection hit,vec3 incident,float 
     return true;
 }
 
+bool dielectricOpticalDirections(DielectricIntersection hit,vec3 incident,float eta_i,float eta_t,
+                                out vec3 oriented_Ns,out vec3 reflectedDir,out vec3 refractedDir,
+                                out float fresnel,out bool tir){
+    return dielectricOpticalDirectionsKnown(hit,incident,dot(incident,hit.face)<0.0,eta_i,eta_t,oriented_Ns,reflectedDir,refractedDir,fresnel,tir);
+}
+
 #include "resident_dielectric_candidates.glsl"
+vec3 dspFace(uint slot,uint primitive);
+#include "resident_dielectric_main_precision.glsl"
 bool dielectricCandidateReject(uint slot,uint primitive,vec3 P,vec3 D){
     dielectricCount(16u,1u);
     Instance instance=scene.instances[slot];Mesh mesh=assets.meshes[instance.binding.x];

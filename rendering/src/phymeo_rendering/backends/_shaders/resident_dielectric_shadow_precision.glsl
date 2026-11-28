@@ -1,8 +1,8 @@
 // Optional bounded whole-shadow recovery for hardware candidate t misordering.
 // Conditional binary64 arithmetic profile, with the same finite-conformance
 // scope as the interval predicate. Normal successful RT paths remain unchanged.
-layout(constant_id=87) const uint PR_DIELECTRIC_SHADOW_PRECISION_ABI=1u;
-const uint DSP_RAYS=4u,DSP_TRIANGLES=65536u,DSP_HITS=64u;
+layout(constant_id=87) const uint PR_DIELECTRIC_SHADOW_PRECISION_ABI=2u;
+const uint DSP_RAYS=16u,DSP_TRIANGLES=65536u,DSP_HITS=64u,DSP_NODES=16384u;
 // 0=proved miss, 1=proved in triangle and range, 2=unresolved.
 uint dspIntersect(vec3 O,vec3 D,double maximum,mat4 world,vec3 a,vec3 b,vec3 c,
                   out dvec2 distance,out bool entering){
@@ -48,27 +48,42 @@ vec3 dspFailure(uint counter,uint flag,uint tested,uint count){
 }
 vec3 dspFinish(vec3 value){dielectricCount(23u,1u);return value;}
 vec3 dielectricShadowPrecision(vec3 O,vec3 D,float maximum,uint initialStack[8],uint initialDepth){
-    if(PR_DIELECTRIC_SHADOW_PRECISION_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
+    if(PR_DIELECTRIC_SHADOW_PRECISION_ABI!=2u){dielectricFail(8u);return vec3(0.0);}
     // One hardware atomic claims a disjoint bounded scratch region. No retry.
     uint request=atomicAdd(dielectricStatus.words[18],1u);
     if(request==0xffffffffu)dielectricFail(32u);
     if(request>=DSP_RAYS)return dspFailure(21u,128u,0u,0u);
+    // Validate storage bits before any promotion or BVH culling. A box-only
+    // miss must not publish results outside the declared conversion profile.
+    if(!dcInput(O)||!dcInput(D))return dspFailure(22u,256u,0u,0u);
     uint base=request*DSP_HITS,tested=0u,count=0u;
+    uint nodes=0u;DmpRay ray=dmpRay(O,D,0.0lf,double(maximum));
     for(uint slot=0u;slot<dielectric.limits.y;++slot){
-        Mesh mesh=assets.meshes[scene.instances[slot].binding.x];uint triangles=mesh.range.w/3u;
-        if(triangles>DSP_TRIANGLES-tested)return dspFailure(21u,128u,tested,count);
-        for(uint primitive=0u;primitive<triangles;++primitive){
-            ++tested;uint first=mesh.range.z+3u*primitive;
-            uvec3 vi=mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
-            dvec2 distance;bool entering;
-            uint found=dspIntersect(O,D,double(maximum),motion.transforms[slot].world,geometry.vertices[vi.x].position.xyz,geometry.vertices[vi.y].position.xyz,geometry.vertices[vi.z].position.xyz,distance,entering);
-            if(found==2u)return dspFailure(22u,256u,tested,count);
-            if(found==0u)continue;
-            if(count>=DSP_HITS)return dspFailure(21u,128u,tested,count);
-            precise double value=(distance.x+distance.y)*0.5lf;
-            dielectricStatus.shadowHits[base+count]=DielectricPrecisionHit(distance,value,uvec2(slot|(entering?0x80000000u:0u),primitive));++count;
+        Mesh mesh=assets.meshes[scene.instances[slot].binding.x];mat4 world=motion.transforms[slot].world;
+        uint nodeIndex=mesh.bvh.x,end=nodeIndex+mesh.bvh.y;
+        for(uint visited=0u;visited<mesh.bvh.y&&nodeIndex<end;++visited){
+            if(nodes>=DSP_NODES){dielectricCount(32u,nodes);return dspFailure(21u,128u,tested,count);}++nodes;
+            Node node=tree.nodes[nodeIndex];double entry;
+            // Only a proved world-box miss is culled. All eligible interfaces
+            // in the original full segment are still collected and sorted.
+            if(!dmpBox(ray,node,world,double(maximum),entry)){nodeIndex=node.data.z;continue;}
+            if(node.data.y==0u){++nodeIndex;continue;}
+            for(uint index=0u;index<node.data.y;++index){
+                if(tested>=DSP_TRIANGLES){dielectricCount(32u,nodes);return dspFailure(21u,128u,tested,count);}++tested;
+                uint global=node.data.x+index,primitive=global-mesh.range.z/3u,first=3u*global;
+                uvec3 vi=mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
+                dvec2 distance;bool entering;
+                uint found=dspIntersect(O,D,double(maximum),world,geometry.vertices[vi.x].position.xyz,geometry.vertices[vi.y].position.xyz,geometry.vertices[vi.z].position.xyz,distance,entering);
+                if(found==2u){dielectricCount(32u,nodes);return dspFailure(22u,256u,tested,count);}
+                if(found==0u)continue;
+                if(count>=DSP_HITS){dielectricCount(32u,nodes);return dspFailure(21u,128u,tested,count);}
+                precise double value=(distance.x+distance.y)*0.5lf;
+                dielectricStatus.shadowHits[base+count]=DielectricPrecisionHit(distance,value,uvec2(slot|(entering?0x80000000u:0u),primitive));++count;
+            }
+            nodeIndex=node.data.z;
         }
     }
+    dielectricCount(32u,nodes);
     dielectricCount(19u,tested);dielectricCount(20u,count);memoryBarrierBuffer();
     // Bounded insertion sort; reject intervals whose order cannot be resolved.
     for(uint i=1u;i<count;++i){

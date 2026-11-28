@@ -168,7 +168,7 @@ def dielectric_info(value):
         candidate_validation_precision=('conditional FP64 outward intervals from original FP32 inputs; ambiguous candidates retained' if value.reserved[0] else 'legacy hardware candidates'),
         candidate_validation_trigger=('optional shadow-precision info declares bounded whole-call recovery; older ABI86 bundles retain outside-only same-ray retry' if value.reserved[0] else 'not available; legacy hardware traversal'),
         candidate_checks=int(value.reserved[2]),candidate_rejections=int(value.reserved[3]),
-        candidate_validation_limit='interval predicate alone does not recover missing hits or t ordering; optional whole-shadow precision ABI declares separate bounded recovery; main-path hardware traversal remains unchanged',
+        candidate_validation_limit='interval predicate alone does not recover missing hits or t ordering; optional whole-shadow precision ABI declares separate bounded recovery; optional main precision ABI declares separate membership-triggered whole-sample recovery',
         status_scope='last attempted RGB optical draw, including rejected attempts; may include raster overdraw',
         counters_valid=value.fatal_flags==0,
         reflection_origin_model=('incoming retreat plus geometric-normal reconstruction/transform error projection' if value.spawn_abi_version==1 else 'legacy incoming retreat'),
@@ -238,15 +238,15 @@ def query_shadow_precision(device):
             query=device._lib.pr_resident_dielectric_shadow_precision_info
         except AttributeError:return None
         version.argtypes=[];version.restype=ct.c_uint32
-        if version()!=1 or ct.sizeof(ResidentDielectricShadowPrecisionInfo)!=64:return None
+        if version() not in (1,2) or ct.sizeof(ResidentDielectricShadowPrecisionInfo)!=64:return None
         query.argtypes=[ct.c_void_p,ct.POINTER(ResidentDielectricShadowPrecisionInfo)];query.restype=ct.c_int
         device._dielectric_shadow_precision_query=query
     if query is not None and getattr(device,'_handle',None):
         value=ResidentDielectricShadowPrecisionInfo()
         if query(device._handle,ct.byref(value)):raise RuntimeError(device._error())
-        if value.precision_abi_version!=1:raise RuntimeError('unsupported shadow precision diagnostics ABI')
+        if value.precision_abi_version not in (1,2):raise RuntimeError('unsupported shadow precision diagnostics ABI')
         result={name:int(getattr(value,name)) for name,_ in value._fields_ if not name.startswith('reserved')}
-        result.update(shader_status_layout_abi=2 if value.supported else 1,recovery_scope='entire original shadow-call origin/direction/range and initial medium stack; replaces speculative prefix throughput',
+        result.update(node_tests=int(value.reserved1) if value.precision_abi_version>=2 else None,node_budget=16384 if value.precision_abi_version>=2 else None,acceleration=('interval world-box/threaded mesh BVH culling' if value.precision_abi_version>=2 else 'full original triangle scan'),shader_status_layout_abi=int(value.reserved0) or (2 if value.supported else 1),recovery_scope='entire original shadow-call origin/direction/range and initial medium stack; replaces speculative prefix throughput',
             trigger='geometric membership mismatch before strict boundary validation',
             distance='FP64 globally ordered interval midpoints and double segment differences; no FP32 interface offsets during recovery',
             arithmetic='conditional binary64 scalar arithmetic assumption; finite measured conformance is not a Vulkan-wide guarantee',
@@ -254,4 +254,37 @@ def query_shadow_precision(device):
             statistics='last attempted draw; triangle tests include software geometry work separately from hardware ray query counts')
         device._dielectric_shadow_precision_info=result
     cached=getattr(device,'_dielectric_shadow_precision_info',None)
+    return (dict(cached,valid=0) if not getattr(device,'_handle',None) else dict(cached)) if cached is not None else None
+
+
+class ResidentDielectricMainPrecisionInfo(ct.Structure):
+    _fields_=[(name,ct.c_uint32) for name in ('precision_abi_version','supported','enabled','valid','request_budget','query_budget','node_budget','triangle_budget','path_query_budget','error_flags','requests','queries','nodes','triangle_tests','hits','budget_failures','ambiguous_failures','paths_completed','status_layout_abi','reserved0')]
+
+def query_main_precision(device):
+    if not getattr(device,'_dielectric_requested',False):return None
+    query=getattr(device,'_dielectric_main_precision_query',None)
+    if query is None and getattr(device,'_handle',None):
+        try:
+            version=device._lib.pr_resident_dielectric_main_precision_abi_version
+            query=device._lib.pr_resident_dielectric_main_precision_info
+        except AttributeError:return None
+        version.argtypes=[];version.restype=ct.c_uint32
+        if version()!=1 or ct.sizeof(ResidentDielectricMainPrecisionInfo)!=80:return None
+        query.argtypes=[ct.c_void_p,ct.POINTER(ResidentDielectricMainPrecisionInfo)];query.restype=ct.c_int
+        device._dielectric_main_precision_query=query
+    if query is not None and getattr(device,'_handle',None):
+        value=ResidentDielectricMainPrecisionInfo()
+        if query(device._handle,ct.byref(value)):raise RuntimeError(device._error())
+        if value.precision_abi_version!=1:raise RuntimeError('unsupported main precision diagnostics ABI')
+        result={name:int(getattr(value,name)) for name,_ in value._fields_ if not name.startswith('reserved')}
+        result.update(trigger='main geometric membership mismatch or missing hit while inside, before medium/Fresnel/guide update',
+            recovery_scope='whole uncommitted camera sample replay from original camera ray/stack/RNG; recovered paths continue interval nearest traversal across Snell/reflection direction changes',
+            acceleration='original local threaded BVH with interval affine world bounds; interval triangle intersections, strict nearest ordering',
+            distance='double physical ray parameter differences; matched-IOR transmission reuses the original line and global cursor; no interface offsets',
+            arithmetic='conditional binary64 scalar arithmetic assumption; finite measured conformance is not a Vulkan-wide guarantee',
+            budgets='request/query limits per optical draw; node/triangle limits per nearest query; path query bound per recovered sample',
+            failure_policy='budget fatal512 or unresolved range/edge/order fatal1024 rejects RGB/HDR/guides; original strict medium validation remains',
+            statistics='last attempted draw; software nodes/triangles are separate from hardware ray queries; failed-draw counters invalid')
+        device._dielectric_main_precision_info=result
+    cached=getattr(device,'_dielectric_main_precision_info',None)
     return (dict(cached,valid=0) if not getattr(device,'_handle',None) else dict(cached)) if cached is not None else None

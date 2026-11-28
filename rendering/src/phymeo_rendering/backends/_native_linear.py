@@ -26,7 +26,7 @@ class LinearHistory(ProgressiveHistory):
                     storage='GPU RGBA32F',retained_rgb_exposure=bool(self.batches),
                     rgb_captures=self.rgb_captures,primary_visibility_samples=1,
                     accumulation=False,display='GPU exposure, display map, IEC sRGB once',
-                    scope='opaque direct lighting, studio panels and environment; no dielectric transport')
+                    scope=('bounded smooth dielectric transport with terminal opaque direct lighting' if getattr(self,'dielectric',False) else 'opaque direct lighting, studio panels and environment; no dielectric transport'))
 
 
 def configure_linear(device):
@@ -57,4 +57,6 @@ def configure_linear(device):
     device._progressive_query=query;device._progressive_begin=begin
     device._progressive_reset=reset;device._progressive_read=read
     device.shader_sha256['linear_display_compute']=hashlib.sha256(raw).hexdigest()
-    return LinearHistory()
+    history=LinearHistory()
+    history.dielectric=bool(getattr(device,'_dielectric_requested',False))
+    return history

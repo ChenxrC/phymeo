@@ -40,6 +40,9 @@ from ._native_reflection import reflection_declaration, configure_reflection
 from ._native_indirect import indirect_declaration, configure_indirect
 from ._native_progressive import configure_progressive
 from ._native_linear import configure_linear
+from ._dielectric_clip import validate_dielectric_clipping
+from ._native_dielectric import (validate_options as validate_dielectric_options,
+    validate_scene_declaration, pack_dielectrics, configure_dielectrics)
 from ._native_spatial import configure_spatial, query_settling, settling_fraction
 from ._native_device import (
     NativeDevice,
@@ -207,7 +210,7 @@ def _environment_sampling_diagnostics(device_info, indirect, progressive):
 
 
 class _NativeDelegate:
-    def __init__(self, scene, meshes, device, exposure, *, resident=False, studio=None, textures=None, environment=None, shadow_mode='software', area_light_grid=2, secondary_area_light_grid=None, display_info=None, msaa_info=None, normal_info=None, reflection_info=None, indirect_info=None, progressive_history=None, spatial_info=None):
+    def __init__(self, scene, meshes, device, exposure, *, resident=False, studio=None, textures=None, environment=None, shadow_mode='software', area_light_grid=2, secondary_area_light_grid=None, display_info=None, msaa_info=None, normal_info=None, reflection_info=None, indirect_info=None, progressive_history=None, spatial_info=None, dielectric_info=None):
         self.scene, self.meshes, self.device, self.exposure = scene, meshes, device, exposure
         self.display_info = display_info or {'display_transform':'clip', 'display_transform_abi':None}
         self.resident = resident
@@ -217,6 +220,7 @@ class _NativeDelegate:
         self.normal_info = deepcopy(normal_info)
         self.reflection_info = deepcopy(reflection_info)
         self.indirect_info = deepcopy(indirect_info)
+        self.dielectric_info = dielectric_info
         self.progressive_history = progressive_history
         self.spatial_info = spatial_info
         self._progressive_pending_publication = None
@@ -264,6 +268,9 @@ class _NativeDelegate:
                                  device_camera=shared_camera_index is not None)
         if self.resident:
             parameters.counts[3] = len(self.scene.instances)
+        if self.dielectric_info and Channel.RGB in request.channels:
+            validate_dielectric_clipping(self.scene,self.meshes,vertices,parameters,
+                camera_media=tuple(self.dielectric_info['camera_medium_instances']))
         progressive_key = None
         progressive_reasons = []
         effective_lights = tuple(
@@ -443,7 +450,7 @@ class _NativeDelegate:
             attachment_formats=["RGBA32F -> GPU display -> RGBA8_UNORM" if getattr(self.progressive_history,"single_frame",False) else "RGBA32F -> GPU mean -> RGBA8_UNORM" if self.progressive_history else "RGBA8_UNORM", "R32_SFLOAT", "R32_UINT", "R8_UINT"],
             last_passes=list(self.last_passes),
             last_request=self.last_request,
-            stage_execution=("visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
+            stage_execution=("raster pixel-center sensors + bounded smooth dielectric RGB ray paths + GPU HDR/display" if self.dielectric_info else "visibility raster + direct lighting/sensors + single-frame GPU HDR/display compute" if getattr(self.progressive_history,"single_frame",False) else "visibility raster + bounded indirect lighting/sensors + GPU linear mean/display compute" if self.progressive_history else "visibility raster + fused fragment shadows/lighting/display/sensors") + ("; first/reset RGB adds direct-guide raster and guided display" if self.spatial_info else ""),
             lifecycle_counts="DLL-wide owned contexts, frames, and explicit Vulkan handles; pools own descriptor sets",
             path_trace=False,
             textures=self.textures is not None,
@@ -456,6 +463,7 @@ class _NativeDelegate:
             linear_output=(self.progressive_history.diagnostics() if getattr(self.progressive_history,'single_frame',False) else None),
             spatial_filter=(deepcopy(self.spatial_info) if self.spatial_info is not None else
                             dict(mode='none', last_capture_filtered=False, filtered_captures=0)),
+            dielectric=(dict(deepcopy(self.dielectric_info),last_gpu=device_info.get('resident_dielectric_info')) if self.dielectric_info else None),
             physics_steps=0,
         )
 
@@ -779,7 +787,12 @@ class NativeRenderSession(ValidatedRenderSession):
             return dict(width=width,height=height,format='RGBA32F_LE',
                         space='scene-linear-before-exposure',alpha='constant-one',
                         frame_key=asdict(history.key['frame_key']),time_s=history.key['time_s'],
-                        primary_visibility_samples=1,exposure=delegate.exposure,data=bytes(output))
+                        primary_visibility_samples=1,exposure=delegate.exposure,
+                        dielectric_samples_per_pixel=(delegate.dielectric_info['samples_per_pixel'] if delegate.dielectric_info else None),
+                        rgb_ray_jitter_px=(delegate.dielectric_info['rgb_ray_jitter_px'] if delegate.dielectric_info else 0.),
+                        rgb_ray_sampling=(delegate.dielectric_info['rgb_ray_sampling'] if delegate.dielectric_info else 'pixel-center'),
+                        sensor_visibility='pixel-center first geometric boundary',
+                        data=bytes(output))
 
     def read_linear_mean(self):
         """Read the current GPU mean without a new exposure or sample batch."""
@@ -860,11 +873,19 @@ class NativeBackend:
     First output matches guided; the sixteenth onward matches none. Both anchors
     preserve the raw mean and sensors exactly. This mode needs its own optional ABI.
     linear_output=True retains a single-frame GPU RGBA32F image before exposure,
-    with one GPU display conversion. Requires independent resident software
-    direct lighting and MSAA1; no averaging, indirect bounce or shared poses.
+    with one GPU display conversion. Opaque mode requires independent resident
+    software direct lighting and MSAA1; no averaging, indirect bounce or shared poses.
+    Explicit dielectric_mode=smooth instead uses ray_query and the same HDR output.
     read_linear_frame() explicitly copies the last accepted RGB exposure.
     Sensor-only captures preserve it; failed RGB publication invalidates it.
-    This opaque HDR foundation does not implement dielectric transport.
+    dielectric_mode=smooth enables bounded stochastic smooth-solid transport.
+    It requires resident ray_query, linear_output, MSAA1, white base color,
+    roughness zero and full transmission. It supports strict nested boundaries;
+    initial water/glass camera media are explicit outer-to-inner instance IDs.
+    RGB rays have one fixed seed/pixel jitter within +/-0.025px; sensor depth/ID
+    remain pixel-center first geometry, not refracted-background labels. No rough
+    BTDF, thin wall, caustics, arbitrary overlap or automatic camera containment.
+    Event limits and straight-ray shadow approximations are explicit diagnostics.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
     """
@@ -891,6 +912,11 @@ class NativeBackend:
         indirect_seed=0,
         progressive=False,
         linear_output=False,
+        dielectric_mode='none',
+        dielectric_max_events=16,
+        dielectric_samples=16,
+        dielectric_seed=0,
+        dielectric_camera_media=(),
         indirect_bounces=1,
         spatial_filter='none',
     ):
@@ -950,12 +976,23 @@ class NativeBackend:
         if indirect_mode!='none' and (not resident or shadow_mode!='ray_query'):
             raise UnsupportedRequestError('diffuse_bounce requires resident=True and shadow_mode=ray_query')
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
+        validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
+                                    dielectric_seed,dielectric_camera_media)
+        if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
+                                          or progressive or indirect_mode!='none' or reflection_mode!='environment'
+                                          or msaa_samples!=1 or shared_cuda_device is not None):
+            raise UnsupportedRequestError('smooth dielectrics require independent resident ray_query linear_output MSAA1; no progressive/shared/indirect fallback')
         if type(linear_output) is not bool:
             raise TypeError('linear_output must be bool')
-        if linear_output and (not resident or progressive or shadow_mode!='software' or indirect_mode!='none'
+        if linear_output and (not resident or progressive or (shadow_mode!='software' and dielectric_mode!='smooth') or indirect_mode!='none'
                               or reflection_mode!='environment' or msaa_samples!=1 or shared_cuda_device is not None):
             raise UnsupportedRequestError('linear_output requires independent resident software direct-light MSAA1; no progressive/shared/reflection/indirect fallback')
         self.linear_output = linear_output
+        self.dielectric_mode=dielectric_mode
+        self.dielectric_max_events=dielectric_max_events
+        self.dielectric_samples=dielectric_samples
+        self.dielectric_seed=dielectric_seed
+        self.dielectric_camera_media=dielectric_camera_media
         if type(progressive) is not bool:
             raise TypeError('progressive must be bool')
         if type(indirect_bounces) is not int:
@@ -1045,8 +1082,7 @@ class NativeBackend:
         if not isinstance(scene, VisualScene):
             raise TypeError("scene must be VisualScene")
         bound_materials={item.material_id for item in scene.instances}
-        if any(isinstance(m,DielectricMaterial) and m.id in bound_materials for m in scene.materials):
-            raise UnsupportedRequestError('native dielectric transmission is not implemented; no opaque approximation')
+        validate_scene_declaration(scene,self.dielectric_mode,self.dielectric_camera_media)
         if not self.resident and any(isinstance(m,TexturedMaterial) for m in scene.materials):
             raise UnsupportedRequestError('native base-color textures require resident=True; no legacy approximation')
         reflection = reflection_declaration(scene,self.reflection_mode)
@@ -1064,6 +1100,10 @@ class NativeBackend:
             for mesh_id, decoded in meshes.items():
                 if decoded.source_sha256 != selected_meshes[mesh_id]['output_sha256']:
                     raise ValueError(f"prepared mesh {mesh_id!r} changed before upload")
+        dielectric_upload=(pack_dielectrics(scene,meshes,max_events=self.dielectric_max_events,
+                                             samples=self.dielectric_samples,seed=self.dielectric_seed,
+                                             camera_media=self.dielectric_camera_media)
+                           if self.dielectric_mode=='smooth' else None)
         triangles = sum(len(meshes[item.mesh_id].triangles) for item in scene.instances)
         if not self.resident and triangles > 4096:
             raise UnsupportedRequestError("native raster currently supports at most 4096 triangles")
@@ -1099,6 +1139,7 @@ class NativeBackend:
             reflection_info=configure_reflection(device,reflection)
             indirect_info=configure_indirect(device,indirect)
             msaa_info = configure_msaa(device, self.msaa_samples)
+            dielectric_info=(configure_dielectrics(device,dielectric_upload) if dielectric_upload else None)
             progressive_history = (configure_linear(device) if self.linear_output else
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
             spatial_info = configure_spatial(device, self.spatial_filter)
@@ -1108,7 +1149,7 @@ class NativeBackend:
 
                 indirect_info['seed_scope'] = 'seed + capture-local pixel + 0-based batch; state changes reset batch zero'
             return NativeRenderSession(scene, _NativeDelegate(
-                scene, meshes, device, self.exposure, resident=self.resident, studio=studio_info, textures=texture_info, environment=environment_info, shadow_mode=self.shadow_mode, area_light_grid=self.area_light_grid, secondary_area_light_grid=self.secondary_area_light_grid, display_info=display_info, msaa_info=msaa_info, normal_info=normal_info, reflection_info=reflection_info, indirect_info=indirect_info, progressive_history=progressive_history, spatial_info=spatial_info), shared_cuda_device=self.shared_cuda_device)
+                scene, meshes, device, self.exposure, resident=self.resident, studio=studio_info, textures=texture_info, environment=environment_info, shadow_mode=self.shadow_mode, area_light_grid=self.area_light_grid, secondary_area_light_grid=self.secondary_area_light_grid, display_info=display_info, msaa_info=msaa_info, normal_info=normal_info, reflection_info=reflection_info, indirect_info=indirect_info, progressive_history=progressive_history, spatial_info=spatial_info, dielectric_info=dielectric_info), shared_cuda_device=self.shared_cuda_device)
         except BaseException as primary:
             try:
                 device.close()
@@ -1133,6 +1174,7 @@ class NativeBackend:
             **({'indirect': True} if self.indirect_mode!='none' else {}),
             **({'progressive': True} if self.progressive else {}),
             **({'linear_output': True} if self.linear_output else {}),
+            **({'dielectric': True} if self.dielectric_mode=='smooth' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

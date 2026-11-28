@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -140,6 +140,12 @@ class ResidentDevice(NativeDevice):
         self._progressive_requested=progressive
         if type(linear_output) is not bool: raise TypeError("linear_output must be bool")
         self._linear_output_requested=linear_output
+        if type(dielectric) is not bool:raise TypeError('dielectric must be bool')
+        if dielectric and (not linear_output or self._shader_prefix!='resident_rayquery' or progressive or reflection or indirect):
+            raise UnsupportedRequestError('dielectric shaders require independent ray-query single-frame HDR')
+        self._dielectric_requested=dielectric
+        self._dielectric_info_function=None
+        self._dielectric_info=None
         if type(spatial) is not bool:
             raise TypeError('spatial must be bool')
         self._spatial_requested = spatial
@@ -214,10 +220,11 @@ class ResidentDevice(NativeDevice):
 
     def _shader_filename(self, stage):
         prefix=self._shader_prefix+('_normal' if getattr(self,'_normal_maps_requested',False) else '')
+        if stage=='frag' and getattr(self,'_dielectric_requested',False): prefix+='_dielectric'
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
         if stage=='frag' and getattr(self,'_progressive_requested',False):prefix+='_progressive'
-        if stage=='frag' and getattr(self,'_linear_output_requested',False):prefix+='_linear'
+        if stage=='frag' and getattr(self,'_linear_output_requested',False) and not getattr(self,'_dielectric_requested',False):prefix+='_linear'
         grid=f'_area{self._area_light_grid}' if stage=='frag' and self._area_light_grid!=2 else ''
         secondary = '_secondary2' if stage=='frag' and getattr(self, '_secondary_area_light_grid', self._area_light_grid)!=self._area_light_grid else ''
         return f'{prefix}{grid}{secondary}.{stage}.spv'
@@ -259,6 +266,9 @@ class ResidentDevice(NativeDevice):
             version.restype = ct.c_uint32
             if version() != 1:
                 raise BackendUnavailableError('unsupported native spatial ABI')
+        if self._dielectric_requested:
+            from ._native_dielectric import bind_dielectrics
+            bind_dielectrics(self)
         if self._linear_output_requested:
             version = getattr(lib, 'pr_resident_linear_output_abi_version', None)
             if version is None:
@@ -538,6 +548,12 @@ class ResidentDevice(NativeDevice):
             if self._reflection_info_function(self._handle,ct.byref(value)): raise RuntimeError(self._error())
             self._reflection_info=reflection_info(value)
         result['resident_reflection_info']=dict(self._reflection_info) if getattr(self,'_reflection_info',None) is not None else None
+        if getattr(self,'_dielectric_info_function',None) is not None and self._handle:
+            from ._native_dielectric import ResidentDielectricInfo,dielectric_info
+            value=ResidentDielectricInfo()
+            if self._dielectric_info_function(self._handle,ct.byref(value)):raise RuntimeError(self._error())
+            self._dielectric_info=dielectric_info(value)
+        result['resident_dielectric_info']=dict(self._dielectric_info) if self._dielectric_info is not None else None
         if getattr(self,'_indirect_info_function',None) is not None and self._handle:
             from ._native_indirect import ResidentIndirectInfo,indirect_info
             value=ResidentIndirectInfo()

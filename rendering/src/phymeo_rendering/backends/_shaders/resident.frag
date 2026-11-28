@@ -1,5 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#ifdef PR_RESIDENT_DIELECTRIC
+#extension GL_ARB_gpu_shader_fp64 : require
+#endif
 #ifdef PR_RESIDENT_RAY_QUERY
 #extension GL_EXT_ray_query : require
 #endif
@@ -185,6 +188,7 @@ void main() {
     instanceId = ids.x;
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
+    if(PR_DIELECTRIC_CANDIDATE_ABI!=1u){dielectricFail(8u);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
     if(PR_DIELECTRIC_GUIDES_ABI!=1u)dielectricFail(8u);
     if(PR_DIELECTRIC_ADAPTIVE_ABI!=1u)dielectricFail(8u);

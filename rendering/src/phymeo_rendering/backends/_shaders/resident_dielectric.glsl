@@ -9,7 +9,7 @@ layout(set=0,binding=16,std430) readonly buffer Dielectrics {
     uvec4 initial[2]; // outer-to-inner instance slots; unused words UINT_MAX
     DielectricRecord records[];
 } dielectric;
-layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[16]; } dielectricStatus;
+layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[18]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
     // One bounded hardware atomic per event; no global CAS retry loop under
@@ -124,7 +124,17 @@ bool dielectricOpticalDirections(DielectricIntersection hit,vec3 incident,float 
     return true;
 }
 
-bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary,uint previousSlot,uint previousPrimitive,vec3 previousP,vec3 previousFace) {
+#include "resident_dielectric_candidates.glsl"
+bool dielectricCandidateReject(uint slot,uint primitive,vec3 P,vec3 D){
+    dielectricCount(16u,1u);
+    Instance instance=scene.instances[slot];Mesh mesh=assets.meshes[instance.binding.x];
+    uint first=mesh.range.z+3u*primitive;
+    uvec3 vi=mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
+    bool outside=dielectricCandidateOutside(P,D,motion.transforms[slot].world,geometry.vertices[vi.x].position.xyz,geometry.vertices[vi.y].position.xyz,geometry.vertices[vi.z].position.xyz);
+    if(outside)dielectricCount(17u,1u);
+    return outside;
+}
+bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary,uint previousSlot,uint previousPrimitive,vec3 previousP,vec3 previousFace,bool certify) {
     dielectricCount(shadow?10u:2u,1u);
     if(u.counts.w==0u)return false;
     rayQueryEXT query;
@@ -135,6 +145,7 @@ bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricInterse
             if(t>(primary?u.options.y:0.0)&&t<maximum) {
                 uint candidateSlot=uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query,false));
                 uint candidatePrimitive=uint(rayQueryGetIntersectionPrimitiveIndexEXT(query,false));
+                if(certify&&dielectricCandidateReject(candidateSlot,candidatePrimitive,P,D))continue;
                 // A straight ray spawned from a triangle cannot encounter that
                 // same plane again. Ignore its numerical self-hit, including
                 // the neighboring coplanar triangle of a triangulated face.
@@ -178,6 +189,13 @@ bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricInterse
     return true;
 }
 
+bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary,uint previousSlot,uint previousPrimitive,vec3 previousP,vec3 previousFace) {
+    return dielectricClosestFiltered(P,D,maximum,hit,shadow,primary,previousSlot,previousPrimitive,previousP,previousFace,false);
+}
+bool dielectricMembership(uint slot,vec3 D,vec3 face,uint stack[8],uint depth){
+    if(dot(D,face)<0.0){for(uint i=0u;i<depth;++i)if(stack[i]==slot)return false;return true;}
+    return depth!=0u&&stack[depth-1u]==slot;
+}
 bool dielectricClosest(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary) {
     return dielectricClosestFiltered(P,D,maximum,hit,shadow,primary,0xffffffffu,0u,vec3(0.0),vec3(0.0));
 }
@@ -201,6 +219,13 @@ vec3 residentDielectricShadow(vec3 P,vec3 D,float maximum) {
     for(uint event=0u;event<64u;++event) {
         DielectricIntersection hit;
         bool found=dielectricClosestFiltered(P,D,remaining,hit,true,false,previousSlot,previousPrimitive,previousP,previousFace);
+        // One bounded precision retry, only BEFORE a membership failure and only
+        // after proving the reported triangle cannot intersect this exact ray.
+        // Reuse origin/direction/range; no nudging, stack edits or fatal clearing.
+        // Every candidate of that retry is certified; uncertain ones survive.
+        if(found&&dielectricEnabled(hit.slot)&&!dielectricMembership(hit.slot,D,hit.face,stack,depth)&&
+           dielectricCandidateReject(hit.slot,hit.primitive,P,D))
+            found=dielectricClosestFiltered(P,D,remaining,hit,true,false,previousSlot,previousPrimitive,previousP,previousFace,true);
         if(!found) {
             if(depth!=0u)throughput*=dielectricAttenuation(stack[depth-1u],remaining);
             return throughput;

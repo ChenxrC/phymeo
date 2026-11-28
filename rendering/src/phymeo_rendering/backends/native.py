@@ -1015,6 +1015,15 @@ class NativeBackend:
     guides with exactly the RGB camera/Fresnel/batch weights. Read with
     read_denoising_guides(accumulated=False/True); cleanAux is explicitly false.
     It requires a fullscreen RGB pass (camera_samples>1 or accumulation).
+    FP64 interval candidate bundles require shaderFloat64. Their interval error
+    model assumes binary64 scalar arithmetic; finite same-fragment probes record
+    measured device/driver/compiler/bundle evidence, not a Vulkan-wide guarantee.
+    A single
+    same-ray retry applies only before a straight-shadow membership failure
+    when the original reported triangle is provably outside. This does not
+    replace hardware traversal or recover missing intersections. Explicit old
+    shader bundles retain legacy behavior and report no certification ABI.
+
     dielectric_adaptive=True or DielectricAdaptiveSampling(...) is experimental:
     independent private pilot captures freeze a bounded production schedule;
     pilot colors never enter production RGB/AOV means. Periodic exploration is

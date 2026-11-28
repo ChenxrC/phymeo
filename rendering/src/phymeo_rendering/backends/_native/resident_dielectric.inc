@@ -52,7 +52,7 @@ void dielectric_setup(Context& c,const PrResidentDielectric* records,size_t coun
     auto state=std::make_shared<DielectricState>(c);state->bytes=bytes;
     c.make_buffer(state->records,bytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     c.upload(state->records,payload.data(),bytes);
-    c.make_buffer(state->status,64,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    c.make_buffer(state->status,72,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     c.dielectric_state=std::move(state);
     auto& info=c.dielectric_info;info.enabled=1;info.record_count=static_cast<uint32_t>(count);
     info.max_events=max_events;info.samples_per_pixel=samples;info.seed=seed;info.camera_depth=static_cast<uint32_t>(depth);
@@ -61,21 +61,21 @@ void dielectric_record_begin(Context& c,VkCommandBuffer command){
     auto& state=*c.dielectric_state;
     // A previous frame's fragment/transfer accesses complete before reuse.
     VkBufferMemoryBarrier before{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-    before.buffer=state.status.handle;before.size=64;
+    before.buffer=state.status.handle;before.size=72;
     before.srcQueueFamilyIndex=before.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     before.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT;
     before.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,1,&before,0,nullptr);
-    vkCmdFillBuffer(command,state.status.handle,0,64,0);
+    vkCmdFillBuffer(command,state.status.handle,0,72,0);
     before.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;before.dstAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,1,&before,0,nullptr);
 }
 void dielectric_record_finish(Context& c,FrameResources& frame,size_t offset){
     VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-    barrier.buffer=c.dielectric_state->status.handle;barrier.size=64;
+    barrier.buffer=c.dielectric_state->status.handle;barrier.size=72;
     barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
     vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,1,&barrier,0,nullptr);
-    VkBufferCopy copy{0,offset,64};
+    VkBufferCopy copy{0,offset,72};
     vkCmdCopyBuffer(frame.commands,c.dielectric_state->status.handle,frame.readback.handle,1,&copy);
 }

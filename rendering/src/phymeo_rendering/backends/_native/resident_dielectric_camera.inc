@@ -14,6 +14,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
     if(fullscreen){
         VkPhysicalDeviceFeatures features{};vkGetPhysicalDeviceFeatures(c.physical,&features);
         require(features.independentBlend,"camera reconstruction requires independent RGB/sensor writes");
+        require((named_shader_marker(fragment,fragment_bytes,86,"PR_DIELECTRIC_CANDIDATE_ABI")?1u:0u)==c.dielectric_info.reserved[0],"main/fullscreen dielectric candidate certification ABI mismatch");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
         require(vs.valid&&vs.main&&vs.bindings==0&&vs.locations==0,"camera fullscreen vertex ABI unavailable");
         require(fs.valid&&fs.main&&fs.locations==0xfull&&

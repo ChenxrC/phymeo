@@ -162,6 +162,13 @@ def dielectric_info(value):
         raise RuntimeError('unsupported dielectric diagnostics ABI')
     result={name:int(getattr(value,name)) for name in _INFO_NAMES if not name.startswith('reserved')}
     result.update(
+        candidate_validation_abi_version=int(value.reserved[0]),
+        candidate_validation_arithmetic_profile=('conditional binary64 scalar-arithmetic assumption; finite dynamic GPU conformance evidence must identify device/driver/compiler/bundle; not a Vulkan-wide precision guarantee' if value.reserved[0] else 'legacy'),
+        candidate_validation_shader_float64_enabled=bool(value.reserved[1]),
+        candidate_validation_precision=('conditional FP64 outward intervals from original FP32 inputs; ambiguous candidates retained' if value.reserved[0] else 'legacy hardware candidates'),
+        candidate_validation_trigger='straight shadow membership mismatch plus interval-outside candidate; at most one same-ray precision retry per interface query',
+        candidate_checks=int(value.reserved[2]),candidate_rejections=int(value.reserved[3]),
+        candidate_validation_limit='only certifies false-positive reported triangle edges; no recovery of missing hardware intersections or equal-t ordering guarantee',
         status_scope='last attempted RGB optical draw, including rejected attempts; may include raster overdraw',
         counters_valid=value.fatal_flags==0,
         reflection_origin_model=('incoming retreat plus geometric-normal reconstruction/transform error projection' if value.spawn_abi_version==1 else 'legacy incoming retreat'),

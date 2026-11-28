@@ -365,6 +365,7 @@ struct Context {
         dielectric_info.shader_compatible=resident&&named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI");
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
+        dielectric_info.reserved[0]=named_shader_marker(frag,frag_bytes,86,"PR_DIELECTRIC_CANDIDATE_ABI")?1u:0u;
         dielectric_info.spawn_abi_version=named_shader_marker(frag,frag_bytes,81,"PR_DIELECTRIC_SPAWN_ABI")?1u:0u;
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
@@ -627,6 +628,13 @@ struct Context {
             require(p.limits.maxPerStageDescriptorStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)+(dielectric_adaptive_info.supported?1u:0u))&&
                     p.limits.maxDescriptorSetStorageBuffers>=((normal_info.shader_compatible?11u:10u)+(dielectric_guides_compatible?1u:0u)+(dielectric_adaptive_info.supported?1u:0u)),"dielectric storage descriptors unavailable");
             enabled_features.fragmentStoresAndAtomics=VK_TRUE;
+            if(dielectric_info.reserved[0]){
+                require(available_features.shaderFloat64,"FP64 interval candidate bundle requires shaderFloat64; no silent legacy fallback");
+                // shaderFloat64 is a capability, not a cross-Vulkan binary64
+                // error guarantee. Same-fragment dynamic arithmetic/interval
+                // probes qualify measured device/driver/compiler/bundle profiles.
+                enabled_features.shaderFloat64=VK_TRUE;dielectric_info.reserved[1]=1u;
+            }
         }
         // The sky pipeline disables writes on the three sensor attachments.
         // Optional support is reported false when independentBlend is absent.

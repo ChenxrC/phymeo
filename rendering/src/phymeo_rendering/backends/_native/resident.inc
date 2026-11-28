@@ -634,7 +634,7 @@ std::vector<GpuBvhNode> resident_tlas(const ResidentState& state,
 
 void ensure_host_readback(Context& c,FrameResources& frame,uint32_t width,uint32_t height) {
     if (frame.readback_mapping) return;
-    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0)+(c.dielectric_info.enabled?64:0);
+    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0)+(c.dielectric_info.enabled?72:0);
     c.make_buffer(frame.readback,frame.readback_capacity,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                   VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -738,7 +738,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     std::array<VkDescriptorBufferInfo,2> dielectric_buffers{};
     if(c.dielectric_info.enabled){
         dielectric_buffers[0]={c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
-        dielectric_buffers[1]={c.dielectric_state->status.handle,0,64};
+        dielectric_buffers[1]={c.dielectric_state->status.handle,0,72};
         for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             w.dstSet=set;w.dstBinding=16+i;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&dielectric_buffers[i];}
     }
@@ -931,11 +931,12 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     if(progressive_rgb&&c.dielectric_info.enabled){
         const size_t offset=progressive_status_offset+4;
         std::memcpy(&c.dielectric_info.fatal_flags,static_cast<const uint8_t*>(frame.readback_mapping)+offset,64);
-        ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=64;
+        std::memcpy(&c.dielectric_info.reserved[2],static_cast<const uint8_t*>(frame.readback_mapping)+offset+64,8);
+        ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=72;
         if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
             ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}
         require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient or counter overflow; no publication");
-        c.telemetry.readback_bytes+=64;c.readback_info.copied_bytes+=64;
+        c.telemetry.readback_bytes+=72;c.readback_info.copied_bytes+=72;
     }
     std::memcpy(output, frame.readback_mapping, output_bytes);
     c.telemetry.readback_bytes += output_bytes+(progressive_rgb?4:0);

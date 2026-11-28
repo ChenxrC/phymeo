@@ -90,3 +90,8 @@ frame48-fixed-measured-fp64组合的完整新采集已通过原frame48全部8批
 全部42项GPU通过、SyncVal0错误/告警、关闭资源0（新增6项+原36项）；root native362项为265执行通过/97条件跳过，12driver+5IO及既有9OIDN通过。实际frame58精确射线在IOR1、非零吸收受控场景中，两界面已处理，GPU0.369677811861对Fraction/Beer0.369677775691，差3.62e-8；真实entry/exit的64bit GPU t区间包含Fraction且严格分开。正式原IOR、seed、场景保持不变。新原48恢复1call/36992tri/0hit，原58恢复1call/36992tri/2hit；这些只证明相应重放，不代表完整影片验收。
 
 最终只读quality_b2/frame58-fixed-whole-shadow包含91运行产品/30相关源码，DLL SHA256为2d5b4c763ee5987b024979c77d9ef9e39b3e3a95b8c1c5df71219a6a66eda9dd，native_product_identity组合cb01a1433e9e2f02dc71c8fd1dd00a07fb10385b627ec912dd20d24b370820cf。manifest记录冻结父HEAD和原始源码hash，root-integration-receipt.json绑定上述实际提交及逐文件一致性。GPU已交liquid_geometry，在全新final-whole-shadow先重采完整300帧×8，再重采全部四场景2304静态子采集；源/预算/曝光/原协议不变。旧final-revalidated与所有失败证据不覆盖，完成全部采集和20+2画质门槛前不填写demo。
+## 新组合frame85再拒绝，最终验收尚未通过
+
+final-whole-shadow已通过原frame48/58全部8批，分别实际回退1call/0hit与1call/2hit；但frame85（t=2.8333333333333335）、batch_index5再次拒绝。累计85完整输出帧、685接受子采集，第686次尝试失败。fatal_flags=9（位1与8）、Vulkan0错误/告警、counter_overflow=false、counters_valid=false；precision.valid0/error_flags9且attempts/tests/hits/budget/ambiguous均0，不能据此猜测根因。原mean不可读，native_capture_returned=false，failure_stage=native_capture，失败输出没有被consumer接受。
+
+state SHA256为30bd9779efaa24b7472f5f83a056ebcfbcd66639dcdd3c6a6aaea6e5e105f8c6。完整记录保留在quality_b2/final-whole-shadow/capture-failures.jsonl与film-run-failure.json，采集/编码进程已结束；失败前活动资源计数不是关闭后计数。新静态未开始，没有完成demo。GPU再次交liquid_hdr，用原85×6精确重放与firstfault区分main/shadow、Ng/Ns、previous筛选和最早flag8来源；不按flag组合臆测、不改轨迹/seed/采样预算、不放宽严格栈。新能力通过42项局部回归不等于完整影片目标完成。

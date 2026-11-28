@@ -94,6 +94,8 @@ $q='C:/Users/38347/.codex/visualizations/2026/11/18/01a1ef1d-ba8a-7383-b457-0ff3
 $env:PYTHONPATH=(Resolve-Path rendering/src).Path
 $env:PYTHONDONTWRITEBYTECODE='1'
 $env:VK_LAYER_PATH=(Resolve-Path artifacts/rendering/g3-table/toolchain/Validation_Layers_Windows_64).Path
+Remove-Item -LiteralPath 'Env:VK_LAYER_ENABLES' -ErrorAction SilentlyContinue
+$env:VK_LAYER_VALIDATE_SYNC='1'
 python rendering/examples/capture_dielectric_b2.py --mode static --library "$q/build/phymeo_native.dll" --oidn-library "$q/deps/oidn-2.3.1-ue-local/OpenImageDenoise.dll" --protocol "$q/acceptance-protocol-v1.json" --output "$q/reproduce-full" --storage-budget-mib 768 --denoise-strength 1 --device-index 1
 python rendering/examples/derive_dielectric_denoise_profile.py --source "$q/reproduce-full" --output "$q/reproduce-strength-0p1" --oidn-library "$q/deps/oidn-2.3.1-ue-local/OpenImageDenoise.dll" --strength .1
 python rendering/examples/analyze_dielectric_b2.py --captures "$q/reproduce-strength-0p1" --baseline "$q/baseline"

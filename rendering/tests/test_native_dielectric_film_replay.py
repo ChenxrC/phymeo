@@ -47,6 +47,21 @@ class FilmReplayTests(unittest.TestCase):
         self.assertAlmostEqual(nodes['glass'].position_m[1],-.027)
         self.assertAlmostEqual(nodes['bubble'].position_m[1],.125)
 
+    def test_shader_only_change_has_distinct_product_identity(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory);library=root/'phymeo_native.dll'
+            library.write_bytes(b'unchanged-library')
+            shader=root/'transport.spv';shader.write_bytes(b'old-spirv')
+            original=film.native_product_identity(library,root)
+            (root/'unrelated.png').write_bytes(b'not-render-code')
+            self.assertEqual(film.native_product_identity(library,root),original)
+            shader.write_bytes(b'new-spirv')
+            revised=film.native_product_identity(library,root)
+            self.assertEqual(revised['library_sha256'],original['library_sha256'])
+            self.assertNotEqual(revised['shader_sha256'],original['shader_sha256'])
+            self.assertNotEqual(revised['bundle_sha256'],original['bundle_sha256'])
+            self.assertEqual(set(revised['shader_sha256']),{'transport.spv'})
+
     def test_invalid_replay_range_rejects_before_assets_or_gpu(self):
         with TemporaryDirectory() as directory:
             target=Path(directory)/'not-created'

@@ -26,6 +26,16 @@ from phymeo_rendering.scene import Pose
 from phymeo_rendering.studio import StudioLighting
 
 
+def native_product_identity(library,shader_directory):
+    """Identify the actual DLL plus complete SPIR-V set, including GLSL-only fixes."""
+    library=Path(library).resolve();shader_directory=Path(shader_directory).resolve()
+    hashes=dict(library_sha256=hashlib.sha256(library.read_bytes()).hexdigest(),
+        shader_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(shader_directory.glob('*.spv'))})
+    fingerprint=hashlib.sha256(json.dumps(hashes,sort_keys=True,separators=(',', ':')).encode('utf-8')).hexdigest()
+    return dict(library_path=str(library),shader_directory=str(shader_directory),
+        bundle_sha256=fingerprint,**hashes)
+
+
 def demo_exposure(scene,base_poses,index,*,fps,total_frames,width,height):
     """Replay one original trajectory index without shortening its motion period."""
     t=index/fps;phase=2*math.pi*t/(total_frames/fps)
@@ -66,6 +76,7 @@ def main():
     count=min(total_frames-args.start_frame,args.limit_frames or total_frames)
     if args.camera_samples*args.samples>256:parser.error('camera samples times transport samples exceeds the explicit 256-path budget')
     output=args.output.resolve(); output.mkdir(parents=True,exist_ok=True)
+    native_identity=native_product_identity(args.library,args.shader_directory or args.library.parent)
     scene,base_poses=demo_scene(output/'assets')
     hdr=args.hdr or Path(__file__).parent/'materials/university_workshop_1k.hdr'
     environment=None
@@ -102,7 +113,7 @@ def main():
                         failure=dict(schema='phymeo-native-dielectric-failure-v1',failed_frame=index,time_s=t,
                             accepted_frames=len(records),configuration={key:str(value) if isinstance(value,Path) else value for key,value in vars(args).items()},
                             motion_period_seconds=total_frames/args.fps,scene_frame=asdict(frame),camera=asdict(camera),
-                            library_sha256=hashlib.sha256(args.library.read_bytes()).hexdigest(),
+                            library_sha256=native_identity['library_sha256'],native_binary=native_identity,
                             exception=repr(error),traceback=traceback.format_exc(),rgb_published=False)
                         try:failure['diagnostics']=owner.diagnostics()
                         except BaseException as diagnostic_error:failure['diagnostics_error']=repr(diagnostic_error)
@@ -138,13 +149,13 @@ def main():
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(movie),'-f','null','-'],check=True)
     probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=width,height,nb_frames,r_frame_rate:format=duration,size','-of','json',str(movie)]))
     encoded_frames=int(probe['streams'][0]['nb_frames'])
-    shader_root=(args.shader_directory or args.library.parent).resolve()
+    if native_product_identity(args.library,args.shader_directory or args.library.parent)!=native_identity:
+        raise RuntimeError('DLL or SPIR-V set changed during capture; render product identity is not frozen')
     evidence=dict(schema='phymeo-native-dielectric-film-v1',movie=str(movie),frames=encoded_frames,fps=encode_fps,seconds=count/args.fps,
         native_capture_frames=count,native_camera_sampling_fps=args.fps,
         source_frame_start=args.start_frame,motion_period_seconds=total_frames/args.fps,
         frame_encoding='held/duplicated source captures for CFR playback; no generated intermediate optical frames',
-        native_binary=dict(library_path=str(args.library.resolve()),library_sha256=hashlib.sha256(args.library.read_bytes()).hexdigest(),
-            shader_directory=str(shader_root),shader_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(shader_root.glob('*.spv'))}),
+        native_binary=native_identity,
         wall_seconds=time.perf_counter()-started,source='native Vulkan smooth dielectric RGB captures',motion='authored rigid animation; no fluid simulation',
         optical_postprocessing=False,
         rgb_primary_ray_scope=('one fixed per-pixel primary jitter bounded +/-0.025 pixel; not camera AA'

@@ -73,7 +73,8 @@ class MusaResidentSession:
         self._mask_work = None
         self._mask_history = None
         self._has_isolated = False
-        self._masked_steps = self._isolated_rows = self._inactive_rows = self._accepted_rows = 0
+        self._masked_steps = self._inactive_rows = self._accepted_rows = 0
+        self._isolated_status5_rows = self._isolated_status7_rows = 0
 
     def _check(self):
         if getattr(self._owner, "_musa_resident_owner", None) is not self:
@@ -169,9 +170,10 @@ class MusaResidentSession:
         """Publish only accepted, active worlds of a native mixed-constraint MUSA model.
 
         The boolean Torch mask is in world_keys order on this MUSA device.
-        Returns (fresh views, owned CPU int32 codes): 0 advanced, 5 rejected
-        by the mixed physical solve and isolated until reset, -1 paused or
-        previously isolated. Use codes == 0 for valid transitions, entry_bias
+        Returns (fresh views, owned CPU int32 codes): 0 advanced, 5 mixed
+        numerical rejection, 7 mixed KKT iteration budget exhausted, -1
+        paused or previously isolated. Both 5 and 7 retire the world until
+        reset. Use codes == 0 for valid transitions, entry_bias
         and contacts. Others retain q/v/time and expose zero load/bias and
         zero motor commands. The underlying kernel still computes candidate
         dynamics for all rows. Unrecognized codes or device errors abort the
@@ -219,9 +221,9 @@ class MusaResidentSession:
                 codes = d._get(d.status)
                 d.counts["completed_kernels"] += 2
                 self._status_readback += codes.nbytes
-                fatal = (codes != 0) & (codes != 5) & (codes != -1)
+                fatal = (codes != 0) & (codes != 5) & (codes != 7) & (codes != -1)
                 if np.any(fatal):
-                    rejected = {k:int(c) for k,c in zip(self.world_keys, codes, strict=True) if c not in (-1, 0, 5)}
+                    rejected = {k:int(c) for k,c in zip(self.world_keys, codes, strict=True) if c not in (-1, 0, 5, 7)}
                     raise ValueError(f"unhandled per-world TYX solver status: {rejected}")
             except Exception as error:
                 self._failures += 1
@@ -239,9 +241,11 @@ class MusaResidentSession:
                 ) from error
             d.publish()
             self._mask_history = 1-prior
-            isolated = int(np.count_nonzero(codes == 5))
-            self._has_isolated = self._has_isolated or bool(isolated)
-            self._isolated_rows += isolated
+            rejected = int(np.count_nonzero(codes == 5))
+            exhausted = int(np.count_nonzero(codes == 7))
+            self._has_isolated = self._has_isolated or bool(rejected + exhausted)
+            self._isolated_status5_rows += rejected
+            self._isolated_status7_rows += exhausted
             self._inactive_rows += int(np.count_nonzero(codes == -1))
             self._accepted_rows += int(np.count_nonzero(codes == 0))
             self._masked_steps += 1
@@ -275,7 +279,10 @@ class MusaResidentSession:
             report = self._device.runtime.report()
             report.update(world_keys=list(self.world_keys), active_bank=self._device.active,
                           resident_steps=self._steps, accepted_world_steps=self._accepted_rows,
-                          masked_steps=self._masked_steps, isolated_world_steps=self._isolated_rows,
+                          masked_steps=self._masked_steps,
+                          isolated_world_steps=self._isolated_status5_rows + self._isolated_status7_rows,
+                          isolated_status5_world_steps=self._isolated_status5_rows,
+                          isolated_status7_world_steps=self._isolated_status7_rows,
                           inactive_world_steps=self._inactive_rows,
                           masked_workspace_bytes=(0 if self._mask_work is None else
                                                   sum(x.nbytes for x in self._mask_work)+self._mask_saved_ctrl.nbytes),

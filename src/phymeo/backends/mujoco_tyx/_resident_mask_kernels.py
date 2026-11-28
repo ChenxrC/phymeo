@@ -38,15 +38,15 @@ def finish(
             for j in range(nu):
                 if not tx.isfinite(ctrl[w, j]):
                     code = 9
-        elif code == 0 or code == 5:
+        elif code == 0 or code == 5 or code == 7:
             code = -1
         next_retired[w] = 0
         if has_history == 1:
             next_retired[w] = retired[w]
-        if code == 5:
+        if code == 5 or code == 7:
             next_retired[w] = 1
         status[w] = code
-        if code == -1 or code == 5:
+        if code == -1 or code == 5 or code == 7:
             # This row's speculative integration and co-timed force report
             # are discarded. Preserve the complete compensated clock pair.
             for j in range(qwidth):

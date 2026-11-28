@@ -57,11 +57,11 @@ def png(image):
     stream = BytesIO();image.save(stream,format='PNG');return stream.getvalue()
 
 
-def full_sheet(frames):
+def full_sheet(frames,strength):
     row_height = 540+32
     sheet = Image.new('RGB',(2880,48+len(SELECTED)*row_height),(22,26,32))
     draw = ImageDraw.Draw(sheet);label = font(23)
-    for column,title in enumerate(('Raw first batch','Native mean8 batches','OIDN of mean8 batches')):
+    for column,title in enumerate(('Raw first batch','Native mean8 batches',f'OIDN strength{strength:g} of mean8 batches')):
         draw.text((column*960+12,10),title,font=label,fill='white')
     for row,index in enumerate(SELECTED):
         y = 48+row*row_height
@@ -71,13 +71,13 @@ def full_sheet(frames):
     return sheet
 
 
-def roi_sheet(frames,rectangles):
+def roi_sheet(frames,rectangles,strength):
     scale = 4
     cell_width = max(bounds[2]-bounds[0] for bounds in rectangles.values())*scale
     cell_height = max(bounds[3]-bounds[1] for bounds in rectangles.values())*scale+28
     sheet = Image.new('RGB',(cell_width*3,48+len(SELECTED)*len(rectangles)*cell_height),(22,26,32))
     draw = ImageDraw.Draw(sheet);label = font(14)
-    for column,title in enumerate(('Raw1','Mean8','OIDN8')):
+    for column,title in enumerate(('Raw1','Mean8',f'OIDN8 a{strength:g}')):
         draw.text((column*cell_width+5,6),title+' / nearest4x',font=label,fill='white')
     row = 0
     for index in SELECTED:
@@ -100,6 +100,7 @@ def main():
     configuration = json.loads((root/'film-run-configuration.json').read_text())
     store = CompactStore(root,maximum_bytes=configuration.get('maximum_new_bytes',150*1024*1024))
     protocol = configuration['protocol']
+    strength = configuration.get('oidn_strength_requested',1.)
     spec = protocol['scenes']['film_frame0']
     highlights = spec['highlight_rois_xyxy'];details = spec['detail_display_rois_xyxy']
     rectangles = dict(highlights,**{name+'_detail':bounds for name,bounds in details.items()})
@@ -109,13 +110,14 @@ def main():
         movie = root/f'b2-{stage}-10s.mp4'
         frames[stage],diagnostics[stage] = decode(movie,rectangles)
         diagnostics[stage]['movie_sha256'] = hashlib.sha256(movie.read_bytes()).hexdigest()
-    sheets = dict(full=store.write('contact-full.png',png(full_sheet(frames))),
-        highlights=store.write('contact-highlights.png',png(roi_sheet(frames,highlights))),
-        refracted_details=store.write('contact-details.png',png(roi_sheet(frames,details))))
+    sheets = dict(full=store.write('contact-full.png',png(full_sheet(frames,strength))),
+        highlights=store.write('contact-highlights.png',png(roi_sheet(frames,highlights,strength))),
+        refracted_details=store.write('contact-details.png',png(roi_sheet(frames,details,strength))))
     store.json('contact-and-motion-diagnostics.json',dict(schema='phymeo-b2-contact-v1',sheets=sheets,frames=SELECTED,
         stages=diagnostics,roi_screen_coordinates=rectangles,
         source='same native output times; decode of each separately labelled H264 stage, not lossless HDR',
         display='all stages same fixed exposure1.5 and PBR-neutral/sRGB exactly once before encoding',
+        denoised_pipeline=f'real full OIDN followed by global FP32 strength{strength:g} blend against native mean before exposure',
         enhancement='none; full view1:1, ROI crops4x nearest-neighbor, labels only',
         motion_compensation=False,physical_motion_separated_from_noise=False,temporal_denoising=False,
         review='check original lossless raw/mean/OIDN PNGs at0/150/299 separately; residual flicker requires conservative visual review; decoded display differences are not a temporal-noise pass gate'))

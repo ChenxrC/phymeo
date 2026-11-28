@@ -192,15 +192,25 @@ class OIDNDenoiser:
                 raise DenoisingError('OIDN auxiliary prefilter output is outside its signed-normal/albedo range')
         return output
 
-    def denoise(self, color, *, albedo=None, normal=None, prefilter_aux=False):
+    def denoise(self, color, *, albedo=None, normal=None, prefilter_aux=False, strength=1.0):
         """Return a separate linear image; no exposure, display or time history.
 
         Noisy guides use cleanAux=False. The optional, explicitly labelled real
         OIDN auxiliary-prefilter route follows OIDN's final-frame example; raw
         guide arrays are retained unchanged. No rescaling by coverage occurs.
+        Strength is a single global FP32 linear-HDR blend weight. The full
+        filter still executes at every strength, including zero; strength1
+        returns its original output and strength0 returns an input copy.
         """
         if not isinstance(prefilter_aux, bool):
             raise TypeError('prefilter_aux must be bool')
+        if isinstance(strength,bool) or not isinstance(strength,Real):
+            raise TypeError('strength must be a real number, not bool')
+        if not math.isfinite(strength) or not 0 <= strength <= 1:
+            raise ValueError('strength must be finite in [0,1]')
+        quantized_strength = ct.c_float(strength).value
+        if strength > 0 and quantized_strength == 0:
+            raise ValueError('positive strength must remain positive after FP32 quantization')
         if normal is not None and albedo is None:
             raise ValueError('normal guidance requires matching albedo guidance')
         images = {'color':_image(color, 'color')}
@@ -220,10 +230,21 @@ class OIDNDenoiser:
                     if name in images:
                         images[name] = self._run({name:images[name]}, hdr=False, clean_aux=False)
             result = self._run(images, hdr=True, clean_aux=prefilter_aux)
+            full_filter_sha256 = hashlib.sha256(result.tobytes()).hexdigest()
+            if quantized_strength == 0:
+                result = images['color'].copy()
+            elif quantized_strength != 1:
+                np = _numpy();weight = np.float32(quantized_strength)
+                result = (images['color']*(np.float32(1)-weight)+result*weight).astype('<f4')
+                if not np.isfinite(result).all() or (result < 0).any():
+                    raise DenoisingError('nonfinite/negative linear-HDR strength blend; output rejected')
             return DenoisedImage(result, dict(schema='phymeo-oidn-hdr-v1', **self._identity,
                 filter='RT', quality='high', hdr=True, srgb=False, input_scale=self.input_scale,
                 auxiliary_features=[name for name in ('albedo','normal') if name in images],
                 auxiliary_prefiltered=prefilter_aux, clean_aux=prefilter_aux,
+                strength=quantized_strength,strength_requested=float(strength),
+                full_filter_executed=True,full_filter_rgb_sha256=full_filter_sha256,
+                strength_formula='float32((1-a)*input + a*fullOIDN), one global a for every pixel; scene-linear before exposure',
                 guide_policy='same-sample terminal component averages; zero means no surface contribution; no coverage division or normal renormalization',
                 source='scene-linear HDR', output='scene-linear HDR; independent optional spatially denoised output',
                 temporal_history=False, exposure_applied=False, wall_seconds=time.perf_counter()-begin,

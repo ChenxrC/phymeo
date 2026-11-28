@@ -9,6 +9,7 @@ from dataclasses import asdict
 import hashlib
 from io import BytesIO
 import json
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -232,7 +233,7 @@ def static_capture(args,protocol,store,oidn):
                         denoised = None;filter_metadata = None
                     else:
                         packed = values['mean_guides']
-                        filtered = oidn.denoise(rgb,albedo=packed[...,:3],normal=packed[...,4:7])
+                        filtered = oidn.denoise(rgb,albedo=packed[...,:3],normal=packed[...,4:7],strength=args.denoise_strength)
                         denoised = filtered.rgb;filter_metadata = filtered.metadata
                         arrays = dict(raw=flat(values['raw'][...,:3]),mean=flat(rgb),denoised=flat(denoised),
                             raw_guides=flat(values['raw_guides']),mean_guides=flat(packed))
@@ -281,7 +282,7 @@ def film_capture(args,protocol,store,oidn):
                 frame,camera = demo_exposure(scene,poses,index,fps=30,total_frames=300,width=960,height=540)
                 values = capture_batches(owner,frame,camera,protocol['uniform_batches'],store,f'film-{index:04d}')
                 packed = values['mean_guides']
-                filtered = oidn.denoise(values['mean'][...,:3],albedo=packed[...,:3],normal=packed[...,4:7])
+                filtered = oidn.denoise(values['mean'][...,:3],albedo=packed[...,:3],normal=packed[...,4:7],strength=args.denoise_strength)
                 images = dict(raw=values['raw'][...,:3],mean=values['mean'][...,:3],denoised=filtered.rgb)
                 for name,image in images.items():
                     encoders[name].stdin.write(encode_linear_image(image,exposure=exposure,display_transform=transform))
@@ -312,7 +313,8 @@ def film_capture(args,protocol,store,oidn):
     store.json('film-evidence.json',dict(schema='phymeo-b2-film-v1',output_frames=300,actual_subcaptures=300*protocol['uniform_batches'],
         independent_batches_per_timepoint=protocol['uniform_batches'],cross_timepoint_accumulation=False,movies=movies,
         raw_source='first independent batch at each unchanged physical timepoint',mean_source='native GPU independent-batch mean',
-        denoised_source='real OIDN CPU RT HDR with same-sample terminal mean guides; no temporal history',
+        denoised_source=f'real full OIDN CPU RT HDR executed with same-sample mean guides, then one global FP32 blend strength{args.denoise_strength:g} against native mean before exposure; no temporal history',
+        denoised_strength_requested=args.denoise_strength,denoised_strength_float32=frames[0]['oidn']['strength'],
         display='existing package transform once, exposure1.5 PBR-neutral then sRGB for all three',closed_device=closed,
         aggregate_optical={name:sum(row['aggregate_optical'][name] for row in frames) for name in frames[0]['aggregate_optical']},
         total_capture_seconds=sum(row['capture_seconds'] for row in frames),total_oidn_seconds=sum(row['oidn']['wall_seconds'] for row in frames),
@@ -329,12 +331,15 @@ def main():
     parser.add_argument('--mode',choices=('static','film'),required=True)
     parser.add_argument('--pilot',action='store_true',help='static frame0/seed0/eight-batch plumbing and compressed-size diagnostic only; cannot pass final gates')
     parser.add_argument('--storage-budget-mib',type=int,default=768,help='formal B2 result budget approved independently of sampling; pilot remains10MiB')
+    parser.add_argument('--denoise-strength',type=float,default=1.,help='global scene-linear FP32 weight of real full OIDN output; default1 preserves full-filter behavior')
     parser.add_argument('--scenes',default='film_frame0,opaque_slanted_edge,transparent_slanted_edge,detail_glass_checker')
     parser.add_argument('--device-index',type=int,default=1)
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
     args = parser.parse_args()
     if args.pilot and args.mode!='static':parser.error('pilot is a static-only diagnostic')
     if not 1<=args.storage_budget_mib<=768:parser.error('storage-budget-mib must be within the authorized1..768MiB')
+    if not math.isfinite(args.denoise_strength) or not 0<=args.denoise_strength<=1 or (args.denoise_strength>0 and np.float32(args.denoise_strength)==0):
+        parser.error('denoise-strength must be finite in[0,1] and not quantize positive weight to zero')
     protocol = json.loads(args.protocol.read_text())
     validate_protocol(protocol)
     identity = native_product_identity(args.library,args.shader_directory or args.library.parent)
@@ -344,6 +349,8 @@ def main():
     prefix = args.mode+'-run'
     store.json(prefix+'-configuration.json',dict(protocol=protocol,protocol_sha256=hashlib.sha256(args.protocol.read_bytes()).hexdigest(),
         native_binary=identity,driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        oidn_strength_requested=args.denoise_strength,oidn_strength_float32=float(np.float32(args.denoise_strength)),
+        denoising_pipeline='real full OIDN RT then one global FP32 mix with native mean before fixed exposure; no spatial ROI mask or temporal history',
         retention=('pilot display PNGs and full-image hashes only; no reconstructable HDR/guide/ROI arrays; complete package measured in RAM, not saved' if args.pilot else
             'all frozen static ROI floats; measurement seed0/reference seed113 and film0/150/299 complete; other film frames retain every batch state/hash/counters; compressed in RAM before bounded write'),
         maximum_new_bytes=maximum_bytes,minimum_free_bytes=100*1024*1024))

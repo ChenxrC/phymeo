@@ -102,6 +102,30 @@ class ActualOIDNTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'normal values'):
             self.denoiser.denoise(valid,albedo=valid,normal=valid*2)
 
+    def test_strength_is_global_fp32_linear_blend_with_exact_endpoints(self):
+        image = np.full((48,64,3),.5,dtype='<f4')
+        image = np.maximum(0.,image+np.random.default_rng(29).normal(0.,.04,image.shape)).astype('<f4')
+        full = self.denoiser.denoise(image)
+        explicit = self.denoiser.denoise(image,strength=1.)
+        np.testing.assert_array_equal(full.rgb,explicit.rgb)
+        zero = self.denoiser.denoise(image,strength=0.)
+        np.testing.assert_array_equal(zero.rgb,image)
+        self.assertFalse(np.shares_memory(zero.rgb,image))
+        self.assertTrue(zero.metadata['full_filter_executed'])
+        mixed = self.denoiser.denoise(image,strength=.1)
+        a = np.float32(.1)
+        expected = image*(np.float32(1)-a)+full.rgb*a
+        np.testing.assert_array_equal(mixed.rgb,expected)
+        self.assertEqual(mixed.metadata['strength'],float(a))
+        self.assertEqual(mixed.metadata['full_filter_rgb_sha256'],full.metadata['full_filter_rgb_sha256'])
+        self.assertFalse(mixed.metadata['exposure_applied'])
+
+    def test_invalid_strength_is_rejected_without_silent_zero(self):
+        image = np.ones((8,8,3),dtype='<f4')
+        for strength in (True,'0.1',-.1,1.01,float('nan'),float('inf'),1e-100):
+            with self.subTest(strength=strength),self.assertRaises((ValueError,TypeError)):
+                self.denoiser.denoise(image,strength=strength)
+
 
 if __name__ == '__main__':
     unittest.main()

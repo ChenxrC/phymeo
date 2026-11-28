@@ -141,3 +141,7 @@ HDR已确认GPU/编译进程退出并交接。liquid_geometry获授权在全新f
 ## 连续正式影片越过原85失败位置（画质仍待完成）
 
 最新formal-frame85-milestone.json记录93个完整输出帧，尚未完成300。原frame85的state SHA仍为30bd9779efaa24b7472f5f83a056ebcfbcd66639dcdd3c6a6aaea6e5e105f8c6，8批全部接受；实际main1 activation/9 nearest/633 node/400 triangle/9 hit/8 recovered samples completed，budget/ambiguous0，shadow本帧恢复0。此前48/58也已在连续轨迹全8批通过。无capture-failure记录，遥测完整；仍须完成全片、全部新静态及20+2画质门槛，不标最终通过或完成demo。CSV同步该实测里程碑。
+
+## 连续正式影片越过原152容量失败位置（仍未最终验收）
+
+formal-frame152-milestone.json记录时已165个完整帧；frame152原state SHA8166914c462da82a5c057b7a58c66ded891be170f1209e371aa79049fc40a695保持一致，8批全接受。shadow实际8 calls/744 node/816 triangle/16 hit/8 completed，budget/ambiguous0，节点与主/影遥测覆盖完整；与旧4cap失败draw和v3 device-lost证据区分保存。48/58/85/152四个既往时间点均在正式连续轨迹全8批通过；frame150 lossless对照可见颗粒下降，棋盘与轮廓保持，仍有MC颗粒及分面。继续完整300帧及新静态/20+2门槛，尚无最终验收或完成demo，CSV同步实际进度。

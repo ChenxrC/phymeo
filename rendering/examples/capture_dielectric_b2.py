@@ -125,7 +125,7 @@ def backend(args,protocol,studio,exposure,transform,seed):
         studio=studio,exposure=exposure,display_transform=transform)
 
 
-def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False):
+def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False,hash_each_batch=False):
     first = None;half = None
     counters = {name:0 for name in ('paths','ray_queries','boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')}
     capture_seconds = 0.
@@ -151,10 +151,14 @@ def capture_batches(owner,frame,camera,batches,store,tag,*,reference=False):
         status = device['resident_dielectric_info']
         elapsed = time.perf_counter()-started;capture_seconds += elapsed
         for name in counters:counters[name] += status[name]
-        store.append('batches.jsonl',dict(tag=tag,batch_index=index,frame_key=asdict(frame.key),time_s=frame.time_s,
+        batch_receipt = dict(tag=tag,batch_index=index,frame_key=asdict(frame.key),time_s=frame.time_s,
             state_sha256=signature,capture_seconds=elapsed,
             display_rgb_sha256=hashlib.sha256(capture.planes[0].data).hexdigest(),
-            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')}))
+            optical={key:status.get(key) for key in ('fatal_flags','paths','ray_queries','boundary_events','event_limit_terminations','shadow_event_limit_terminations','normal_fallbacks')})
+        if hash_each_batch:
+            batch_receipt.update(raw_hdr_sha256=hashlib.sha256(owner.read_linear_batch()['data']).hexdigest(),
+                mean_hdr_sha256=hashlib.sha256(owner.read_linear_mean()['data']).hexdigest())
+        store.append('batches.jsonl',batch_receipt)
         if index == 0:
             rgb = owner.read_linear_batch();guides = owner.read_denoising_guides(accumulated=False)
             rgba,packed = paired_readback(rgb,guides,frame,camera,history_batches=1,accumulated=False)
@@ -179,6 +183,24 @@ def save_complete(store,prefix,values,filtered,exposure,transform):
     return dict(complete=archive,png=images)
 
 
+def pilot_representative(store,prefix,values,filtered,exposure,transform):
+    """Pilot retains PNG/hash diagnostics, measures the large archive in RAM."""
+    images = {}
+    for name,image in (('raw',values['raw'][...,:3]),('mean',values['mean'][...,:3]),('denoised',filtered)):
+        images[name] = store.write(prefix+'-'+name+'.png',png_bytes(image,exposure,transform))
+    arrays = dict(raw=values['raw'],mean=values['mean'],denoised=filtered,
+        raw_guides=values['raw_guides'],mean_guides=values['mean_guides'])
+    stream = BytesIO();np.savez_compressed(stream,**arrays)
+    combined_bytes = len(stream.getbuffer())
+    individual = {}
+    for name,array in arrays.items():
+        stream = BytesIO();np.savez_compressed(stream,**{name:array})
+        individual[name] = len(stream.getbuffer())
+    return dict(png=images,complete_archive_saved=False,linear_hdr_saved=False,guide_arrays_saved=False,
+        complete_archive_compressed_bytes=combined_bytes,
+        individual_compressed_bytes=individual,reason='full lossless package exceeds10MiB pilot cap; original storage-failure evidence preserved; formal storage budget is separately declared')
+
+
 def static_capture(args,protocol,store,oidn):
     cases = ['film_frame0'] if args.pilot else args.scenes.split(',')
     result = dict(schema='phymeo-b2-static-v1',pilot=args.pilot,cases={})
@@ -196,7 +218,7 @@ def static_capture(args,protocol,store,oidn):
                 batches = protocol['reference_batches'] if reference else protocol['uniform_batches']
                 tag = f'{case}-'+('reference' if reference else 'measure')+f'-seed-{seed}'
                 with closing(backend(args,protocol,studio,exposure,transform,seed).open_scene(scene)) as owner:
-                    values = capture_batches(owner,frame,camera,batches,store,tag,reference=reference)
+                    values = capture_batches(owner,frame,camera,batches,store,tag,reference=reference,hash_each_batch=args.pilot)
                     rgb = values['mean'][...,:3]
                     flat = lambda image:image.reshape(-1,image.shape[-1])[indices]
                     if reference:
@@ -209,12 +231,16 @@ def static_capture(args,protocol,store,oidn):
                         denoised = filtered.rgb;filter_metadata = filtered.metadata
                         arrays = dict(raw=flat(values['raw'][...,:3]),mean=flat(rgb),denoised=flat(denoised),
                             raw_guides=flat(values['raw_guides']),mean_guides=flat(packed))
-                    receipt = store.npz(tag+'-roi.npz',**arrays)
+                    # A pilot keeps display PNGs and hashes only. Its measured
+                    # full archive is not persisted under the10MiB pilot cap.
+                    receipt = (dict(source='pilot PNG/hash diagnostics only; no reconstructable ROI/HDR sample archive',roi_float_samples_saved=False) if args.pilot
+                               else store.npz(tag+'-roi.npz',**arrays))
                     metadata = {key:values[key] for key in ('raw_metadata','raw_guide_metadata','mean_metadata','mean_guide_metadata','state_sha256','device','aggregate_optical','capture_seconds')}
                     metadata.update(seed=seed,batches=batches,roi=receipt,oidn=filter_metadata,
                         full_hdr_sha256={name:hashlib.sha256(values[name].tobytes()).hexdigest() for name in ('raw','mean','raw_guides','mean_guides')})
                     if not reference and seed==protocol['seeds'][0]:
-                        metadata['representative'] = save_complete(store,tag,values,denoised,exposure,transform)
+                        metadata['representative'] = (pilot_representative(store,tag,values,denoised,exposure,transform) if args.pilot
+                            else save_complete(store,tag,values,denoised,exposure,transform))
                     if reference and seed==protocol['reference_seeds'][0]:
                         metadata['representative'] = store.npz(tag+'-complete.npz',reference=rgb,mean_guides=values['mean_guides'])
                 metadata['closed_device'] = checked_close(owner)
@@ -297,21 +323,25 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--mode',choices=('static','film'),required=True)
     parser.add_argument('--pilot',action='store_true',help='static frame0/seed0/eight-batch plumbing and compressed-size diagnostic only; cannot pass final gates')
+    parser.add_argument('--storage-budget-mib',type=int,default=768,help='formal B2 result budget approved independently of sampling; pilot remains10MiB')
     parser.add_argument('--scenes',default='film_frame0,opaque_slanted_edge,transparent_slanted_edge,detail_glass_checker')
     parser.add_argument('--device-index',type=int,default=1)
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
     args = parser.parse_args()
     if args.pilot and args.mode!='static':parser.error('pilot is a static-only diagnostic')
+    if not 1<=args.storage_budget_mib<=768:parser.error('storage-budget-mib must be within the authorized1..768MiB')
     protocol = json.loads(args.protocol.read_text())
     validate_protocol(protocol)
     identity = native_product_identity(args.library,args.shader_directory or args.library.parent)
-    store = CompactStore(args.output)
+    maximum_bytes = (10 if args.pilot else args.storage_budget_mib)*1024*1024
+    store = CompactStore(args.output,maximum_bytes=maximum_bytes)
     started = time.perf_counter()
     prefix = args.mode+'-run'
     store.json(prefix+'-configuration.json',dict(protocol=protocol,protocol_sha256=hashlib.sha256(args.protocol.read_bytes()).hexdigest(),
         native_binary=identity,driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        retention='all frozen static ROI floats; measurement seed0/reference seed113 and film0/150/299 complete; other film frames retain every batch state/hash/counters; compressed in RAM before bounded write',
-        maximum_new_bytes=150*1024*1024,minimum_free_bytes=100*1024*1024))
+        retention=('pilot display PNGs and full-image hashes only; no reconstructable HDR/guide/ROI arrays; complete package measured in RAM, not saved' if args.pilot else
+            'all frozen static ROI floats; measurement seed0/reference seed113 and film0/150/299 complete; other film frames retain every batch state/hash/counters; compressed in RAM before bounded write'),
+        maximum_new_bytes=maximum_bytes,minimum_free_bytes=100*1024*1024))
     try:
         with OIDNDenoiser(args.oidn_library) as oidn:
             if args.mode=='static':static_capture(args,protocol,store,oidn)

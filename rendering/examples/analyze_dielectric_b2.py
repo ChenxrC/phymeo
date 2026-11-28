@@ -123,7 +123,8 @@ def main():
     parser.add_argument('--report-name',default='quality-metrics.json')
     args = parser.parse_args()
     result = analyze(args.captures)
-    store = CompactStore(args.captures)
+    configuration = json.loads((args.captures/'static-run-configuration.json').read_text())
+    store = CompactStore(args.captures,maximum_bytes=configuration.get('maximum_new_bytes',150*1024*1024))
     receipt = store.json(args.report_name,result)
     print(json.dumps(dict(report=receipt,gates=result['gates'],numeric_thresholds_met=result['numeric_thresholds_met'])))
 

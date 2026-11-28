@@ -39,7 +39,7 @@ def protocol():
 def precision_info(**changes):
     result=dict(precision_abi_version=1,supported=1,enabled=1,valid=1,error_flags=0,
         ray_budget=4,triangle_budget=65536,hit_budget=64,attempts=0,triangle_tests=0,hits=0,
-        budget_failures=0,ambiguous_failures=0,segments_completed=0)
+        budget_failures=0,ambiguous_failures=0,segments_completed=0,node_tests=None,node_budget=None)
     result.update(changes)
     return result
 
@@ -57,8 +57,10 @@ class B2DriverContractTests(unittest.TestCase):
     def test_shadow_precision_batch_passthrough_and_accepted_cost_totals(self):
         key=FrameKey('cpu-precision-receipt','authored',0,0,0,'authored')
         frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
-        draws=[precision_info(attempts=1,triangle_tests=10,hits=2,segments_completed=1),
-            precision_info(attempts=2,triangle_tests=20,hits=3,segments_completed=2)]
+        draws=[precision_info(precision_abi_version=2,ray_budget=16,node_tests=40,node_budget=16384,
+                attempts=1,triangle_tests=10,hits=2,segments_completed=1),
+            precision_info(precision_abi_version=2,ray_budget=16,node_tests=80,node_budget=16384,
+                attempts=2,triangle_tests=20,hits=3,segments_completed=2)]
         main_draws=[main_precision_info(requests=1,queries=9,nodes=18,triangle_tests=9,hits=1,paths_completed=8),
             main_precision_info(requests=2,queries=18,nodes=36,triangle_tests=18,hits=2,paths_completed=16)]
         history=[0];owner=Mock()
@@ -97,7 +99,13 @@ class B2DriverContractTests(unittest.TestCase):
             self.assertTrue(summary['complete_coverage'])
             self.assertEqual(summary['counts'],dict(attempts=3,triangle_tests=30,hits=5,budget_failures=0,
                 ambiguous_failures=0,segments_completed=3))
-            self.assertEqual(summary['budgets'],[dict(ray_budget_per_draw=4,triangle_budget_per_call=65536,hit_budget_per_call=64)])
+            self.assertEqual(summary['budgets'],[dict(ray_budget_per_draw=16,triangle_budget_per_call=65536,hit_budget_per_call=64)])
+            node=summary['node_coverage']
+            self.assertEqual(node['counted_draws'],2)
+            self.assertEqual(node['node_tests'],120)
+            self.assertTrue(node['complete_coverage'])
+            self.assertTrue(node['budget_complete_coverage'])
+            self.assertEqual(node['budgets'],[dict(node_budget_per_recovered_shadow_call=16384)])
             self.assertEqual(values['aggregate_optical']['ray_queries'],4)
             self.assertEqual(values['aggregate_optical']['shadow_queries'],6)
             self.assertEqual([row['main_precision'] for row in rows],main_draws)
@@ -120,9 +128,31 @@ class B2DriverContractTests(unittest.TestCase):
         self.assertFalse(summary['complete_coverage'])
         self.assertEqual(summary['counts']['attempts'],1)
         self.assertEqual(summary['counts']['triangle_tests'],10)
+        self.assertEqual(summary['budgets'][0]['ray_budget_per_draw'],4)
+        self.assertIsNone(summary['node_coverage']['node_tests'])
+        self.assertFalse(summary['node_coverage']['complete_coverage'])
         self.assertTrue(all(value is None for value in summarize_shadow_precision([None])['counts'].values()))
         new_shadow=summarize_shadow_precision([precision_info(ray_budget=16)])
         self.assertEqual(new_shadow['budgets'][0]['ray_budget_per_draw'],16)
+
+    def test_bvh_node_coverage_keeps_legacy_unknown_and_failed_nodes_separate(self):
+        bvh=precision_info(precision_abi_version=2,node_tests=13,node_budget=16384,attempts=2)
+        failed=precision_info(precision_abi_version=2,valid=0,error_flags=128,node_tests=999,node_budget=16384,attempts=999)
+        zero=precision_info(precision_abi_version=2,node_tests=0,node_budget=16384)
+        summary=summarize_shadow_precision([None,precision_info(attempts=1),bvh,failed,zero])
+        self.assertEqual(summary['counts']['attempts'],3)
+        self.assertEqual(summary['counted_draws'],3)
+        node=summary['node_coverage']
+        self.assertEqual(node['counted_draws'],2)
+        self.assertEqual(node['unavailable_or_invalid_draws'],3)
+        self.assertEqual(node['node_tests'],13)
+        self.assertFalse(node['complete_coverage'])
+        self.assertEqual(node['budget_counted_draws'],2)
+        self.assertFalse(node['budget_complete_coverage'])
+        known_zero=summarize_shadow_precision([zero])['node_coverage']
+        self.assertEqual(known_zero['node_tests'],0)
+        self.assertTrue(known_zero['complete_coverage'])
+        self.assertIsNone(summarize_shadow_precision([precision_info(),None])['node_coverage']['node_tests'])
 
     def test_unknown_or_failed_main_precision_cannot_inflate_accepted_software_cost(self):
         invalid=main_precision_info(valid=0,error_flags=512,requests=999,queries=999,nodes=999)
@@ -175,7 +205,8 @@ class B2DriverContractTests(unittest.TestCase):
         owner.capture.side_effect=RuntimeError('strict optical capture rejected')
         owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,
             resident_dielectric_info={'fatal_flags':1,'counters_valid':False},
-            resident_dielectric_shadow_precision_info=precision_info(valid=0,error_flags=1,attempts=999),
+            resident_dielectric_shadow_precision_info=precision_info(precision_abi_version=2,valid=0,error_flags=1,
+                attempts=999,node_tests=999,node_budget=16384),
             resident_dielectric_main_precision_info=main_precision_info(valid=0,error_flags=1,requests=999))}
         owner.read_linear_mean.side_effect=RuntimeError('old mean unavailable')
         with TemporaryDirectory() as directory:
@@ -186,6 +217,7 @@ class B2DriverContractTests(unittest.TestCase):
             self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],1)
             self.assertEqual(failure['device']['resident_dielectric_shadow_precision_info']['attempts'],999)
             self.assertFalse(failure['device']['resident_dielectric_shadow_precision_info']['valid'])
+            self.assertEqual(failure['device']['resident_dielectric_shadow_precision_info']['node_tests'],999)
             self.assertEqual(failure['device']['resident_dielectric_main_precision_info']['requests'],999)
             self.assertFalse(failure['device']['resident_dielectric_main_precision_info']['valid'])
             self.assertFalse(failure['rgb_published'])

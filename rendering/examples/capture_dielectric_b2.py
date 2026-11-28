@@ -80,14 +80,25 @@ def device_evidence(owner):
 
 def summarize_shadow_precision(accepted_draws):
     """Sum valid software costs separately from hardware ray-query counters."""
-    counted=[info for info in accepted_draws if isinstance(info,dict) and info.get('precision_abi_version')==1
+    counted=[info for info in accepted_draws if isinstance(info,dict) and info.get('precision_abi_version') in (1,2)
         and all(info.get(name)==1 for name in ('supported','enabled','valid')) and info.get('error_flags')==0]
     fields=('attempts','triangle_tests','hits','budget_failures','ambiguous_failures','segments_completed')
     budgets=sorted({(info['ray_budget'],info['triangle_budget'],info['hit_budget']) for info in counted})
+    node_draws=[info for info in counted if info['precision_abi_version']==2
+        and type(info.get('node_tests')) is int and info['node_tests']>=0]
+    node_budgets=[info['node_budget'] for info in node_draws
+        if type(info.get('node_budget')) is int and info['node_budget']>0]
     return dict(accepted_draws=len(accepted_draws),counted_draws=len(counted),
         unavailable_or_invalid_draws=len(accepted_draws)-len(counted),complete_coverage=len(counted)==len(accepted_draws),
         counts={name:sum(info[name] for info in counted) if counted else None for name in fields},
         budgets=[dict(ray_budget_per_draw=ray,triangle_budget_per_call=tri,hit_budget_per_call=hit) for ray,tri,hit in budgets],
+        node_coverage=dict(accepted_draws=len(accepted_draws),counted_draws=len(node_draws),
+            unavailable_or_invalid_draws=len(accepted_draws)-len(node_draws),
+            complete_coverage=bool(accepted_draws) and len(node_draws)==len(accepted_draws),
+            node_tests=sum(info['node_tests'] for info in node_draws) if node_draws else None,
+            budget_counted_draws=len(node_budgets),budget_complete_coverage=bool(accepted_draws) and len(node_budgets)==len(accepted_draws),
+            budgets=[dict(node_budget_per_recovered_shadow_call=value) for value in sorted(set(node_budgets))],
+            scope='ABI2 valid accepted BVH node visits only; legacy full-scan node telemetry is unknown, not zero; node visits are not triangle tests or hardware queries'),
         scope='valid supported/enabled accepted RGB draws only; failed-draw counters excluded; unknown is not zero',
         cost_scope='software attempts/triangle tests/hits reported separately; aggregate_optical ray_queries and shadow_queries remain hardware-only counts')
 

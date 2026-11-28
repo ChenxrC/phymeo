@@ -137,3 +137,7 @@ v4候选的9项新GPU门槛已通过：原85与152各全8批、约1µm IOR1吸�
 同最终组合的85/152各全8批通过；原58受控IOR1短段shadow RGB与旧全扫描三个分量完全相同0.3696778118610382，两个界面均处理，三角形测试16130降到55、节点64，仅属该控制例工作量而非普遍bitwise或FPS承诺。原48/112、subpixel coverage、严格stack/IOR、微米main Beer、Ng反射/Snell/TIR、旋转绿色非零mesh终点、预算和subnormal负例均覆盖。
 
 HDR已确认GPU/编译进程退出并交接。liquid_geometry获授权在全新final-bvh-precision用相同冻结协议、C16F8、每时刻8批、32事件、原seed/轨迹/曝光/HDR和strength0.1，先完整300帧再四case2304静态新采集；所有旧失败目录不可覆盖。现代SyncVal、768MiB结果上限和100MiB free保护保持。原20gate+两细节保护、参考收敛/结构及视觉样本、三视频完整解码与独立4704批审计完成前，CSV继续标最终画质待验，不填写未完成demo。
+
+## 连续正式影片越过原85失败位置（画质仍待完成）
+
+最新formal-frame85-milestone.json记录93个完整输出帧，尚未完成300。原frame85的state SHA仍为30bd9779efaa24b7472f5f83a056ebcfbcd66639dcdd3c6a6aaea6e5e105f8c6，8批全部接受；实际main1 activation/9 nearest/633 node/400 triangle/9 hit/8 recovered samples completed，budget/ambiguous0，shadow本帧恢复0。此前48/58也已在连续轨迹全8批通过。无capture-failure记录，遥测完整；仍须完成全片、全部新静态及20+2画质门槛，不标最终通过或完成demo。CSV同步该实测里程碑。

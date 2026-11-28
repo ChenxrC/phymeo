@@ -109,3 +109,10 @@ HDR结束85 no-confirm后临时交GPU给该collector，同时仅CPU设计/实现
 独立CPU针对actual85入口检验了两种反射方向和六组origin表示（含原1.55nm更宽t enclosure），排除上一primitive8554后，其余16127面全部证实miss、无unresolved。该case保守origin box可用，不需人为缩界；bary代表点重建的误差语义只包选定代表点，不能冒充原命中全集。小脚本/JSON位于frame85-origin-interval-cpu。
 
 冻结116产品的剩余诊断扫描在frame152/batch_index2出现fatal128：8次恢复请求、4次完成，triangle_tests147968、hits8、budget_failures4、ambiguous0；超限计数属于failed draw，不作成功成本。尾5批明确未测，旧mean拒读；原context实际关闭资源/当前bytes0，alloc39=free39，然后从下一timepoint新context继续。该证据提示layout3可将whole-shadow额外恢复容量拟由4升16（旧layout2仍4），待剩余扫描完成再定最终值，并同步实际storage、元数据、cap+1负例与成本。此为额外恢复工作量上限，原C16F8×8、32事件、scene/seed/曝光和画质门槛不变，不改旧只读产品或隐藏152失败。
+## 剩余诊断完成与主sample单次重放接线
+
+冻结116的86..299诊断已完成214时间点：1707尝试/1706接受，仅152/batch2 fatal128，尾5批未测，其余213时间点全8批接受。两个context均实际资源/bytes归零且alloc39=free39；91产品与30冻结源码后验hash一致，启动时Python模块身份独立留存，不把正在编辑的新磁盘源冒充已载旧模块。wall826.264秒，output_frames0、quality_acceptance=false，记录在diagnostic-remaining-86-299/summary.json与independent-cpu-audit.json。只新增容量类，未替代后续正式0..299验收。
+
+主恢复接线现采用当前尚未terminal的Fresnel sample单次重放：membership提交前丢弃未入RGB的speculative prefix，从原camera O/D、initial stack、该sample原RNG重跑持续precision路径，不二次BeginPath，不清已有完成samples或fatal。距离在本地累计、仅terminal Surface/Outcome前提交一次；同IOR保持原线global t。32的准确单位是activation request（primary F循环外一次可启动F个precision样本），另有global256 nearest query、每sample33 query、每query16384 node/4096 tri上限。80B可选main info与128B header、layout3精确区分legacy；shadow容量依据152改为新layout3的16，旧layout2仍4，实际storage32896B并完整清理。
+
+0afe6734282eef7373643ebc0d557a0c61be5133加入main独立逐批成本与汇总，13driver+5IO CPU通过；requests不是sample数量，main/shadow软件工作与hardware查询分别记录，invalid/unknown不补假0。新main实际GPU约0.996586µm IOR1吸收单例RGB0.201102003455对Fraction路长参考0.201101983203，差2.03e-8，双透射/3 nearest/145 node/110 tri且guide env coverage1。单例不等于原85全景通过；原85首轮另发现fullscreen入口仍检查77=2的接线遗漏，已同步3重建，后续原85/152全8批及所有新旧回归仍待过。

@@ -41,6 +41,7 @@ from ._native_indirect import indirect_declaration, configure_indirect
 from ._native_progressive import configure_progressive
 from ._native_linear import configure_linear
 from ._native_dielectric_camera import validate_camera_options,configure_camera_quality
+from ._native_dielectric_accumulation import validate_accumulation_option,configure_accumulation
 from ._dielectric_clip import validate_dielectric_clipping
 from ._native_dielectric import (validate_options as validate_dielectric_options,
     validate_scene_declaration, pack_dielectrics, configure_dielectrics)
@@ -321,6 +322,7 @@ class _NativeDelegate:
             channels=[channel.value for channel in request.channels],
             native_attachment_mask=attachment_mask,
             native_output_bytes=native_bytes,
+            rgb_source=('scene-linear accumulated mean mapped once' if getattr(self.progressive_history,'dielectric_accumulation',False) else 'current RGB exposure'),
             effective_directional_lights=[dict(direction=list(direction[:3]),illuminance=list(color[:3])) for direction,color in effective_lights],
         )
         return result
@@ -693,7 +695,8 @@ class NativeRenderSession(ValidatedRenderSession):
                     # the just-computed RGB batch before HOST history commits.
                     settling_info = query_settling(self._delegate.device)
             except BaseException:
-                if getattr(self._delegate, "_progressive_pending_publication", None) is not None:
+                if (getattr(self._delegate, "_progressive_pending_publication", None) is not None or
+                        getattr(getattr(self._delegate,"progressive_history",None),"dielectric_accumulation",False)):
                     device = self._delegate.device
                     device._progressive_reset(device._handle)
                     self._delegate.progressive_history.reset('failed_capture')
@@ -756,6 +759,11 @@ class NativeRenderSession(ValidatedRenderSession):
                 values = (*[x / length for x in light.direction], *light.illuminance)
                 if any(not math.isfinite(ct.c_float(x).value) for x in values):
                     raise ValueError('directional light is not finite in FP32')
+            if (getattr(self._delegate.progressive_history,'dielectric_accumulation',False)
+                    and lights!=self._delegate.effective_lights):
+                if self._delegate.device._progressive_reset(self._delegate.device._handle):
+                    raise RuntimeError(self._delegate.device._error())
+                self._delegate.progressive_history.reset('lights')
             self._delegate.effective_lights = lights
 
     def read_spatial_guide(self):
@@ -802,6 +810,24 @@ class NativeRenderSession(ValidatedRenderSession):
                         sensor_visibility='pixel-center first geometric boundary',
                         data=bytes(output))
 
+    def read_linear_batch(self):
+        """Copy the latest independent dielectric RGB batch, before exposure.
+
+        Accumulating capture RGB displays the mean. This separate raw image is
+        retained across successful sensor-only captures and never advances RNG.
+        """
+        with self._lock:
+            self._check_open();delegate=self._delegate;history=delegate.progressive_history
+            if not getattr(history,'dielectric_accumulation',False) or not history.batches:
+                raise UnsupportedRequestError('read_linear_batch requires an accepted dielectric accumulation batch')
+            width,height=history.key['extent'];output=(ct.c_ubyte*(width*height*16))()
+            if delegate.device._dielectric_batch_read(delegate.device._handle,output,ct.sizeof(output)):
+                raise RuntimeError(delegate.device._error())
+            return dict(width=width,height=height,format='RGBA32F_LE',space='scene-linear-before-exposure',
+                source='single independent dielectric batch',batch_index=history.batches-1,
+                camera_samples_per_pixel=history.camera_samples,fresnel_samples_per_camera=history.fresnel_samples,
+                sensor_visibility='pixel-center first geometric boundary',alpha='one, not opacity/coverage',data=bytes(output))
+
     def read_linear_mean(self):
         """Read the current GPU mean without a new exposure or sample batch."""
         with self._lock:
@@ -815,7 +841,9 @@ class NativeRenderSession(ValidatedRenderSession):
             if delegate.device._progressive_read(delegate.device._handle, output, ct.sizeof(output)):
                 raise RuntimeError(delegate.device._error())
             return dict(width=width, height=height, batches=history.batches,
-                        primary_samples_per_pixel=16 * history.batches,
+                        primary_samples_per_pixel=(history.camera_samples if getattr(history,'dielectric_accumulation',False) else 16) * history.batches,
+                        source='scene-linear accumulated mean',
+                        nominal_fresnel_path_budget_per_pixel=(history.camera_samples*history.fresnel_samples*history.batches if getattr(history,'dielectric_accumulation',False) else None),
                         format='RGBA32F_LE', space='scene-linear-before-exposure', data=bytes(output))
 
 class NativeBackend:
@@ -901,6 +929,13 @@ class NativeBackend:
     pixel-center first geometry, not refracted-background labels. No rough
     BTDF, thin wall, caustics, arbitrary overlap or automatic camera containment.
     Event limits and straight-ray shadow approximations are explicit diagnostics.
+    dielectric_accumulation=True independently resamples each accepted batch and
+    keeps separate raw-batch/mean GPU FP32 images; capture RGB displays the mean.
+    read_linear_batch/read_linear_mean distinguish the two. The complete frame
+    key/time, camera, transforms, lights and extent reset history; even revision-
+    only changes reset. Repeat the same exposure to accumulate up to4096 batches.
+    Failed captures discard history; reset_accumulation repeats batch zero.
+    There is no motion reprojection or averaging across distinct movie frames.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
     """
@@ -932,6 +967,7 @@ class NativeBackend:
         dielectric_samples=16,
         dielectric_camera_samples=1,
         dielectric_smooth_normals=False,
+        dielectric_accumulation=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -996,6 +1032,7 @@ class NativeBackend:
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
+        validate_accumulation_option(dielectric_accumulation,dielectric_mode)
         if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
                                           or progressive or indirect_mode!='none' or reflection_mode!='environment'
                                           or msaa_samples!=1 or shared_cuda_device is not None):
@@ -1011,6 +1048,7 @@ class NativeBackend:
         self.dielectric_samples=dielectric_samples
         self.dielectric_camera_samples=dielectric_camera_samples
         self.dielectric_smooth_normals=dielectric_smooth_normals
+        self.dielectric_accumulation=dielectric_accumulation
         self.dielectric_seed=dielectric_seed
         self.dielectric_camera_media=dielectric_camera_media
         if type(progressive) is not bool:
@@ -1161,18 +1199,21 @@ class NativeBackend:
             msaa_info = configure_msaa(device, self.msaa_samples)
             dielectric_info=(configure_dielectrics(device,dielectric_upload) if dielectric_upload else None)
             if dielectric_info is not None:
-                configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals)
+                configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals,force_fullscreen=self.dielectric_accumulation)
                 dielectric_info.update(camera_samples=self.dielectric_camera_samples,
                     fresnel_samples_per_camera_ray=self.dielectric_samples,
                     max_paths_per_pixel=self.dielectric_camera_samples*self.dielectric_samples,
                     camera_path_product_limit=256,smooth_normals=self.dielectric_smooth_normals,
-                    reconstruction_filter='linear HDR box average' if self.dielectric_camera_samples>1 else 'legacy single camera ray',
-                    rgb_fullscreen=self.dielectric_camera_samples>1,
-                    rgb_ray_jitter_px=.5 if self.dielectric_camera_samples>1 else .025,
-                    rgb_ray_sampling='seeded jittered square pixel strata; each primary ray independently intersects current TLAS' if self.dielectric_camera_samples>1 else dielectric_info['rgb_ray_sampling'],
+                    accumulation=self.dielectric_accumulation,
+                    reconstruction_filter='linear HDR box average' if self.dielectric_camera_samples>1 or self.dielectric_accumulation else 'legacy single camera ray',
+                    rgb_fullscreen=self.dielectric_camera_samples>1 or self.dielectric_accumulation,
+                    rgb_ray_jitter_px=.5 if self.dielectric_camera_samples>1 or self.dielectric_accumulation else .025,
+                    rgb_ray_sampling='seeded jittered square pixel strata; each primary ray independently intersects current TLAS' if self.dielectric_camera_samples>1 or self.dielectric_accumulation else dielectric_info['rgb_ray_sampling'],
                     normal_scope='validated interpolated optical Ns with geometric Ng stack/offset/filter and full Ng fallback' if self.dielectric_smooth_normals else 'geometric facet optical normals')
             progressive_history = (configure_linear(device) if self.linear_output else
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
+            if self.dielectric_accumulation:
+                progressive_history=configure_accumulation(device,self.dielectric_camera_samples,self.dielectric_samples)
             spatial_info = configure_spatial(device, self.spatial_filter)
             if self.progressive:
                 indirect_info = dict(indirect_info)

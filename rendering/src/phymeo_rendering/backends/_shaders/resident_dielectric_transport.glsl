@@ -1,5 +1,14 @@
 #include "resident_dielectric_spawn.glsl"
 layout(constant_id=80) const uint PR_DIELECTRIC_CAMERA_ABI=1u;
+layout(constant_id=82) const uint PR_DIELECTRIC_ACCUMULATION_ABI=1u;
+uint dielectricHash(uint x);
+uint dielectricBatchSalt(){
+    if((dielectric.control.w&1024u)==0u)return 0u;
+    if(PR_DIELECTRIC_ACCUMULATION_ABI!=1u){dielectricFail(8u);return 0u;}
+    uint batch=uint(u.options.w);
+    return batch==0u?0u:dielectricHash(batch^0xa511e9b3u);
+}
+
 // Included after the existing opaque terminal-light helpers.
 void dielectricSetShadow(uint stack[8],uint depth) {
     dielectricShadowDepth=depth;
@@ -81,7 +90,7 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex) {
     }
     vec3 result=vec3(0.0);
     uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
-    uint base=dielectricHash(pixel^dielectric.control.y^(cameraIndex*0x632be59bu));
+    uint base=dielectricHash(pixel^dielectric.control.y^(cameraIndex*0x632be59bu)^dielectricBatchSalt());
     for(uint sampleIndex=0u;sampleIndex<64u;++sampleIndex) {
         if(sampleIndex>=dielectric.limits.w)break;
         dielectricCount(1u,1u);
@@ -173,7 +182,7 @@ vec3 residentDielectricCameraRadiance() {
     if(PR_DIELECTRIC_CAMERA_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
     uint count=dielectric.control.w&255u;
     uint columns=uint(sqrt(float(count)));
-    uint base=dielectricHash((uint(gl_FragCoord.x)^dielectricHash(uint(gl_FragCoord.y)))^dielectric.control.y);
+    uint base=dielectricHash((uint(gl_FragCoord.x)^dielectricHash(uint(gl_FragCoord.y)))^dielectric.control.y^dielectricBatchSalt());
     vec3 mean=vec3(0.0);
     for(uint i=0u;i<64u;++i) {
         if(i>=count)break;

@@ -38,8 +38,8 @@ def camera_pattern(count,pixel=(0,0),seed=0):
         values.append(((index%columns+jitter[0])/columns-.5,(index//columns+jitter[1])/columns-.5))
     return tuple(values)
 
-def configure_camera_quality(device,camera_samples,smooth_normals):
-    if camera_samples==1 and not smooth_normals:return
+def configure_camera_quality(device,camera_samples,smooth_normals,*,force_fullscreen=False):
+    if camera_samples==1 and not smooth_normals and not force_fullscreen:return
     try:
         version=device._lib.pr_resident_dielectric_camera_abi_version
         setter=device._lib.pr_resident_set_dielectric_camera_quality
@@ -51,7 +51,7 @@ def configure_camera_quality(device,camera_samples,smooth_normals):
     setter.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_uint32),ct.c_size_t,ct.POINTER(ct.c_uint32),ct.c_size_t];setter.restype=ct.c_int
     query.argtypes=[ct.c_void_p,ct.POINTER(DielectricCameraInfo)];query.restype=ct.c_int
     programs=[];hashes={}
-    if camera_samples>1:
+    if camera_samples>1 or force_fullscreen:
         prefix='resident_rayquery'+('_normal' if device._normal_maps_requested else '')
         grid=f'_area{device._area_light_grid}' if device._area_light_grid!=2 else ''
         for stage,name in (('vert','resident_sky.vert.spv'),('frag',f'{prefix}_dielectric_camera{grid}.frag.spv')):

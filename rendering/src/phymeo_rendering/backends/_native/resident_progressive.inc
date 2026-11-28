@@ -14,7 +14,7 @@ struct ProgressiveState {
     VkShaderModule guide_fragment{};
     VkShaderModule settling_shader{};
     VkPipeline settling_pipeline{};
-    Image mean{},display{},retained_guide{};
+    Image mean{},display{},retained_guide{},raw_batch{};
     Buffer status{},readback{};
     void* mapping{};
     uint32_t width{},height{};
@@ -22,7 +22,7 @@ struct ProgressiveState {
     explicit ProgressiveState(Context& owner):c(owner) {}
     void clear_targets() noexcept {
         release(pool,[&](auto h){vkDestroyDescriptorPool(c.device,h,nullptr);});set={};
-        for(auto* image:{&mean,&display,&retained_guide}) {
+        for(auto* image:{&mean,&display,&retained_guide,&raw_batch}) {
             release(image->view,[&](auto h){vkDestroyImageView(c.device,h,nullptr);});
             release(image->handle,[&](auto h){vkDestroyImage(c.device,h,nullptr);});
             c.free_memory(image->memory,image->allocation);
@@ -100,6 +100,7 @@ void progressive_prepare(Context& c,FrameResources& frame,uint32_t width,uint32_
     if(state.width!=width||state.height!=height) {
         state.clear_targets();
         c.make_image(state.mean,width,height,VK_FORMAT_R32G32B32A32_SFLOAT,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_STORAGE_BIT);
+        if(c.dielectric_accumulation_info.enabled)c.make_image(state.raw_batch,width,height,VK_FORMAT_R32G32B32A32_SFLOAT,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         c.make_image(state.display,width,height,VK_FORMAT_R8G8B8A8_UNORM,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_STORAGE_BIT);
         if(c.settling_info.enabled)c.make_image(state.retained_guide,width,height,VK_FORMAT_R8G8B8A8_UNORM,false,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_USAGE_SAMPLED_BIT);
         c.make_buffer(state.status,4,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -146,6 +147,19 @@ VkImageMemoryBarrier progressive_barrier(VkImage image,VkImageLayout old_layout,
 }
 void progressive_record(Context& c,FrameResources& frame,const PrParams& params,uint32_t batch,size_t status_offset) {
     auto& state=*c.progressive_state;auto commands=frame.commands;
+    if(c.dielectric_accumulation_info.enabled){
+        // Preserve the true pre-mean batch independently of the raster target,
+        // which a sensor-only capture may replace. Never composite on the CPU.
+        auto source=progressive_barrier(frame.images[0].handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+        auto raw=progressive_barrier(state.raw_batch.handle,state.initialized?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,state.initialized?VK_ACCESS_TRANSFER_READ_BIT:0,VK_ACCESS_TRANSFER_WRITE_BIT);
+        const std::array<VkImageMemoryBarrier,2> ready{source,raw};
+        vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,2,ready.data());
+        VkImageCopy copy{};copy.srcSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.dstSubresource=copy.srcSubresource;copy.extent={state.width,state.height,1};
+        vkCmdCopyImage(commands,frame.images[0].handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,state.raw_batch.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+        auto written=progressive_barrier(state.raw_batch.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+        vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&written);
+    }
     std::array<VkImageMemoryBarrier,3> before{{
         progressive_barrier(frame.images[0].handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT),
         progressive_barrier(state.mean.handle,state.initialized?VK_IMAGE_LAYOUT_GENERAL:VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL,state.initialized?VK_ACCESS_MEMORY_WRITE_BIT:0,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT),
@@ -199,11 +213,12 @@ void progressive_record(Context& c,FrameResources& frame,const PrParams& params,
     VkBufferCopy copy{0,status_offset,4};vkCmdCopyBuffer(commands,state.status.handle,frame.readback.handle,1,&copy);
 }
 
-void progressive_read(Context& c,void* output,size_t bytes) {
+void progressive_read(Context& c,void* output,size_t bytes,bool raw_batch=false) {
     auto& state=*c.progressive_state;auto& info=c.progressive_info;
     require(!c.poisoned&&info.batches&&output&&bytes==static_cast<size_t>(state.width)*state.height*16,
             "progressive mean read requires completed RGB history and exact RGBA32F extent");
     try {
+    const auto errors=c.errors.load();
     auto& frame=*c.resident_state->target;
     if(!state.readback.handle) {
         c.make_buffer(state.readback,bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -213,19 +228,23 @@ void progressive_read(Context& c,void* output,size_t bytes) {
     check(vkResetCommandBuffer(frame.commands,0),"progressive read command");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(frame.commands,&begin),"progressive read begin");
-    auto before=progressive_barrier(state.mean.handle,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
-    vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&before);
+    auto image=raw_batch?state.raw_batch.handle:state.mean.handle;
+    require(image,"requested raw/mean image unavailable");
+    auto before=progressive_barrier(image,raw_batch?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,raw_batch?VK_ACCESS_TRANSFER_WRITE_BIT:VK_ACCESS_SHADER_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+    vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&before);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={state.width,state.height,1};
-    vkCmdCopyImageToBuffer(frame.commands,state.mean.handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,state.readback.handle,1,&copy);
-    auto after=progressive_barrier(state.mean.handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_READ_BIT,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
-    vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,0,nullptr,0,nullptr,1,&after);
+    vkCmdCopyImageToBuffer(frame.commands,image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,state.readback.handle,1,&copy);
+    auto after=progressive_barrier(image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,raw_batch?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_READ_BIT,raw_batch?VK_ACCESS_TRANSFER_READ_BIT:(VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT));
+    vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_TRANSFER_BIT,raw_batch?VK_PIPELINE_STAGE_TRANSFER_BIT:VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,0,nullptr,0,nullptr,1,&after);
     VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};host.buffer=state.readback.handle;host.size=bytes;
     host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
     vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,nullptr,1,&host,0,nullptr);
     check(vkEndCommandBuffer(frame.commands),"progressive read end");
-    const auto errors=c.errors.load();submit_and_wait(c,frame);
+    submit_and_wait(c,frame);
     require(c.errors.load()==errors,"Vulkan validation failed reading progressive mean");
-    std::memcpy(output,state.mapping,bytes);++info.mean_readbacks;info.mean_readback_bytes+=bytes;
+    std::memcpy(output,state.mapping,bytes);
+    if(raw_batch){++c.dielectric_accumulation_info.raw_readbacks;c.dielectric_accumulation_info.raw_readback_bytes+=bytes;}
+    else{++info.mean_readbacks;info.mean_readback_bytes+=bytes;}
     c.telemetry.readback_bytes+=bytes;
     }catch(...){c.poisoned=true;throw;}
 }

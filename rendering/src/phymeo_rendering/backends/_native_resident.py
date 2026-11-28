@@ -481,6 +481,8 @@ class ResidentDevice(NativeDevice):
 
     def info(self):
         result = super().info()
+        from ._native_dielectric_accumulation import query_accumulation
+        result['resident_dielectric_accumulation_info']=query_accumulation(self)
         if self._handle is not None:
             value = ResidentInfo()
             if self._lib.pr_resident_info(self._handle, ct.byref(value)):

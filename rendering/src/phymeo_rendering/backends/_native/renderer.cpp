@@ -112,6 +112,8 @@ struct Context {
     PrResidentDielectricInfo dielectric_info{};
     PrResidentDielectricCameraInfo dielectric_camera_info{};
     bool dielectric_normal_compatible=false;
+    bool dielectric_camera_accumulation_compatible=false;
+    PrResidentDielectricAccumulationInfo dielectric_accumulation_info{};
     std::shared_ptr<DielectricState> dielectric_state;
     bool linear_output = false; // explicit single-frame scene-linear HDR shader
     bool surface_maps_compatible = false;
@@ -165,6 +167,7 @@ struct Context {
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
         dielectric_camera_info.camera_abi_version=1;dielectric_camera_info.camera_samples=1;
+        dielectric_accumulation_info.accumulation_abi_version=1;
         progressive_info.progressive_abi_version=1;
         spatial_info.spatial_abi_version=1;
         settling_info.settling_abi_version=1;
@@ -350,6 +353,7 @@ struct Context {
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
         dielectric_info.spawn_abi_version=named_shader_marker(frag,frag_bytes,81,"PR_DIELECTRIC_SPAWN_ABI")?1u:0u;
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
+        dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
         require(!linear_output || (!progressive_shader&&(!ray_query||dielectric_info.shader_compatible)&&!indirect_info.shader_compatible&&!reflection_info.shader_compatible),
@@ -1470,6 +1474,24 @@ int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     }catch(const std::exception& error){last_error=error.what();return -1;}
 }
 
+uint32_t pr_resident_dielectric_accumulation_abi_version(){return 1;}
+int pr_resident_set_dielectric_accumulation(void* handle){
+    try{require(handle,"null dielectric accumulation context");dielectric_accumulation_setup(*static_cast<Context*>(handle));return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_dielectric_accumulation_info(void* handle,PrResidentDielectricAccumulationInfo* out){
+    if(!handle||!out){last_error="null dielectric accumulation info";return -1;}
+    auto& c=*static_cast<Context*>(handle);auto result=c.dielectric_accumulation_info;
+    result.batches=c.progressive_info.batches;result.batch_index=c.progressive_info.last_batch_index;
+    result.rgb_captures=c.progressive_info.rgb_captures;result.reset_calls=c.progressive_info.reset_calls;
+    *out=result;return 0;
+}
+int pr_resident_read_dielectric_batch(void* handle,void* output,size_t bytes){
+    try{require(handle,"null dielectric batch context");auto& c=*static_cast<Context*>(handle);
+        require(c.dielectric_accumulation_info.enabled,"independent dielectric raw batch unavailable");
+        progressive_read(c,output,bytes,true);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
 uint32_t pr_resident_dielectric_camera_abi_version(){return 1;}
 int pr_resident_set_dielectric_camera_quality(void* handle,uint32_t samples,uint32_t normals,const uint32_t* vertex,size_t vb,const uint32_t* fragment,size_t fb){
     try{require(handle,"null camera quality context");dielectric_camera_setup(*static_cast<Context*>(handle),samples,normals,vertex,vb,fragment,fb);return 0;}
@@ -1507,7 +1529,7 @@ int pr_resident_begin_progressive(void* handle,uint32_t reset){
     try{
         require(handle,"null progressive context");auto& c=*static_cast<Context*>(handle);
         require(c.progressive_info.enabled&&!c.poisoned&&reset<=1,"invalid progressive begin");
-        require(!c.linear_output||reset==1,"single-frame HDR cannot accumulate previous frames");
+        require(!c.linear_output||c.dielectric_accumulation_info.enabled||reset==1,"single-frame HDR cannot accumulate previous frames");
         require(reset||c.progressive_info.batches<4096,"progressive maximum 4096 batches reached");
         c.progressive_state->armed=true;c.progressive_state->pending_reset=reset!=0;return 0;
     }catch(const std::exception& error){last_error=error.what();return -1;}

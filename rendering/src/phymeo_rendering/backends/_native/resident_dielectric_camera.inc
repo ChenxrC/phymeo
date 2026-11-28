@@ -10,7 +10,8 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
     require(samples*c.dielectric_info.samples_per_pixel<=256,"camera times Fresnel samples exceeds 256 paths/pixel");
     require(!normals||c.dielectric_normal_compatible,"smooth optical normal shader ABI unavailable");
     std::unique_ptr<DielectricCameraState> camera;
-    if(samples>1){
+    const bool fullscreen=samples>1||fragment_bytes>0;
+    if(fullscreen){
         VkPhysicalDeviceFeatures features{};vkGetPhysicalDeviceFeatures(c.physical,&features);
         require(features.independentBlend,"camera reconstruction requires independent RGB/sensor writes");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
@@ -53,17 +54,18 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         VkPipeline temporary{};auto result=vkCreateGraphicsPipelines(c.device,VK_NULL_HANDLE,1,&pipeline,nullptr,&temporary);
         if(temporary){camera->pipeline=temporary;++live_resources;}check(result,"dielectric camera fullscreen pipeline");
     } else require(vertex_bytes==0&&fragment_bytes==0,"single camera sample must not upload a fullscreen shader");
-    const uint32_t word=samples|(normals<<8);
+    c.dielectric_camera_accumulation_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
+    const uint32_t word=samples|(normals<<8)|(fullscreen?512u:0u);
     void* mapping{};check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,VK_WHOLE_SIZE,0,&mapping),"camera quality map");
     std::memcpy(static_cast<uint8_t*>(mapping)+28,&word,4);vkUnmapMemory(c.device,c.dielectric_state->records.memory);
     c.dielectric_state->camera=std::move(camera);
     auto& info=c.dielectric_camera_info;info.enabled=1;info.camera_samples=samples;
     info.fresnel_samples=c.dielectric_info.samples_per_pixel;info.paths_per_pixel=samples*info.fresnel_samples;
-    info.smooth_normals=normals;info.filter_mode=samples>1?1u:0u;
+    info.smooth_normals=normals;info.filter_mode=fullscreen?1u:0u;
 }
 void dielectric_camera_admit(Context& c,uint32_t width,uint32_t height){
     auto& info=c.dielectric_camera_info;
-    if(info.camera_samples<=1)return;
+    if(info.camera_samples<=1&&!c.dielectric_accumulation_info.enabled)return;
     const uint64_t pixels=uint64_t(width)*height;
     const uint64_t queries=pixels*info.camera_samples*(1ull+uint64_t(info.fresnel_samples)*(c.dielectric_info.max_events+1ull));
     require(queries<=UINT32_MAX,"camera/Fresnel/events/resolution exceed 32-bit optical counter budget");

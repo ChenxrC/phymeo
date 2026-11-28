@@ -322,6 +322,7 @@ uint64_t upload_static(Context& c, const std::vector<StaticUpload>& uploads) {
 #include "resident_shared_ray.inc"
 #include "resident_msaa.inc"
 #include "resident_progressive.inc"
+#include "resident_dielectric_accumulation.inc"
 #include "resident_spatial.inc"
 
 void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vertex_count,

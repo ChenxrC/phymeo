@@ -417,6 +417,16 @@ struct PrResidentDielectricInfo {
     uint32_t stack_peak,event_peak,shadow_boundary_events,normal_fallbacks,reserved[4];
 };
 static_assert(sizeof(PrResidentDielectricInfo)==128,"dielectric info ABI");
+// Optional independent dielectric batches, separate from opaque/linear ABI.
+struct PrResidentDielectricAccumulationInfo {
+    uint32_t accumulation_abi_version,supported,enabled,batches,batch_index,max_batches,camera_samples,fresnel_samples;
+    uint64_t rgb_captures,reset_calls,raw_readbacks,raw_readback_bytes;
+};
+static_assert(sizeof(PrResidentDielectricAccumulationInfo)==64,"dielectric accumulation ABI");
+PR_API uint32_t pr_resident_dielectric_accumulation_abi_version();
+PR_API int pr_resident_set_dielectric_accumulation(void*);
+PR_API int pr_resident_dielectric_accumulation_info(void*,PrResidentDielectricAccumulationInfo*);
+PR_API int pr_resident_read_dielectric_batch(void*,void*,size_t);
 // Optional camera-quality ABI1. Samples are independent primary rays, not
 // Fresnel branches. Pixel-center sensors remain unfiltered. filter_mode 1=box.
 struct PrResidentDielectricCameraInfo {

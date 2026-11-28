@@ -186,7 +186,7 @@ void main() {
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
-    rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u?residentDielectricRadiance():vec3(0.0),1.0);
+    rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u&&(dielectric.control.w&512u)==0u?residentDielectricRadiance():vec3(0.0),1.0);
     return;
 #endif
     vec3 color = vec3(0.0);

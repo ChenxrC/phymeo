@@ -34,7 +34,8 @@ class AssemblyFrames:
 
 
 @torch.no_grad()
-def rollout(compiled, batch, policy, *, decisions, repeat, cache, training, release_curriculum=False):
+def rollout(compiled, batch, policy, *, decisions, repeat, cache, training, release_curriculum=False,
+            observation_callback=None):
     """Optionally shape training with measured release progress. Evaluation always uses the sparse award."""
     model = compiled.mj_model
     device = next(policy.parameters()).device
@@ -56,7 +57,8 @@ def rollout(compiled, batch, policy, *, decisions, repeat, cache, training, rele
         reader = ResidentAssemblyLoads(torch, model, bank, device)
         reward = FullAssemblyReward(torch, reader.weight_n, DT)
         return _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward,
-                        decisions=decisions, repeat=repeat, training=training, release_curriculum=release_curriculum)
+                        decisions=decisions, repeat=repeat, training=training, release_curriculum=release_curriculum,
+                        observation_callback=observation_callback)
 
 
 def _masked_transport(begin, end, *, calls, worlds, observed, state_bytes, accepted, rejected):
@@ -85,7 +87,7 @@ def _masked_transport(begin, end, *, calls, worlds, observed, state_bytes, accep
 
 @torch.no_grad()
 def _collect(model, bank, buffers, batch, initial, policy, frames, reader, reward, *, decisions, repeat, training,
-             release_curriculum=False):
+             release_curriculum=False, observation_callback=None):
     worlds = len(batch.rows)
     device = next(policy.parameters()).device
 
@@ -174,6 +176,9 @@ def _collect(model, bank, buffers, batch, initial, policy, frames, reader, rewar
             loads = reader.read()
             step, info = reward.step(poses=poses, qpos=q[:, :23], qvel=v[:, :22], action=action,
                                      ctrl=ctrl, loads=loads, tick=tick)
+            if observation_callback is not None:
+                # Borrowed, read-only solve inputs; q/v storage is refilled below.
+                observation_callback(tick=tick, active=alive, info=info, poses=poses, qpos=q, qvel=v)
             diagnostics.observe(alive, info, tick)
             if progress:
                 aux_amount += progress.observe(alive, info, poses, loads, v[:, :22])

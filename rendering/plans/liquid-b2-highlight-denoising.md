@@ -151,3 +151,15 @@ formal-frame152-milestone.json记录时已165个完整帧；frame152原state SHA
 final-bvh-precision实际完成300个时间点×8批=2400新子采集，raw/mean/strength0.1三个960×540/30fps/10秒MP4均完整解码与ffprobe通过；film wall2008.212秒，含采集/CPU滤波/IO/编码而非实时FPS。关闭validation0/0、contexts/frames/resources0、alloc40=free40、device/host当前bytes0。48/58/85/152及全部后续时间点均接受，无failure。root独立核300个frame ID、每帧8批/flags、关闭资源、三个实物hash与count_frames，保存在root-film-stage-check.json。
 
 阶段完整影片地址已写CSV并标注静态画质待验。GPU继续由liquid_geometry独占执行四case2304新静态；原20+2门槛、参考收敛、结构/视觉和4704批总审计未完成，不能以完整影片通过代替最终画质通过。旧dc567静态数字仍为历史，不沿用到此新组合。
+
+## 新主场景噪声子指标已达标（其余验收未完成）
+
+独立CPU读取本次final-bvh-precision的8个新测量seed×8批、逐NPZ核SHA及冻结矩形ROI，未用旧静态数据。对曝光前亮度逐像素跨seed样本方差（ddof1）取均方根，结果保存在partial-main-noise.json；本项不依赖高采样参考，不作为完整20+2验收。
+
+| 新测量ROI | raw std | 8批mean std | 全图strength0.1 std | mean下降 | 最终下降 |
+|---|---:|---:|---:|---:|---:|
+| 水高光 | 0.0276388693 | 0.0099645422 | 0.0099260776 | 63.9474% | 64.0865% |
+| 玻璃高光 | 0.0617411540 | 0.0217134846 | 0.0212906389 | 64.8314% | 65.5163% |
+| 合并高光 | 0.0486636495 | 0.0171807466 | 0.0168891996 | 64.6949% | 65.2940% |
+
+三个ROI的mean及最终std下降均达≥50%。本版已完成300帧影片；独立8×64批参考、亮度、控制轮廓、折射细节和4704批总审计仍待完成，CSV仅标主场景噪声子指标通过，不标最终画质通过。

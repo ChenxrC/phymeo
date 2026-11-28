@@ -62,4 +62,3 @@ demo只记录实际存在的路径；保留原生/第三方参考/历史合成�
 - NRD输入合同及重投影：https://github.com/NVIDIA-RTX/NRD
 
 既有功能证据见[阶段1结果](../results/liquid-phase1/README.md)。该旧样片保留为待修复画质的基线。
-

@@ -145,3 +145,9 @@ HDR已确认GPU/编译进程退出并交接。liquid_geometry获授权在全新f
 ## 连续正式影片越过原152容量失败位置（仍未最终验收）
 
 formal-frame152-milestone.json记录时已165个完整帧；frame152原state SHA8166914c462da82a5c057b7a58c66ded891be170f1209e371aa79049fc40a695保持一致，8批全接受。shadow实际8 calls/744 node/816 triangle/16 hit/8 completed，budget/ambiguous0，节点与主/影遥测覆盖完整；与旧4cap失败draw和v3 device-lost证据区分保存。48/58/85/152四个既往时间点均在正式连续轨迹全8批通过；frame150 lossless对照可见颗粒下降，棋盘与轮廓保持，仍有MC颗粒及分面。继续完整300帧及新静态/20+2门槛，尚无最终验收或完成demo，CSV同步实际进度。
+
+## 正式完整影片300帧完成，静态定量进行中
+
+final-bvh-precision实际完成300个时间点×8批=2400新子采集，raw/mean/strength0.1三个960×540/30fps/10秒MP4均完整解码与ffprobe通过；film wall2008.212秒，含采集/CPU滤波/IO/编码而非实时FPS。关闭validation0/0、contexts/frames/resources0、alloc40=free40、device/host当前bytes0。48/58/85/152及全部后续时间点均接受，无failure。root独立核300个frame ID、每帧8批/flags、关闭资源、三个实物hash与count_frames，保存在root-film-stage-check.json。
+
+阶段完整影片地址已写CSV并标注静态画质待验。GPU继续由liquid_geometry独占执行四case2304新静态；原20+2门槛、参考收敛、结构/视觉和4704批总审计未完成，不能以完整影片通过代替最终画质通过。旧dc567静态数字仍为历史，不沿用到此新组合。

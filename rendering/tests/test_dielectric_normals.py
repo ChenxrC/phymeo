@@ -171,14 +171,20 @@ class SafeOpticalNormalReference(unittest.TestCase):
 
 
 class ShaderCounterAndContractTests(unittest.TestCase):
-    def test_gpu_helper_has_explicit_marker_and_no_counter_wrap_write(self):
+    def test_gpu_helper_marker_and_bounded_atomic_overflow_failure_contract(self):
         # Source contract only; compilation and atomic GPU execution belong to
         # the root single GPU queue, not this CPU reference suite.
         path=Path(__file__).resolve().parents[1]/'src/phymeo_rendering/backends/_shaders/resident_dielectric.glsl'
         text=path.read_text(encoding='utf-8')
         body=text.split('void dielectricCount(',1)[1].split('void dielectricFail(',1)[0]
-        self.assertIn('atomicCompSwap',body)
-        self.assertNotIn('atomicAdd',body)
+        # Raw failed-draw counters may wrap; they are NOT valid statistics.
+        # fatal32 is mandatory and the host separately refuses publication.
+        self.assertIn('atomicAdd',body)
+        self.assertNotIn('atomicCompSwap',body)
+        self.assertIn('old>0xffffffffu-amount',body)
+        self.assertIn('atomicOr(dielectricStatus.words[0],32u)',body)
+        self.assertNotIn('for(',body)
+        self.assertNotIn('while(',body)
         self.assertIn('constant_id=78',text)
         self.assertIn('PR_DIELECTRIC_NORMAL_ABI!=1u',text)
 

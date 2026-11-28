@@ -12,19 +12,12 @@ layout(set=0,binding=16,std430) readonly buffer Dielectrics {
 layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[16]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
-    // Saturate BEFORE committing an overflow: rejected draws must not publish
-    // wrapped counters. CAS retries also preserve monotonicity under contention.
-    uint current=atomicCompSwap(dielectricStatus.words[index],0u,0u);
-    for(;;) {
-        bool overflow=amount>0xffffffffu-current;
-        uint next=overflow?0xffffffffu:current+amount;
-        uint observed=atomicCompSwap(dielectricStatus.words[index],current,next);
-        if(observed==current) {
-            if(overflow)atomicOr(dielectricStatus.words[0],32u);
-            return;
-        }
-        current=observed;
-    }
+    // One bounded hardware atomic per event; no global CAS retry loop under
+    // SIMT contention. Overflow CAN wrap the raw counter. Such attempted-draw
+    // statistics are invalid: fatal32 makes the host reject publication and
+    // poison the session before any Capture can expose the failed RGB result.
+    uint old=atomicAdd(dielectricStatus.words[index],amount);
+    if(old>0xffffffffu-amount)atomicOr(dielectricStatus.words[0],32u);
 }
 void dielectricFail(uint flag) { atomicOr(dielectricStatus.words[0],flag); }
 bool dielectricEnabled(uint slot) { return dielectric.records[slot].optical.w==1.0; }

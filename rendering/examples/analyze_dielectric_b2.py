@@ -1,5 +1,6 @@
 """Measure predeclared B2 ROI samples without editing any beauty image."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -42,7 +43,30 @@ def reference_discrepancy(references,halves,mask):
         interpretation='finite-native-reference discrepancies, not an independent renderer or a statistical confidence interval')
 
 
-def analyze(root):
+def frozen_b1_control(baseline,case):
+    manifest_path = baseline/'baseline-manifest.json'
+    frozen = json.loads(manifest_path.read_text())
+    expected = {v['path'].replace('\\','/'):v['sha256'] for v in frozen['files']}
+    source = baseline/'quality-captures/combined/captures.json'
+    metadata = json.loads(source.read_text())
+    if metadata['camera_samples']!=4 or metadata['transport_samples']!=16 or len(metadata['seeds'])!=4:
+        raise ValueError('expected frozen B1 combined4x16/four-seed baseline')
+    images = []
+    for shot in metadata['shots']:
+        if shot['case']!=case or shot['frame']!=0:continue
+        relative = f'quality-captures/combined/{case}/seed-{shot["seed"]}-frame-000.npz'
+        path = baseline/relative
+        if hashlib.sha256(path.read_bytes()).hexdigest()!=expected[relative]:
+            raise ValueError('frozen B1 control sample hash mismatch')
+        with np.load(path) as values:images.append(values['rgba'][...,:3].astype(float))
+    if len(images)!=4:raise ValueError('frozen B1 control seed set incomplete')
+    return np.mean(images,axis=0),dict(source=str(source),baseline_manifest_sha256=hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        bundle_sha256=frozen['bundle_sha256'],source_commit=frozen['source_commit'],camera_samples=4,fresnel_paths=16,batches=1,seeds=metadata['seeds'],
+        comparison_scope='B1 four-seed4x16 versus B2 eight-seed16x8 with8 batches; different sample budgets, not a strict same-sample experiment')
+
+
+def analyze(root,baseline=None):
+    baseline = root.parent/'baseline' if baseline is None else baseline
     run = json.loads((root/'static-run-configuration.json').read_text())
     protocol = run['protocol']
     validate_protocol(protocol)
@@ -50,6 +74,7 @@ def analyze(root):
     if manifest.get('pilot'):
         raise ValueError('a one-seed pilot is not B2 image-quality acceptance')
     result = dict(schema='phymeo-b2-quality-v1',native_binary=run['native_binary'],protocol_sha256=run['protocol_sha256'],
+        analysis_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         cases={},gates={},limitations=['native high-sample self-reference is finite and not an independent full renderer',
             'CPU OIDN is single-frame spatial denoising; no Q07 temporal reprojection/history',
             'fixed geometric ROI samples reconstructed only for measurement; missing non-ROI pixels are never used as display images'])
@@ -91,6 +116,9 @@ def analyze(root):
                 coverage = lambda image:(back-image.mean(axis=2))/(back-front)
                 truth = slanted_edge_coverage(w,h,slope=p['pixel_slope'],intercept=p['pixel_intercept'])
                 report['edge_reference'] = 'independent exact polygon/pixel area; fixed native-reference calibration strips x0..7 and x88..95'
+                b1,b1_source = frozen_b1_control(baseline,'opaque-edge')
+                b1_front,_ = frozen_b1_control(baseline,'opaque-full');b1_back,_ = frozen_b1_control(baseline,'opaque-empty')
+                b1_coverage = np.mean((b1_back-b1)/(b1_back-b1_front),axis=2)
             else:
                 y,x = np.indices((h,w));length = .4*np.sqrt(1+((x+.5-p['cx'])/p['fx'])**2+((y+.5-p['cy'])/p['fy'])**2)
                 denominator = .5*(1-np.exp(np.log(.0625)*length))
@@ -99,10 +127,18 @@ def analyze(root):
                     side_slope=p['side_slope'],side_intercept=p['side_intercept'],samples_per_axis=64)
                 truth = (.5-.5*transmittance)/denominator
                 report['edge_reference'] = 'independent convex intersection/Beer with64-axis pixel quadrature; uniform environment0.5'
+                b1,b1_source = frozen_b1_control(baseline,'prism');b1_coverage = coverage(b1)
             report['edge_positions'] = {name:edge_displacement(coverage(image),truth,expected,radius=8.) for name,image in averages.items()}
+            band = abs(np.arange(w)[None,:]+.5-expected[:,None])<=2.
+            band_rmse = {name:float(np.sqrt(np.mean((coverage(image)[band]-truth[band])**2))) for name,image in averages.items()}
+            b1_rmse = float(np.sqrt(np.mean((b1_coverage[band]-truth[band])**2)))
+            report['contour_band'] = dict(definition='independent analytic front-side line+-2pixel centres, no image-selected mask',
+                pixels=int(band.sum()),coverage_rmse=band_rmse,frozen_b1_coverage_rmse=b1_rmse,baseline=b1_source,
+                denoised_minus_mean_coverage_rmse=band_rmse['denoised']-band_rmse['mean'])
             for stage in ('mean','denoised'):
                 edge = report['edge_positions'][stage]
                 result['gates'][case+'_'+stage+'_edge_shift_at_most_half_pixel'] = edge['valid'] and edge['maximum_absolute_shift_px']<=.5
+                result['gates'][case+'_'+stage+'_band_rmse_not_worse_than_frozen_B1'] = band_rmse[stage]<=b1_rmse
         if case == 'detail_glass_checker':
             mask = masks['detail']
             report['detail'] = {name:detail_contrast_quality(image,reference,mask) for name,image in averages.items()}
@@ -121,8 +157,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--captures',type=Path,required=True)
     parser.add_argument('--report-name',default='quality-metrics.json')
+    parser.add_argument('--baseline',type=Path,help='frozen B1 directory; default captures parent/baseline')
     args = parser.parse_args()
-    result = analyze(args.captures)
+    result = analyze(args.captures,args.baseline)
     configuration = json.loads((args.captures/'static-run-configuration.json').read_text())
     store = CompactStore(args.captures,maximum_bytes=configuration.get('maximum_new_bytes',150*1024*1024))
     receipt = store.json(args.report_name,result)

@@ -98,7 +98,10 @@ def analyze(root,baseline=None):
         analysis_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         oidn_strength_requested=run.get('oidn_strength_requested',1.),
         data_acquisition=run.get('data_acquisition',{'kind':'original native sampling'}),
-        cases={},gates={},limitations=['native high-sample self-reference is finite and not an independent full renderer',
+        cases={},gates={},detail_protection_gates={
+            'refracted_detail_denoised_rmse_increase_at_most1percent':False,
+            'refracted_detail_denoised_gradient_error_increase_at_most1percent':False},
+        limitations=['native high-sample self-reference is finite and not an independent full renderer',
             'CPU OIDN is single-frame spatial denoising; no Q07 temporal reprojection/history',
             'fixed geometric ROI samples reconstructed only for measurement; missing non-ROI pixels are never used as display images'])
     for case,metadata in manifest['cases'].items():
@@ -175,9 +178,22 @@ def analyze(root,baseline=None):
             result['gates']['refracted_detail_denoised_contrast_at_least90percent'] = report['detail']['denoised']['reference_aligned_contrast_ratio']>=.9
             report['denoised_minus_accumulated_detail_rmse'] = report['detail']['denoised']['luminance_rmse']-report['detail']['mean']['luminance_rmse']
             report['denoised_minus_accumulated_gradient_error'] = report['detail']['denoised']['gradient_error_rms']-report['detail']['mean']['gradient_error_rms']
+            # Direct error bounds avoid division by a perfect zero-error mean.
+            # Zero versus zero passes; any added error against zero fails.
+            report['detail_protection'] = dict(maximum_relative_error_increase=.01,
+                baseline='native accumulated mean at the same reference/ROI',
+                zero_baseline_policy='zero denoised error passes; any positive error fails')
+            for metric,key in (
+                    ('luminance_rmse','refracted_detail_denoised_rmse_increase_at_most1percent'),
+                    ('gradient_error_rms','refracted_detail_denoised_gradient_error_increase_at_most1percent')):
+                mean_error = report['detail']['mean'][metric]
+                denoised_error = report['detail']['denoised'][metric]
+                result['detail_protection_gates'][key] = bool(np.isfinite(mean_error) and np.isfinite(denoised_error)
+                    and mean_error>=0 and denoised_error>=0 and denoised_error<=1.01*mean_error)
         result['cases'][case] = report
     result['omitted_predeclared_cases'] = sorted(set(protocol['scenes'])-set(manifest['cases']))
-    result['numeric_thresholds_met'] = not result['omitted_predeclared_cases'] and all(result['gates'].values())
+    result['detail_protection_met'] = all(result['detail_protection_gates'].values())
+    result['numeric_thresholds_met'] = not result['omitted_predeclared_cases'] and all(result['gates'].values()) and result['detail_protection_met']
     result['final_acceptance'] = 'requires complete300-frame sequence, reference convergence, RMSE/structure review and visual ghosting/flicker check; numeric gates alone are insufficient'
     return result
 
@@ -192,7 +208,8 @@ def main():
     configuration = json.loads((args.captures/'static-run-configuration.json').read_text())
     store = CompactStore(args.captures,maximum_bytes=configuration.get('maximum_new_bytes',150*1024*1024))
     receipt = store.json(args.report_name,result)
-    print(json.dumps(dict(report=receipt,gates=result['gates'],numeric_thresholds_met=result['numeric_thresholds_met'])))
+    print(json.dumps(dict(report=receipt,gates=result['gates'],detail_protection_gates=result['detail_protection_gates'],
+        detail_protection_met=result['detail_protection_met'],numeric_thresholds_met=result['numeric_thresholds_met'])))
 
 
 if __name__=='__main__':main()

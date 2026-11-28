@@ -66,8 +66,29 @@ class B2DriverContractTests(unittest.TestCase):
             root = Path(directory);self.fixture(root)
             result = analyze(root)
             self.assertTrue(result['gates']['refracted_detail_denoised_contrast_at_least90percent'])
+            self.assertEqual(len(result['detail_protection_gates']),2)
+            self.assertTrue(result['detail_protection_met'])
+            self.assertTrue(all(result['detail_protection_gates'].values()))
             self.assertFalse(result['numeric_thresholds_met'])
             self.assertEqual(len(result['omitted_predeclared_cases']),3)
+
+    def test_preserved_checker_contrast_cannot_hide_new_detail_error(self):
+        # Both98% contrast examples pass the original90% gate. The first has
+        # a perfect mean; the second doubles an existing1% contrast error.
+        for mean_contrast in (1.,.99):
+            with self.subTest(mean_contrast=mean_contrast),TemporaryDirectory() as directory:
+                root=Path(directory);manifest=self.fixture(root)
+                for receipt in manifest['cases']['detail_glass_checker']['measurements']:
+                    path=Path(receipt['roi']['path'])
+                    with np.load(path) as source:reference=source['raw'].copy()
+                    mean=reference*mean_contrast+(1-mean_contrast)/2
+                    denoised=reference*.98+.01
+                    np.savez_compressed(path,raw=reference,mean=mean,denoised=denoised)
+                result=analyze(root)
+                self.assertTrue(result['gates']['refracted_detail_denoised_contrast_at_least90percent'])
+                self.assertFalse(result['detail_protection_met'])
+                self.assertFalse(any(result['detail_protection_gates'].values()))
+                self.assertFalse(result['numeric_thresholds_met'])
 
     def test_low_variance_erased_checker_explicitly_fails_detail_gate(self):
         with TemporaryDirectory() as directory:

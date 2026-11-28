@@ -52,8 +52,10 @@ class MusaResidentSession:
     Only the native nq/nv columns are state. After a successful step, tree
     solvers also expose ``entry_bias`` [world,max(8,nv)] at the *input* pose.
     Each step/reset invalidates all previous views. Callers may retain owned
-    Torch copies and may hold a control for multiple steps. No external loads,
-    per-step FK mirrors or Torch autograd through physics.
+    Torch copies and may hold a motor control for multiple steps. Optional
+    qfrc_applied is caller-owned generalized force at the step input in native
+    DOF order (N for slides and N m for hinges). It is consumed for one attempt.
+    Omission selects zero. Cartesian external body loads remain zero.
 
     The solver synchronizes before each all-world commit. The automatic D2H
     is one int32 status per world. Reset copies the saved session-entry pose,
@@ -75,6 +77,9 @@ class MusaResidentSession:
         self._has_isolated = False
         self._masked_steps = self._inactive_rows = self._accepted_rows = 0
         self._isolated_status5_rows = self._isolated_status7_rows = 0
+        self._force_source = self._force_invalid = None
+        self._force_dirty = False
+        self._force_submissions = 0
 
     def _check(self):
         if getattr(self._owner, "_musa_resident_owner", None) is not self:
@@ -131,8 +136,43 @@ class MusaResidentSession:
                         contact_wrench=_BankView(self, d.contact_wrench), normal_rows=_BankView(self, d.normal_rows),
                         slot_ids=self._contact_slots)
 
-    def step(self):
-        """Attempt one compiled physical timestep for every world, then publish atomically."""
+    def _stage_qfrc(self, tensor, mask=None):
+        """Populate the exact solver input; avoid any load work for a zero-only session."""
+        if tensor is None and not self._force_dirty:
+            return
+        from .mujoco_tyx._control_kernels import stage_resident_qfrc
+
+        d = self._device
+        if tensor is not None:
+            import torch
+
+            if (not isinstance(tensor, torch.Tensor) or tensor.shape != (d.nworld, self.nv)
+                    or tensor.dtype != torch.float32 or tensor.device.type != "musa"
+                    or tensor.device.index != d.controls.device_index or not tensor.is_contiguous()):
+                raise ValueError("qfrc_applied requires contiguous float32 [world,nv] on the resident MUSA device")
+            if self._force_source is None:
+                self._force_source = d.runtime.empty((d.nworld, self.nv), np.float32)
+            if self._force_invalid is None:
+                self._force_invalid = d.runtime.empty((d.nworld,), np.int32)
+            self._force_source.copy_from_torch(tensor)
+            self._force_submissions += 1
+            self._force_dirty = True
+        d.launch_kernel(stage_resident_qfrc, d.nworld, self.nv, self._applied.shape[1],
+                        int(tensor is not None), int(mask is not None),
+                        d.status if mask is None else mask, self._force_source, self._applied, self._force_invalid)
+        d.counts["completed_kernels"] += 1
+        self._force_dirty = tensor is not None
+
+    def _check_qfrc(self):
+        if self._force_dirty:
+            from .mujoco_tyx._control_kernels import reject_invalid_qfrc
+
+            d = self._device
+            d.launch_kernel(reject_invalid_qfrc, d.nworld, self._force_invalid, d.status)
+            d.counts["completed_kernels"] += 1
+
+    def step(self, *, qfrc_applied=None):
+        """Publish one all-world step with optional float32 MUSA [world,nv] generalized forces."""
         with self._owner._lock:
             self._check()
             if self._has_isolated:
@@ -145,8 +185,10 @@ class MusaResidentSession:
             try:
                 # Pass the actual resident control/input banks. Their identity
                 # suppresses staging only on MUSA, across admitted solver types.
+                self._stage_qfrc(qfrc_applied)
                 d.advance(d.controls, self._applied, d.body_force)
                 d.launch_kernel(self._check_ctrl, d.nworld, self.nu, d.controls, d.status)
+                self._check_qfrc()
                 status = d._get(d.status)
                 d.counts["completed_kernels"] += 1
                 self._status_readback += status.nbytes
@@ -166,13 +208,15 @@ class MusaResidentSession:
             self._bias_valid = True
             return self.buffers()
 
-    def step_masked(self, active):
+    def step_masked(self, active, *, qfrc_applied=None):
         """Publish only accepted, active worlds of a native mixed-constraint MUSA model.
 
         The boolean Torch mask is in world_keys order on this MUSA device.
         Returns (fresh views, owned CPU int32 codes): 0 advanced, 5 mixed
         numerical rejection, 7 mixed KKT iteration budget exhausted, -1
-        paused or previously isolated. Both 5 and 7 retire the world until
+        paused or previously isolated. An optional float32 MUSA [world,nv]
+        qfrc_applied is applied only to active, unretired rows in this attempt.
+        Invalid active forces abort the batch. Both 5 and 7 retire the world until
         reset. Use codes == 0 for valid transitions, entry_bias
         and contacts. Others retain q/v/time and expose zero load/bias and
         zero motor commands. The underlying kernel still computes candidate
@@ -210,7 +254,9 @@ class MusaResidentSession:
                 d.launch_kernel(gates.prepare, d.nworld, self.nu, has_history, mask, history[prior], d.controls,
                                 self._mask_saved_ctrl)
                 prepared = True
+                self._stage_qfrc(qfrc_applied, mask)
                 d.advance(d.controls, self._applied, d.body_force)
+                self._check_qfrc()
                 d.launch_kernel(
                     gates.finish, d.nworld, self.nu, d.q[old].shape[1], d.v[old].shape[1],
                     d.contact_map.shape[1], d.normal_rows.shape[1], has_history, mask, history[prior],
@@ -261,6 +307,7 @@ class MusaResidentSession:
             self._generation += 1
             self._bias_valid = False
             d = self._device
+            self._stage_qfrc(None)
             target = 1 - d.active
             destinations = (d.q[target], d.v[target], d.time[target], d.controls)
             for destination, source in zip(destinations, self._initial, strict=True):
@@ -288,6 +335,10 @@ class MusaResidentSession:
                                                   sum(x.nbytes for x in self._mask_work)+self._mask_saved_ctrl.nbytes),
                           failed_batches=self._failures, resident_resets=self._resets,
                           episode_steps=self._ticks, status_downloaded_bytes=self._status_readback,
+                          qfrc_applied_source="caller-native-dof-order-one-attempt-zero-if-omitted",
+                          qfrc_applied_submissions=self._force_submissions,
+                          qfrc_applied_workspace_bytes=sum(x.nbytes for x in (self._force_source, self._force_invalid)
+                                                           if x is not None),
                           explicit_readback_bytes=self._explicit_readback,
                           reset_storage_bytes=sum(buffer.nbytes for buffer in self._initial))
             return report

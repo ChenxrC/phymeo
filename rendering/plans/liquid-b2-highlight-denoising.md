@@ -95,3 +95,10 @@ frame48-fixed-measured-fp64组合的完整新采集已通过原frame48全部8批
 final-whole-shadow已通过原frame48/58全部8批，分别实际回退1call/0hit与1call/2hit；但frame85（t=2.8333333333333335）、batch_index5再次拒绝。累计85完整输出帧、685接受子采集，第686次尝试失败。fatal_flags=9（位1与8）、Vulkan0错误/告警、counter_overflow=false、counters_valid=false；precision.valid0/error_flags9且attempts/tests/hits/budget/ambiguous均0，不能据此猜测根因。原mean不可读，native_capture_returned=false，failure_stage=native_capture，失败输出没有被consumer接受。
 
 state SHA256为30bd9779efaa24b7472f5f83a056ebcfbcd66639dcdd3c6a6aaea6e5e105f8c6。完整记录保留在quality_b2/final-whole-shadow/capture-failures.jsonl与film-run-failure.json，采集/编码进程已结束；失败前活动资源计数不是关闭后计数。新静态未开始，没有完成demo。GPU再次交liquid_hdr，用原85×6精确重放与firstfault区分main/shadow、Ng/Ns、previous筛选和最早flag8来源；不按flag组合臆测、不改轨迹/seed/采样预算、不放宽严格栈。新能力通过42项局部回归不等于完整影片目标完成。
+## 追加剩余轨迹诊断扫描，正式验收不变
+
+frame85首fault已定位为primary第一界面、event0/depth0/no previous的真实water exit；尚未进入Ns、分支或spawn，故本例原发排除q0/偏移。Fraction确认真实入口t3.137148716224281、出口t3.1371497128101957，原直线段0.996586µm，两面均有效；次个Fresnel路径BeginPath发现前个未终结而追加8，为1的级联。主光路将保留真实折射/反射与RNG合同，不能删出口或套用直线shadow乘积；最近界面修复后还需端到端IOR1吸收保护，防止FP32 transmission offset吞掉短段。
+
+为一次收集尚未探索的后半段，liquid_geometry准备仅诊断的frame86..299扫描，使用只读1167227产品，保持原300周期、C16F8×8、事件32、seed0、guide/累积及曝光。每draw仍调用正常严格capture并验证状态；失败即记录actual source/diag、旧HDR可读性，关闭当前context并记录实际资源归零，再从下一时间点新context开始。失败帧余批明确未测试，不清fatal、不续poisoned context；诊断不保存RGB/视频、不执行OIDN，不作为输出帧或画质验收。新目录diagnostic-remaining-86-299采用64MiB证据上限及100MiB free保护，源码/环境和逐frame结果可追溯。
+
+HDR结束85 no-confirm后临时交GPU给该collector，同时仅CPU设计/实现主光路恢复，不构建活动runtime、不改scene/helper。collector始终使用冻结bundle及启动时载入的Python模块；结束后再重建和GPU门槛。后续正式交付仍须新组合从frame0完整300×8和四case2304新静态通过，不用诊断的部分成功替代。

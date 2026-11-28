@@ -18,7 +18,7 @@ except ImportError:
 
 sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
 if np is not None:
-    from capture_dielectric_b2 import capture_batches,summarize_shadow_precision,validate_protocol
+    from capture_dielectric_b2 import capture_batches,summarize_shadow_precision,summarize_main_precision,validate_protocol
     from analyze_dielectric_b2 import analyze
     from _dielectric_b2_io import CompactStore
     from phymeo_rendering.cameras import Camera
@@ -44,6 +44,14 @@ def precision_info(**changes):
     return result
 
 
+def main_precision_info(**changes):
+    result=dict(precision_abi_version=1,supported=1,enabled=1,valid=1,error_flags=0,status_layout_abi=3,
+        request_budget=32,query_budget=256,node_budget=16384,triangle_budget=4096,path_query_budget=33,
+        requests=0,queries=0,nodes=0,triangle_tests=0,hits=0,budget_failures=0,ambiguous_failures=0,paths_completed=0)
+    result.update(changes)
+    return result
+
+
 @unittest.skipUnless(np is not None,'B2 example consumers need optional NumPy/Pillow')
 class B2DriverContractTests(unittest.TestCase):
     def test_shadow_precision_batch_passthrough_and_accepted_cost_totals(self):
@@ -51,6 +59,8 @@ class B2DriverContractTests(unittest.TestCase):
         frame=SceneFrame(key,0.,());camera=Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
         draws=[precision_info(attempts=1,triangle_tests=10,hits=2,segments_completed=1),
             precision_info(attempts=2,triangle_tests=20,hits=3,segments_completed=2)]
+        main_draws=[main_precision_info(requests=1,queries=9,nodes=18,triangle_tests=9,hits=1,paths_completed=8),
+            main_precision_info(requests=2,queries=18,nodes=36,triangle_tests=18,hits=2,paths_completed=16)]
         history=[0];owner=Mock()
         def capture(*args):
             history[0]+=1
@@ -59,7 +69,8 @@ class B2DriverContractTests(unittest.TestCase):
         owner.diagnostics.side_effect=lambda:{'device':dict(validation_errors=0,validation_warnings=0,
             resident_dielectric_info=dict(fatal_flags=0,paths=1,ray_queries=2,shadow_queries=3,boundary_events=0,
                 shadow_boundary_events=0,event_limit_terminations=0,shadow_event_limit_terminations=0,normal_fallbacks=0),
-            resident_dielectric_shadow_precision_info=draws[history[0]-1])}
+            resident_dielectric_shadow_precision_info=draws[history[0]-1],
+            resident_dielectric_main_precision_info=main_draws[history[0]-1])}
         rgba=np.ones((2,2,4),dtype='<f4');packed=np.zeros((2,2,12),dtype='<f4')
         packed[...,:3]=.2;packed[...,3]=1.;packed[...,6]=1.;packed[...,7]=1.
         def rgb(accumulated):
@@ -89,6 +100,16 @@ class B2DriverContractTests(unittest.TestCase):
             self.assertEqual(summary['budgets'],[dict(ray_budget_per_draw=4,triangle_budget_per_call=65536,hit_budget_per_call=64)])
             self.assertEqual(values['aggregate_optical']['ray_queries'],4)
             self.assertEqual(values['aggregate_optical']['shadow_queries'],6)
+            self.assertEqual([row['main_precision'] for row in rows],main_draws)
+            self.assertEqual(values['device']['resident_dielectric_main_precision_info'],main_draws[-1])
+            main=values['aggregate_main_precision']
+            self.assertEqual(main['accepted_draws'],2)
+            self.assertEqual(main['counted_draws'],2)
+            self.assertTrue(main['complete_coverage'])
+            self.assertEqual(main['counts'],dict(requests=3,queries=27,nodes=54,triangle_tests=27,hits=3,
+                budget_failures=0,ambiguous_failures=0,paths_completed=24))
+            self.assertEqual(main['budgets'],[dict(request_budget_per_draw=32,query_budget_per_draw=256,
+                node_budget_per_nearest_query=16384,triangle_budget_per_nearest_query=4096,path_query_budget_per_sample=33)])
         self.assertEqual(owner.capture.call_count,2)
 
     def test_optional_or_invalid_precision_is_never_summed_as_valid_cost(self):
@@ -100,6 +121,20 @@ class B2DriverContractTests(unittest.TestCase):
         self.assertEqual(summary['counts']['attempts'],1)
         self.assertEqual(summary['counts']['triangle_tests'],10)
         self.assertTrue(all(value is None for value in summarize_shadow_precision([None])['counts'].values()))
+        new_shadow=summarize_shadow_precision([precision_info(ray_budget=16)])
+        self.assertEqual(new_shadow['budgets'][0]['ray_budget_per_draw'],16)
+
+    def test_unknown_or_failed_main_precision_cannot_inflate_accepted_software_cost(self):
+        invalid=main_precision_info(valid=0,error_flags=512,requests=999,queries=999,nodes=999)
+        legacy=main_precision_info(supported=0,enabled=0,valid=0)
+        summary=summarize_main_precision([None,invalid,legacy,main_precision_info(requests=1,queries=9,nodes=18)])
+        self.assertEqual(summary['counted_draws'],1)
+        self.assertEqual(summary['unavailable_or_invalid_draws'],3)
+        self.assertFalse(summary['complete_coverage'])
+        self.assertEqual(summary['counts']['requests'],1)
+        self.assertEqual(summary['counts']['queries'],9)
+        self.assertEqual(summary['counts']['nodes'],18)
+        self.assertTrue(all(value is None for value in summarize_main_precision([None,legacy])['counts'].values()))
 
     def test_successful_capture_rejected_by_warning_keeps_actual_failure_evidence(self):
         key=FrameKey('cpu-warning-receipt','authored',0,0,0,'authored')
@@ -140,7 +175,8 @@ class B2DriverContractTests(unittest.TestCase):
         owner.capture.side_effect=RuntimeError('strict optical capture rejected')
         owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,
             resident_dielectric_info={'fatal_flags':1,'counters_valid':False},
-            resident_dielectric_shadow_precision_info=precision_info(valid=0,error_flags=1,attempts=999))}
+            resident_dielectric_shadow_precision_info=precision_info(valid=0,error_flags=1,attempts=999),
+            resident_dielectric_main_precision_info=main_precision_info(valid=0,error_flags=1,requests=999))}
         owner.read_linear_mean.side_effect=RuntimeError('old mean unavailable')
         with TemporaryDirectory() as directory:
             store=CompactStore(directory,reserve_bytes=0)
@@ -150,6 +186,8 @@ class B2DriverContractTests(unittest.TestCase):
             self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],1)
             self.assertEqual(failure['device']['resident_dielectric_shadow_precision_info']['attempts'],999)
             self.assertFalse(failure['device']['resident_dielectric_shadow_precision_info']['valid'])
+            self.assertEqual(failure['device']['resident_dielectric_main_precision_info']['requests'],999)
+            self.assertFalse(failure['device']['resident_dielectric_main_precision_info']['valid'])
             self.assertFalse(failure['rgb_published'])
             self.assertEqual(failure['rgb_publication_scope'],'B2 consumer accepted output/evidence only')
             self.assertFalse(failure['native_capture_returned'])

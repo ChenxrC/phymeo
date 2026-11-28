@@ -1,19 +1,23 @@
 # 液体画质 B2：收敛与保边降噪
 
-四场景静态验收在下述候选版本上完成。选定profile为每时间点8批独立原生采样，加真实OIDN结果与mean的全图0.1强度FP32混合。高光噪声标准差下降65.29%，2px折射纹理对比保留99.96%，细节RMSE/梯度增幅均在新增1%保护内。300帧影片在frame48第7批触发原生介质栈失败，尚无完成demo；静态结果不代表长序列正确性已经通过。Q04自适应的近成本质量实验也未达标，保持默认关闭。
+四场景静态验收在旧候选dc56701e上完成；其300帧影片在frame48第7批失败。后续精度修复候选已通过该帧，但完整复验在frame58第2批再次触发原生介质栈失败，尚无完成demo，也没有该新候选的四场景静态结果。下表高光标准差降低65.29%、≥2px折射纹理对比保留99.96%等数字只属于旧静态数据与选定profile，不能代表新版本或长序列验收完成。选定profile仍为每时间点8批独立采样，加真实OIDN与mean的全图0.1强度FP32混合。Q04近成本质量实验未达标，保持默认关闭。
 
 ## 版本与数据来源
 
 B1基线源 `d81f88c3ba5b89c379b85185ec9715bcaa3268b3`、DLL+89shader组合 `08c90e4feaa3268c7f6639d90ff62d0c6011c01f38077d98e12b4c4153d16f9a` 位于 `liquid_research/quality_b2/baseline`，文件、Git源码及退役大归档的替代存储以 `baseline-manifest.json` 为准。
 
-本页静态与失败影片使用的候选DLL为 `dc56701ec4808f9c87cdef9d1bc99d7f8fd0e7976d5702000aecb08c47c9a482`，90个SPIR-V。原91个二进制及21份原始源码已逐hash冻结于 `quality_b2/failed-frame48-dc56701e`，详见 `failed-product-manifest.json`。这不是修复后的交付版本。以下两个摘要格式不同，不代表文件不同：
+旧静态及首次frame48失败影片使用的候选DLL为 `dc56701ec4808f9c87cdef9d1bc99d7f8fd0e7976d5702000aecb08c47c9a482`，90个SPIR-V。原91个二进制及21份原始源码已逐hash冻结于 `quality_b2/failed-frame48-dc56701e`，详见 `failed-product-manifest.json`。这不是修复后的交付版本。以下两个摘要格式不同，不代表文件不同：
 
 | 清单 | 算法 | 组合SHA256 |
 | --- | --- | --- |
 | q04-manifest.json | DLL先、SPV按basename排序；UTF8 basename空格hash逐行拼接 | ffe1486b417aa65c97dc52d0b3bf2c30a9ac0323a4f01ef0fc186e758e308ef2 |
 | 正式run native_product_identity | 紧凑sort_keys JSON的library_sha256与shader_sha256 | abc8d1ff4aec8e29f54111d1f949835feeda6723151648cd211f2b0d7a32c683 |
 
-首seed0完整raw/8批mean/raw-guides/mean-guides四个float32 buffer SHA与Q05pilot完全相同。首个实际影片帧的三档RGB及两份guide也与对应静态数据逐位一致。
+旧候选首seed0完整raw/8批mean/raw-guides/mean-guides四个float32 buffer SHA与Q05pilot完全相同。该旧候选首个实际影片帧的三档RGB及两份guide也与对应静态数据逐位一致；这不是新精度修复组合的等价证明。
+
+后续精度修复候选冻结在 `quality_b2/frame48-fixed-measured-fp64`：DLL SHA256为 `16176180e247f359bcdf416467aa3ecae23527b0e45c265455dbb04abf145f7c`，native_product_identity组合为 `4923cc878aef16896129de07e0537f50c2402175adb36da9ad621ada6e59520b`，含91个运行二进制与27份冻结源码，core commit为 `bf15b029a6464729deb39f99ea246fbc4c796db1`。正式采集前逐hash核验冻结二进制、冻结/活动源码，frame58失败后再次核验91个运行文件均未变化。
+
+该修复只在直线shadow发生membership失败前，且原候选被条件FP64区间证明在外时，按同origin/direction/range重查一次；不是主反射/折射遍历替换或一般精度保证。真实23.39µm近切段候选在同fragment区间helper测试中被保留，不能写成硬件rayQuery端到端穿越该弦；既有薄层端到端测试另行区分。完整影片仍失败，不能把局部门槛通过称整体正确性通过。
 
 GPU前冻结 `quality_b2/acceptance-protocol-v1.json` 的场景、ROI、曝光和预算：8测量seed为0/7/19/42/59/71/83/97；8独立参考seed为113/127/139/151/163/179/191/211。测量8批、参考每seed64批，C16×F8、max_events32。原始四case静态共2304真实子采集，wall591.676秒。
 
@@ -68,13 +72,19 @@ GPU前冻结的128×96混合场景另用8+8seed/独立64批参考。成本包含
 
 ## 影片与复现
 
-当前影片尝试仅完成frame0..47共48个输出帧；frame48（t=1.6秒）的batch_index6，即第7批，触发fatal_flags=1。累计390个子采集被接受，第391次尝试失败；不是300帧/2400子采集的完成结果。异常为原生严格介质栈/边界检查失败，counter_overflow=false；失败draw的counters_valid=false，不能把这些计数作为已接受成本。旧mean被正确禁止读取，RGB/guide没有发布失败结果。
+当前精度修复候选的完整复验目录是 `final-revalidated`，只完成frame0..57共58个输出帧；frame58（t=1.9333333333秒）batch_index1即第2批触发fatal_flags=1。累计465个子采集被接受，第466次尝试拒绝。frame48全部8批已通过，但后续失败表明300帧整体未通过。Vulkan validation errors/warnings均0，counter_overflow=false，failed counters_valid=false，candidate_checks=1/rejections=0；这两个候选计数不足以判定根因。失败RGB/guide未发布，旧mean也被禁止读取。
+
+完整诊断与465条接受记录保留于 `final-revalidated`，小范围汇总为 `quality_b2/frame58-failure-audit.json`。失败前活动context的资源数不能称关闭后泄漏；本次失败driver没有保存最终teardown telemetry，不能声称关闭后的计数验收已完成。所有本次采集/编码器进程已经结束，GPU交回原生诊断；未启动新静态采集或改动scene/seed/轨迹/32events来避开失败。该目录不作demo。
+
+首次启动时还存在一个独立的0帧环境失败：旧 `VK_LAYER_ENABLES` 设置产生弃用warning，strict validation guard拒绝输出。其逐字warning、旧环境与失败记录保留于 `final-revalidated-validation-setting-rejected`；当时没有保存实际native validation/fatal计数，不能补填。随后清除旧开关，使用 `VK_LAYER_VALIDATE_SYNC=1` 保持同步验证；本次frame58实际诊断已记录validation0/0，因此不能把该原生fatal归因于旧环境warning。额外恢复旧开关的诊断未运行。
+
+旧候选影片只完成frame0..47共48个输出帧；frame48（t=1.6秒）的batch_index6，即第7批，触发fatal_flags=1。累计390个子采集被接受，第391次尝试失败；不是300帧/2400子采集的完成结果。异常为原生严格介质栈/边界检查失败，counter_overflow=false；失败draw的counters_valid=false，不能把这些计数作为已接受成本。旧mean被正确禁止读取，RGB/guide没有发布失败结果。
 
 原目录 `final-strength-0p1` 完整保留 `capture-failures.jsonl`、`film-run-failure.json`、48行 `film-frames.jsonl` 和390行接受批次记录；三个仅头部的MP4不作demo。失败时活动context内资源仍存在，不能把关闭前诊断的资源数称为泄漏。GPU/build已移交原生修复，未改变seed、轨迹、灯光、32events或原验收阈值。修复后须在新目录从frame0完整重采300帧，按最终二进制差异决定静态是否重测，旧静态不能冒充修复版指标。
 
 目标三档仍为raw第一批、原生8批mean、真实OIDN后全图strength0.1混合；每时间点独立8批，不跨时间点平均，Q07未实现。完整解码/ffprobe、资源、原始PNG/contact验收完成后才填交付地址。
 
-精确独立重放入口为 `quality_b2/replay_frame48.py`：`--frame 48 --batches 7 --library <冻结DLL> --output <新目录> --device-index 1`。它保留300帧/30fps的完整10秒周期、C16×F8、max_events32、seed0及guide。预期frame/camera state SHA256为 `39bd6f9dc0e2b0af297c9cc4ee5aad906a8d56229a4d6ee113b3b5ebbada78b9`，只重现原生采样，不需OIDN。
+精确独立重放入口为 `quality_b2/replay_frame48.py`，其frame参数可重用：旧失败用 `--frame 48 --batches 7`，state SHA256为 `39bd6f9dc0e2b0af297c9cc4ee5aad906a8d56229a4d6ee113b3b5ebbada78b9`；新失败用 `--frame 58 --batches 2` 配上述精度修复bundle，state SHA256为 `53c8faeb95d8228403c13e7d00db748dc8985d1a291fd29b449ad7f6f2f193aa`。均需 `--library <对应冻结DLL> --output <新目录> --device-index 1`，保留完整300帧/30fps的10秒周期、C16×F8、max_events32、seed0及guide，只重现原生采样，不需OIDN。
 
 下列是采集/分析接口示例，不代表失败候选已经可以完成影片。须先取得单GPU窗口并核验修复后的DLL+shader清单，再用新目录运行：
 

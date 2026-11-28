@@ -64,3 +64,7 @@ demo只记录实际存在的路径；保留原生/第三方参考/历史合成�
 - NRD输入合同及重投影：https://github.com/NVIDIA-RTX/NRD
 
 既有功能证据见[阶段1结果](../results/liquid-phase1/README.md)。该旧样片保留为待修复画质的基线。
+
+## B1验收完成
+
+Q00—Q02的首版通过固定静态、匹配短窗和300次真实采集验收；真实共享边故障已以几何起点误差投影修复，严格介质检查保留。最终结果与未完成范围见[画质B1结果](../results/liquid-quality-b1/README.md)。下一批先由liquid_hdr推进Q03累积、liquid_materials推进Q05引导数据，再接Q04自适应与liquid_geometry的Q06降噪；这些仍为待开始，不能标作已派工或已完成。

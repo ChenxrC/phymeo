@@ -129,3 +129,11 @@ v4候选的9项新GPU门槛已通过：原85与152各全8批、约1µm IOR1吸�
 动态同fragment诊断确认影子函数入口仍保留1e-40的raw bits71362，旧dcInput的uint幅度范围式却在该编译上下文返回valid，允许全box-miss发布；并非外层选择已丢bits。同raw bits并排测得旧式valid1、exponent/mantissa位域式valid0，具体编译器或驱动原因未被证明。最小修复改为显式位域分类（±0和normal允许，subnormal/Inf/NaN拒绝），原两个动态GPU负例不改输入或门槛均已通过。旧失败shader/receipt与只读候选保留。
 
 新只读main-v4-bitfield-profile/manifest.json为91产品/35源码、18精确改动文件，DLL仍e45450dfb39a534dfca5fe51f1ec80ea980b21b767051429fade7fbcc3d4db61，JSON组合a2ccbfa5483e1593f5019c1b6617ba860fc8032efa6d2dff4e05260248de69c7。root独立核frozen/active源码raw hash、全部产品与组合一致；native379项为271执行通过/108条件跳过，消费端22（driver14/IO5/quality3）及实际OIDN9通过。最终53项GPU回归仍在进行，正式完整影片/新静态尚未启动，不标画质通过、不添加demo。
+
+## 最终53GPU通过与正式新采集交接
+
+最终核心bee71e05e68fe84a885871d3038a3f7581959f0a已提交。main-v4-bitfield-profile组合a2ccbfa5483e1593f5019c1b6617ba860fc8032efa6d2dff4e05260248de69c7的53项fresh真实GPU全部通过（0失败/错误/跳过），每项实际pr_counts资源0、validation0/0，91产品/35active源码前后hash一致。root独立重算53 unique IDs、逐项状态/资源，核frozen/active原始源码hash及Git blob绑定，receipt和final-validation-summary.json分别保存，不把LF规范化后的Git blob hash冒充原始工作树hash。native379=271执行通过/108条件跳过，consumer22与实际OIDN9通过。
+
+同最终组合的85/152各全8批通过；原58受控IOR1短段shadow RGB与旧全扫描三个分量完全相同0.3696778118610382，两个界面均处理，三角形测试16130降到55、节点64，仅属该控制例工作量而非普遍bitwise或FPS承诺。原48/112、subpixel coverage、严格stack/IOR、微米main Beer、Ng反射/Snell/TIR、旋转绿色非零mesh终点、预算和subnormal负例均覆盖。
+
+HDR已确认GPU/编译进程退出并交接。liquid_geometry获授权在全新final-bvh-precision用相同冻结协议、C16F8、每时刻8批、32事件、原seed/轨迹/曝光/HDR和strength0.1，先完整300帧再四case2304静态新采集；所有旧失败目录不可覆盖。现代SyncVal、768MiB结果上限和100MiB free保护保持。原20gate+两细节保护、参考收敛/结构及视觉样本、三视频完整解码与独立4704批审计完成前，CSV继续标最终画质待验，不填写未完成demo。

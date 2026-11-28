@@ -1,18 +1,30 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
 layout(constant_id=77) const uint PR_DIELECTRIC_ABI=1u;
+layout(constant_id=78) const uint PR_DIELECTRIC_NORMAL_ABI=1u;
 struct DielectricRecord { vec4 optical; vec4 attenuation; };
 layout(set=0,binding=16,std430) readonly buffer Dielectrics {
     uvec4 limits; // ABI, slot count, maximum boundary events/path, paths/pixel
-    uvec4 control; // camera depth, deterministic seed, shadow event bound, 0
+    uvec4 control; // camera depth, deterministic seed, shadow event bound, camera samples low8 / smooth bit8
     uvec4 initial[2]; // outer-to-inner instance slots; unused words UINT_MAX
     DielectricRecord records[];
 } dielectric;
 layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[16]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
-    uint old=atomicAdd(dielectricStatus.words[index],amount);
-    if(old>0xffffffffu-amount) atomicOr(dielectricStatus.words[0],32u);
+    // Saturate BEFORE committing an overflow: rejected draws must not publish
+    // wrapped counters. CAS retries also preserve monotonicity under contention.
+    uint current=atomicCompSwap(dielectricStatus.words[index],0u,0u);
+    for(;;) {
+        bool overflow=amount>0xffffffffu-current;
+        uint next=overflow?0xffffffffu:current+amount;
+        uint observed=atomicCompSwap(dielectricStatus.words[index],current,next);
+        if(observed==current) {
+            if(overflow)atomicOr(dielectricStatus.words[0],32u);
+            return;
+        }
+        current=observed;
+    }
 }
 void dielectricFail(uint flag) { atomicOr(dielectricStatus.words[0],flag); }
 bool dielectricEnabled(uint slot) { return dielectric.records[slot].optical.w==1.0; }
@@ -59,6 +71,66 @@ bool dielectricBoundary(uint slot,vec3 D,vec3 face,uint stack[8],uint depth,
     return true;
 }
 struct DielectricIntersection { uint slot,primitive; float distance; vec2 bary; vec3 P,face; };
+// Q02: bounded shading-normal optics, not curved geometry or silhouette repair.
+// The caller has already validated the Ng-defined boundary/medium transition.
+bool dielectricNormalUnit(vec3 value,out vec3 result) {
+    float scale=max(abs(value.x),max(abs(value.y),abs(value.z)));
+    if(scale<=0.0||any(isnan(value))||any(isinf(value))) {result=vec3(0.0);return false;}
+    result=normalize(value/scale);
+    return !any(isnan(result))&&!any(isinf(result));
+}
+bool dielectricDirectionsForNormal(vec3 D,vec3 N,float ni,float nt,
+                                  out vec3 R,out vec3 T,out float F,out bool tir) {
+    float ci=clamp(-dot(D,N),0.0,1.0),ct;
+    F=dielectricFresnel(ci,ni,nt,ct,tir);
+    bool validR=dielectricNormalUnit(reflect(D,N),R),validT=true;
+    T=vec3(0.0);
+    if(!tir)validT=dielectricNormalUnit((ni/nt)*(D+ci*N)-ct*N,T);
+    return validR&&validT&&!isnan(F)&&!isinf(F)&&F>=0.0&&F<=1.0;
+}
+bool dielectricInterpolatedNormal(DielectricIntersection hit,out vec3 Ns) {
+    Instance instance=scene.instances[hit.slot];Mesh mesh=assets.meshes[instance.binding.x];
+    uint first=mesh.range.z+3u*hit.primitive;
+    uvec3 vi=mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
+    vec3 n0,n1,n2;
+    if(!dielectricNormalUnit(geometry.vertices[vi.x].normal.xyz,n0)||
+       !dielectricNormalUnit(geometry.vertices[vi.y].normal.xyz,n1)||
+       !dielectricNormalUnit(geometry.vertices[vi.z].normal.xyz,n2))return false;
+    vec3 weights=vec3(1.0-hit.bary.x-hit.bary.y,hit.bary.x,hit.bary.y);
+    if(any(isnan(weights))||any(isinf(weights))||any(lessThan(weights,vec3(-1e-5)))||
+       any(greaterThan(weights,vec3(1.00001))))return false;
+    mat3 normalMatrix=transpose(mat3(motion.transforms[hit.slot].local));
+    vec3 world0,world1,world2;
+    if(!dielectricNormalUnit(normalMatrix*n0,world0)||!dielectricNormalUnit(normalMatrix*n1,world1)||
+       !dielectricNormalUnit(normalMatrix*n2,world2))return false;
+    if(dot(world0,hit.face)<=0.0||dot(world1,hit.face)<=0.0||dot(world2,hit.face)<=0.0)return false;
+    // Interpolate locally, then inverse-transpose once. Do not normalize each
+    // transformed vertex before mixing under nonuniform scale.
+    return dielectricNormalUnit(normalMatrix*(weights.x*n0+weights.y*n1+weights.z*n2),Ns);
+}
+bool dielectricOpticalDirections(DielectricIntersection hit,vec3 incident,float eta_i,float eta_t,
+                                out vec3 oriented_Ns,out vec3 reflectedDir,out vec3 refractedDir,
+                                out float fresnel,out bool tir) {
+    bool entering=dot(incident,hit.face)<0.0;
+    vec3 Ng=entering?hit.face:-hit.face;
+    oriented_Ns=Ng;
+    if(!dielectricDirectionsForNormal(incident,Ng,eta_i,eta_t,reflectedDir,refractedDir,fresnel,tir)) {
+        dielectricFail(8u);return false;
+    }
+    vec3 candidate;
+    if(PR_DIELECTRIC_NORMAL_ABI!=1u||!dielectricInterpolatedNormal(hit,candidate)||
+       dot(candidate,hit.face)<0.8660254)return false;
+    candidate=entering?candidate:-candidate;
+    if(-dot(incident,Ng)<=1e-4||-dot(incident,candidate)<=1e-4)return false;
+    vec3 R,T;float F;bool totalInternal;
+    if(!dielectricDirectionsForNormal(incident,candidate,eta_i,eta_t,R,T,F,totalInternal))return false;
+    // Validate ALL possible outgoing branches before choosing one. A rejected
+    // candidate retains Ng directions/Fresnel/TIR together, not a post-choice fix.
+    if(dot(R,Ng)<=1e-5||(!totalInternal&&dot(T,Ng)>=-1e-5))return false;
+    oriented_Ns=candidate;reflectedDir=R;refractedDir=T;fresnel=F;tir=totalInternal;
+    return true;
+}
+
 bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary,uint previousSlot,uint previousPrimitive,vec3 previousP,vec3 previousFace) {
     dielectricCount(shadow?10u:2u,1u);
     if(u.counts.w==0u)return false;

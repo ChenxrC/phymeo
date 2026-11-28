@@ -1,5 +1,7 @@
 # Phymeo 独立渲染引擎
 
+[原生水与玻璃光学基础](results/liquid-phase1/README.md)提供10秒功能验收样片、显式smooth介质接口、嵌套与吸收门槛，以及噪声、预算和传感器语义限制。
+
 [渲染快速入门（中文）](docs/quickstart-zh.md)提供启动命令、后台仿真接入、相机查看和模型下载后的行走示例。
 
 [打开引擎架构图](architecture.html) · [画质目标与 R0–R4 路线图](../docs/rendering/roadmap.html)

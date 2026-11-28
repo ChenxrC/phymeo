@@ -6,7 +6,7 @@ G1 在 `b018b32b` 接通资产声明、场景引用、位姿和相机曝光。G2
 
 G3／R0 已在 RTX 4060 Laptop 上通过。自研 Vulkan 光栅及 SAPIEN 光栅输出 RGB、深度、实例 ID 和掩码，SAPIEN 路径追踪输出参考 RGB。首版已验收 Panda 姿态与回放画质、训练相机、多世界和源码外安装。详见[标定桌实拍与复现](../results/g3/README.md)和[首版验收记录](09-acceptance.md)。
 
-液体渲染按 [16项能力进度表](liquid-rendering-capabilities.csv) 和 [分阶段Agent实施与验收](liquid-rendering-implementation.md) 推进。每个实施单元验收并提交后更新进度、证据及Demo地址。
+液体渲染按 [16项能力进度表](liquid-rendering-capabilities.csv) 和 [分阶段Agent实施与验收](liquid-rendering-implementation.md) 推进。每个实施单元验收并提交后更新进度、证据及Demo地址。首批原生光滑水/玻璃的支持范围、测试与样片见[阶段1验收](../results/liquid-phase1/README.md)。
 
 ## 给模块负责人的七张任务单
 

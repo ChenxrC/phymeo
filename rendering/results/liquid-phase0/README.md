@@ -1,5 +1,7 @@
 # 液体渲染阶段0：原生 HDR 与介质基础
 
+本页记录阶段0的历史交付。后续原生透射、嵌套和吸收及最新支持范围见[阶段1验收](../liquid-phase1/README.md)。
+
 本批在 codex/rendering 上完成三项基础交付：单帧曝光前 GPU 浮点输出、介质材质合同及 glTF 系数映射、介质边界几何检查。尚未开放原生水透射、完整透明深度/实例语义、薄膜、焦散或流体运动。完整实施范围及当前进度见 [16项能力CSV](../../plans/liquid-rendering-capabilities.csv) 和 [Agent实施计划](../../plans/liquid-rendering-implementation.md)。
 
 ## 交付与提交

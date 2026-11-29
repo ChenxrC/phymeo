@@ -126,3 +126,5 @@ root独立native CPU408项中286执行通过、122条件跳过。最终same-bina
 下一子单元改为version2 raw L0 normal/roughness，resolved cell保原continuous bilinear point；unresolved cell在原camera stratum中心积分joint base/N/r完整BRDF。K16默认候选、K4/K64显式诊断；固定选点K16最坏4.483%尚不能承诺门槛，K64更稳但需GPU成本验证。所有节点复用原几何和light/shadow查询，保留实际MIS proposal/PDF，不增加ray预算；不能在已jitter hit上再次box导致double-box核。粗糙微分采用同uniform的binary64连续world映射，普通环境mip与材料GGX预滤另行接线。质量门槛、ROI、seed、原采样预算均不降低。
 
 623bb2de3562d9d560f930ebf19339ecc6267b11已交付field-v2 CPU资源（2文件），保留v1函数与语义。新L0保raw线性N/r，normal在bilinear后normalize；coarse r^4在bilinear patch knots切分后Gauss3×3积分（每轴degree4），raw normal粗级只作area summary、不宣称unit-normal均值/方差。root独立24项纹理测试全部通过，含periodic ramp E[r^4]=1/5、midpoint r=1/2、tinycell解析、NPOT守恒与repeat guard。尚未由此推断原生联合路径或正式画质通过。
+
+2cd87194c1f31b144ed1169597d1ae67d90c4ae2对无roughness贴图的恒r=1省去重复patch积分，复用不可变原级别；同257×193输入九级RGBA逐字节相同，准备实测2.821s→0.289s（9.76倍），24项纹理回归通过。证据field-resource-cpu-cost-v2.json；这仅减少CPU预备成本，不宣称画质或GPU速度改善。

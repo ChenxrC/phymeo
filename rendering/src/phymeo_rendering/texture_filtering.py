@@ -266,6 +266,11 @@ def field_color_mips(color: TextureData | None, roughness: TextureData | None = 
     must still evaluate the joint original colour/normal/roughness field.
     """
     original = color_mips(color, roughness, channel=channel)
+    # With no authored roughness map the roughness channel is one in both
+    # schemas: raw r at L0 and E[r**4] at coarse levels. Reuse immutable
+    # levels instead of integrating the same constant on every patch.
+    if roughness is None:
+        return MipChain('linear_color_raw_roughness_field_v2', original.levels)
     first = original.levels[0]; base = _floats(first.rgba32f)
     for pixel in range(first.width*first.height):
         base[4*pixel+3] = roughness.rgb8[3*pixel+'rgb'.index(channel)]/255 if roughness is not None else 1.0

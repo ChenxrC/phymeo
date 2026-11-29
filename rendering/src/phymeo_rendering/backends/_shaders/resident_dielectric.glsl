@@ -42,12 +42,36 @@ layout(set=0,binding=17,std430) buffer DielectricStatus {
 #endif
  DielectricPrecisionHit shadowHits[1024]; } dielectricStatus;
 
+// Private invocation-local word10 aggregation is explicitly scoped by the
+// production entry point. Custom math/precision probe mains that do not begin
+// this scope retain the original global counter behavior automatically.
+uint dielectricLocalShadowQueries=0u;
+bool dielectricLocalShadowQueriesActive=false;
+void dielectricBeginShadowQueries() {
+    dielectricLocalShadowQueries=0u;
+    dielectricLocalShadowQueriesActive=true;
+}
 void dielectricCount(uint index,uint amount) {
+    if(index==10u&&dielectricLocalShadowQueriesActive) {
+        uint old=dielectricLocalShadowQueries;
+        dielectricLocalShadowQueries+=amount;
+        if(old>0xffffffffu-amount)atomicOr(dielectricStatus.words[0],32u);
+        return;
+    }
     // One bounded hardware atomic per event; no global CAS retry loop under
     // SIMT contention. Overflow CAN wrap the raw counter. Such attempted-draw
     // statistics are invalid: fatal32 makes the host reject publication and
     // poison the session before any Capture can expose the failed RGB result.
     uint old=atomicAdd(dielectricStatus.words[index],amount);
+    if(old>0xffffffffu-amount)atomicOr(dielectricStatus.words[0],32u);
+}
+void dielectricFlushShadowQueries() {
+    if(!dielectricLocalShadowQueriesActive)return;
+    dielectricLocalShadowQueriesActive=false;
+    uint amount=dielectricLocalShadowQueries;
+    dielectricLocalShadowQueries=0u;
+    if(amount==0u)return;
+    uint old=atomicAdd(dielectricStatus.words[10],amount);
     if(old>0xffffffffu-amount)atomicOr(dielectricStatus.words[0],32u);
 }
 void dielectricFail(uint flag) { atomicOr(dielectricStatus.words[0],flag); }

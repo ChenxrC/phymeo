@@ -197,7 +197,7 @@ void main(){
 #ifdef PR_RESIDENT_FOOTPRINT_FULL
 if(PR_FOOTPRINT_ABI!=PR_EXPECTED_FOOTPRINT_ABI||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
 #endif
-if(PR_DIELECTRIC_ABI!=PR_EXPECTED_DIELECTRIC_ABI||dielectric.limits.x!=1u)dielectricFail(8u);vec3 color=residentDielectricCameraRadiance();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
+if(PR_DIELECTRIC_ABI!=PR_EXPECTED_DIELECTRIC_ABI||dielectric.limits.x!=1u)dielectricFail(8u);dielectricBeginShadowQueries();vec3 color=residentDielectricCameraRadiance();dielectricFlushShadowQueries();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
 #else
 void main() {
     forwardDepth = -(u.view*vec4(worldPosition, 1.0)).z;
@@ -214,7 +214,9 @@ void main() {
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
     if(PR_DIELECTRIC_GUIDES_ABI!=PR_EXPECTED_GUIDES_ABI)dielectricFail(8u);
     if(PR_DIELECTRIC_ADAPTIVE_ABI!=1u)dielectricFail(8u);
+    dielectricBeginShadowQueries();
     rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u&&(dielectric.control.w&512u)==0u?residentDielectricRadiance():vec3(0.0),1.0);
+    dielectricFlushShadowQueries();
     return;
 #endif
     vec3 color = vec3(0.0);

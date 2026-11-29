@@ -64,3 +64,10 @@ Agent不自行stage/commit；保留现有3个无关untracked。HDR接入material
 - 足迹按相机stratum双向ray differentials，经实际所选R/T及同随机微面元传播，再投影终点UV。C16每样本对应1/4px cell，不再按8批累积缩小。环境新增普通像素足迹mip，保留原GGX材质预滤语义，不混用或重复加宽roughness。
 - 粗糙采样使用独立开区间随机量；原24bit+.5生成式的F32上端点可round到1，rough路径需新的安全开区间量及端点测试，r0旧随机流不改。null不重采、不改栈，f*cos/pdf含radiance eta²只应用一次；null类别、AOV统计/权重及新语义由独立ABI/metadata声明，不伪装物理吸收。
 - 当前尚无GPU画质验收或新demo。geometry先冻结协议，root确认后交HDR设备队列；本批按新owner/seed实际记录冷初始化，不擅增seed setter或pipeline cache范围。
+
+## B3A首次CPU交付与协议冻结
+
+- GPU前验收协议已由root逐项审阅：quality_b3a/protocol-v1.json，SHA256 19339789d43f64cfec6aa7bc5ba2c0cea27ffe4d3a3cd8aeedda2a616481cf1c；approval receipt单独保存。7个静态case、224个独立owner/8064批和两路4800批影片按实际执行记账，不隐藏冷初始化成本。冻结不等于已执行GPU验收。
+- 语义mip/NPOT逐级repeat atlas（fdb684c640cb2ccd2b865d7c2c48f425ac4e4482）root独立执行7项CPU测试通过；相机/镜面/平行板射线微分（d6a8aa632f5c03701d51a50fccf51022f47ee028）另7项通过。
+- GGX CPU参考及独立NDF/球面积分/Monte Carlo（0cbbe6d1cc625124bf9dce8ae1b74f9f104dc9d3）root独立执行15项通过。GPU着色器仍在集成，近匹配IOR下F32量化导致的方向PDF误差另行量化，不能由CPU通过推断GPU支持。
+- 初次CPU复核记录：quality_b3a/root-cpu-unit-audit.json。当前29项为CPU结果；原生ABI/路径、设备回归、画质门槛和300帧影片均未标完成。

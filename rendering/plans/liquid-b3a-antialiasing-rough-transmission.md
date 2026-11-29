@@ -310,3 +310,13 @@ C6 a8全尺寸单批成本诊断完成：off/on各1capture，raw与raw_guides完
 8378868fcd0c26957da1ccefb2e32779170efd00仅在JVP第一次实际guard endpoint缓存固定frame/r/IOR/u检查布尔，保所有wo校验、四guard、原primal公式、reason/计数；公开latent helper仍原SHA。root7host通过，a9冻结529输入/187产品(bundle49321f3e…4ce3a)，23动态GPU case的6latent+18JVP双精度字段共552对raw64与全部flags逐位等旧实现，13valid/10invalid覆盖，单owner关闭allocfree/device/host/live0、Vulkan0/0。原23fixture/所有原始RGBA32F先保留再断言；部署仅保4实际bootstrap+新probe，原wrapper/fixture/decoder/判定不变。root-c7-raw64-equivalence-audit.json独立重解23552B原始结果，核新旧不同JVP源与当前helper SHA，529/187后验一致。GPU gate只证明有限设备上的等价，不作完整画质或加速声明。
 
 当前native CPU discovery482：334执行通过/148条件skip，真实GPU合同独立队列必跑；C7 fresh exact23已启动，之后必要81/调度7/独立物理、完整8批预检与静态/运动/影片仍待完成。冻结v1 auditor的storage-proof是可选历史例外；fresh同源最终不传旧--storage-proof，STORAGE_CHANGES空并继续严格当前源/产品hash，无需放宽或改旧审计器。
+
+## 可选初始化缓存候选（先隔离评估）
+
+C6单帧实测setup off83s/on287s，C7 fresh23还观察到多owner期间持续高CPU准备。源码所有vkCreateGraphicsPipelines当前传VK_NULL_HANDLE，不能从这些观察直接断言所有耗时归因。按Khronos规范/官方pipeline-cache sample，先隔离评估VkPipelineCache的数据复用；不更改shader/像素采样/质量协议，当前C7回归继续，未经收益与等价门槛不接入正式采集。
+
+最小候选采用NativeBackend(pipeline_cache=False)显式opt-in和专用cached-create/query/cached-destroy可选ABI；不请求时旧调用路径不变，旧DLL请求在device前拒绝。每owner仍全新VkDevice/Context/私有VkPipelineCache并关闭全部GPU资源；仅base+camera重图形创建使用该cache。一个loaded native DLL镜像保留单key最多64MiB应用CPU blob（明确不是跨复制DLL的进程总cap，也不包括driver/JIT内部内存）；key包含vendor/device/pipelineCacheUUID/driver。无磁盘缓存、无Context/帧/mean/RNG复用。seed加载字节只证明传入数据，不等价cache hit。VK_INCOMPLETE、超界、DEVICE_LOST不发布残缺blob，cache失败保原错误和完整GPU关闭证据。
+
+先在artifact克隆中实现/编译，不修改冻结repo；186SPV与C7逐bytes相同。GPU小图用原full-normal shader族做空cache及2个带seed的新owner：全部HDR/mean/GUIDE/display/sensors/有效最终计数逐bytes，关闭资源/Vulkan0；暖owner图形创建API平均墙时≤首次空cache50%才纳入。必须区分创建API时间与整个setup，不将初始数据量或调用数当渲染FPS。接受后才复制已核同bytes源码到codex/rendering、冻结新DLL并fresh81/7及完整正式验收。当前只有只读设计，无缓存实现/命中/提速通过声明。
+
+参考：https://docs.vulkan.org/spec/latest/chapters/pipelines.html 及 https://docs.vulkan.org/samples/latest/samples/performance/pipeline_cache/README.html 。

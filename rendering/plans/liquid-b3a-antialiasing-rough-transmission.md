@@ -302,3 +302,11 @@ off8批capture38.0811s、GPU sum37.2404s、max chunk0.1555s；on8批capture455.3
 旧sc6首轮1pass后新fixture方向未归一化，在第二测试GPU创建前被DirectionalLight合同拒绝，未改断言/生产数学；原失败原件保留，新增CPU真构造后fresh candidate2完整重跑。root-word10-small-gpu-audit.json核当前222源及187产品后验一致。a8另冻结274输入供全尺寸单批成本诊断，不冒充off/on各8批或正式画质；完整四数组/最终产品81及影片仍待验收。
 
 C6 a8全尺寸单批成本诊断完成：off/on各1capture，raw与raw_guides完整C-order bytes及所有有效最终整数/峰值逐项等C5；2owner关闭资源/Vulkan0，root独立核274输入/187运行文件后验。off capture5.1848s/GPU4.7833s/setup83.4399s；on56.8679s/GPU56.3218s/setup287.5358s。独立单次非稳定时钟benchmark，不宣称统计聚合显著加速；on相对C5约57s仍未见明显提升，继续审重复检查，不能把原子调用减少换算成FPS。该记录非完整8批mean或影片验收；root-word10-frame0-diag1-audit.json保留full_eight_batch_pass=null。
+
+## 标准存储与不变校验复用单元完成
+
+6fdf4405f67bfd621aba4d51045cf03824514cfd（标准NPZ/CAS）root16CPU通过；62ecc2bdbed22b44344b89da83086ebf2940a4f9（事务gzip stream与main显式finally close）root56CPU全部通过。默认legacy DEFLATE/原布局/独立members逐bytes不变，新B3 main默认标准LZMA/F、共享对象root显式且整体cap768MiB；原21个非main capture函数/非main模块AST及IO类外AST不变。16真实ledger原149018B，独立members58836B→stream8874B，解码逐bytes/CRC/EOF相同。真实off标准LZMA-F包30923680B逐包SHA等原内存benchmark，不以此推定所有后续包大小或总预算已过；BZIP2与专用shuffle均实测无足够优势，不新增reader。
+
+8378868fcd0c26957da1ccefb2e32779170efd00仅在JVP第一次实际guard endpoint缓存固定frame/r/IOR/u检查布尔，保所有wo校验、四guard、原primal公式、reason/计数；公开latent helper仍原SHA。root7host通过，a9冻结529输入/187产品(bundle49321f3e…4ce3a)，23动态GPU case的6latent+18JVP双精度字段共552对raw64与全部flags逐位等旧实现，13valid/10invalid覆盖，单owner关闭allocfree/device/host/live0、Vulkan0/0。原23fixture/所有原始RGBA32F先保留再断言；部署仅保4实际bootstrap+新probe，原wrapper/fixture/decoder/判定不变。root-c7-raw64-equivalence-audit.json独立重解23552B原始结果，核新旧不同JVP源与当前helper SHA，529/187后验一致。GPU gate只证明有限设备上的等价，不作完整画质或加速声明。
+
+当前native CPU discovery482：334执行通过/148条件skip，真实GPU合同独立队列必跑；C7 fresh exact23已启动，之后必要81/调度7/独立物理、完整8批预检与静态/运动/影片仍待完成。冻结v1 auditor的storage-proof是可选历史例外；fresh同源最终不传旧--storage-proof，STORAGE_CHANGES空并继续严格当前源/产品hash，无需放宽或改旧审计器。

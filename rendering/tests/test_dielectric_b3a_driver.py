@@ -15,7 +15,7 @@ except ImportError:
     np=None
 sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
 if np is not None:
-    from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet
+    from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet,summarize_footprint,merge_footprint
     from analyze_dielectric_b3a import compare_roi,analyze_motion
     from test_dielectric_b3a import minimal_protocol
     from _dielectric_b3a_accel import verify_accelerator
@@ -43,6 +43,18 @@ def buffers(frame,camera,*,null=.25,history=1,accumulated=True):
         accumulated=accumulated,batches=history if accumulated else 1,clean_aux=False,noisy=True,camera_samples_per_batch=16,
         fresnel_samples_per_camera=8,nominal_fresnel_paths_per_pixel=128*(history if accumulated else 1))
     return rgb,guides,packed
+
+
+def footprint_info(*,lod=2.5,work=3):
+    import struct
+    fields=('rough_interfaces','rough_latent_evaluations','rough_fallbacks','field_k4','field_k16','field_k64',
+            'field_full_period','environment_calls','environment_taps','environment_fallbacks','rough_jvp_evaluations')
+    bits=struct.unpack('<I',struct.pack('<f',lod))[0] if lod is not None else None
+    counts=dict.fromkeys(fields,work)
+    if lod is None:counts['environment_calls']=0;counts['environment_taps']=0;counts['environment_fallbacks']=0
+    return dict(footprint_abi_version=1,supported=1,enabled=1,valid=1,counters_valid=True,status_layout_abi=5,
+        fatal_flags=0,counter_overflow=False,field_samples=16,max_anisotropy=8,derivative_method='CPU contract fixture',
+        counts=counts,max_environment_lod=lod,max_environment_lod_bits=bits,counts_units={'environment_taps':'texture fetches'})
 
 
 @unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
@@ -140,7 +152,9 @@ class B3ADriverTests(unittest.TestCase):
         owner.capture.side_effect=capture
         owner.diagnostics.side_effect=lambda:{'device':dict(validation_errors=0,validation_warnings=0,resident_dielectric_info=dict(
             fatal_flags=0,paths=4,ray_queries=5,shadow_queries=6,boundary_events=1,shadow_boundary_events=2,event_limit_terminations=0,
-            shadow_event_limit_terminations=0,normal_fallbacks=0,reflections=1,transmissions=2,tir=0))}
+            shadow_event_limit_terminations=0,normal_fallbacks=0,reflections=1,transmissions=2,tir=0),
+            resident_footprint_info=footprint_info(work=3),
+            resident_environment_footprint_info=dict(pixel_environment_abi_version=1,supported=1,loaded=1,image_upload_bytes=128,upload_calls=3))}
         owner.read_linear_batch.side_effect=lambda:buffers(frame,camera,history=history[0],accumulated=False)[0]
         owner.read_linear_mean.side_effect=lambda:buffers(frame,camera,history=history[0],accumulated=True)[0]
         owner.read_denoising_guides.side_effect=lambda accumulated:buffers(frame,camera,history=history[0],accumulated=accumulated)[1]
@@ -152,9 +166,73 @@ class B3ADriverTests(unittest.TestCase):
             self.assertFalse(result['aggregate_main_precision']['complete_coverage'])
             self.assertIsNone(result['aggregate_main_precision']['counts']['queries'])
             self.assertEqual(len((Path(root)/'batches.jsonl').read_text().splitlines()),2)
+            self.assertEqual(result['aggregate_footprint']['counts']['environment_taps'],6)
+            self.assertTrue(result['aggregate_footprint']['complete_coverage'])
+            self.assertEqual(result['aggregate_footprint']['max_environment_lod'],2.5)
+            receipts=[json.loads(row) for row in (Path(root)/'batches.jsonl').read_text().splitlines()]
+            self.assertEqual(receipts[0]['footprint'],footprint_info(work=3))
+            self.assertEqual(receipts[1]['pixel_environment_resource']['upload_calls'],3)
+            self.assertNotIn('upload_calls',result['aggregate_footprint']['counts'])
         unknown=summarize_main_precision([None]);merged=merge_precision([unknown,unknown])
         self.assertEqual(merged['accepted_draws'],2);self.assertFalse(merged['complete_coverage'])
         self.assertIsNone(merged['counts']['triangle_tests'])
+
+    def test_footprint_counts_require_complete_valid_current_abi_and_lod_is_max(self):
+        first=footprint_info(lod=1.25,work=3);second=footprint_info(lod=3.5,work=7)
+        wrong_counts=dict(first,counts=dict(first['counts'],field_k16=None))
+        draws=[first,second,None,dict(first,valid=0,counts=dict.fromkeys(first['counts'],999)),
+            dict(first,footprint_abi_version=2),dict(first,status_layout_abi=4),wrong_counts,
+            dict(first,enabled=0),dict(first,counters_valid=False),dict(first,counter_overflow=True)]
+        summary=summarize_footprint(draws)
+        self.assertEqual(summary['accepted_draws'],10);self.assertEqual(summary['counted_draws'],2)
+        self.assertEqual(summary['unavailable_or_invalid_draws'],8);self.assertFalse(summary['complete_coverage'])
+        self.assertTrue(all(value==10 for value in summary['counts'].values()))
+        self.assertEqual(summary['max_environment_lod'],3.5)
+        self.assertEqual(summary['max_environment_lod_bits'],second['max_environment_lod_bits'])
+        self.assertNotEqual(summary['max_environment_lod_bits'],first['max_environment_lod_bits']+second['max_environment_lod_bits'])
+        self.assertFalse(summary['max_environment_lod_coverage']['complete_coverage'])
+        self.assertIsNone(summarize_footprint([None])['counts']['environment_taps'])
+        self.assertIsNone(summarize_footprint([None])['max_environment_lod'])
+        self.assertNotIn('image_upload_bytes',summary['counts'])
+        self.assertEqual(summary['counts_units_observations'],[first['counts_units']])
+
+    def test_footprint_merge_preserves_zero_calls_unknown_lod_and_bit_decode(self):
+        first=summarize_footprint([footprint_info(lod=1.25,work=2)])
+        second=summarize_footprint([footprint_info(lod=4.,work=5),footprint_info(lod=None,work=1)])
+        merged=merge_footprint([first,second])
+        self.assertEqual(merged['counts']['rough_interfaces'],8)
+        self.assertEqual(merged['counts']['environment_calls'],7)
+        self.assertTrue(merged['complete_coverage']);self.assertEqual(merged['accepted_draws'],3)
+        self.assertEqual(merged['max_environment_lod'],4.)
+        self.assertEqual(merged['max_environment_lod_bits'],footprint_info(lod=4.)['max_environment_lod_bits'])
+        self.assertEqual(merged['max_environment_lod_coverage']['valid_draws_without_environment_calls'],1)
+        self.assertTrue(merged['max_environment_lod_coverage']['complete_coverage'])
+        no_environment=summarize_footprint([footprint_info(lod=None)])
+        self.assertIsNone(no_environment['max_environment_lod']);self.assertIsNone(no_environment['max_environment_lod_bits'])
+        malformed=summarize_footprint([dict(footprint_info(lod=4.),max_environment_lod=2.)])
+        self.assertTrue(malformed['complete_coverage'])  # operation counts remain valid
+        self.assertFalse(malformed['max_environment_lod_coverage']['complete_coverage'])
+        self.assertIsNone(malformed['max_environment_lod'])
+        mixed=merge_footprint([merged,summarize_footprint([None])])
+        self.assertFalse(mixed['complete_coverage']);self.assertEqual(mixed['counts']['environment_calls'],7)
+        self.assertEqual(mixed['max_environment_lod'],4.)
+
+    def test_footprint_overflow_rejects_before_readback_and_preserves_failure(self):
+        frame,camera=state();owner=Mock();owner.capture.return_value=SimpleNamespace(planes=(SimpleNamespace(data=b'CPU mock'),))
+        footprint=dict(footprint_info(work=999),counter_overflow=True,counters_valid=False,fatal_flags=32)
+        owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,
+            resident_dielectric_info=dict(fatal_flags=0),resident_footprint_info=footprint)}
+        owner.read_linear_mean.side_effect=RuntimeError('old mean invalidated')
+        with TemporaryDirectory() as root:
+            with self.assertRaises(RuntimeError):capture_batches(owner,frame,camera,8,CompactStore(root,reserve_bytes=0),'cpu-footprint-overflow')
+            failure=json.loads((Path(root)/'failures.jsonl').read_text())
+            self.assertEqual(failure['failure_stage'],'footprint_status_guard')
+            self.assertTrue(failure['native_capture_returned']);self.assertFalse(failure['counters_valid'])
+            self.assertTrue(failure['device']['resident_footprint_info']['counter_overflow'])
+            self.assertEqual(failure['device']['resident_footprint_info']['counts']['rough_interfaces'],999)
+            self.assertFalse(failure['rgb_published']);self.assertFalse(failure['old_mean_readable_after_rejection'])
+            self.assertFalse((Path(root)/'batches.jsonl').exists())
+            self.assertEqual(owner.capture.call_count,1);owner.read_linear_batch.assert_not_called()
 
     def test_microfacet_model_null_cost_is_distinct_from_fatal_and_unknown(self):
         good=dict(microfacet_abi_version=1,supported=1,enabled=1,valid=1,rough_events=20,null_events=3,numerical_failure=0,status_layout_abi=4)

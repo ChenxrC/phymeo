@@ -95,6 +95,72 @@ def summarize_microfacet(accepted_draws):
         cost_scope='rough_events are actual nonzero-r interface samples; null_events are supported model zero-contribution terminals, not absorption or numerical errors, and neither is a hardware ray-query cost')
 
 
+_FOOTPRINT_COUNTS=('rough_interfaces','rough_latent_evaluations','rough_fallbacks',
+    'field_k4','field_k16','field_k64','field_full_period','environment_calls',
+    'environment_taps','environment_fallbacks','rough_jvp_evaluations')
+
+
+def checked_footprint_status(info):
+    """Never accept a footprint overflow merely because an old global getter is clean."""
+    if isinstance(info,dict) and (info.get('counter_overflow') is True
+            or isinstance(info.get('fatal_flags'),int) and info['fatal_flags']!=0):
+        raise RuntimeError('native footprint fatal/overflow rejects this draw and all its counters')
+
+
+def _decoded_footprint_lod(value,bits):
+    import math
+    import struct
+    if type(bits) is not int or not 0<=bits<=0x7f7fffff or type(value) not in (int,float):return None
+    decoded=struct.unpack('<f',struct.pack('<I',bits))[0]
+    if not math.isfinite(value) or value!=decoded:return None
+    return decoded,bits
+
+
+def _unique_observations(items):
+    return [json.loads(text) for text in sorted({json.dumps(item,sort_keys=True) for item in items})]
+
+
+def summarize_footprint(accepted_draws):
+    """Sum only complete valid last-draw work; maximum LOD is not an operation count."""
+    valid=[item for item in accepted_draws if isinstance(item,dict) and type(item.get('footprint_abi_version')) is int and item['footprint_abi_version']==1
+        and type(item.get('status_layout_abi')) is int and item['status_layout_abi']==5
+        and all(type(item.get(key)) in (int,bool) and item[key]==1 for key in ('supported','enabled','valid'))
+        and item.get('counters_valid') is True and item.get('fatal_flags')==0 and item.get('counter_overflow') is False
+        and isinstance(item.get('counts'),dict) and all(type(item['counts'].get(key)) is int
+            and 0<=item['counts'][key]<=0xffffffffffffffff for key in _FOOTPRINT_COUNTS)]
+    environment=[item for item in valid if item['counts']['environment_calls']>0]
+    lods=[value for item in environment if (value:=_decoded_footprint_lod(item.get('max_environment_lod'),item.get('max_environment_lod_bits'))) is not None]
+    maximum=max(lods,key=lambda value:value[0]) if lods else (None,None)
+    return dict(accepted_draws=len(accepted_draws),counted_draws=len(valid),unavailable_or_invalid_draws=len(accepted_draws)-len(valid),
+        complete_coverage=bool(accepted_draws) and len(valid)==len(accepted_draws),
+        counts={key:sum(item['counts'][key] for item in valid) if valid else None for key in _FOOTPRINT_COUNTS},budgets=[],
+        counts_units_observations=_unique_observations(item.get('counts_units') for item in valid),
+        configurations=_unique_observations({key:item.get(key) for key in ('status_layout_abi','field_samples','max_anisotropy','derivative_method')} for item in valid),
+        max_environment_lod=maximum[0],max_environment_lod_bits=maximum[1],
+        max_environment_lod_coverage=dict(accepted_draws=len(accepted_draws),counted_draws=len(lods),
+            valid_draws_without_environment_calls=len(valid)-len(environment),
+            unavailable_or_invalid_draws=len(accepted_draws)-len(valid)+len(environment)-len(lods),
+            complete_coverage=bool(accepted_draws) and len(valid)==len(accepted_draws) and len(lods)==len(environment),
+            scope='maximum over valid accepted draws with environment_calls>0, decoded from matching IEEE754 nonnegative finite float32 bits; zero calls has no LOD, not LOD0'),
+        scope='ABI1/layout5 supported enabled valid counters_valid accepted RGB last-draw work only; failed-draw counters excluded; missing/disabled/invalid is unknown, not zero',
+        cost_scope='field/rough helper/terminal/environment-sampler/texture-fetch operations are separate from hardware ray_queries and software precision nodes/triangles; field_full_period is a field_k64 subset, not additional nodes; resource upload bytes/calls are cold cumulative snapshots and are never summed per draw')
+
+
+def merge_footprint(summaries):
+    """Merge exposure costs while retaining a maximum and its independent coverage."""
+    result=merge_precision(summaries)
+    lods=[value for item in summaries if (value:=_decoded_footprint_lod(item.get('max_environment_lod'),item.get('max_environment_lod_bits'))) is not None]
+    maximum=max(lods,key=lambda value:value[0]) if lods else (None,None)
+    coverage=[item['max_environment_lod_coverage'] for item in summaries]
+    result.update(max_environment_lod=maximum[0],max_environment_lod_bits=maximum[1],
+        counts_units_observations=_unique_observations(unit for item in summaries for unit in item['counts_units_observations']),
+        configurations=_unique_observations(config for item in summaries for config in item['configurations']))
+    result['max_environment_lod_coverage']={key:sum(item[key] for item in coverage) for key in
+        ('accepted_draws','counted_draws','valid_draws_without_environment_calls','unavailable_or_invalid_draws')}
+    result['max_environment_lod_coverage'].update(complete_coverage=all(item['complete_coverage'] for item in coverage),scope=coverage[0]['scope'])
+    return result
+
+
 def paired_b3_readback(rgb,guides,frame,camera,*,history_batches,accumulated):
     """ABI2 null has its own coverage; never reinterpret it as absorption."""
     if guides.get('guides_abi_version')!=2:
@@ -176,24 +242,27 @@ def record_rejection(owner,frame,camera,store,tag,index,error,*,returned,stage):
 
 
 def capture_batches(owner,frame,camera,n,store,tag,*,reference=False):
-    first=None;half=None;draws=[];main_draws=[];microfacet_draws=[];optical=[];elapsed=0.;readback_seconds=0.
+    first=None;half=None;draws=[];main_draws=[];microfacet_draws=[];footprint_draws=[];optical=[];elapsed=0.;readback_seconds=0.
     signature=state_digest(frame,camera)
     for index in range(n):
-        store.check(1024*1024);start=time.perf_counter();returned=False
+        store.check(1024*1024);start=time.perf_counter();returned=False;stage='native_capture'
         try:
             capture=owner.capture(frame,CaptureRequest(camera,RenderPath.RASTER,(Channel.RGB,)));returned=True
-            capture_duration=time.perf_counter()-start
+            capture_duration=time.perf_counter()-start;stage='status_guard'
             checked_status(owner)
-            device=device_evidence(owner)
+            device=device_evidence(owner);stage='footprint_status_guard'
+            checked_footprint_status(device.get('resident_footprint_info'))
         except BaseException as error:
-            record_rejection(owner,frame,camera,store,tag,index,error,returned=returned,stage='status_guard' if returned else 'native_capture');raise
+            record_rejection(owner,frame,camera,store,tag,index,error,returned=returned,stage=stage);raise
         guard_duration=time.perf_counter()-start-capture_duration;elapsed+=capture_duration
         status=device['resident_dielectric_info'];optical.append(status)
         shadow=device.get('resident_dielectric_shadow_precision_info');draws.append(shadow)
         main=device.get('resident_dielectric_main_precision_info');main_draws.append(main)
         microfacet=device.get('resident_dielectric_microfacet_info');microfacet_draws.append(microfacet)
+        footprint=device.get('resident_footprint_info');footprint_draws.append(footprint)
         row=dict(tag=tag,batch_index=index,state_sha256=signature,frame_key=asdict(frame.key),time_s=frame.time_s,
             capture_seconds=capture_duration,accepted_status_guard_seconds=guard_duration,optical=status,shadow_precision=shadow,main_precision=main,microfacet=microfacet,
+            footprint=footprint,pixel_environment_resource=device.get('resident_environment_footprint_info'),
             display_sha256=hashlib.sha256(capture.planes[0].data).hexdigest(),validation_errors=device['validation_errors'],validation_warnings=device['validation_warnings'])
         if index==0 or reference and index+1==n//2 or index+1==n:
             read_start=time.perf_counter();accumulated=index!=0
@@ -217,7 +286,7 @@ def capture_batches(owner,frame,camera,n,store,tag,*,reference=False):
         state_sha256=signature,device=device,actual_subcaptures=n,capture_seconds=elapsed,readback_seconds=readback_seconds,
         capture_time_scope='wall time of owner.capture calls; public capture includes native display/readback, not pure GPU timing; separate status/explicit HDR-guide reads and encoding',aggregate_optical=totals,
         aggregate_shadow_precision=summarize_shadow_precision(draws),aggregate_main_precision=summarize_main_precision(main_draws),
-        aggregate_microfacet=summarize_microfacet(microfacet_draws))
+        aggregate_microfacet=summarize_microfacet(microfacet_draws),aggregate_footprint=summarize_footprint(footprint_draws))
 
 
 def checked_owner_close(owner,store,tag):
@@ -328,6 +397,7 @@ def film_capture(args,p,store,*,short=False):
             aggregate_shadow_precision=merge_precision([r['aggregate_shadow_precision'] for r in rows]),
             aggregate_main_precision=merge_precision([r['aggregate_main_precision'] for r in rows]),
             aggregate_microfacet=merge_precision([r['aggregate_microfacet'] for r in rows]),
+            aggregate_footprint=merge_footprint([r['aggregate_footprint'] for r in rows]),
             aggregate_optical={key:sum(r['aggregate_optical'][key] for r in rows) if all(r['aggregate_optical'][key] is not None for r in rows) else None for key in rows[0]['aggregate_optical']},
             inputs=input_identity(scene,studio),
             source='B3 controlled real UV/normal/roughness material scene on original B2 timestamps; native RGB, no postfilter/denoise',

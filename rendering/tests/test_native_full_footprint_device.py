@@ -42,7 +42,9 @@ class NativeFullFootprintDevice(unittest.TestCase):
         owner=self.open(helper,scene,StudioLighting(environment_map=env,panel_strength=0))
         owner.capture(frame,CaptureRequest(camera,RenderPath.RASTER,(Channel.RGB,)))
         d=owner.diagnostics()['device'];f=d['resident_footprint_info'];p=d['resident_environment_footprint_info']
-        self.assertEqual((p['loaded'],p['side'],p['mip_levels'],p['max_anisotropy']),(1,32,6,8))
+        self.assertEqual((p['loaded'],p['max_anisotropy']),(1,8))
+        if p.get('panorama_abi_version')==1:self.assertEqual((p['width'],p['height'],p['mip_levels']),(8,4,4))
+        else:self.assertEqual((p['side'],p['mip_levels']),(32,6))
         self.assertEqual(f['field_samples'],64);self.assertGreater(f['counts']['field_k64'],0)
         self.assertEqual(d['resident_filtering_info']['enabled'],0)
         self.assertEqual(owner.read_linear_mean()['batches'],1)

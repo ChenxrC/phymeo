@@ -151,7 +151,7 @@ struct Context {
     PrResidentReadbackInfo readback_info{};
     PrResidentTextureInfo texture_info{};
     PrResidentFilteringInfo filtering_info{};uint32_t filtering_field_samples=0;
-    PrResidentFootprintInfo footprint_info{};PrResidentEnvironmentFootprintInfo pixel_environment_info{};uint32_t footprint_counts[12]{};
+    PrResidentFootprintInfo footprint_info{};PrResidentEnvironmentFootprintInfo pixel_environment_info{};PrResidentPanoramaInfo panorama_info{};bool panorama_footprint=false;uint32_t footprint_counts[12]{};
     PrResidentMicrofacetInfo microfacet_info{};uint32_t dielectric_shader_abi=1,dielectric_guides_layout=1;
     PrResidentEnvironmentInfo environment_info{};
     uint32_t storage_buffer_limit{};
@@ -180,7 +180,7 @@ struct Context {
         ++live_contexts; telemetry.telemetry_abi_version=1; profile.profile_abi_version=1;
         readback_info.readback_abi_version=1; readback_info.memory_type_index=UINT32_MAX;
         texture_info.texture_abi_version=1;
-        filtering_info.filtering_abi_version=1;footprint_info.abi_version=1;pixel_environment_info.abi_version=1;
+        filtering_info.filtering_abi_version=1;footprint_info.abi_version=1;pixel_environment_info.abi_version=1;panorama_info.abi_version=1;
         microfacet_info.microfacet_abi_version=1;
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
@@ -369,11 +369,14 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
-        const bool full_rough=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,8);
-        const bool full_smooth=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,9);
+        const bool panorama_rough=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,10);
+        const bool panorama_smooth=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,11);
+        panorama_footprint=panorama_rough||panorama_smooth;
+        const bool full_rough=panorama_rough||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,8);
+        const bool full_smooth=panorama_smooth||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,9);
         const bool full_footprint=full_rough||full_smooth;
-        footprint_info.supported=resident&&full_footprint&&named_shader_marker(frag,frag_bytes,91,"PR_FOOTPRINT_ABI");
-        require(!full_footprint||footprint_info.supported,"full footprint shader requires marker91=1");
+        footprint_info.supported=resident&&full_footprint&&named_shader_marker(frag,frag_bytes,91,"PR_FOOTPRINT_ABI",4,panorama_footprint?2u:1u);
+        require(!full_footprint||footprint_info.supported,"full footprint shader requires matching pixel representation marker91");
         uint32_t derivative_method=named_shader_marker(frag,frag_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD",4,2)?2u:(named_shader_marker(frag,frag_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD")?1u:0u);
         require(!full_rough||derivative_method!=0,"rough footprint shader needs a declared differential method");
         footprint_info.flags=derivative_method<<24;
@@ -391,7 +394,7 @@ struct Context {
         const bool dielectric_layout3=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,3);
         const bool dielectric_layout2=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,2);
         dielectric_status_layout=full_footprint?5u:(dielectric_layout4?4u:(dielectric_layout3?3u:(dielectric_layout2?2u:1u)));
-        dielectric_shader_abi=full_rough?8u:(full_smooth?9u:(field_layout?7u:(rough_layout?6u:(footprint_layout?5u:dielectric_status_layout))));
+        dielectric_shader_abi=panorama_rough?10u:(panorama_smooth?11u:(full_rough?8u:(full_smooth?9u:(field_layout?7u:(rough_layout?6u:(footprint_layout?5u:dielectric_status_layout))))));
         dielectric_info.shader_compatible=resident&&(dielectric_layout4||dielectric_layout3||dielectric_layout2||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI"));
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
@@ -1698,6 +1701,14 @@ int pr_resident_set_filtered_maps(void* handle,const PrResidentFilteredMapConfig
     try{last_error.clear();require(handle&&config,"null filtered-map argument");
         resident_set_filtered_maps(*static_cast<Context*>(handle),*config,textures,mips,rgba,bytes,uv,uv_count,slots,instance_count);return 0;
     }catch(const std::exception& e){last_error=e.what();return -1;}catch(...){last_error="unknown filtered-map upload error";return -1;}
+}
+uint32_t pr_resident_panorama_abi_version(){return 1;}
+int pr_resident_panorama_info(void* handle,PrResidentPanoramaInfo* output){
+    if(!handle||!output)return -1;*output=static_cast<Context*>(handle)->panorama_info;return 0;
+}
+int pr_resident_set_panorama(void* handle,uint32_t w,uint32_t h,uint32_t levels,uint32_t aniso,float yaw,const float* rgba,size_t bytes){
+    try{require(handle,"null source panorama context");resident_set_panorama(*static_cast<Context*>(handle),w,h,levels,aniso,yaw,rgba,bytes);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
 }
 uint32_t pr_resident_footprint_abi_version(){return 1;}
 int pr_resident_set_footprint_options(void* handle,uint32_t samples,uint32_t aniso){

@@ -3,7 +3,7 @@
 #include "resident_environment_importance.inc"
 std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
     const PrResidentEnvironment& configuration,const void* rgba,size_t rgba_bytes,
-    VkFormat format,bool enabled,bool* importance_enabled=nullptr,bool allow_importance=true,uint32_t pixel_anisotropy=0) {
+    VkFormat format,bool enabled,bool* importance_enabled=nullptr,bool allow_importance=true,uint32_t pixel_anisotropy=0,const PrResidentPanoramaUniform* panorama=nullptr) {
     // Old/direct shaders keep the original byte-for-byte upload and have no
     // CDF preparation cost. Compute on cached HOST storage, never by
     // repeatedly reading potentially uncached Vulkan staging memory.
@@ -18,11 +18,12 @@ std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
         upload_rgba=private_rgba.data();
     }
     auto result=std::make_unique<ResidentEnvironment>(c);
-    const uint32_t side=configuration.side,levels=configuration.mip_levels;
+    const uint32_t side=configuration.side,levels=panorama?panorama->mip_levels:configuration.mip_levels;
+    const uint32_t width=panorama?panorama->width:side,height=panorama?panorama->height:side,layers=panorama?1u:6u;
     VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    image.flags=VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-    image.imageType=VK_IMAGE_TYPE_2D; image.format=format; image.extent={side,side,1};
-    image.mipLevels=levels; image.arrayLayers=6; image.samples=VK_SAMPLE_COUNT_1_BIT;
+    image.flags=panorama?0u:VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    image.imageType=VK_IMAGE_TYPE_2D; image.format=format; image.extent={width,height,1};
+    image.mipLevels=levels; image.arrayLayers=layers; image.samples=VK_SAMPLE_COUNT_1_BIT;
     image.tiling=VK_IMAGE_TILING_OPTIMAL; image.usage=VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     image.sharingMode=VK_SHARING_MODE_EXCLUSIVE; image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
     acquire(result->image.handle,"resident environment image",[&](auto* out){return vkCreateImage(c.device,&image,nullptr,out);});
@@ -34,13 +35,14 @@ std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
     c.account_allocation(result->image.allocation,allocate);
     check(vkBindImageMemory(c.device,result->image.handle,result->image.memory,0),"resident environment bind");
     VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    view.image=result->image.handle; view.viewType=VK_IMAGE_VIEW_TYPE_CUBE; view.format=format;
-    view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,6};
+    view.image=result->image.handle; view.viewType=panorama?VK_IMAGE_VIEW_TYPE_2D:VK_IMAGE_VIEW_TYPE_CUBE; view.format=format;
+    view.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,layers};
     acquire(result->image.view,"resident environment cube view",[&](auto* out){return vkCreateImageView(c.device,&view,nullptr,out);});
     VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     sampler.magFilter=sampler.minFilter=VK_FILTER_LINEAR;
     sampler.mipmapMode=VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    sampler.addressModeU=sampler.addressModeV=sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler.addressModeU=panorama?VK_SAMPLER_ADDRESS_MODE_REPEAT:VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler.addressModeV=sampler.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler.minLod=0; sampler.maxLod=static_cast<float>(levels-1);
     acquire(result->sampler,"resident environment sampler",[&](auto* out){return vkCreateSampler(c.device,&sampler,nullptr,out);});
     c.make_buffer(result->uniform,sizeof(PrResidentEnvironment),
@@ -48,6 +50,7 @@ std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
     PrResidentEnvironment uniform=configuration;
     uniform.reserved[0]=enabled ? 1u : 0u; // private GPU enabled word; caller must pass 0
     uniform.reserved[1]=pixel_anisotropy?pixel_anisotropy:(importance_active ? 1u : 0u); // config.w: usable cubemap CDF
+    if(panorama){uniform={};std::memcpy(&uniform,panorama,sizeof(*panorama));}
     FrameResources staging(c);
     const size_t total=rgba_bytes+sizeof(uniform);
     c.make_buffer(staging.vertices,total,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -75,11 +78,11 @@ std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
     std::vector<VkBufferImageCopy> copies(levels);
     size_t offset=0;
     for (uint32_t level=0;level<levels;++level) {
-        uint32_t dim=side>>level;
+        uint32_t w=std::max(1u,width>>level),h=std::max(1u,height>>level);
         copies[level].bufferOffset=offset;
-        copies[level].imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,level,0,6};
-        copies[level].imageExtent={dim,dim,1};
-        offset+=static_cast<size_t>(dim)*dim*6*(format==VK_FORMAT_R32G32B32A32_SFLOAT ? 16u : 4u);
+        copies[level].imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,level,0,layers};
+        copies[level].imageExtent={w,h,1};
+        offset+=static_cast<size_t>(w)*h*layers*(format==VK_FORMAT_R32G32B32A32_SFLOAT ? 16u : 4u);
     }
     require(offset==rgba_bytes,"internal environment upload layout mismatch");
     vkCmdCopyBufferToImage(staging.commands,staging.vertices.handle,result->image.handle,

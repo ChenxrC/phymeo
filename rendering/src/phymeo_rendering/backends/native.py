@@ -1002,12 +1002,15 @@ class NativeBackend:
     batch, camera/path and terminal-slot namespace, with equal weights. 'gauss'
     retains the deterministic diagnostic control. Neither advances ray RNG.
     Node placement restores the original stratum centre using its UV Jacobian.
-    Geometry, view and light visibility remain the shared actual hit values;
-    no K-fold visibility queries or distribution-moment radiance replacement.
+    Geometry and light visibility share the actual hit. Full transport jointly
+    reconstructs view direction at the same material nodes, without a second
+    angular box, K-fold visibility queries or moment-based radiance replacement.
     Guides average the same reconstruction nodes without throughput weighting
-    or renormalizing the mean normal. Unknown footprint geometry fails closed.
-    Stratified full transport has a dedicated ordinary environment mip cube;
-    it is independent of the material GGX-prefilter cube. Continuous same-u
+    or renormalizing the mean normal. Illegal geometry fails closed; unknown
+    derivatives use the explicit conservative filtering approximations below.
+    Stratified full transport retains source-HDR resolution in a dedicated
+    linear equirectangular image, repeat-U/clamp-V with original yaw once.
+    It is independent of the unchanged material GGX-prefilter cube. Continuous same-u
     fixed-Ng JVPs propagate rough-ray footprints with finite axis guards.
     Unstable branch/chart/critical footprints use explicit broadest-mip and
     full-period K64 field approximations, tracked separately from ray counts.
@@ -1035,8 +1038,9 @@ class NativeBackend:
     possible surrounding media admitted by the existing exterior-IOR contract
     are checked before native creation. In GGX mode dielectric_smooth_normals
     applies ONLY to r0; r>0 always uses Ng and does not claim a rough Ns energy
-    correction. Thin walls, partial transmission and surface tint remain unsupported. The initial GGX slice
-    explicitly rejects footprint/adaptive combinations pending their own gates.
+    correction. Thin walls, partial transmission and surface tint remain unsupported.
+    GGX supports stratified full footprints; adaptive and Gauss-footprint
+    combinations remain explicitly unsupported.
     Three independent open rough uniforms have no legacy Fresnel stratification.
     Invalid macro-hemisphere samples are zero-contribution model-null paths,
     retained in RGB/AOV denominators; no resampling. Numerical unsupported sets
@@ -1368,9 +1372,17 @@ class NativeBackend:
                     device.set_environment(environment)
                     environment_info = environment.diagnostics
                     if self.texture_filtering=='footprint' and self.texture_field_sampling=='stratified':
-                        from ..environment_footprint import pixel_environment_mips
-                        from ._native_footprint import set_pixel_environment
-                        environment_info=dict(environment_info,pixel_footprint=set_pixel_environment(device,pixel_environment_mips(public_environment),max_anisotropy=self.texture_max_anisotropy))
+                        if getattr(device,'_panorama_footprint_requested',False):
+                            from ..panorama_footprint import panorama_environment_mips
+                            from ._native_panorama import set_panorama
+                            pixel_info=set_panorama(device,panorama_environment_mips(self.studio.environment_map),max_anisotropy=self.texture_max_anisotropy)
+                        else:
+                            # Explicit private old-full variant retains its original
+                            # 6-face resource, never reinterprets it as a panorama.
+                            from ..environment_footprint import pixel_environment_mips
+                            from ._native_footprint import set_pixel_environment
+                            pixel_info=set_pixel_environment(device,pixel_environment_mips(public_environment),max_anisotropy=self.texture_max_anisotropy)
+                        environment_info=dict(environment_info,pixel_footprint=pixel_info)
                     studio_info['environment']['active_lighting'] = False
                     studio_info['environment']['replaced_by'] = 'directional environment map'
             normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
@@ -1439,7 +1451,7 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
-            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
+            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified','panorama_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

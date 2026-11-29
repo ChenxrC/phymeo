@@ -55,7 +55,7 @@ def configure_camera_quality(device,camera_samples,smooth_normals,*,force_fullsc
         prefix='resident_rayquery'+('_normal' if device._normal_maps_requested else '')
         feature=('_ggx' if getattr(device,'_microfacet_requested',False) else '')+('_footprint' if getattr(device,'_footprint_requested',False) else '')+('_field' if getattr(device,'_field_filtering_requested',False) else '')
         if getattr(device,'_field_filtering_requested',False) and getattr(device,'_field_sampling_requested','gauss')=='stratified':feature+='_stratified'
-        if getattr(device,'_full_footprint_requested',False):feature+='_full'
+        if getattr(device,'_full_footprint_requested',False):feature+='_full'+('_pano' if getattr(device,'_panorama_footprint_requested',False) else '')
         grid=f'_area{device._area_light_grid}' if device._area_light_grid!=2 else ''
         for stage,name in (('vert','resident_sky.vert.spv'),('frag',f'{prefix}_dielectric{feature}_camera{grid}.frag.spv')):
             path=device.shader_directory/name

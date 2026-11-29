@@ -455,9 +455,15 @@ void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vert
     state->environment=upload_environment_resource(c,default_environment,black_cube.data(),
         black_cube.size(),VK_FORMAT_R8G8B8A8_SRGB,false);
     if(c.footprint_info.supported){
-        state->pixel_environment=upload_environment_resource(c,default_environment,black_cube.data(),black_cube.size(),VK_FORMAT_R8G8B8A8_UNORM,false,nullptr,false,8);
-        c.pixel_environment_info.supported=c.environment_info.supported;
-        c.pixel_environment_info.image_upload_bytes+=black_cube.size();
+        if(c.panorama_footprint){
+            PrResidentPanoramaUniform config{};config.width=config.height=config.mip_levels=1;config.max_anisotropy=8;
+            state->pixel_environment=upload_environment_resource(c,default_environment,black_cube.data(),4,VK_FORMAT_R8G8B8A8_UNORM,false,nullptr,false,8,&config);
+            c.panorama_info.supported=c.environment_info.supported;c.panorama_info.image_upload_bytes+=4;
+        }else{
+            state->pixel_environment=upload_environment_resource(c,default_environment,black_cube.data(),black_cube.size(),VK_FORMAT_R8G8B8A8_UNORM,false,nullptr,false,8);
+            c.pixel_environment_info.supported=c.environment_info.supported;
+            c.pixel_environment_info.image_upload_bytes+=black_cube.size();
+        }
     }
     c.environment_info.image_upload_bytes+=black_cube.size();
     c.environment_info.parameter_upload_bytes+=sizeof(default_environment);
@@ -878,7 +884,7 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     require(!c.progressive_info.shader_compatible||c.progressive_info.enabled,"progressive shader requires setup");
     const bool progressive_rgb=c.progressive_info.enabled&&params.counts[2]!=0;
     require(!progressive_rgb||!c.footprint_info.supported||c.footprint_info.field_samples!=0,"full footprint options must precede RGB captures");
-    require(!progressive_rgb||!c.footprint_info.supported||!c.environment_info.loaded||c.pixel_environment_info.loaded,"directional map requires its independent pixel footprint cube before RGB");
+    require(!progressive_rgb||!c.footprint_info.supported||!c.environment_info.loaded||(c.panorama_footprint?c.panorama_info.loaded:c.pixel_environment_info.loaded),"directional map requires matching independent pixel environment representation before RGB");
     require(!progressive_rgb||c.progressive_state->armed,"progressive RGB capture requires explicit history begin");
     if(progressive_rgb&&c.dielectric_info.enabled)dielectric_camera_admit(c,width,height);
     const bool msaa_color=c.msaa_info.requested_samples==4 && params.counts[2]!=0;

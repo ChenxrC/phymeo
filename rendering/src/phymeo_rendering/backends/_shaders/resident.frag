@@ -195,7 +195,7 @@ vec3 encodeSRGB(vec3 linearColor) {
 #ifdef PR_DIELECTRIC_CAMERA_PASS
 void main(){
 #ifdef PR_RESIDENT_FOOTPRINT_FULL
-if(PR_FOOTPRINT_ABI!=1u||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
+if(PR_FOOTPRINT_ABI!=PR_EXPECTED_FOOTPRINT_ABI||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
 #endif
 if(PR_DIELECTRIC_ABI!=PR_EXPECTED_DIELECTRIC_ABI||dielectric.limits.x!=1u)dielectricFail(8u);vec3 color=residentDielectricCameraRadiance();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
 #else
@@ -205,7 +205,7 @@ void main() {
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
 #ifdef PR_RESIDENT_FOOTPRINT_FULL
-    if(PR_FOOTPRINT_ABI!=1u||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
+    if(PR_FOOTPRINT_ABI!=PR_EXPECTED_FOOTPRINT_ABI||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
 #endif
 #ifdef PR_RESIDENT_FOOTPRINT
     if(PR_TEXTURE_FOOTPRINT_ABI!=PR_EXPECTED_TEXTURE_FOOTPRINT_ABI)dielectricFail(8u);

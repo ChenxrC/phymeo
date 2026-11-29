@@ -1,5 +1,9 @@
+#ifdef PR_RESIDENT_PANORAMA_ENV
+#include "resident_panorama_footprint.glsl"
+#else
 // Spatial pixel footprint is independent of the material GGX roughness cube.
 layout(constant_id=91) const uint PR_FOOTPRINT_ABI=1u;
+#define PR_EXPECTED_FOOTPRINT_ABI 1u
 #ifdef PR_RESIDENT_GGX
 layout(constant_id=92) const uint PR_ROUGH_DIFFERENTIAL_METHOD=2u;
 #else
@@ -68,3 +72,5 @@ vec3 fpPixelEnvironment(vec3 D){
     dielectricCount(44u,taps);atomicMax(dielectricStatus.words[46],floatBitsToUint(lod));
     return result/float(taps);
 }
+
+#endif

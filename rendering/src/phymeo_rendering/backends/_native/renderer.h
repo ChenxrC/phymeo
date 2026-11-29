@@ -536,6 +536,9 @@ PR_API int pr_resident_set_filtered_maps(void* context,const PrResidentFilteredM
     const PrResidentFilteredTexture* textures,const PrResidentFilteredMip* mips,
     const float* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
     const uint32_t* instance_slots,uint32_t instance_count);
+PR_API uint32_t pr_resident_panorama_abi_version();
+PR_API int pr_resident_panorama_info(void* handle,PrResidentPanoramaInfo* output);
+PR_API int pr_resident_set_panorama(void* handle,uint32_t width,uint32_t height,uint32_t mip_levels,uint32_t max_anisotropy,float yaw_degrees,const float* rgba,size_t bytes);
 PR_API uint32_t pr_resident_footprint_abi_version();
 PR_API int pr_resident_set_footprint_options(void* handle,uint32_t field_samples,uint32_t max_anisotropy);
 PR_API int pr_resident_footprint_info(void* handle,PrResidentFootprintInfo* output);

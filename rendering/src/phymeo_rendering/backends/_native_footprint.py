@@ -40,16 +40,17 @@ def query_footprint(device):
     fatal=x.flags&0x00ffffff
     counts={k:int(getattr(x,k)) if x.supported else None for k in COUNTS}
     bits=int(x.max_environment_lod_bits) if valid and x.environment_calls else None
-    return dict(footprint_abi_version=1,supported=int(x.supported),enabled=int(x.enabled),valid=int(x.valid),
+    pano=bool(getattr(device,'_panorama_footprint_requested',False))
+    return dict(environment_representation='source-equirectangular-RGBA32F' if pano else 'ordinary-cube',footprint_shader_abi_version=2 if pano else 1,footprint_abi_version=1,supported=int(x.supported),enabled=int(x.enabled),valid=int(x.valid),
         status_layout_abi=int(x.status_layout_abi),field_samples=int(x.field_samples),max_anisotropy=int(x.max_anisotropy),
         derivative_method={0:'smooth analytic',1:'same-uniform finite differences',2:'fixed-Ng JVP with finite axis guards'}.get(x.flags>>24,'unknown'),
         fatal_flags=fatal,counter_overflow=bool(fatal&32),counters_valid=valid and fatal==0,counts=counts,
         max_environment_lod_bits=bits,max_environment_lod=struct.unpack('<f',struct.pack('<I',bits))[0] if bits is not None else None,
         scope='last attempted RGB draw; invalid/unsupported counters are not accepted work',
-        environment_scope='ordinary pixel-cube calls/taps only; material GGX-prefilter lookups belong to joint-field work and are not included in these two counters',
+        environment_scope=('source panorama calls/taps only' if pano else 'ordinary pixel-cube calls/taps only')+'; material GGX-prefilter lookups belong to joint-field work and are not included in these two counters',
         counts_units=dict(rough_interfaces='interface calls',rough_latent_evaluations='attempted primal maps, including central JVP primal and guard latent calls; overlaps JVP helper calls',rough_fallbacks='conservative derivative fallbacks',
             field_k4='integrated opaque terminals',field_k16='integrated opaque terminals',field_k64='integrated opaque terminals',field_full_period='subset of field_k64 terminals',
-            environment_calls='pixel environment filtering calls',environment_taps='ordinary pixel-cube texture fetches only; excludes material GGX-prefilter and color/normal fetches',environment_fallbacks='broadest-mip filtering calls',rough_jvp_evaluations='JVP helper calls including matched identity and early exits; not independent of primal-map count'),
+            environment_calls='pixel environment filtering calls',environment_taps=('source panorama' if pano else 'ordinary pixel-cube')+' texture fetches only; excludes material GGX-prefilter and color/normal fetches',environment_fallbacks='broadest-mip filtering calls',rough_jvp_evaluations='JVP helper calls including matched identity and early exits; not independent of primal-map count'),
         maxima_scope='LOD is a maximum, never a summable count; absent when no environment call',
         visibility='material reconstruction reuses the actual geometric visibility; these operations are separate from hardware/software ray queries')
 

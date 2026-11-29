@@ -22,7 +22,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         require(!c.filtering_info.supported||named_shader_marker(fragment,fragment_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,c.filtering_info.filtering_abi_version),"fullscreen shader lacks footprint ABI1");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
         if(c.footprint_info.supported){
-            require(named_shader_marker(fragment,fragment_bytes,91,"PR_FOOTPRINT_ABI")&&
+            require(named_shader_marker(fragment,fragment_bytes,91,"PR_FOOTPRINT_ABI",4,c.panorama_footprint?2u:1u)&&
                 named_shader_marker(fragment,fragment_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD",4,c.footprint_info.flags>>24),"fullscreen full-footprint arithmetic/method ABI mismatch");
             require((fs.bindings&((1ull<<20)|(1ull<<21)))==((1ull<<20)|(1ull<<21)),"fullscreen full-footprint environment bindings unavailable");
         }

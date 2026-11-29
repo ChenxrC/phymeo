@@ -10,5 +10,17 @@ struct PrResidentEnvironmentFootprintInfo {
     uint64_t rgba_bytes,image_upload_bytes,upload_calls,reserved;
 };
 
+// Separate optional source-panorama ABI; earlier cube info is unchanged.
+struct PrResidentPanoramaInfo {
+    uint32_t abi_version,supported,loaded,width,height,mip_levels,format,max_anisotropy;
+    float yaw_degrees;uint32_t wrap_u,wrap_v,flags;
+    uint64_t rgba_bytes,image_upload_bytes,upload_calls,reserved;
+};
+struct PrResidentPanoramaUniform {
+    uint32_t width,height,mip_levels,max_anisotropy;
+    float yaw_radians,enabled,reserved[2];
+};
+static_assert(sizeof(PrResidentPanoramaInfo)==80,"panorama info ABI size");
+static_assert(sizeof(PrResidentPanoramaUniform)==32,"panorama uniform ABI size");
 static_assert(sizeof(PrResidentFootprintInfo)==128,"footprint info ABI size");
 static_assert(sizeof(PrResidentEnvironmentFootprintInfo)==64,"pixel environment ABI size");

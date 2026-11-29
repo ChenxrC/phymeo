@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -154,6 +154,9 @@ class ResidentDevice(NativeDevice):
         self._field_sampling_requested=field_sampling
         if type(full_footprint) is not bool:raise TypeError('full_footprint must be bool')
         if full_footprint and (not field_filtering or field_sampling!='stratified'):raise UnsupportedRequestError('full footprint requires stratified fields')
+        if type(panorama_footprint) is not bool:raise TypeError('panorama_footprint must be bool')
+        if panorama_footprint and not full_footprint:raise UnsupportedRequestError('source panorama requires full footprint transport')
+        self._panorama_footprint_requested=panorama_footprint
         self._full_footprint_requested=full_footprint
         self._field_filtering_requested=field_filtering
         self._footprint_requested=footprint
@@ -238,7 +241,7 @@ class ResidentDevice(NativeDevice):
         if stage=='frag' and getattr(self,'_microfacet_requested',False): prefix+='_ggx'
         if stage=='frag' and getattr(self,'_footprint_requested',False): prefix+='_footprint'
         if stage=='frag' and getattr(self,'_field_filtering_requested',False): prefix+='_field'+('_stratified' if self._field_sampling_requested=='stratified' else '')
-        if stage=='frag' and getattr(self,'_full_footprint_requested',False): prefix+='_full'
+        if stage=='frag' and getattr(self,'_full_footprint_requested',False): prefix+='_full'+('_pano' if getattr(self,'_panorama_footprint_requested',False) else '')
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
         if stage=='frag' and getattr(self,'_progressive_requested',False):prefix+='_progressive'
@@ -291,6 +294,8 @@ class ResidentDevice(NativeDevice):
         bind_filtering(self)
         from ._native_footprint import bind_footprint
         bind_footprint(self)
+        from ._native_panorama import bind_panorama
+        bind_panorama(self)
         if self._field_filtering_requested:
             version=getattr(lib,'pr_resident_filtering_field_abi_version',None)
             if version is None:raise BackendUnavailableError('native field-filtering ABI2 unavailable before device creation')
@@ -516,7 +521,8 @@ class ResidentDevice(NativeDevice):
         result['resident_filtering_info']=query_filtering(self)
         from ._native_footprint import query_footprint,query_pixel_environment
         result['resident_footprint_info']=query_footprint(self)
-        result['resident_environment_footprint_info']=query_pixel_environment(self)
+        from ._native_panorama import query_panorama
+        result['resident_environment_footprint_info']=query_panorama(self) if getattr(self,'_panorama_footprint_requested',False) else query_pixel_environment(self)
         from ._native_microfacet import query_microfacet
         result['resident_dielectric_microfacet_info']=query_microfacet(self)
         from ._native_dielectric_adaptive import query_adaptive

@@ -91,6 +91,7 @@ void resident_set_footprint_options(Context& c,uint32_t samples,uint32_t aniso){
     require(c.filtering_field_samples==0||c.filtering_field_samples==samples,"full field options differ from immutable maps");
     require(!c.filtering_info.enabled||c.filtering_info.max_anisotropy==aniso,"full field options differ from immutable color/normal anisotropy");
     require(!c.pixel_environment_info.loaded||c.pixel_environment_info.max_anisotropy==aniso,"full field options differ from immutable pixel environment");
+    require(!c.panorama_info.loaded||c.panorama_info.max_anisotropy==aniso,"full field options differ from immutable source panorama");
     void* mapped=nullptr;check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,c.dielectric_state->bytes,0,&mapped),"footprint option map");
     auto* words=static_cast<uint32_t*>(mapped);words[7]=(words[7]&~0x00ff0000u)|(samples<<16);
     vkUnmapMemory(c.device,c.dielectric_state->records.memory);

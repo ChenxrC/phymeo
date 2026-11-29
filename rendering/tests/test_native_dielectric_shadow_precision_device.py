@@ -15,6 +15,26 @@ from phymeo_rendering.backends._native_device import _Counts
 import test_native_dielectric_candidates_device as existing
 from test_native_dielectric_candidates import O58,D58,WORLD58,TRIANGLES58,exact_time,f32
 fixture=existing.fixture
+
+def replace_camera_probe_main(source, main):
+ """Replace only the camera entrypoint branch, irrespective of line wrapping.
+
+ The raster branch, all production helpers and caller-supplied probe body stay
+ intact. There must be exactly one named camera branch and one camera main;
+ an unexpected source shape is an instrumentation error, never a test pass.
+ """
+ import re
+ anchor='#ifdef PR_DIELECTRIC_CAMERA_PASS\n'
+ if source.count(anchor)!=1:raise ValueError('one production camera branch required')
+ start=source.index(anchor)+len(anchor)
+ tail=re.search(r'(?m)^#else[ \t]*\nvoid main[ \t]*\(',source[start:])
+ if tail is None:raise ValueError('production raster branch delimiter missing')
+ end=start+tail.start();original=source[start:end]
+ if len(re.findall(r'\bvoid\s+main\s*\(',original))!=1 or 'residentDielectricCameraRadiance' not in original:
+  raise ValueError('production camera main invocation unavailable')
+ if not main.startswith('void main(){') or 'residentDielectricCameraRadiance' not in main:
+  raise ValueError('measurement main must retain production camera function')
+ return source[:start]+main+'\n'+source[end:]
 @unittest.skipUnless(os.environ.get('PHYMEO_NATIVE_CANDIDATE_DLL'),'explicit whole-shadow GPU slot')
 class WholeShadowDevice(unittest.TestCase):
  setUp=existing.CandidateDevice.setUp
@@ -26,9 +46,9 @@ class WholeShadowDevice(unittest.TestCase):
   if not compiler.exists():self.skipTest('glslang unavailable')
   directory=self.root/name;directory.mkdir();build=Path(os.environ['PHYMEO_NATIVE_CANDIDATE_DLL']).parent
   for filename in ('resident_rayquery.vert.spv','resident_rayquery_dielectric.frag.spv','resident_sky.vert.spv','resident_linear.comp.spv'):shutil.copy2(build/filename,directory/filename)
-  source=(sources/'resident.frag').read_text(encoding='utf-8');old=next(line for line in source.splitlines() if line.startswith('void main(){') and 'residentDielectricCameraRadiance' in line)
+  source=(sources/'resident.frag').read_text(encoding='utf-8')
   main='void main(){if(PR_DIELECTRIC_ABI!=4u||PR_DIELECTRIC_CANDIDATE_ABI!=1u||PR_DIELECTRIC_SHADOW_PRECISION_ABI!=2u)dielectricFail(8u);'+body+'if(u.options.w < -1.0)probeResult+=residentDielectricCameraRadiance();rgb=vec4(probeResult,1);forwardDepth=0;instanceId=0u;valid=0u;}'
-  source=source.replace(old,main);fragment=directory/'probe.frag';fragment.write_text(source,encoding='utf-8')
+  source=replace_camera_probe_main(source,main);fragment=directory/'probe.frag';fragment.write_text(source,encoding='utf-8')
   command=[str(compiler),'-V','--target-env','vulkan1.2','--glsl-version','460','-DPR_RESIDENT_RAY_QUERY=1','-DPR_RESIDENT_LINEAR=1','-DPR_RESIDENT_DIELECTRIC=1','-DPR_DIELECTRIC_CAMERA_PASS=1','-DPR_STUDIO_AREA_GRID=2','-I'+str(sources),str(fragment),'-o',str(directory/'resident_rayquery_dielectric_camera.frag.spv')]
   subprocess.run(command,check=True,capture_output=True)
   self.records.append(dict(compiler_sha256=hashlib.sha256(compiler.read_bytes()).hexdigest(),probe_shader_sha256=hashlib.sha256((directory/'resident_rayquery_dielectric_camera.frag.spv').read_bytes()).hexdigest(),source_mode='same production fragment/helper and flags with explicit measurement main'))

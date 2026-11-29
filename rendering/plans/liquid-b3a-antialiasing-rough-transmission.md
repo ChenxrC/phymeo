@@ -144,3 +144,19 @@ alias mean RGB误差off0.08493467、K40.17468986、K160.06837190、K640.03165665
 ## 下一过滤子单元：分层随机材质积分
 
 保留Gauss K64控制及全部旧候选，新增显式texture_field_sampling='gauss'|'stratified'，仅footprint opt-in采用新默认stratified。新sampler89/config3与旧Gauss89/config2严格区分，raw field-v2资源语义保持。K4/16/64在原cell的等面积strata内等权积分，pixel/seed/batch/camera/path/slot使用独立namespace与23bit整数全局bin生成open节点，不读取或消费原ray/Fresnel RNG；不改outer stratum/reconstruction、不新增K倍shadow/ray、不试选盐或winning seed。节点合同在CPU/GPU结果前保存field-stratified-node-contract-v1.json及精确Python公式，materials先按原6点/8seed CPU核验，再同pilot检查误差与实际成本。原alias比≤0.8及其他冻结门槛不变，rough同uniform足迹与ordinary environment随后接线；正式场景与影片保持待验收。
+
+## 分层材质积分原生子单元
+
+d137c6a5a35e5ceefc2d196b8387a7d944806dc7提交14文件，texture_field_sampling显式gauss/stratified，只有footprint opt-in新默认stratified；89/config/info3与旧Gauss2严格分离。节点按已预声明namespace/整数23bit bin执行，不推进旧ray RNG。7个unique实际GPU功能/兼容方法全部通过，required skip0；首次重复discovery的B2条件skip另以明确旧库补跑，另验证B2原native面对真实新3shader明确拒绝/资源0。旧Gauss shader在新库下实际运行成功，旧Gauss库对新3shader在Vulkan创建前拒绝。
+
+root独立native CPU419项：294执行通过、125条件skip。139runtime逐项等受测candidate，bundle fdeea7c4998f3feb92eff19be70a68ac1b6bff74952da10c8b34f5df6a104c30、DLL a266a6b2262f5e651bd84c1df7c6a6dfb429664265eaa88c1501ec4dfb083db4。13预build源保持，新增compat test另冻存不冒称编译依赖。root-stratified-unit-audit.json记录14active/frozen匹配、设备证据与独立HDR复算。
+
+normal-hdr-stratified-pilot1仍为smooth/GUIDE48、seed0、4owner32draw单case诊断，formal=null。alias mean误差off0.084934672、K40.040690276、K160.017662981、K640.006261825；K16比0.20795964、下降约79.20%，亮度偏差+0.0070555%，detail误差增幅0.09615%。实际paths/ray/shadow各组均4,718,592；8capture调用墙时off0.03666s、K40.72969s、K161.13687s、K643.23902s。跨run基线受冷初始化/缓存影响，不据此宣称稳定速度倍率或GPU timestamp。root-normal-stratified-pilot1-audit.json保存139runtime/266source-input后验、从原HDR重算全部指标；root-stratified-baseline-preservation-v2.json用实际bytes（含signed zero）验证off全图raw/mean及resolved detail raw/mean/guides与旧Gauss完全相同。
+
+CPU固定6点/8seed支持prototype但不替代全ROI：K16跨seed噪声约基线0.1984、pooled RMSE比0.2076，detail逐样本不变。原合同source SHA880b7a…是规范LF，实际CRLF raw SHA f26001…；显式line-ending addendum同时锁两SHA并证规范文本相同，原JSON及源未改，最初检查拒绝在0GPU阶段保留。normal-field-error-comparison-v1.png为原HDR相对独立参考的绝对误差图，不作渲染美化或新影片。
+
+## 粗糙与环境组合接线约定
+
+新base77=8（GGX+field）/9（smooth+field+environment）同时要求89=3和footprint marker91=1；旧7/6/5/4保持。status layout5为旧36words加12u32，即48words/192B header，scratch随后；旧layout4继续144B及原scratch offset。optional FootprintInfo128为8u32 header+12u64读出统计。记录rough/latent/JVP、K4/16/64/full-period、环境calls/taps/fallback/maxLOD，未知不假0；counter按call批量Add K/taps并查返回值overflow，失败整帧/旧HDR/guides失效，不增加CAS循环。
+
+ordinary RGBA32F cube使用独立binding20，mip0与public converter逐bit，禁止private CDF改写A；原GGX材质预滤cube继续独立。真实R/T与miss按方向微分选择pixel LOD/aniso；opaque IBL保材质roughness另积分pixel角范围，不靠加roughness二次加宽。未知branch/chart时显式conservative并记录，joint base/N/r用全周期K64近似且标scope。materials并行准备固定Ng的连续world JVP，对照同u ±h/H2 oracle；点态导数不宣称整个square邻域稳定。先小draw核验实际cost，再同protocol五case诊断与正式静态/运动/影片。

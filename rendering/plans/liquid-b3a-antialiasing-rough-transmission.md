@@ -356,4 +356,6 @@ pc9/gpu-admission-v4实测在disabled-reference（cache requested0/created0/seed
 
 C10仅camera main最前对gl_HelperInvocation四输出0后return，保所有非helper函数/公式/RNG/普通raster main不动，验证原源逆变换、actualSPV无跨lane依赖且非camera SPV逐bytes不变；不加入新的native调度ABI混杂变量。诊断另在真实Resident.info copy-overlay：缺accepted RGB/status readback或poison时不再仅因初始/旧fatal0称counters_valid=True，纯ABI decoder与所有成功五组字典保持原键值。
 
-先focused第8粗糙slab方法与历史C9逐包/计数比，再原full-normal四fresh owner各8批/32NPZ/历史disabled8黄金和50%创建API门槛；完整新81/8/物理与32原尺寸8批/6短窗、全部原画质/影片仍必需。新拒绝即停队列，不同参数自动重试、不改TDR、不降采样或阈值。当前仅计划，代码仍隔离artifact；source-level风险修正若通过也不自动构成故障根因证明。
+先focused第8粗糙slab方法与历史C9逐包/计数比，再原full-normal四fresh owner各8批/32NPZ/历史disabled8黄金和50%创建API门槛；完整新81/8/物理与32原尺寸8批/6短窗、全部原画质/影片仍必需。新拒绝即停队列，不做同参数自动重试、不改TDR、不降采样或阈值。当前仅计划，代码仍隔离artifact；source-level风险修正若通过也不自动构成故障根因证明。
+
+C10 的 8 批小场景输出与 C9 逐批一致。原 35×33 压力场景在关闭缓存时仍于第一批的第 4 块丢失设备，完整捕获为 0，计数已正确标记为无效。此次运行结束后已停止该候选的 GPU 队列。

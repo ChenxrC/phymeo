@@ -294,3 +294,9 @@ off8批capture38.0811s、GPU sum37.2404s、max chunk0.1555s；on8批capture455.3
 单gzip流要保留原序列化逐bytes、CRC/EOF验证和失败证据：每次append先copy compressor状态生成完整待写片段，预算检查后才提交状态，预留footer，finally显式close；失败不删除旧数据。共享NPZ只允许真实压缩bytes/内容SHA全等复用，所有receipt保原字段与逻辑tag，跨phase对象在同整体root计一次真实bytes，cap仍768MiB。先以真实短窗体积检验，不按预计压缩比例冒称预算通过。
 
 同时拟审测试probe bundle是否复制了未消费的生产SPV；只减少部署副本、不删数值fixture/结果/编译源/必要依赖，实际GPU门槛和before/after SHA仍完整。所有数值方法和验收阈值不变。
+
+## 普通shadow统计聚合小单元通过
+
+61bc992abcd20b76412835b60b53592b4e620a2c仅对word10做fragment私有checked sum与一次flush；0/18/24/25与所有物理/RNG/光学表达式不变，custom main不Begin时仍即时global。source-cpu-delivery-v2对应9CPU通过（含真实构造legacy/rough/inert三fixture）；word10-candidate2冻结222源/187产品，实际运行文件逐bytes等candidate1、DLL仍e55c9439…82996。sc6b 5真实GPU/0skip通过，root独立核7owner最终closed/allocfree/currentbytes/live0/Vulkan0/0与全局counts0。小图legacy/fullscreen两批raw/mean/raw_guides/mean_guides/display/sensors及全部最终光学/恢复整数与C5逐bytes相同；custom direct shadow main global10=1，动态UBO local wrap与global flush overflow32均拒第二曝光且旧三history拒读。
+
+旧sc6首轮1pass后新fixture方向未归一化，在第二测试GPU创建前被DirectionalLight合同拒绝，未改断言/生产数学；原失败原件保留，新增CPU真构造后fresh candidate2完整重跑。root-word10-small-gpu-audit.json核当前222源及187产品后验一致。a8另冻结274输入供全尺寸单批成本诊断，不冒充off/on各8批或正式画质；完整四数组/最终产品81及影片仍待验收。

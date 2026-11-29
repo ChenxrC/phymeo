@@ -99,6 +99,13 @@ float dielectricFresnel(float ci,float ni,float nt,out float ct,out bool tir) {
     float rp=(t*ci-i*ct)/(t*ci+i*ct);
     return clamp(.5*(rs*rs+rp*rp),0.0,1.0);
 }
+// Speculative hardware traversal can omit a complete boundary while the
+// next hit still passes slot-only nesting. This pure predicate is shared by
+// recovery admission and the unchanged strict boundary error classification.
+bool dielectricIorContinuous(bool entering,float ni,float nt,vec2 optical) {
+    return entering?dielectricSameIor(ni,optical.y):
+        (dielectricSameIor(ni,optical.x)&&dielectricSameIor(nt,optical.y));
+}
 bool dielectricBoundaryKnown(uint slot,vec3 face,bool entering,uint stack[8],uint depth,
                              out float ni,out float nt,out vec3 oriented) {
     oriented=entering?face:-face;
@@ -107,12 +114,12 @@ bool dielectricBoundaryKnown(uint slot,vec3 face,bool entering,uint stack[8],uin
     if(entering) {
         if(depth==8u){dielectricFail(2u);return false;}
         for(uint i=0u;i<depth;++i)if(stack[i]==slot){dielectricFail(1u);return false;}
-        if(!dielectricSameIor(ni,record.optical.y)){dielectricFail(4u);return false;}
+        if(!dielectricIorContinuous(true,ni,record.optical.x,record.optical.xy)){dielectricFail(4u);return false;}
         nt=record.optical.x;
     } else {
         if(depth==0u||stack[depth-1u]!=slot){dielectricFail(1u);return false;}
         nt=depth==1u?1.0:dielectric.records[stack[depth-2u]].optical.x;
-        if(!dielectricSameIor(ni,record.optical.x)||!dielectricSameIor(nt,record.optical.y)) {
+        if(!dielectricIorContinuous(false,ni,nt,record.optical.xy)) {
             dielectricFail(4u);return false;
         }
     }
@@ -260,8 +267,13 @@ bool dielectricClosestFiltered(vec3 P,vec3 D,float maximum,out DielectricInterse
     return dielectricClosestFiltered(P,D,maximum,hit,shadow,primary,previousSlot,previousPrimitive,previousP,previousFace,false);
 }
 bool dielectricMembership(uint slot,vec3 D,vec3 face,uint stack[8],uint depth){
-    if(dot(D,face)<0.0){for(uint i=0u;i<depth;++i)if(stack[i]==slot)return false;return true;}
-    return depth!=0u&&stack[depth-1u]==slot;
+    bool entering=dot(D,face)<0.0;
+    if(entering){for(uint i=0u;i<depth;++i)if(stack[i]==slot)return false;}
+    else if(depth==0u||stack[depth-1u]!=slot)return false;
+    DielectricRecord record=dielectric.records[slot];
+    float ni=dielectricIor(stack,depth);
+    float nt=entering?record.optical.x:(depth==1u?1.0:dielectric.records[stack[depth-2u]].optical.x);
+    return dielectricIorContinuous(entering,ni,nt,record.optical.xy);
 }
 bool dielectricClosest(vec3 P,vec3 D,float maximum,out DielectricIntersection hit,bool shadow,bool primary) {
     return dielectricClosestFiltered(P,D,maximum,hit,shadow,primary,0xffffffffu,0u,vec3(0.0),vec3(0.0));

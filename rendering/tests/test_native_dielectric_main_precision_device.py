@@ -103,6 +103,22 @@ class MainPrecisionDevice(unittest.TestCase):
   owner=self.open(scene,shader_directory=self.compile_camera('directions',body));self.shot(owner,frame,camera);rgb=struct.unpack('<4f',owner.read_linear_frame()['data'])[:3]
   self.assertAlmostEqual(rgb[0],.9555666447,delta=2e-5);self.assertAlmostEqual(rgb[1],.7473152730059087,delta=2e-5);self.assertEqual(rgb[2],1.);self.assertEqual(owner.diagnostics()['device']['resident_dielectric_main_precision_info']['paths_completed'],1)
   self.records.append(dict(actual_F_and_transmitted_segment_and_RT_pass=rgb,independent_transmitted_segment_m=.7473152730059087,reflection_proved_miss=True,next_exit_TIR=True))
+ def test_missing_outer_medium_requests_recovery_before_committing_the_interface(self):
+  # Both the entry and the exit are locally consistent by slot. The declared
+  # exterior is water, so an otherwise empty stack must request a precise ray.
+  scene,frame,camera=self.scene(ior=1.5,exterior_ior=1.333,absorbing=False)
+  body="""
+  uint stack[8]; stack[0]=0u;
+  vec3 n=vec3(0.0,0.0,1.0);
+  bool entry=dielectricMembership(0u,-n,n,stack,0u);
+  bool exitHit=dielectricMembership(0u,n,n,stack,1u);
+  vec3 probeResult=vec3(entry?1.0:0.0,exitHit?1.0:0.0,1.0);
+  """
+  owner=self.open(scene,shader_directory=self.compile_camera('exterior-membership',body),
+                  dielectric_camera_samples=4,dielectric_samples=1)
+  self.shot(owner,frame,camera)
+  self.assertEqual(struct.unpack('<4f',owner.read_linear_frame()['data'])[:3],(0.,0.,1.))
+  self.assertEqual(owner.diagnostics()['device']['resident_dielectric_info']['fatal_flags'],0)
  def test_forced_precision_keeps_genuine_missing_camera_seed_and_wrong_ior_failures(self):
   cube=fixture.box(self.root,'cube',(-1.,-1.,-1.),(1.,1.,1.));scene=VisualScene('unseeded-camera',(cube,),(DielectricMaterial('cube',(1.,)*3,0.,0.,ior=1.333),),(Instance(7,'cube','cube','cube'),));frame,camera=fixture.exposure(scene,width=1,height=1,camera_pose=Pose((.17,.11,0.)))
   owner=self.open(scene,shader_directory=self.force_camera('unseeded'),dielectric_camera_samples=1,dielectric_samples=1,dielectric_accumulation=True,dielectric_guides=True)

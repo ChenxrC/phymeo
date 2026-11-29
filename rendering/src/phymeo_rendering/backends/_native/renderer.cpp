@@ -151,6 +151,7 @@ struct Context {
     PrResidentReadbackInfo readback_info{};
     PrResidentTextureInfo texture_info{};
     PrResidentFilteringInfo filtering_info{};uint32_t filtering_field_samples=0;
+    PrResidentFootprintInfo footprint_info{};PrResidentEnvironmentFootprintInfo pixel_environment_info{};uint32_t footprint_counts[12]{};
     PrResidentMicrofacetInfo microfacet_info{};uint32_t dielectric_shader_abi=1,dielectric_guides_layout=1;
     PrResidentEnvironmentInfo environment_info{};
     uint32_t storage_buffer_limit{};
@@ -179,7 +180,7 @@ struct Context {
         ++live_contexts; telemetry.telemetry_abi_version=1; profile.profile_abi_version=1;
         readback_info.readback_abi_version=1; readback_info.memory_type_index=UINT32_MAX;
         texture_info.texture_abi_version=1;
-        filtering_info.filtering_abi_version=1;
+        filtering_info.filtering_abi_version=1;footprint_info.abi_version=1;pixel_environment_info.abi_version=1;
         microfacet_info.microfacet_abi_version=1;
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
@@ -368,8 +369,16 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
-        const bool rough_layout=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,6);
-        const bool field_layout=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,7);
+        const bool full_rough=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,8);
+        const bool full_smooth=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,9);
+        const bool full_footprint=full_rough||full_smooth;
+        footprint_info.supported=resident&&full_footprint&&named_shader_marker(frag,frag_bytes,91,"PR_FOOTPRINT_ABI");
+        require(!full_footprint||footprint_info.supported,"full footprint shader requires marker91=1");
+        uint32_t derivative_method=named_shader_marker(frag,frag_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD",4,2)?2u:(named_shader_marker(frag,frag_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD")?1u:0u);
+        require(!full_rough||derivative_method!=0,"rough footprint shader needs a declared differential method");
+        footprint_info.flags=derivative_method<<24;
+        const bool rough_layout=full_rough||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,6);
+        const bool field_layout=full_footprint||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,7);
         const bool footprint_layout=field_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,5);
         filtering_info.filtering_abi_version=field_layout?(named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,3)?3u:2u):1u;
         microfacet_info.supported=resident&&rough_layout&&named_shader_marker(frag,frag_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2);
@@ -377,11 +386,12 @@ struct Context {
         dielectric_guides_layout=rough_layout?2u:1u;
         filtering_info.supported=resident&&(footprint_layout||rough_layout)&&named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,filtering_info.filtering_abi_version);
         require(!footprint_layout||filtering_info.supported,"footprint shader ABI5 requires marker89");
+        require(!full_footprint||filtering_info.filtering_abi_version==3,"full footprint transport requires stratified field marker89=3");
         const bool dielectric_layout4=rough_layout||footprint_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
         const bool dielectric_layout3=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,3);
         const bool dielectric_layout2=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,2);
-        dielectric_status_layout=dielectric_layout4?4u:(dielectric_layout3?3u:(dielectric_layout2?2u:1u));
-        dielectric_shader_abi=field_layout?7u:(rough_layout?6u:(footprint_layout?5u:dielectric_status_layout));
+        dielectric_status_layout=full_footprint?5u:(dielectric_layout4?4u:(dielectric_layout3?3u:(dielectric_layout2?2u:1u)));
+        dielectric_shader_abi=full_rough?8u:(full_smooth?9u:(field_layout?7u:(rough_layout?6u:(footprint_layout?5u:dielectric_status_layout))));
         dielectric_info.shader_compatible=resident&&(dielectric_layout4||dielectric_layout3||dielectric_layout2||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI"));
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
@@ -422,6 +432,7 @@ struct Context {
             auto interface=spirv_interface(frag,frag_bytes,4);
             require(interface.valid && interface.main && (interface.bindings&(1ull<<13)),
                 "ray-query main SPIR-V interface is unavailable; no software fallback");
+            if(footprint_info.supported)require((interface.bindings&((1ull<<20)|(1ull<<21)))==((1ull<<20)|(1ull<<21)),"full footprint environment bindings unavailable before device creation");
         }
         require(vert && frag && vert_bytes >= 20 && frag_bytes >= 20 &&
             vert_bytes%4 == 0 && frag_bytes%4 == 0, "invalid SPIR-V input");
@@ -472,6 +483,8 @@ struct Context {
         if (shared_input) require(std::memcmp(identity.deviceUUID,shared_uuid,VK_UUID_SIZE)==0,
                                   "resident Vulkan device UUID differs from CUDA producer UUID");
         const auto& p = description.properties;
+        if(footprint_info.supported)require(p.limits.maxPerStageDescriptorSamplers>=4&&p.limits.maxDescriptorSetSamplers>=4&&
+            p.limits.maxPerStageDescriptorUniformBuffers>=4&&p.limits.maxDescriptorSetUniformBuffers>=4,"full footprint descriptor capacities unavailable");
         if (resident) probe_msaa(*this,p.limits);
         VkPhysicalDeviceFeatures available_features{};
         vkGetPhysicalDeviceFeatures(physical,&available_features);
@@ -711,7 +724,7 @@ struct Context {
         pool.queueFamilyIndex = queue_family; pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT |
             (resident ? VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT : 0u);
         acquire(command_pool, "vkCreateCommandPool", [&](auto* output) { return vkCreateCommandPool(device, &pool, nullptr, output); });
-        std::array<VkDescriptorSetLayoutBinding, 20> bindings{};
+        std::array<VkDescriptorSetLayoutBinding, 22> bindings{};
         bindings[0] = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[1] = {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -746,6 +759,10 @@ struct Context {
         }
         if(dielectric_adaptive_info.supported)bindings[binding_count++]={18,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         if(dielectric_guides_compatible)bindings[binding_count++]={19,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        if(footprint_info.supported){
+            bindings[binding_count++]={20,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+            bindings[binding_count++]={21,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        }
         layout.bindingCount=binding_count; layout.pBindings=bindings.data();
         acquire(descriptor_layout, "descriptor layout", [&](auto* output) { return vkCreateDescriptorSetLayout(device, &layout, nullptr, output); });
         VkPipelineLayoutCreateInfo pipeline_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -1681,6 +1698,28 @@ int pr_resident_set_filtered_maps(void* handle,const PrResidentFilteredMapConfig
     try{last_error.clear();require(handle&&config,"null filtered-map argument");
         resident_set_filtered_maps(*static_cast<Context*>(handle),*config,textures,mips,rgba,bytes,uv,uv_count,slots,instance_count);return 0;
     }catch(const std::exception& e){last_error=e.what();return -1;}catch(...){last_error="unknown filtered-map upload error";return -1;}
+}
+uint32_t pr_resident_footprint_abi_version(){return 1;}
+int pr_resident_set_footprint_options(void* handle,uint32_t samples,uint32_t aniso){
+    try{require(handle,"null footprint context");resident_set_footprint_options(*static_cast<Context*>(handle),samples,aniso);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
+}
+int pr_resident_footprint_info(void* handle,PrResidentFootprintInfo* output){
+    if(!handle||!output)return -1;auto& c=*static_cast<Context*>(handle);*output=c.footprint_info;
+    output->enabled=output->supported&&c.dielectric_info.enabled&&c.footprint_info.field_samples!=0;
+    output->valid=output->enabled&&!c.poisoned&&c.dielectric_info.rgb_captures!=0&&c.dielectric_info.fatal_flags==0;
+    output->status_layout_abi=c.dielectric_status_layout;output->field_samples=c.filtering_field_samples;
+    output->max_anisotropy=c.footprint_info.max_anisotropy;
+    output->flags=(c.footprint_info.flags&0xff000000u)|(c.dielectric_info.fatal_flags&0x00ffffffu);
+    uint64_t counters[12];for(uint32_t i=0;i<12;++i)counters[i]=c.footprint_counts[i];
+    std::memcpy(reinterpret_cast<char*>(output)+offsetof(PrResidentFootprintInfo,rough_interfaces),counters,sizeof(counters));return 0;
+}
+int pr_resident_environment_footprint_info(void* handle,PrResidentEnvironmentFootprintInfo* output){
+    if(!handle||!output)return -1;*output=static_cast<Context*>(handle)->pixel_environment_info;return 0;
+}
+int pr_resident_set_environment_footprint(void* handle,uint32_t side,uint32_t levels,uint32_t aniso,const float* rgba,size_t bytes){
+    try{require(handle,"null pixel environment context");resident_set_environment_footprint(*static_cast<Context*>(handle),side,levels,aniso,rgba,bytes);return 0;}
+    catch(const std::exception& error){last_error=error.what();return -1;}
 }
 uint32_t pr_resident_filtering_field_abi_version(){return 3;}
 uint32_t pr_resident_filtering_field_samples(void* handle){return handle?static_cast<Context*>(handle)->filtering_field_samples:0;}

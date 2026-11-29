@@ -102,7 +102,7 @@ struct ResidentState {
     std::unique_ptr<ResidentTextures> textures;
     std::unique_ptr<ResidentTextures> normal_maps;
     std::vector<uint32_t> normal_validation_indices;
-    std::unique_ptr<ResidentEnvironment> environment;
+    std::unique_ptr<ResidentEnvironment> environment,pixel_environment;
     std::unique_ptr<ResidentAcceleration> acceleration;
     explicit ResidentState(Context& context) : c(context) {}
     ~ResidentState() {
@@ -110,7 +110,7 @@ struct ResidentState {
         additional_targets.clear();
         textures.reset();
         normal_maps.reset();
-        environment.reset();
+        pixel_environment.reset();environment.reset();
         acceleration.reset();
         for (auto* buffer : {&vertices, &indices, &meshes_buffer, &instances_buffer, &nodes, &transforms, &tlas, &studio}) {
             release(buffer->handle, [&](auto h) { vkDestroyBuffer(c.device, h, nullptr); });
@@ -320,6 +320,7 @@ uint64_t upload_static(Context& c, const std::vector<StaticUpload>& uploads) {
 #include "resident_normal.inc"
 #include "resident_filtering.inc"
 #include "resident_environment.inc"
+#include "resident_environment_footprint.inc"
 #include "resident_rayquery.inc"
 #include "resident_shared_ray.inc"
 #include "resident_msaa.inc"
@@ -453,6 +454,11 @@ void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vert
                                           0,0,0,255,0,0,0,255,0,0,0,255};
     state->environment=upload_environment_resource(c,default_environment,black_cube.data(),
         black_cube.size(),VK_FORMAT_R8G8B8A8_SRGB,false);
+    if(c.footprint_info.supported){
+        state->pixel_environment=upload_environment_resource(c,default_environment,black_cube.data(),black_cube.size(),VK_FORMAT_R8G8B8A8_UNORM,false,nullptr,false,8);
+        c.pixel_environment_info.supported=c.environment_info.supported;
+        c.pixel_environment_info.image_upload_bytes+=black_cube.size();
+    }
     c.environment_info.image_upload_bytes+=black_cube.size();
     c.environment_info.parameter_upload_bytes+=sizeof(default_environment);
     if (c.ray_query) {
@@ -635,7 +641,7 @@ std::vector<GpuBvhNode> resident_tlas(const ResidentState& state,
 
 void ensure_host_readback(Context& c,FrameResources& frame,uint32_t width,uint32_t height) {
     if (frame.readback_mapping) return;
-    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0)+(c.dielectric_info.enabled?DIELECTRIC_STATUS_COPY_BYTES:0);
+    frame.readback_capacity=static_cast<size_t>(width)*height*13+(c.progressive_info.shader_compatible?8:0)+(c.dielectric_info.enabled?dielectric_status_copy_bytes(c):0);
     c.make_buffer(frame.readback,frame.readback_capacity,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                   VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
@@ -675,6 +681,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 8}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3},
         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,2},{VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,1}}};
     VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    if(c.footprint_info.supported){++sizes[1].descriptorCount;++sizes[2].descriptorCount;}
     if (c.normal_info.shader_compatible) { ++sizes[0].descriptorCount; ++sizes[2].descriptorCount; }
     if(c.dielectric_info.enabled)sizes[0].descriptorCount+=2;
     if(c.dielectric_guides_compatible)++sizes[0].descriptorCount;
@@ -705,7 +712,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     }};
     VkDescriptorImageInfo image{state.textures->sampler,state.textures->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkDescriptorImageInfo environment_image{state.environment->sampler,state.environment->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 20> writes{};
+    std::array<VkWriteDescriptorSet, 22> writes{};
     VkWriteDescriptorSetAccelerationStructureKHR acceleration_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR};
     if (c.ray_query) {
         acceleration_write.accelerationStructureCount=1;
@@ -739,7 +746,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
     std::array<VkDescriptorBufferInfo,2> dielectric_buffers{};
     if(c.dielectric_info.enabled){
         dielectric_buffers[0]={c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
-        dielectric_buffers[1]={c.dielectric_state->status.handle,0,DIELECTRIC_STATUS_STORAGE_BYTES};
+        dielectric_buffers[1]={c.dielectric_state->status.handle,0,dielectric_status_storage_bytes(c)};
         for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             w.dstSet=set;w.dstBinding=16+i;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&dielectric_buffers[i];}
     }
@@ -757,6 +764,15 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
             VkDescriptorBufferInfo{c.dielectric_state->records.handle,0,c.dielectric_state->bytes};
         auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;w.dstSet=set;w.dstBinding=19;
         w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&guides_buffer;
+    }
+    VkDescriptorImageInfo pixel_image{};VkDescriptorBufferInfo pixel_config{};
+    if(c.footprint_info.supported){
+        pixel_image={state.pixel_environment->sampler,state.pixel_environment->image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        pixel_config={state.pixel_environment->uniform.handle,0,sizeof(PrResidentEnvironment)};
+        for(uint32_t i=0;i<2;++i){auto& w=writes[write_count++];w.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w.dstSet=set;w.dstBinding=20+i;w.descriptorCount=1;
+            w.descriptorType=i==0?VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            if(i==0)w.pImageInfo=&pixel_image;else w.pBufferInfo=&pixel_config;}
     }
     vkUpdateDescriptorSets(c.device,write_count,writes.data(),0,nullptr);
     make_commands(c,*frame,&owner==&state.target);
@@ -861,6 +877,8 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     require(!c.dielectric_info.shader_compatible||c.dielectric_info.enabled,"dielectric shader requires explicit records before capture");
     require(!c.progressive_info.shader_compatible||c.progressive_info.enabled,"progressive shader requires setup");
     const bool progressive_rgb=c.progressive_info.enabled&&params.counts[2]!=0;
+    require(!progressive_rgb||!c.footprint_info.supported||c.footprint_info.field_samples!=0,"full footprint options must precede RGB captures");
+    require(!progressive_rgb||!c.footprint_info.supported||!c.environment_info.loaded||c.pixel_environment_info.loaded,"directional map requires its independent pixel footprint cube before RGB");
     require(!progressive_rgb||c.progressive_state->armed,"progressive RGB capture requires explicit history begin");
     if(progressive_rgb&&c.dielectric_info.enabled)dielectric_camera_admit(c,width,height);
     const bool msaa_color=c.msaa_info.requested_samples==4 && params.counts[2]!=0;
@@ -942,12 +960,14 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
             std::memcpy(&c.microfacet_info.null_events,static_cast<const uint8_t*>(frame.readback_mapping)+offset+136,4);
             std::memcpy(&c.microfacet_info.rough_events,static_cast<const uint8_t*>(frame.readback_mapping)+offset+140,4);
         }
+        if(c.footprint_info.supported)std::memcpy(c.footprint_counts,static_cast<const uint8_t*>(frame.readback_mapping)+offset+144,48);
+        else std::fill(std::begin(c.footprint_counts),std::end(c.footprint_counts),0u);
         if(c.filtering_info.supported)std::memcpy(&c.filtering_info.last_conservative_footprints,static_cast<const uint8_t*>(frame.readback_mapping)+offset+132,4);
-        ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=DIELECTRIC_STATUS_COPY_BYTES;
+        ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=dielectric_status_copy_bytes(c);
         if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
             ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}
         require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient, counter overflow or bounded precision failure; no publication");
-        c.telemetry.readback_bytes+=DIELECTRIC_STATUS_COPY_BYTES;c.readback_info.copied_bytes+=DIELECTRIC_STATUS_COPY_BYTES;
+        c.telemetry.readback_bytes+=dielectric_status_copy_bytes(c);c.readback_info.copied_bytes+=dielectric_status_copy_bytes(c);
     }
     std::memcpy(output, frame.readback_mapping, output_bytes);
     c.telemetry.readback_bytes += output_bytes+(progressive_rgb?4:0);

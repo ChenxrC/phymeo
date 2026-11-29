@@ -8,6 +8,7 @@
 #endif
 
 #include "resident_dielectric_guides.h"
+#include "resident_footprint.h"
 #include "resident_dielectric_adaptive.h"
 
 // All matrices use GLSL column-major order. Arrays are packed IEEE FP32/uint32.
@@ -535,6 +536,11 @@ PR_API int pr_resident_set_filtered_maps(void* context,const PrResidentFilteredM
     const PrResidentFilteredTexture* textures,const PrResidentFilteredMip* mips,
     const float* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
     const uint32_t* instance_slots,uint32_t instance_count);
+PR_API uint32_t pr_resident_footprint_abi_version();
+PR_API int pr_resident_set_footprint_options(void* handle,uint32_t field_samples,uint32_t max_anisotropy);
+PR_API int pr_resident_footprint_info(void* handle,PrResidentFootprintInfo* output);
+PR_API int pr_resident_environment_footprint_info(void* handle,PrResidentEnvironmentFootprintInfo* output);
+PR_API int pr_resident_set_environment_footprint(void* handle,uint32_t side,uint32_t mip_levels,uint32_t max_anisotropy,const float* rgba,size_t bytes);
 PR_API uint32_t pr_resident_filtering_field_abi_version();
 PR_API uint32_t pr_resident_filtering_field_samples(void* handle);
 PR_API int pr_resident_filtering_info(void* context,PrResidentFilteringInfo* output);

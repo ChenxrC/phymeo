@@ -1,4 +1,7 @@
 constexpr size_t DIELECTRIC_STATUS_COPY_BYTES=144,DIELECTRIC_STATUS_STORAGE_BYTES=144+16*64*32;
+size_t dielectric_status_copy_bytes(const Context& c){return c.dielectric_status_layout>=5?192:DIELECTRIC_STATUS_COPY_BYTES;}
+size_t dielectric_status_storage_bytes(const Context& c){return dielectric_status_copy_bytes(c)+16*64*32;}
+
 // Optional smooth-dielectric transport resources, separate from opaque ABI.
 struct DielectricCameraState {
     Context& c;VkShaderModule vertex{},fragment{};VkPipeline pipeline{};
@@ -53,7 +56,7 @@ void dielectric_setup(Context& c,const PrResidentDielectric* records,size_t coun
     auto state=std::make_shared<DielectricState>(c);state->bytes=bytes;
     c.make_buffer(state->records,bytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     c.upload(state->records,payload.data(),bytes);
-    c.make_buffer(state->status,DIELECTRIC_STATUS_STORAGE_BYTES,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    c.make_buffer(state->status,dielectric_status_storage_bytes(c),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     c.dielectric_state=std::move(state);
     auto& info=c.dielectric_info;info.enabled=1;info.record_count=static_cast<uint32_t>(count);
     info.max_events=max_events;info.samples_per_pixel=samples;info.seed=seed;info.camera_depth=static_cast<uint32_t>(depth);
@@ -62,21 +65,34 @@ void dielectric_record_begin(Context& c,VkCommandBuffer command){
     auto& state=*c.dielectric_state;
     // A previous frame's fragment/transfer accesses complete before reuse.
     VkBufferMemoryBarrier before{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-    before.buffer=state.status.handle;before.size=DIELECTRIC_STATUS_STORAGE_BYTES;
+    before.buffer=state.status.handle;before.size=dielectric_status_storage_bytes(c);
     before.srcQueueFamilyIndex=before.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     before.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT;
     before.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,1,&before,0,nullptr);
-    vkCmdFillBuffer(command,state.status.handle,0,DIELECTRIC_STATUS_STORAGE_BYTES,0);
+    vkCmdFillBuffer(command,state.status.handle,0,dielectric_status_storage_bytes(c),0);
     before.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;before.dstAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT;
     vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,1,&before,0,nullptr);
 }
 void dielectric_record_finish(Context& c,FrameResources& frame,size_t offset){
     VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-    barrier.buffer=c.dielectric_state->status.handle;barrier.size=DIELECTRIC_STATUS_STORAGE_BYTES;
+    barrier.buffer=c.dielectric_state->status.handle;barrier.size=dielectric_status_storage_bytes(c);
     barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
     vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,1,&barrier,0,nullptr);
-    VkBufferCopy copy{0,offset,DIELECTRIC_STATUS_COPY_BYTES};
+    VkBufferCopy copy{0,offset,dielectric_status_copy_bytes(c)};
     vkCmdCopyBuffer(frame.commands,c.dielectric_state->status.handle,frame.readback.handle,1,&copy);
+}
+
+void resident_set_footprint_options(Context& c,uint32_t samples,uint32_t aniso){
+    require(c.footprint_info.supported&&c.dielectric_state&&!c.poisoned&&!c.properties.captures,"full footprint options require uncaptured configured transport");
+    require(samples==4||samples==16||samples==64,"field node count must be4/16/64");
+    require(aniso==1||aniso==2||aniso==4||aniso==8||aniso==16,"footprint anisotropy invalid");
+    require(c.filtering_field_samples==0||c.filtering_field_samples==samples,"full field options differ from immutable maps");
+    require(!c.filtering_info.enabled||c.filtering_info.max_anisotropy==aniso,"full field options differ from immutable color/normal anisotropy");
+    require(!c.pixel_environment_info.loaded||c.pixel_environment_info.max_anisotropy==aniso,"full field options differ from immutable pixel environment");
+    void* mapped=nullptr;check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,c.dielectric_state->bytes,0,&mapped),"footprint option map");
+    auto* words=static_cast<uint32_t*>(mapped);words[7]=(words[7]&~0x00ff0000u)|(samples<<16);
+    vkUnmapMemory(c.device,c.dielectric_state->records.memory);
+    c.filtering_field_samples=samples;c.footprint_info.field_samples=samples;c.footprint_info.max_anisotropy=aniso;
 }

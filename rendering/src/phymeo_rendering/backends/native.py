@@ -991,7 +991,7 @@ class NativeBackend:
     read_linear_frame() explicitly copies the last accepted RGB exposure.
     Sensor-only captures preserve it; failed RGB publication invalidates it.
     texture_filtering='footprint' uses separate versioned FP32 field shaders.
-    This slice requires dielectric_mode='smooth' and fullscreen camera rays.
+    This path uses fullscreen camera rays in smooth or GGX dielectric mode.
     Ray differentials describe the original camera stratum, never shrink with
     accumulation batches, and project through smooth reflection/refraction.
     Colour-only minification uses bounded anisotropic linear-colour mip taps.
@@ -1006,8 +1006,13 @@ class NativeBackend:
     no K-fold visibility queries or distribution-moment radiance replacement.
     Guides average the same reconstruction nodes without throughput weighting
     or renormalizing the mean normal. Unknown footprint geometry fails closed.
-    Ordinary environment pixel mips and rough-dielectric propagation remain
-    pending in this slice. The default legacy texture path is unchanged.
+    Stratified full transport has a dedicated ordinary environment mip cube;
+    it is independent of the material GGX-prefilter cube. Continuous same-u
+    fixed-Ng JVPs propagate rough-ray footprints with finite axis guards.
+    Unstable branch/chart/critical footprints use explicit broadest-mip and
+    full-period K64 field approximations, tracked separately from ray counts.
+    This local reconstruction does not certify visibility over a whole cell.
+    Gauss retains the earlier smooth-only diagnostic path. Legacy is unchanged.
     dielectric_mode=smooth enables bounded stochastic smooth-solid transport.
     It requires resident ray_query, linear_output, MSAA1, white base color,
     roughness zero and full transmission. It supports strict nested boundaries;
@@ -1178,8 +1183,8 @@ class NativeBackend:
             raise UnsupportedRequestError('diffuse_bounce requires resident=True and shadow_mode=ray_query')
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
         validate_filtering(texture_filtering,texture_max_anisotropy)
-        if texture_filtering=="footprint" and dielectric_mode!="smooth":
-            raise UnsupportedRequestError("footprint filtering requires dielectric_mode=smooth in this implementation slice")
+        if texture_filtering=="footprint" and dielectric_mode not in ("smooth","ggx"):
+            raise UnsupportedRequestError("footprint filtering requires dielectric_mode=smooth or ggx")
         self.texture_filtering=texture_filtering
         self.texture_max_anisotropy=texture_max_anisotropy
         if type(texture_field_samples) is not int or texture_field_samples not in (4,16,64):
@@ -1188,6 +1193,8 @@ class NativeBackend:
         if texture_field_sampling not in ('gauss','stratified'):
             raise UnsupportedRequestError('texture_field_sampling must be gauss or stratified')
         self.texture_field_sampling=texture_field_sampling
+        if texture_filtering=='footprint' and dielectric_mode=='ggx' and texture_field_sampling!='stratified':
+            raise UnsupportedRequestError('GGX footprint transport requires stratified reconstruction')
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
@@ -1356,9 +1363,14 @@ class NativeBackend:
                 device.set_studio(payload)
                 if self.studio.environment_map is not None:
                     from ..environment import prepare_native_environment
-                    environment = pack_environment(prepare_native_environment(self.studio.environment_map))
+                    public_environment=prepare_native_environment(self.studio.environment_map)
+                    environment = pack_environment(public_environment)
                     device.set_environment(environment)
                     environment_info = environment.diagnostics
+                    if self.texture_filtering=='footprint' and self.texture_field_sampling=='stratified':
+                        from ..environment_footprint import pixel_environment_mips
+                        from ._native_footprint import set_pixel_environment
+                        environment_info=dict(environment_info,pixel_footprint=set_pixel_environment(device,pixel_environment_mips(public_environment),max_anisotropy=self.texture_max_anisotropy))
                     studio_info['environment']['active_lighting'] = False
                     studio_info['environment']['replaced_by'] = 'directional environment map'
             normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
@@ -1371,17 +1383,20 @@ class NativeBackend:
             msaa_info = configure_msaa(device, self.msaa_samples)
             dielectric_info=(configure_dielectrics(device,dielectric_upload) if dielectric_upload else None)
             if dielectric_info is not None:
+                if self.texture_filtering=='footprint' and self.texture_field_sampling=='stratified':
+                    from ._native_footprint import configure_footprint
+                    configure_footprint(device,self.texture_field_samples,self.texture_max_anisotropy)
                 configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals,force_fullscreen=self.dielectric_accumulation or self.texture_filtering=="footprint")
                 dielectric_info.update(camera_samples=self.dielectric_camera_samples,
                     fresnel_samples_per_camera_ray=self.dielectric_samples,
                     max_paths_per_pixel=self.dielectric_camera_samples*self.dielectric_samples,
                     camera_path_product_limit=256,smooth_normals=self.dielectric_smooth_normals,
                     accumulation=self.dielectric_accumulation,
-                    reconstruction_filter='linear HDR box average' if self.dielectric_camera_samples>1 or self.dielectric_accumulation else 'legacy single camera ray',
-                    rgb_fullscreen=self.dielectric_camera_samples>1 or self.dielectric_accumulation,
-                    rgb_ray_jitter_px=.5 if self.dielectric_camera_samples>1 or self.dielectric_accumulation else .025,
-                    rgb_ray_sampling='seeded jittered square pixel strata; each primary ray independently intersects current TLAS' if self.dielectric_camera_samples>1 or self.dielectric_accumulation else dielectric_info['rgb_ray_sampling'],
-                    normal_scope='validated interpolated optical Ns with geometric Ng stack/offset/filter and full Ng fallback' if self.dielectric_smooth_normals else 'geometric facet optical normals')
+                    reconstruction_filter='linear HDR box average' if self.dielectric_camera_samples>1 or self.dielectric_accumulation or self.texture_filtering=='footprint' else 'legacy single camera ray',
+                    rgb_fullscreen=self.dielectric_camera_samples>1 or self.dielectric_accumulation or self.texture_filtering=='footprint',
+                    rgb_ray_jitter_px=.5 if self.dielectric_camera_samples>1 or self.dielectric_accumulation or self.texture_filtering=='footprint' else .025,
+                    rgb_ray_sampling='seeded jittered square pixel strata; each primary ray independently intersects current TLAS' if self.dielectric_camera_samples>1 or self.dielectric_accumulation or self.texture_filtering=='footprint' else dielectric_info['rgb_ray_sampling'],
+                    normal_scope=('validated optical Ns for r0 only; nonzero roughness geometric Ng' if self.dielectric_mode=='ggx' else 'validated interpolated optical Ns with geometric Ng stack/offset/filter and full Ng fallback') if self.dielectric_smooth_normals else 'geometric facet optical normals')
             progressive_history = (configure_linear(device) if self.linear_output else
                                    configure_progressive(device, self.progressive, self.indirect_bounces))
             if self.dielectric_accumulation:
@@ -1424,7 +1439,7 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
-            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling} if self.texture_filtering=='footprint' else {}),
+            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

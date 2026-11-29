@@ -103,7 +103,11 @@ vec3 studioVisibleNormal(vec3 eye, float alpha, int i) {
 vec3 fpFieldEnvironment(vec3 V,float metal){
     vec3 result=vec3(0.0);
     [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=fpFieldCount)break;
-        vec3 N=fpFieldNormals[k].xyz,albedo=fpFieldColors[k].rgb;float roughness=fpFieldNormals[k].w;
+        vec3 N=fpFieldNormals[k].xyz,albedo=fpFieldColors[k].rgb;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+        V=fpFieldViews[k];
+#endif
+        float roughness=fpFieldNormals[k].w;
         if(dot(N,V)<=0.0)continue;
         vec3 f0=mix(vec3(.04),albedo,metal),diffuse=(1.0-metal)*albedo;
         float alpha=max(roughness*roughness,.045*.045),a2=alpha*alpha;

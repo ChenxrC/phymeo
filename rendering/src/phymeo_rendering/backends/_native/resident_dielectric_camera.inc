@@ -21,6 +21,11 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         require(!c.microfacet_info.supported||named_shader_marker(fragment,fragment_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2),"fullscreen shader lacks sampling ABI2");
         require(!c.filtering_info.supported||named_shader_marker(fragment,fragment_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,c.filtering_info.filtering_abi_version),"fullscreen shader lacks footprint ABI1");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
+        if(c.footprint_info.supported){
+            require(named_shader_marker(fragment,fragment_bytes,91,"PR_FOOTPRINT_ABI")&&
+                named_shader_marker(fragment,fragment_bytes,92,"PR_ROUGH_DIFFERENTIAL_METHOD",4,c.footprint_info.flags>>24),"fullscreen full-footprint arithmetic/method ABI mismatch");
+            require((fs.bindings&((1ull<<20)|(1ull<<21)))==((1ull<<20)|(1ull<<21)),"fullscreen full-footprint environment bindings unavailable");
+        }
         require(vs.valid&&vs.main&&vs.bindings==0&&vs.locations==0,"camera fullscreen vertex ABI unavailable");
         require(fs.valid&&fs.main&&fs.locations==0xfull&&
                 named_shader_marker(fragment,fragment_bytes,80,"PR_DIELECTRIC_CAMERA_ABI"),"camera fullscreen fragment ABI unavailable");
@@ -67,7 +72,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
     c.dielectric_camera_accumulation_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
     c.dielectric_guides_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI",4,c.dielectric_guides_layout);
     c.dielectric_adaptive_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,84,"PR_DIELECTRIC_ADAPTIVE_ABI");
-    const uint32_t word=samples|(normals<<8)|(fullscreen?512u:0u);
+    const uint32_t word=samples|(normals<<8)|(fullscreen?512u:0u)|(c.footprint_info.supported?(c.footprint_info.field_samples<<16):0u);
     void* mapping{};check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,VK_WHOLE_SIZE,0,&mapping),"camera quality map");
     std::memcpy(static_cast<uint8_t*>(mapping)+28,&word,4);vkUnmapMemory(c.device,c.dielectric_state->records.memory);
     c.dielectric_state->camera=std::move(camera);

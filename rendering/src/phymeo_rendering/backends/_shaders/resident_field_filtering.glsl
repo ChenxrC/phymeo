@@ -2,7 +2,10 @@
 // The caller places nodes about the ORIGINAL camera stratum centre via its
 // propagated UV Jacobian. All nodes share the actual hit/view/Ng/visibility.
 vec4 fpFieldNormals[64]; // xyz world unit shading N, w authored roughness
-vec4 fpFieldColors[64];  // xyz linear albedo, w normalized integration weight
+vec4 fpFieldColors[64];
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+vec3 fpFieldViews[64];
+#endif  // xyz linear albedo, w normalized integration weight
 uint fpFieldCount=0u;
 uint fpFieldKey=0u,fpFieldCameraIndex=0u,fpFieldPathIndex=0u;
 uint fpFieldHash(uint x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;return x^(x>>16)^0x9e3779b9u;}
@@ -33,10 +36,18 @@ vec3 fpFieldNode(uint i,uint count){
 
 void fpFieldResponse(vec3 V,vec3 L,float metallic,out vec3 diffuseCos,out vec3 specularCos){
     diffuseCos=vec3(0.0);specularCos=vec3(0.0);
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    vec3 H=vec3(0.0);float vh=0.0;
+#else
     vec3 halfSum=V+L;if(dot(halfSum,halfSum)<=1e-20)return;
     vec3 H=normalize(halfSum);float vh=max(dot(V,H),0.0);
+#endif
     [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=fpFieldCount)break;
         vec3 N=fpFieldNormals[k].xyz,albedo=fpFieldColors[k].rgb;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+        V=fpFieldViews[k];vec3 localHalf=V+L;if(dot(localHalf,localHalf)<=1e-20)continue;
+        H=normalize(localHalf);vh=max(dot(V,H),0.0);
+#endif
         float nv=dot(N,V),nl=dot(N,L);if(nv<=0.0||nl<=0.0)continue;
         nv=max(nv,1e-5);float roughness=fpFieldNormals[k].w;
         float alpha=max(roughness*roughness,.045*.045),a2=alpha*alpha;

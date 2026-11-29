@@ -1,6 +1,12 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
-#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+#if defined(PR_RESIDENT_FOOTPRINT_FULL) && defined(PR_RESIDENT_GGX)
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=8u;
+#define PR_EXPECTED_DIELECTRIC_ABI 8u
+#elif defined(PR_RESIDENT_FOOTPRINT_FULL)
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=9u;
+#define PR_EXPECTED_DIELECTRIC_ABI 9u
+#elif defined(PR_RESIDENT_FOOTPRINT_FIELD)
 layout(constant_id=77) const uint PR_DIELECTRIC_ABI=7u;
 #define PR_EXPECTED_DIELECTRIC_ABI 7u
 #elif defined(PR_RESIDENT_GGX)
@@ -22,7 +28,13 @@ layout(set=0,binding=16,std430) readonly buffer Dielectrics {
     DielectricRecord records[];
 } dielectric;
 struct DielectricPrecisionHit { dvec2 interval; double value; uvec2 identity; };
-layout(set=0,binding=17,std430) buffer DielectricStatus { uint words[36]; DielectricPrecisionHit shadowHits[1024]; } dielectricStatus;
+layout(set=0,binding=17,std430) buffer DielectricStatus {
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    uint words[48];
+#else
+    uint words[36];
+#endif
+ DielectricPrecisionHit shadowHits[1024]; } dielectricStatus;
 
 void dielectricCount(uint index,uint amount) {
     // One bounded hardware atomic per event; no global CAS retry loop under

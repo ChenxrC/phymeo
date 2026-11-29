@@ -1,6 +1,9 @@
 uint dielectricHash(uint x);
 #ifdef PR_RESIDENT_GGX
 #include "resident_dielectric_microfacet.glsl"
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+#include "resident_rough_footprint.glsl"
+#endif
 // Separate open-interval RNG dimensions; r0 does not call this function.
 float dielectricRoughRandom(inout uint state){state=dielectricHash(state);return (float(state>>9)+.5)/8388608.0;}
 
@@ -35,12 +38,15 @@ float fpFieldMajor(uint slot,mat2 gradient,bool normals){
     x/=scale;y/=scale;float a=dot(x,x),b=dot(x,y),c=dot(y,y);
     return scale*sqrt(max(0.0,.5*(a+c+length(vec2(a-c,2.0*b)))));
 }
-void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 V){
+void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 pointNormal,vec3 V){
     fpFieldCount=0u;
     Instance instance=scene.instances[hit.slot];uvec3 vi=fpVertices(hit);
     vec3 w=vec3(1.0-hit.bary.x-hit.bary.y,hit.bary.x,hit.bary.y);
     uint colorSlot=textureData.words[4u+hit.slot];
     vec2 cuv=vec2(0.0);mat2 cg=mat2(0.0);bool unresolved=false;uint count=16u;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    count=(dielectric.control.w>>16u)&255u;
+#endif
     if(colorSlot!=0xffffffffu){
         cuv=w.x*fpUV(vi.x,false)+w.y*fpUV(vi.y,false)+w.z*fpUV(vi.z,false);cg=fpUVFootprint(hit,false);
         uint descriptor=4u+textureData.words[1]+2u*textureData.words[0]+2u*colorSlot;
@@ -57,10 +63,24 @@ void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 V){
         count=normalData.words[normalData.words[3]-1u];
     }
 #endif
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    bool whole=fpWholePeriod||!fpSurfaceValid;
+    unresolved=unresolved||whole||fpEnvironmentNeedsNodes(-V,pointNormal);
+    if(whole){count=64u;
+#ifdef PR_RESIDENT_NORMAL_MAPS
+        if(colorSlot!=0xffffffffu&&normalSlot!=0xffffffffu){
+            if(any(notEqual(fpUV(vi.x,false),fpUV(vi.x,true)))||any(notEqual(fpUV(vi.y,false),fpUV(vi.y,true)))||any(notEqual(fpUV(vi.z,false),fpUV(vi.z,true)))){dielectricFail(8u);return;}}
+#endif
+    }
+#else
     if(!fpSurfaceValid){dielectricFail(8u);return;} // no silent L0 on unknown footprint
+#endif
     if(!unresolved)return;
     if(count!=4u&&count!=16u&&count!=64u){dielectricFail(8u);return;}
     fpFieldCount=count;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    dielectricCount(count==4u?39u:(count==16u?40u:41u),1u);if(whole)dielectricCount(42u,1u);
+#endif
     uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
     fpFieldKey=fpFieldHash(pixel^dielectric.control.y^(fpFieldCameraIndex*0x632be59bu)^
         (fpFieldPathIndex*0x9e3779b9u)^(hit.slot*0x85ebca6bu)^dielectricBatchSalt()^0x4f1bbcdcu);
@@ -69,9 +89,15 @@ void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 V){
     vec3 meanColor=vec3(0.0),meanNormal=vec3(0.0);
     [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=count)break;vec3 node=fpFieldNode(k,count);
         vec2 cell=node.xy-fpCameraJitter;vec3 color=instance.colorRoughness.rgb,N=Ng;float roughness=instance.colorRoughness.w;
-        if(colorSlot!=0xffffffffu){vec4 texel=fpLevel(colorSlot,0u,cuv+cg*cell,false);color*=texel.rgb;roughness*=texel.a;}
+        #ifdef PR_RESIDENT_FOOTPRINT_FULL
+        vec2 colorUV=whole?node.xy+.5:cuv+cg*cell,normalUV=whole?node.xy+.5:nuv+ng*cell;
+        fpFieldViews[k]=whole?V:-normalize(-V+fpRay.dx*cell.x+fpRay.dy*cell.y);
+#else
+        vec2 colorUV=cuv+cg*cell,normalUV=nuv+ng*cell;
+#endif
+        if(colorSlot!=0xffffffffu){vec4 texel=fpLevel(colorSlot,0u,colorUV,false);color*=texel.rgb;roughness*=texel.a;}
 #ifdef PR_RESIDENT_NORMAL_MAPS
-        if(normalSlot!=0xffffffffu)N=reflectionHitNormal(Ng,normalSlot,nuv+ng*cell,e1,e2,t1-t0,t2-t0);
+        if(normalSlot!=0xffffffffu)N=reflectionHitNormal(Ng,normalSlot,normalUV,e1,e2,t1-t0,t2-t0);
 #endif
         if(dot(Ng,V)<0.0)N=-N;
         fpFieldNormals[k]=vec4(N,roughness);fpFieldColors[k]=vec4(color,node.z);
@@ -132,7 +158,7 @@ vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth
     roughness=pow(clamp(pow(roughness,4.0)+fpNormalVariance,0.0,1.0),.25);
 #endif
 #ifdef PR_RESIDENT_FOOTPRINT_FIELD
-    fpBuildField(hit,Ng,V);
+    fpBuildField(hit,Ng,N,V);
 #endif
     if(dot(Ng,V)<0.0){Ng=-Ng;N=-N;}
 #ifdef PR_RESIDENT_FOOTPRINT_FIELD
@@ -175,7 +201,12 @@ bool dielectricEmitter(vec3 P,vec3 D,float closest,out vec3 radiance,out float e
     return found;
 }
 vec3 dielectricEnvironment(vec3 D) {
-    return residentEnvironmentEnabled()?textureLod(environmentCube,D.xzy,0.0).rgb:
+    return residentEnvironmentEnabled()?
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+        fpPixelEnvironment(D):
+#else
+        textureLod(environmentCube,D.xzy,0.0).rgb:
+#endif
         (studio.environment.w!=0.0?studio.environment.rgb:vec3(0.0));
 }
 vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
@@ -278,12 +309,18 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
             if(opticalNormals){bool safe=recoveredPath?dielectricOpticalDirectionsKnown(hit,dir,entering,ni,nt,opticalN,opticalR,opticalT,f,tir):dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);if(!safe)dielectricCount(15u,1u);opticalSafe=safe;}
             ++events;dielectricCount(3u,1u);atomicMax(dielectricStatus.words[13],events);
             vec3 incoming=dir;bool reflected;
+#if defined(PR_RESIDENT_GGX) && defined(PR_RESIDENT_FOOTPRINT_FULL)
+            vec3 roughUniforms=vec3(0.0);
+#endif
 #ifdef PR_RESIDENT_GGX
             float interfaceRoughness=scene.instances[hit.slot].colorRoughness.w;
             if(interfaceRoughness>0.0){
                 if(PR_DIELECTRIC_MICROFACET_ABI!=2u){dielectricFail(2048u);break;}
                 dielectricCount(35u,1u);
                 float ux=dielectricRoughRandom(random);float uy=dielectricRoughRandom(random);float uz=dielectricRoughRandom(random);
+                #ifdef PR_RESIDENT_FOOTPRINT_FULL
+                roughUniforms=vec3(ux,uy,uz);
+#endif
                 DmfSample sampled=dmfSampleWorld(dir,normal,interfaceRoughness,ni,nt,vec3(ux,uy,uz),true);
                 if(!sampled.supported){dielectricFail(2048u);break;}
                 if(!sampled.valid){dielectricCount(34u,1u);dielectricGuidesAdvance(pathDistance);dielectricGuidesNull();break;}
@@ -313,6 +350,10 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
                 }
             }
 #ifdef PR_RESIDENT_FOOTPRINT
+#if defined(PR_RESIDENT_GGX) && defined(PR_RESIDENT_FOOTPRINT_FULL)
+            if(interfaceRoughness>0.0)fpContinueRough(incoming,normal,dir,interfaceRoughness,ni,nt,roughUniforms,reflected);
+            else
+#endif
             fpContinue(hit,incoming,opticalNormals?opticalN:normal,dir,ni,nt,reflected,opticalNormals&&opticalSafe);
 #endif
             if(any(isnan(weight))||any(isinf(weight))||any(isnan(dir))||any(isinf(dir))){dielectricFail(8u);break;}

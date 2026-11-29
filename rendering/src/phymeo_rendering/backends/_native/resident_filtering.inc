@@ -15,6 +15,8 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
     require(config.abi_version<2||c.filtering_field_samples==0||c.filtering_field_samples==config.reserved,"color/normal field quadrature budgets must match");
     auto& state=*c.resident_state;
     const bool normals=config.kind==1;
+    require(config.abi_version<2||!c.filtering_info.enabled||c.filtering_info.max_anisotropy==config.max_anisotropy,"color/normal anisotropy budgets must match");
+    require(!c.footprint_info.supported||c.footprint_info.field_samples==0||c.footprint_info.max_anisotropy==config.max_anisotropy,"filtered map anisotropy differs from full footprint options");
     require(!normals||c.normal_info.shader_compatible,"filtered normals need normal-map shader ABI");
     require(c.properties.captures==0&&!(normals?c.normal_info.loaded:c.texture_info.loaded),
             "filtered maps are immutable after upload or capture");

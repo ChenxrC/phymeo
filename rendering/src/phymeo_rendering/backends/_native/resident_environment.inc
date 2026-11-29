@@ -3,14 +3,14 @@
 #include "resident_environment_importance.inc"
 std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
     const PrResidentEnvironment& configuration,const void* rgba,size_t rgba_bytes,
-    VkFormat format,bool enabled,bool* importance_enabled=nullptr) {
+    VkFormat format,bool enabled,bool* importance_enabled=nullptr,bool allow_importance=true,uint32_t pixel_anisotropy=0) {
     // Old/direct shaders keep the original byte-for-byte upload and have no
     // CDF preparation cost. Compute on cached HOST storage, never by
     // repeatedly reading potentially uncached Vulkan staging memory.
     std::vector<float> private_rgba;
     const void* upload_rgba=rgba;
     bool importance_active=false;
-    if (enabled && format==VK_FORMAT_R32G32B32A32_SFLOAT && c.environment_info.reserved[0]!=0u) {
+    if (allow_importance && enabled && format==VK_FORMAT_R32G32B32A32_SFLOAT && c.environment_info.reserved[0]!=0u) {
         private_rgba.resize(rgba_bytes/sizeof(float));
         std::memcpy(private_rgba.data(),rgba,rgba_bytes);
         importance_active=pr_environment_importance::populate(
@@ -47,7 +47,7 @@ std::unique_ptr<ResidentEnvironment> upload_environment_resource(Context& c,
         VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     PrResidentEnvironment uniform=configuration;
     uniform.reserved[0]=enabled ? 1u : 0u; // private GPU enabled word; caller must pass 0
-    uniform.reserved[1]=importance_active ? 1u : 0u; // config.w: usable cubemap CDF
+    uniform.reserved[1]=pixel_anisotropy?pixel_anisotropy:(importance_active ? 1u : 0u); // config.w: usable cubemap CDF
     FrameResources staging(c);
     const size_t total=rgba_bytes+sizeof(uniform);
     c.make_buffer(staging.vertices,total,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);

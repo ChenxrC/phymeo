@@ -54,10 +54,12 @@ class NativeMicrofacetHost(unittest.TestCase):
         for m in (replace(material,thin_walled=True),replace(material,transmission=.5),replace(material,base_color=(.8,1,1))):
             with self.assertRaises(UnsupportedRequestError):validate_scene_declaration(scene(m),'ggx')
 
-    def test_rough_footprint_and_adaptive_combinations_are_explicitly_pending(self):
+    def test_rough_footprint_is_explicitly_declared_and_adaptive_remains_pending(self):
         base=dict(resident=True,shadow_mode='ray_query',linear_output=True,dielectric_mode='ggx')
-        with self.assertRaisesRegex(UnsupportedRequestError,'footprint'):
-            NativeBackend(**base,texture_filtering='footprint')
+        configured=NativeBackend(**base,texture_filtering='footprint')
+        self.assertEqual(configured.texture_field_sampling,'stratified')
+        with self.assertRaisesRegex(UnsupportedRequestError,'stratified'):
+            NativeBackend(**base,texture_filtering='footprint',texture_field_sampling='gauss')
         with self.assertRaisesRegex(UnsupportedRequestError,'adaptive'):
             NativeBackend(**base,dielectric_adaptive=True)
 

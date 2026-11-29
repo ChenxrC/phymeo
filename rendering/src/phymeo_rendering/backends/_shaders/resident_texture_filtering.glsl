@@ -15,6 +15,9 @@ layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=1u;
 #endif
 struct FpRay { vec3 ox,oy,dx,dy; bool valid; };
 FpRay fpRay;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+bool fpWholePeriod=false;
+#endif
 vec3 fpPx=vec3(0.0),fpPy=vec3(0.0);
 bool fpSurfaceValid=false;
 float fpNormalVariance=0.0;
@@ -22,6 +25,9 @@ mat2 fpMappedFootprint;
 bool fpFinite(vec3 x){return !any(isnan(x))&&!any(isinf(x));}
 void fpConservative(){dielectricCount(33u,1u);}
 FpRay fpCamera(vec3 D){
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    fpWholePeriod=false;
+#endif
     float cell=inversesqrt(float(dielectric.control.w&255u));
     mat3 camera=transpose(mat3(u.view));
     float z=abs((mat3(u.view)*D).z);
@@ -34,7 +40,11 @@ uvec3 fpVertices(DielectricIntersection hit){
     return mesh.range.x+uvec3(topology.indices[first],topology.indices[first+1u],topology.indices[first+2u]);
 }
 void fpAtHit(DielectricIntersection hit,vec3 D){
-    fpSurfaceValid=fpRay.valid;float denominator=dot(D,hit.face);
+    fpSurfaceValid=fpRay.valid;
+#ifdef PR_RESIDENT_FOOTPRINT_FULL
+    if(!fpSurfaceValid){fpPx=vec3(0.0);fpPy=vec3(0.0);return;}
+#endif
+    float denominator=dot(D,hit.face);
     if(denominator==0.0){fpSurfaceValid=false;fpConservative();return;}
     vec3 x=fpRay.ox+hit.distance*fpRay.dx,y=fpRay.oy+hit.distance*fpRay.dy;
     fpPx=x-D*(dot(x,hit.face)/denominator);fpPy=y-D*(dot(y,hit.face)/denominator);

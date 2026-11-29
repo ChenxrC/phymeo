@@ -16,7 +16,10 @@ class EvidenceStorageError(RuntimeError):
 
 class CompactStore:
     """Compress in memory before writing; never auto-delete existing evidence."""
-    def __init__(self,root,*,maximum_bytes=150*MIB,reserve_bytes=100*MIB):
+    def __init__(self,root,*,maximum_bytes=150*MIB,reserve_bytes=100*MIB,gzip_jsonl=False):
+        if type(gzip_jsonl) is not bool:
+            raise TypeError("gzip_jsonl must be bool")
+        self.gzip_jsonl = gzip_jsonl
         self.root = Path(root)
         self.maximum_bytes = maximum_bytes
         self.reserve_bytes = reserve_bytes
@@ -50,9 +53,22 @@ class CompactStore:
         return self.write(name,stream.getvalue())
 
     def append(self,name,value):
+        # Store the complete original serialization directly as independent
+        # gzip members. Never create/delete a plain intermediate ledger.
         data = (json.dumps(value,separators=(',',':'))+'\n').encode('utf-8')
+        target = self.root/name
+        if self.gzip_jsonl:
+            if not str(name).endswith('.jsonl'):
+                raise ValueError('gzip JSONL append requires a .jsonl logical name')
+            if target.exists():
+                raise EvidenceStorageError('plain/compressed ledger would be ambiguous; preserve existing evidence')
+            import gzip
+            data = gzip.compress(data,compresslevel=6,mtime=0)
+            target = self.root/(str(name)+'.gz')
+        elif str(name).endswith('.jsonl') and (self.root/(str(name)+'.gz')).exists():
+            raise EvidenceStorageError('plain/compressed ledger would be ambiguous; preserve existing evidence')
         self.check(len(data))
-        with (self.root/name).open('ab') as output:
+        with target.open('ab') as output:
             output.write(data)
 
 

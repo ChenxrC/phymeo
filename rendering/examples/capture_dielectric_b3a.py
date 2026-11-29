@@ -485,7 +485,7 @@ def main():
         env=__import__('os').environ
         if env.get('VK_LAYER_ENABLES') or env.get('VK_LAYER_VALIDATE_SYNC')!='1' or not env.get('VK_LAYER_PATH'):
             raise ValueError('formal B3 requires actual modern SyncVal environment: unset VK_LAYER_ENABLES, VK_LAYER_VALIDATE_SYNC=1, explicit VK_LAYER_PATH')
-    store=CompactStore(args.output,maximum_bytes=p['retention']['maximum_bytes'],reserve_bytes=p['retention']['free_reserve_bytes'])
+    store=CompactStore(args.output,maximum_bytes=p['retention']['maximum_bytes'],reserve_bytes=p['retention']['free_reserve_bytes'],gzip_jsonl=True)
     support_path=args.protocol.parent/'protocol-support-addendum-v1.json'
     support=read_json(support_path) if support_path.exists() else None
     if identity and (not support or support.get('protocol_sha256')!=digest(args.protocol)):

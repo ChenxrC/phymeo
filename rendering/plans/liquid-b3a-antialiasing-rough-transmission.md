@@ -348,3 +348,12 @@ root独立39CPU全部执行通过；完整native506=356pass/150条件skip，非G
 C9生产图原型的8调度方法已实GPU全部通过：0失败/0错误/0skip，16 actual returned owners、16次原close均正常、572 allocations=572 frees、Vulkan0/0/current bytes/live全0，285输入/187产品及三方264源后验全SHA一致。1181.88s含大量新会话/driver管线初始化，不作渲染FPS。原7方法完全保留；新增第8在粗糙slab35×33/8批，monolithic0与tile16完整所有planes/raw+mean HDR/raw+mean GUIDE64及5组有效计数字典相等，sensor-only保持旧history/调度。该小单元不冒充full-normal压力或正式画质；root-c9-unit8-close-identity-audit.json与pc9/root-unit8-production1-independent-audit.json各独立核实际数据。
 
 现仅串行启动新的full-normal/tile16缓存实验pc9/gpu-admission-v4，旧pc8失败不覆盖、不按同参数自动重试；将保32个逐批完整标准NPZ、所有实际计数和close状态，并与历史disabled8全SHA逐批比较。缓存等价/性能门槛、32全尺寸预检、全部正式画质和影片尚未通过；C9代码仍artifact-only，CSV继续部分完成且无新增demo地址。
+## C9复杂场景仍拒绝，C10最小helper安全计划
+
+pc9/gpu-admission-v4实测在disabled-reference（cache requested0/created0/seed0）batch0 attempt1拒绝：tile16计划9、完成3，tile3=[0,16,16,16]失败；timestamp1/close与stored_close_error均-4/poison1。0完整capture/0NPZ，raw/mean/rawGUIDE/meanGUIDE在close前实际均Unsupported拒读。4个成功计时间隔是setup+tiles0..2，合3.004701984s、最大2.330243840s，不能把它归到某个phase或当失败tile时长。输入264active+snapshot/187actual runtime与origin全核；独立冻结cache auditor判False，旧数据全保留。实际故障发生于cache关闭，不能归因缓存；小slab调度通过不能替代full-normal压力。
+
+新计划liquid-b3a-helper-safety-v1.json已先登记：actual camera SPV7c3751…6921可达161函数，DPdx/DPdy/Fwidth/implicitLOD/quad/CAS均0、有EarlyFragmentTests、无helper早退。根据[Vulkan规范](https://docs.vulkan.org/spec/latest/chapters/shaders.html#shaders-helper-invocations)，helper原子返回poison且buffer stores无效；现DSP word18 claim后写scratch无效却继续读/排序/取slot及primitive，存在明确规范风险。未证明本次实际生成helper或进入此链，故不称已证根因。
+
+C10仅camera main最前对gl_HelperInvocation四输出0后return，保所有非helper函数/公式/RNG/普通raster main不动，验证原源逆变换、actualSPV无跨lane依赖且非camera SPV逐bytes不变；不加入新的native调度ABI混杂变量。诊断另在真实Resident.info copy-overlay：缺accepted RGB/status readback或poison时不再仅因初始/旧fatal0称counters_valid=True，纯ABI decoder与所有成功五组字典保持原键值。
+
+先focused第8粗糙slab方法与历史C9逐包/计数比，再原full-normal四fresh owner各8批/32NPZ/历史disabled8黄金和50%创建API门槛；完整新81/8/物理与32原尺寸8批/6短窗、全部原画质/影片仍必需。新拒绝即停队列，不同参数自动重试、不改TDR、不降采样或阈值。当前仅计划，代码仍隔离artifact；source-level风险修正若通过也不自动构成故障根因证明。

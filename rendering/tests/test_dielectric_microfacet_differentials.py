@@ -141,3 +141,15 @@ class FixedUniformMicrofacetDifferentials(TestCase):
             self.assertTrue(result.stable,result.reason)
             self.close_vec(result.dwi_dx,ZERO,0.)
             self.close_vec(result.dm_dx,ZERO,0.)
+
+    def test_common_y_rotation_at_exact_normal_incidence_has_rotation_derivative(self):
+        # D(theta)=-N(theta), N(theta)=(sin(theta),0,cos(theta)). Every
+        # perturbed sample is the same exact local VNDF map, rotated to world.
+        # For ANY sampled wi, independent Y-rotation derivative is (wi.z,0,-wi.x).
+        result=world_fixed_uniform_differentials((0.,0.,-1.),(0.,0.,1.),
+            (-1.,0.,0.),ZERO,(1.,0.,0.),ZERO,.3,1.,1.5,(.37,.63),.9)
+        self.assertTrue(result.stable,result.reason)
+        wi=result.sample.wi;m=result.micro_normal
+        self.close_vec(result.dwi_dx,(wi[2],0.,-wi[0]),2e-7)
+        self.close_vec(result.dm_dx,(m[2],0.,-m[0]),2e-7)
+        self.close_vec(result.dwi_dy,ZERO,0.)

@@ -145,11 +145,23 @@ dmat3 dmfWorldFrame(dvec3 N){
     return dmat3(dvec3(1.0lf+signZ*N.x*N.x*a,signZ*b,-signZ*N.x),
                  dvec3(b,signZ+N.y*N.y*a,-N.y),N);
 }
+dvec3 dmfWorldOutgoing(vec3 incident,vec3 orientedNg,dmat3 frame){
+    // Test the ORIGINAL FP32 inputs before normalization/frame projection.
+    // Each F32 significand product has <=48 bits and is exact in binary64;
+    // accepted non-subnormal F32 ranges cannot underflow the products/difference.
+    // Hence zero cross + opposite sign is an algebraic identity, not an angle
+    // epsilon. It includes exactly scaled antiparallel vectors. A generic Duff
+    // projection can leave ~1e-16 XY at this VNDF coordinate-system pole.
+    dvec3 d=dvec3(incident),n=dvec3(orientedNg);
+    precise dvec3 c=dvec3(d.y*n.z-d.z*n.y,d.z*n.x-d.x*n.z,d.x*n.y-d.y*n.x);
+    if(all(equal(c,dvec3(0.0lf)))&&dot(d,n)<0.0lf)return dvec3(0.0lf,0.0lf,1.0lf);
+    return normalize(transpose(frame)*(-normalize(d)));
+}
 DmfEval dmfEvalWorld(vec3 incident,vec3 orientedNg,vec3 scattered,float r,float ni,float nt,bool radiance){
     if(!dmfParameters(r,ni,nt)||!dmfUnit(incident)||!dmfUnit(orientedNg)||!dmfUnit(scattered))
         return DmfEval(0.0,0.0,DMF_NULL,false);
     dmat3 frame=dmfWorldFrame(normalize(dvec3(orientedNg)));
-    dvec3 wo=normalize(transpose(frame)*(-normalize(dvec3(incident))));
+    dvec3 wo=dmfWorldOutgoing(incident,orientedNg,frame);
     dvec3 wi=normalize(transpose(frame)*normalize(dvec3(scattered)));
     if(wo.z<0.0lf)return DmfEval(0.0,0.0,DMF_NULL,false);
     DmfDoubleEval e=dmfEvalCore(wo,wi,double(r),double(ni),double(nt),radiance);
@@ -162,7 +174,7 @@ DmfSample dmfSampleWorld(vec3 incident,vec3 orientedNg,float r,float ni,float nt
     if(!dmfParameters(r,ni,nt)||!dmfUnit(incident)||!dmfUnit(orientedNg)||!dmfInput(uniforms)||
        any(lessThanEqual(uniforms,vec3(0.0)))||any(greaterThanEqual(uniforms,vec3(1.0))))return result;
     dmat3 frame=dmfWorldFrame(normalize(dvec3(orientedNg)));
-    dvec3 outgoing=normalize(transpose(frame)*(-normalize(dvec3(incident))));
+    dvec3 outgoing=dmfWorldOutgoing(incident,orientedNg,frame);
     if(outgoing.z<0.0lf)return result;
     result.supported=true;if(outgoing.z==0.0lf)return result;
     dvec3 m=dvec3(0.0lf,0.0lf,1.0lf);double i=double(ni),t=double(nt);

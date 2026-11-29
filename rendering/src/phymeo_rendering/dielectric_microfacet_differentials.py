@@ -22,6 +22,7 @@ import math
 from .dielectric_microfacet import (
     MicrofacetSample, sample_dielectric, sample_visible_normal, _unit, _real,
 )
+from .dielectric_microfacet_world import _exact_antiparallel
 
 
 @dataclass(frozen=True)
@@ -105,7 +106,8 @@ def _local(wo,r,ni,nt,uniforms,branch,mode):
 
 def _world(incident,normal,r,ni,nt,uniforms,branch,mode):
     t,b,n=duff_frame(normal)
-    wo=tuple(-_dot(incident,axis) for axis in (t,b,n))
+    wo=((0.,0.,1.) if _exact_antiparallel(incident,normal) else
+        tuple(-_dot(incident,axis) for axis in (t,b,n)))
     local=_local(wo,r,ni,nt,uniforms,branch,mode)
     transform=lambda v:tuple(math.fsum(v[j]*axis[k] for j,axis in enumerate((t,b,n))) for k in range(3))
     sample=replace(local.sample,wi=transform(local.sample.wi) if local.sample.wi is not None else None)

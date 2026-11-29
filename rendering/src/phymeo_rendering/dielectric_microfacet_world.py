@@ -12,6 +12,7 @@ BSDF formulation. FloatingPointError/numerical unsupported cannot become a
 model-null sample or a retry. Native r0 must still bypass the new GPU sampler.
 """
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 import struct
 
@@ -49,10 +50,19 @@ def _to_world(v,frame):
     return _normal(tuple(math.fsum(v[j]*frame[j][i] for j in range(3)) for i in range(3)))
 
 
+def _exact_antiparallel(incident,normal):
+    # Exact predicate on original represented dyadic inputs. Do not use an
+    # angular tolerance or normalized projection residual to recognize the
+    # normal-incidence identity: that would change near-normal sample maps.
+    d=tuple(Fraction(x) for x in incident);n=tuple(Fraction(x) for x in normal)
+    return (all(d[i]*n[j]==d[j]*n[i] for i,j in ((0,1),(0,2),(1,2)))
+            and sum(x*y for x,y in zip(d,n))<0)
+
+
 def _world_inputs(incident,normal):
     original=incident
     D=_unit(incident,'incident');frame=world_frame(normal)
-    wo=_to_local(tuple(-x for x in D),frame)
+    wo=(0.,0.,1.) if _exact_antiparallel(incident,normal) else _to_local(tuple(-x for x in D),frame)
     if wo is None or wo[2]<0:
         raise ValueError('oriented_ng must face the incident medium; no side inference')
     return original,frame,wo

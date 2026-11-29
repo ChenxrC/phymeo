@@ -8,7 +8,7 @@ from phymeo_rendering.dielectric_microfacet import (
     MIN_FP32_ROUGHNESS,MIN_FP32_ALPHA,
 )
 from phymeo_rendering.dielectric_microfacet_world import (
-    world_frame,sample_dielectric_world,eval_dielectric_world,
+    world_frame,sample_dielectric_world,eval_dielectric_world,_world_inputs,
 )
 
 def f32(x):return struct.unpack('<f',struct.pack('<f',x))[0]
@@ -141,3 +141,33 @@ class WorldMicrofacetQuantization(TestCase):
                 with self.assertRaises(ValueError):native_microfacet_supported(r,ni,nt)
             self.assertTrue(native_microfacet_supported(.02,ni,nt))
             self.assertTrue(native_microfacet_supported(upper,ni,nt))
+
+    def test_exact_antiparallel_inputs_use_the_normal_incidence_identity(self):
+        N=(.30304574966430664,.8081220388412476,.5050762891769409)
+        D=tuple(-x for x in N)
+        _,frame,wo=_world_inputs(D,N)
+        self.assertEqual(wo,(0.,0.,1.))
+        u=(f32(.37),f32(.63));branch=f32(.001);r=f32(.02);nt=f32(1.333)
+        expected=sample_dielectric((0.,0.,1.),r,1.,nt,u,branch)
+        mapped=tuple(map(f32,unit(world(expected.wi,frame))))
+        actual=sample_dielectric_world(D,N,r,1.,nt,u,branch)
+        self.assertTrue(actual.valid and actual.supported)
+        self.assertEqual(actual.wi,mapped)
+        evaluated=eval_dielectric_world(D,N,actual.wi,r,1.,nt)
+        self.assertAlmostEqual(actual.pdf,evaluated.pdf,delta=actual.pdf*1e-12)
+
+    def test_scaled_exact_antiparallel_and_nearby_noncollinear_are_distinct(self):
+        # Common dyadic scale factors give exactly proportional, non-axis F32
+        # vectors with slightly different lengths, still within the unit gate.
+        base=f32(1/3);bits=struct.unpack('<I',struct.pack('<f',base))[0]
+        scaled=struct.unpack('<f',struct.pack('<I',bits+1))[0]
+        N=(2*base,base,2*base);D=(-2*scaled,-scaled,-2*scaled)
+        self.assertNotEqual(D,tuple(-x for x in N))
+        self.assertEqual(_world_inputs(D,N)[2],(0.,0.,1.))
+        D_bits=struct.unpack('<I',struct.pack('<f',D[0]))[0]
+        perturbed=(struct.unpack('<f',struct.pack('<I',D_bits+1))[0],D[1],D[2])
+        self.assertNotEqual(_world_inputs(perturbed,N)[2],(0.,0.,1.))
+        # Even a much smaller FP64-only tangent is not snapped by the CPU exact
+        # predicate. This reference also accepts high precision math inputs.
+        N64=(.6,0.,.8);near=(-.6,1e-30,-.8)
+        self.assertNotEqual(_world_inputs(near,N64)[2],(0.,0.,1.))

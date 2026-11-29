@@ -272,3 +272,11 @@ r5/short真实失败：off/frame0/state bb59ee…2ae，仅batch0/1成功，batch
 candidate3冻结220prebuild/187runtime；root独立SHA与实际bytes核对通过。9 CPU和7小GPU/0skip通过，单块/多块/奇数尺寸/块边的raw、mean、GUIDE64、display、sensor逐bytes一致，8批/reset计数正确。合成末tile在第二批最后3像素执行原production transport后置fatal2048：4/4tiles与6次提交完成，attempts2/success1/valid0，第二曝光不发布且旧raw/mean/guides拒读。14实际owner最终closed、alloc=free、device/host/live0、Vulkan0/0。负例仅证明事务行为，不作为物理正确性依据。
 
 下一门槛保持原960×540/C16F8/E32/K16/seed0，off/on各8批完整frame0，核135tiles/137submissions/完整NPZ及旧首批bytes。全尺寸尚未执行；旧device-lost失败证据保留，当前不能声称调度解决根因。新DLL还需fresh81功能、物理证据与完整静态/运动/影片验收。
+
+## 分块全尺寸frame0预检通过与实际成本
+
+a7冻结459输入/187产品（bundle9ba5e72f8c826b1b902ee425cf3d3f5cdf806a875248f1139bfe8d2b4c40eda0）。原960×540/C16F8/E32/K16/seed0/studio/source HDR/显示参数下off/on各8批全部通过；每批135/135tile、137真实提交与timestamp、一次history推进，2完整NPZ共16接受draw。root-work-chunk-frame0-pilot1-audit.json独立核全部当前/快照/产品hash、四float32数组完整shape/bytes/guide closure、2owner关闭后allocfree/device/host/live0与Vulkan0/0；off首批raw与raw guides逐bytes等旧r5失败前成功首批。旧失败原件保留，本轮只证明frame0此配置完成，不推广为所有负载免设备丢失或根因已解决。
+
+off8批capture38.0811s、GPU sum37.2404s、max chunk0.1555s；on8批capture455.3764s、GPU sum454.1212s、max chunk2.7282s。owner初始准备off48.6921s/on163.6526s、显式HDR/guide读回各约2.3s；整pilot717.6685s。单NPZ off40942485B/on40755295B，均含raw/mean/raw_guides/mean_guides四完整数组，不能以只记录capture成本推断整段FPS或忽略存储。
+
+在长采集前追加两个等价成本子单元：只对shadow-query普通统计word10做invocation私有checked sum与一次global flush，保0/18/24/25即时全局控制及custom probe main旧语义；先完整四数组/最终整数峰值/overflow与history失败验证，不预言加速。另按真实完整NPZ对lossless codec/layout做CPU benchmark；原件、数组、dtype/shape/C-order bytes和所有字段保留，legacy默认不变，cap仍768MiB。JVP仅先只读审不变输入重复校验能否安全移出guard循环，不省guard/采样/F64公式。后续新产品fresh81/物理证据、六短窗和完整静态/运动/影片仍待完成。

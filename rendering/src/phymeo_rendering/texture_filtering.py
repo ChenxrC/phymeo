@@ -1,0 +1,218 @@
+"""Linear, semantic mip pyramids for the explicit native footprint path.
+
+Independent of image decoding and renderer state. NPOT levels integrate equal
+UV-area boxes of the ORIGINAL texels; no power-of-two resizing or sRGB averaging.
+A mip atlas gives every level its own periodic guards (including 1xN / NPOT),
+so bilinear taps cannot leak into a neighbour level or another texture layer.
+"""
+from array import array
+from dataclasses import dataclass
+import math
+import sys
+
+from .texture_data import TextureData
+
+_SRGB = tuple((i / 255 / 12.92 if i / 255 <= .04045 else ((i / 255 + .055) / 1.055) ** 2.4) for i in range(256))
+_MAX_PIXELS = 2048 * 2048
+_MAX_ATLAS_BYTES = 128 * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class MipLevel:
+    width: int
+    height: int
+    rgba32f: bytes
+
+    def __post_init__(self):
+        if (type(self.width) is not int or type(self.height) is not int
+                or self.width < 1 or self.height < 1 or self.width * self.height > _MAX_PIXELS):
+            raise ValueError('mip dimensions must be positive bounded integers')
+        if not isinstance(self.rgba32f, bytes) or len(self.rgba32f) != self.width * self.height * 16:
+            raise ValueError('mip requires tightly packed little-endian RGBA32F')
+        values = _floats(self.rgba32f)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError('mip contains nonfinite FP32 values')
+
+
+@dataclass(frozen=True, slots=True)
+class MipChain:
+    semantic: str
+    levels: tuple[MipLevel, ...]
+
+    def __post_init__(self):
+        if self.semantic not in ('linear_color_roughness4', 'normal_mean_second_moment'):
+            raise ValueError('unsupported mip semantic')
+        if not isinstance(self.levels, tuple) or not self.levels:
+            raise ValueError('mip levels must be a nonempty tuple')
+        w, h = self.levels[0].width, self.levels[0].height
+        for i, level in enumerate(self.levels):
+            if not isinstance(level, MipLevel) or (level.width, level.height) != (w, h):
+                raise ValueError('mip chain must follow max(1, floor(dimension / 2))')
+            if (w, h) == (1, 1) and i != len(self.levels) - 1:
+                raise ValueError('mip chain has levels beyond 1x1')
+            w, h = max(1, w // 2), max(1, h // 2)
+        if (self.levels[-1].width, self.levels[-1].height) != (1, 1):
+            raise ValueError('mip chain must end at 1x1')
+
+
+@dataclass(frozen=True, slots=True)
+class MipAtlas:
+    width: int
+    height: int
+    layers: int
+    rgba32f: bytes
+    # Each chain has (inner_x, inner_y, original_level_width, original_level_height).
+    rectangles: tuple[tuple[tuple[int, int, int, int], ...], ...]
+    semantic: str
+
+
+def _floats(raw):
+    values = array('f')
+    values.frombytes(raw)
+    if sys.byteorder != 'little':
+        values.byteswap()
+    return values
+
+
+def _bytes(values):
+    if sys.byteorder == 'little':
+        return values.tobytes()
+    result = array('f', values)
+    result.byteswap()
+    return result.tobytes()
+
+
+def _integral_weights(source, target):
+    """Integer overlap lengths; each row sums exactly to source.
+
+    Source-cell width = target and target-cell width = source in the common
+    integer coordinate system. This avoids NPOT boundary rounding/drift.
+    """
+    result = []
+    for cell in range(target):
+        lo, hi = cell * source, (cell + 1) * source
+        first, last = lo // target, (hi - 1) // target
+        result.append(tuple((j, min(hi, (j + 1) * target) - max(lo, j * target))
+                            for j in range(first, last + 1)))
+    return tuple(result)
+
+
+def _area_level(base, source_w, source_h, width, height):
+    xweights = _integral_weights(source_w, width)
+    yweights = _integral_weights(source_h, height)
+    # FP64 sums, one FP32 rounding per output. Filtering is directly from base;
+    # repeated resampling of intermediate NPOT levels changes the kernel.
+    horizontal = array('d', [0.0]) * (width * source_h * 4)
+    for y in range(source_h):
+        for x, weights in enumerate(xweights):
+            dst = (y * width + x) * 4
+            for channel in range(4):
+                horizontal[dst + channel] = math.fsum(base[(y * source_w + sx) * 4 + channel] * overlap
+                                                      for sx, overlap in weights) / source_w
+    out = array('f', [0.0]) * (width * height * 4)
+    for y, weights in enumerate(yweights):
+        for x in range(width):
+            dst = (y * width + x) * 4
+            for channel in range(4):
+                out[dst + channel] = math.fsum(horizontal[(sy * width + x) * 4 + channel] * overlap
+                                               for sy, overlap in weights) / source_h
+    return MipLevel(width, height, _bytes(out))
+
+
+def _chain(base, width, height, semantic):
+    if width > 2048 or height > 2048 or width * height > _MAX_PIXELS:
+        raise ValueError('native footprint source exceeds 2048x2048; no resizing')
+    levels = [MipLevel(width, height, _bytes(base))]
+    w, h = width, height
+    while (w, h) != (1, 1):
+        w, h = max(1, w // 2), max(1, h // 2)
+        levels.append(_area_level(base, width, height, w, h))
+    return MipChain(semantic, tuple(levels))
+
+
+def color_mips(color: TextureData | None, roughness: TextureData | None = None, *, channel='g') -> MipChain:
+    """RGB = linear colour; A = fourth moment of linear roughness-map factor.
+
+    Material r is separate: effective alpha squared = r**4 * filtered(A).
+    A is NOT colour alpha, sRGB data, or a prematurely normalized roughness.
+    """
+    if color is not None and not isinstance(color, TextureData):
+        raise TypeError('color must be TextureData or None')
+    if roughness is not None and not isinstance(roughness, TextureData):
+        raise TypeError('roughness must be TextureData or None')
+    if channel not in ('r', 'g', 'b'):
+        raise ValueError('roughness channel must be r, g or b')
+    image = color if color is not None else roughness
+    if image is None:
+        raise ValueError('at least one source map is required')
+    if color is not None and roughness is not None and (color.width, color.height) != (roughness.width, roughness.height):
+        raise ValueError('paired colour and roughness maps require identical dimensions')
+    base = array('f', [1.0]) * (image.width * image.height * 4)
+    index = 'rgb'.index(channel)
+    for pixel in range(image.width * image.height):
+        if color is not None:
+            for c in range(3):
+                base[4 * pixel + c] = _SRGB[color.rgb8[3 * pixel + c]]
+        if roughness is not None:
+            base[4 * pixel + 3] = (roughness.rgb8[3 * pixel + index] / 255) ** 4
+    return _chain(base, image.width, image.height, 'linear_color_roughness4')
+
+
+def normal_mips(image: TextureData) -> MipChain:
+    """RGB = mean unit tangent normals; A = mean squared length (one).
+
+    Normalizing happens AFTER filtering. Central variance is A-dot(RGB,RGB),
+    never inferred from sRGB-encoded bytes. This is a distribution summary,
+    not a claim that a single GGX lobe exactly represents arbitrary normal maps.
+    """
+    if not isinstance(image, TextureData):
+        raise TypeError('normal source must be TextureData')
+    base = array('f', [1.0]) * (image.width * image.height * 4)
+    for pixel in range(image.width * image.height):
+        v = tuple(2 * image.rgb8[3 * pixel + c] / 255 - 1 for c in range(3))
+        length = math.hypot(*v)
+        for c in range(3):
+            base[4 * pixel + c] = v[c] / length
+    return _chain(base, image.width, image.height, 'normal_mean_second_moment')
+
+
+def mip_atlas(chains, *, max_bytes=_MAX_ATLAS_BYTES) -> MipAtlas:
+    """One array layer/chain, explicit mip rectangles with one periodic guard.
+
+    The largest level is on the left, remaining levels in a right-hand strip.
+    All mip levels are stored at VkImage mip0; selection/trilinear interpolation
+    is explicit. This preserves independent NPOT sizes and repeat seams.
+    """
+    chains = tuple(chains)
+    if not chains or len(chains) > 64 or not all(isinstance(c, MipChain) for c in chains):
+        raise ValueError('atlas requires 1..64 semantic mip chains')
+    if type(max_bytes) is not int or not 0 < max_bytes <= _MAX_ATLAS_BYTES:
+        raise ValueError('atlas byte limit must be 1..128 MiB')
+    semantic = chains[0].semantic
+    if any(c.semantic != semantic for c in chains):
+        raise ValueError('atlas layers must have the same channel semantics')
+    rectangles = []
+    width = height = 0
+    for chain in chains:
+        first = chain.levels[0]
+        row = [(1, 1, first.width, first.height)]
+        right = first.width + 2
+        y = 0
+        for level in chain.levels[1:]:
+            row.append((right + 1, y + 1, level.width, level.height))
+            y += level.height + 2
+        layer_w = right + max((l.width + 2 for l in chain.levels[1:]), default=0)
+        width, height = max(width, layer_w), max(height, first.height + 2, y)
+        rectangles.append(tuple(row))
+    size = width * height * len(chains) * 16
+    if size > max_bytes:
+        raise ValueError(f'filtered mip atlas exceeds {max_bytes} bytes; no resizing')
+    pixels = bytearray(size)
+    for layer, (chain, rects) in enumerate(zip(chains, rectangles, strict=True)):
+        for level, (x0, y0, w, h) in zip(chain.levels, rects, strict=True):
+            for y in range(-1, h + 1):
+                for x in range(-1, w + 1):
+                    source = (((y % h) * w) + x % w) * 16
+                    target = (((layer * height + y0 + y) * width) + x0 + x) * 16
+                    pixels[target:target + 16] = level.rgba32f[source:source + 16]
+    return MipAtlas(width, height, len(chains), bytes(pixels), tuple(rectangles), semantic)

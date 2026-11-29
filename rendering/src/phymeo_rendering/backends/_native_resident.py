@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, stage_timing=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -149,6 +149,9 @@ class ResidentDevice(NativeDevice):
         if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
         self._microfacet_requested=microfacet
         self._work_schedule_requested=work_schedule
+        from ._native_stage_timing import validate_stage_timing
+        self._stage_timing_requested=validate_stage_timing(stage_timing,resident=True,shared_cuda_device=shared_cuda_device)
+        self._stage_timing_snapshot=None
         if type(field_filtering) is not bool:raise TypeError('field_filtering must be bool')
         if field_filtering and not footprint:raise UnsupportedRequestError('field filtering requires footprint transport')
         if field_sampling not in ('gauss','stratified'):raise UnsupportedRequestError('unknown field sampling rule')
@@ -224,6 +227,14 @@ class ResidentDevice(NativeDevice):
         self._uploaded = False
         self._instance_count = 0
         super().__init__(*args)
+        if getattr(self,'_stage_timing_requested',False):
+            try:
+                from ._native_stage_timing import configure_stage_timing
+                configure_stage_timing(self)
+            except BaseException as error:
+                try:self.close()
+                except BaseException as cleanup:raise BaseExceptionGroup('stage timing setup and cleanup failed',[error,cleanup])
+                raise
         if shared_camera_capacity:
             try:
                 if self._lib.pr_resident_set_shared_camera_capacity(self._handle, shared_camera_capacity):
@@ -263,6 +274,9 @@ class ResidentDevice(NativeDevice):
 
     def _bind(self):
         super()._bind()
+        if getattr(self,'_stage_timing_requested',False):
+            from ._native_stage_timing import bind_stage_timing
+            bind_stage_timing(self._lib)
         if tuple(map(ct.sizeof, (ResidentVertex, ResidentMesh, ResidentInstance, ResidentInfo))) != (32,16,48,128):
             raise BackendUnavailableError('resident C ABI structure layout mismatch')
         lib = self._lib
@@ -518,6 +532,9 @@ class ResidentDevice(NativeDevice):
 
     def info(self):
         result = super().info()
+        if getattr(self,'_stage_timing_requested',False):
+            from ._native_stage_timing import query_stage_timing
+            result['resident_stage_timing_info']=query_stage_timing(self)
         from ._native_dielectric_accumulation import query_accumulation
         result['resident_dielectric_accumulation_info']=query_accumulation(self)
         from ._native_filtering import query_filtering

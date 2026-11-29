@@ -174,12 +174,17 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     check(vkEndCommandBuffer(frame.commands), "resident end frame");
 }
 struct CameraGpuTiming { uint64_t render{},copy{},total{},samples{}; };
-CameraGpuTiming camera_gpu_timing(Context& c,FrameResources& frame,const SubmitTiming& timing) {
+CameraGpuTiming camera_gpu_timing(Context& c,FrameResources& frame,const SubmitTiming& timing,
+                                  PrResidentStageTraceRecord* stage=nullptr) {
     CameraGpuTiming result;
     if (frame.timestamps) {
         uint64_t ticks[3]{};
-        check(vkGetQueryPoolResults(c.device,frame.timestamps,0,3,sizeof(ticks),ticks,sizeof(uint64_t),
-            VK_QUERY_RESULT_64_BIT),"resident timestamp read");
+        auto queried_at=stage?HostClock::now():HostClock::time_point{};if(stage)stage->flags|=ST_QUERY_ENTERED;
+        const auto query_result=vkGetQueryPoolResults(c.device,frame.timestamps,0,3,sizeof(ticks),ticks,sizeof(uint64_t),
+            VK_QUERY_RESULT_64_BIT);
+        if(stage){stage->query_result=static_cast<int32_t>(query_result);stage->query_ns=elapsed_ns(queried_at);
+            if(query_result==VK_SUCCESS){stage->flags|=ST_QUERY_DONE;std::memcpy(stage->ticks,ticks,sizeof(ticks));}}
+        check(query_result,"resident timestamp read");
         uint32_t bits=c.profile.timestamp_valid_bits;
         uint64_t mask=bits==64 ? UINT64_MAX : ((1ull<<bits)-1);
         double period=c.profile.timestamp_period_ns;
@@ -196,6 +201,8 @@ CameraGpuTiming camera_gpu_timing(Context& c,FrameResources& frame,const SubmitT
             }
         }
     }
+    if(stage&&result.samples){stage->gpu_render_ns=result.render;stage->gpu_copy_ns=result.copy;
+        stage->gpu_total_ns=result.total;stage->flags|=ST_GPU_TIME_VALID;}
     return result;
 }
 struct ScheduledTiming { SubmitTiming host{};CameraGpuTiming gpu{};uint64_t record{}; };
@@ -203,25 +210,35 @@ ScheduledTiming record_submit_camera(Context& c,FrameResources& frame,const PrPa
     uint32_t camera_index,uint32_t batch,size_t bytes){
     ScheduledTiming result;
     const bool active=c.work_schedule_info.enabled&&params.counts[2]!=0;
+    StageTraceState* trace=params.counts[2]?c.stage_trace.get():nullptr;
+    if(trace)trace->begin(batch,frame.width,frame.height);
     auto run=[&](CameraRecordPhase phase,VkRect2D rect=VkRect2D{{0,0},{0,0}}){
         if(active)c.work_schedule_info.last_phase=phase==CameraRecordPhase::setup?1u:(phase==CameraRecordPhase::tile?2u:3u);
-        auto start=HostClock::now();record_camera(c,frame,params,mask,camera_index,batch,bytes,nullptr,phase,rect);
+        const bool is_tile=phase==CameraRecordPhase::tile,is_finish=phase==CameraRecordPhase::finish;
+        auto* stage=trace?trace->append(static_cast<uint32_t>(phase),is_tile?c.work_schedule_info.tiles_completed:UINT32_MAX,
+            is_tile?static_cast<uint32_t>(rect.offset.x):0,is_tile?static_cast<uint32_t>(rect.offset.y):0,
+            is_finish?0:(is_tile?rect.extent.width:frame.width),is_finish?0:(is_tile?rect.extent.height:frame.height)):nullptr;
+        auto start=HostClock::now();
+        try{record_camera(c,frame,params,mask,camera_index,batch,bytes,nullptr,phase,rect);}
+        catch(...){if(stage)stage->record_ns=elapsed_ns(start);throw;}
+        if(stage){stage->record_ns=elapsed_ns(start);stage->flags|=ST_RECORD_DONE;}
         result.record=work_sum(result.record,elapsed_ns(start));
         const uint64_t before=c.telemetry.submissions;
         SubmitTiming submitted{};
-        try{submitted=submit_and_wait(c,frame);}
+        try{submitted=submit_and_wait(c,frame,nullptr,1,nullptr,stage);}
         catch(...){if(active){auto& q=c.work_schedule_info;const auto n=c.telemetry.submissions-before;
             q.submissions_last=work_sum(q.submissions_last,n);q.submissions_total=work_sum(q.submissions_total,n);}throw;}
         if(active){auto& q=c.work_schedule_info;const auto n=c.telemetry.submissions-before;
             q.submissions_last=work_sum(q.submissions_last,n);q.submissions_total=work_sum(q.submissions_total,n);}
-        const auto gpu=camera_gpu_timing(c,frame,submitted);
+        const auto gpu=camera_gpu_timing(c,frame,submitted,stage);
+        if(stage)stage->flags|=ST_STAGE_DONE;
         result.host.submit=work_sum(result.host.submit,submitted.submit);result.host.wait=work_sum(result.host.wait,submitted.wait);
         result.gpu.render=work_sum(result.gpu.render,gpu.render);result.gpu.copy=work_sum(result.gpu.copy,gpu.copy);
         result.gpu.total=work_sum(result.gpu.total,gpu.total);result.gpu.samples=work_sum(result.gpu.samples,gpu.samples);
         if(active){auto& q=c.work_schedule_info;q.gpu_max_chunk_ns_last=std::max(q.gpu_max_chunk_ns_last,gpu.total);
             q.gpu_total_ns_last=result.gpu.total;q.timestamp_samples_last=result.gpu.samples;}
     };
-    if(!active){run(CameraRecordPhase::whole);return result;}
+    if(!active){run(CameraRecordPhase::whole);if(trace)trace->info.attempt_completed=1;return result;}
     auto& q=c.work_schedule_info;q.valid=0;q.tiles_completed=0;q.submissions_last=0;q.gpu_max_chunk_ns_last=0;
     q.gpu_total_ns_last=q.timestamp_samples_last=0;q.last_failed_tile=UINT64_MAX;q.rgb_attempts=work_sum(q.rgb_attempts,1);
     const uint32_t size=q.tile_size;
@@ -232,7 +249,7 @@ ScheduledTiming record_submit_camera(Context& c,FrameResources& frame,const PrPa
         run(CameraRecordPhase::tile,{{static_cast<int32_t>(x),static_cast<int32_t>(y)},{std::min(size,frame.width-x),std::min(size,frame.height-y)}});
         ++q.tiles_completed;
     }
-    q.last_failed_tile=UINT64_MAX;run(CameraRecordPhase::finish);return result;
+    q.last_failed_tile=UINT64_MAX;run(CameraRecordPhase::finish);if(trace)trace->info.attempt_completed=1;return result;
 }
 void count_camera(Context& c,const PrParams& params,bool msaa_color,bool center_pass) {
     const bool shared=c.shared_input;

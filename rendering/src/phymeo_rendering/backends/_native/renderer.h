@@ -7,6 +7,7 @@
 #define PR_API extern "C" __attribute__((visibility("default")))
 #endif
 
+#include "resident_stage_trace.h"
 #include "resident_dielectric_guides.h"
 #include "resident_footprint.h"
 #include "resident_dielectric_adaptive.h"
@@ -558,3 +559,8 @@ static_assert(sizeof(PrResidentWorkScheduleInfo)==96,"work schedule info ABI");
 PR_API uint32_t pr_resident_work_schedule_abi_version();
 PR_API int pr_resident_set_work_schedule(void*,uint32_t tile_size);
 PR_API int pr_resident_work_schedule_info(void*,PrResidentWorkScheduleInfo*);
+// Optional diagnostic receipts; disabled by default, read-only query allowed while poisoned.
+PR_API uint32_t pr_resident_stage_trace_abi_version();
+PR_API int pr_resident_set_stage_trace(void*,uint32_t enabled);
+PR_API int pr_resident_stage_trace_info(void*,PrResidentStageTraceInfo*);
+PR_API int pr_resident_stage_trace_read(void*,PrResidentStageTraceRecord*,size_t bytes);

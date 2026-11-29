@@ -543,6 +543,17 @@ class NativeRenderSession(ValidatedRenderSession):
         self._submitted_device_image_batches = 0
         self._device_image_status_d2h_bytes = 0
 
+    def read_stage_timing(self):
+        """Return optional bounded timing of the last RGB submission group.
+
+        Requires NativeBackend(stage_timing=True). Scheduling completion is not
+        optical acceptance. Sensors retain the prior RGB receipt; normal close
+        retains the last live copy. No pixels or histories are changed.
+        """
+        with self._lock:
+            from ._native_stage_timing import query_stage_timing
+            return query_stage_timing(self._delegate.device)
+
     def publish_device_poses(self, binding, workspace, snapshot, *, producer_stream, time_s=None):
         """Publish one world's accepted pose once and expose it to any number of cameras."""
         return self._publish_world(binding, workspace, snapshot, producer_stream, time_s)
@@ -1097,6 +1108,11 @@ class NativeBackend:
     production image values. Defaults remain fixed-budget accumulation.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
+    stage_timing=True independently enables bounded resident CPU/GPU stage
+    receipts, read through session.read_stage_timing() or device diagnostics.
+    It changes no shaders, sampling, history or rendering schedule. Default False
+    does not require optional DLL exports. Timings describe the last RGB native
+    submission group, not optical acceptance; normal close retains its snapshot.
     """
 
     def __init__(
@@ -1134,6 +1150,7 @@ class NativeBackend:
         dielectric_guides=False,
         dielectric_adaptive=False,
         dielectric_tile_size=None,
+        stage_timing=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -1146,6 +1163,8 @@ class NativeBackend:
         if type(resident) is not bool:
             raise TypeError('resident must be bool')
         self.resident = resident
+        from ._native_stage_timing import validate_stage_timing
+        self.stage_timing=validate_stage_timing(stage_timing,resident=resident,shared_cuda_device=shared_cuda_device)
         if shared_cuda_device is not None:
             if type(shared_cuda_device) is not int or shared_cuda_device < 0:
                 raise ValueError("shared_cuda_device must be a nonnegative CUDA ordinal")
@@ -1466,6 +1485,7 @@ class NativeBackend:
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
             **({'work_schedule': True} if self.dielectric_tile_size else {}),
+            **({'stage_timing': True} if self.stage_timing else {}),
             **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified','panorama_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})

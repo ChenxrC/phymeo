@@ -217,7 +217,8 @@ uint64_t elapsed_ns(HostClock::time_point begin, HostClock::time_point end = Hos
 }
 struct SubmitTiming { uint64_t submit, wait; };
 SubmitTiming submit_and_wait(Context& c, FrameResources& frame,
-                             const VkCommandBuffer* commands=nullptr,uint32_t count=1,DeviceOutput* output=nullptr) {
+                             const VkCommandBuffer* commands=nullptr,uint32_t count=1,DeviceOutput* output=nullptr,
+                             PrResidentStageTraceRecord* stage=nullptr) {
     auto submitted_at = HostClock::now();
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = count; submit.pCommandBuffers = commands ? commands : &frame.commands;
@@ -229,7 +230,10 @@ SubmitTiming submit_and_wait(Context& c, FrameResources& frame,
         }
         submit.signalSemaphoreCount=1; submit.pSignalSemaphores=&output->ready;
     }
+    if(stage)stage->flags|=ST_SUBMIT_ENTERED;
     VkResult result = vkQueueSubmit(c.queue, 1, &submit, frame.fence);
+    if(stage){stage->submit_result=static_cast<int32_t>(result);stage->submit_ns=elapsed_ns(submitted_at);
+        if(result==VK_SUCCESS)stage->flags|=ST_SUBMIT_DONE;}
     frame.submitted = result == VK_SUCCESS || result == VK_ERROR_DEVICE_LOST;
     if (result != VK_SUCCESS) { c.poisoned = true; check(result, "resident vkQueueSubmit"); }
     if (output) {
@@ -238,7 +242,10 @@ SubmitTiming submit_and_wait(Context& c, FrameResources& frame,
     uint64_t submit_ns = elapsed_ns(submitted_at);
     ++c.telemetry.submissions; // only successful vkQueueSubmit calls
     auto before = std::chrono::steady_clock::now();
+    if(stage)stage->flags|=ST_WAIT_ENTERED;
     result = vkWaitForFences(c.device, 1, &frame.fence, VK_TRUE, output ? 30000000000ull : UINT64_MAX);
+    if(stage){stage->wait_result=static_cast<int32_t>(result);stage->wait_ns=elapsed_ns(before);
+        if(result==VK_SUCCESS)stage->flags|=ST_WAIT_DONE;}
     auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now() - before).count();
     c.telemetry.fence_wait_wall_ns += static_cast<uint64_t>(std::max<int64_t>(0, elapsed));

@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "resident_stage_trace_state.inc"
 
 namespace {
 thread_local std::string last_error;
@@ -168,6 +169,7 @@ struct Context {
     VkPipelineLayout pipeline_layout{};
     VkRenderPass render_pass{},work_schedule_pass{};
     PrResidentWorkScheduleInfo work_schedule_info{1};
+    std::unique_ptr<StageTraceState> stage_trace;
     VkPipeline pipeline{};
     VkShaderModule vertex_shader{}, fragment_shader{}, shared_instance_shader{};
     VkPhysicalDeviceMemoryProperties memory_properties{};
@@ -1751,6 +1753,24 @@ int pr_resident_dielectric_microfacet_info(void* handle,PrResidentMicrofacetInfo
     return 0;
 }
 
+uint32_t pr_resident_stage_trace_abi_version(){return 1;}
+int pr_resident_set_stage_trace(void* handle,uint32_t enabled){
+    try{require(handle&&enabled<=1,"invalid stage trace option");auto& c=*static_cast<Context*>(handle);
+        require(c.resident&&!c.poisoned&&!c.properties.captures,"stage trace requires uncaptured resident context");
+        if(enabled){if(!c.stage_trace)c.stage_trace=std::make_unique<StageTraceState>();}else c.stage_trace.reset();return 0;}
+    catch(const std::exception& e){last_error=e.what();return -1;}
+}
+int pr_resident_stage_trace_info(void* handle,PrResidentStageTraceInfo* output){
+    if(!handle||!output){last_error="null stage trace info";return -1;}
+    const auto& c=*static_cast<Context*>(handle);
+    *output=c.stage_trace?c.stage_trace->info:PrResidentStageTraceInfo{1,0,0,0,sizeof(PrResidentStageTraceRecord),0,StageTraceState::capacity};return 0;
+}
+int pr_resident_stage_trace_read(void* handle,PrResidentStageTraceRecord* output,size_t bytes){
+    if(!handle){last_error="null stage trace context";return -1;}const auto& c=*static_cast<Context*>(handle);
+    const size_t n=c.stage_trace?c.stage_trace->records.size():0;
+    if(bytes<n*sizeof(PrResidentStageTraceRecord)||(n&&!output)){last_error="stage trace output capacity";return -1;}
+    if(n)std::memcpy(output,c.stage_trace->records.data(),n*sizeof(PrResidentStageTraceRecord));return 0;
+}
 uint32_t pr_resident_work_schedule_abi_version(){return 1;}
 int pr_resident_set_work_schedule(void* handle,uint32_t size){
     try{require(handle,"null work schedule context");work_schedule_setup(*static_cast<Context*>(handle),size);return 0;}

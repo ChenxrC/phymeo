@@ -280,3 +280,9 @@ a7冻结459输入/187产品（bundle9ba5e72f8c826b1b902ee425cf3d3f5cdf806a875248
 off8批capture38.0811s、GPU sum37.2404s、max chunk0.1555s；on8批capture455.3764s、GPU sum454.1212s、max chunk2.7282s。owner初始准备off48.6921s/on163.6526s、显式HDR/guide读回各约2.3s；整pilot717.6685s。单NPZ off40942485B/on40755295B，均含raw/mean/raw_guides/mean_guides四完整数组，不能以只记录capture成本推断整段FPS或忽略存储。
 
 在长采集前追加两个等价成本子单元：只对shadow-query普通统计word10做invocation私有checked sum与一次global flush，保0/18/24/25即时全局控制及custom probe main旧语义；先完整四数组/最终整数峰值/overflow与history失败验证，不预言加速。另按真实完整NPZ对lossless codec/layout做CPU benchmark；原件、数组、dtype/shape/C-order bytes和所有字段保留，legacy默认不变，cap仍768MiB。JVP仅先只读审不变输入重复校验能否安全移出guard循环，不省guard/采样/F64公式。后续新产品fresh81/物理证据、六短窗和完整静态/运动/影片仍待完成。
+
+## JVP不变输入检查的等价提案
+
+真实full on每批约57秒、约4360万JVP/2.18亿latent评估后，按jvp-readonly-performance-design-v1只增加一个独立候选：四个guard共享frame/r/IOR/u不变检查在首个实际endpoint懒计算一次，后续只复用布尔结果；每endpoint的wo检查、normalize、VNDF/Fresnel/branch/null/critical、四guard与secant收敛、F64表达式顺序、reason优先级及primal计数保持。原公开latent helper保留，候选逐raw64返回字段/reason/计数对原helper，完整四数组/最终计数对C5与fresh81才可接受。SPV静态OpVariable与function-call数量不当作实测寄存器/溢出或瓶颈证据；本提案不patch DontInline、不预言提速。
+
+执行先artifact候选与CPU设计证据；统计聚合先小GPU、成本单批诊断，再按候选独立冻结/字节对照。只有最终产品通过完整门槛才恢复长采集，所有旧试验保持原样。

@@ -23,12 +23,14 @@ inverse to the radiance transmission integral. No shading-normal correction.
 """
 from dataclasses import dataclass
 import math
+import struct
 from numbers import Real
 
 from .dielectric_optics import fresnel_dielectric, refract_direction
 
 MIN_ROUGHNESS = .02
 MAX_ROUGH_IOR = 4.
+MIN_NATIVE_IOR_CONTRAST = .05
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,25 @@ def _uniform(x):
     return value
 
 
+def native_microfacet_supported(roughness, eta_i, eta_t):
+    """Native numerical admission, separate from the FP64 mathematical BSDF.
+
+    Pass original request values. Validate them before packing; then use ACTUAL
+    FP32 indices and binary64 symmetric contrast. Nonzero distinct rough pairs
+    require abs(ni-nt)/max(ni,nt)>=.05. No snapping, flooring or hidden delta.
+    r0 preserves the existing wider smooth-IOR domain; its native packing is
+    still the existing backend's responsibility. Exact match remains delta.
+    This measured conservative scope is not a guarantee for every direction.
+    """
+    r,ni,nt=_parameters(roughness,eta_i,eta_t,'radiance')
+    if r==0 or ni==nt:
+        return True
+    if abs(ni-nt)/max(ni,nt)<MIN_NATIVE_IOR_CONTRAST:
+        return False
+    ni,nt=(struct.unpack('<f',struct.pack('<f',n))[0] for n in (ni,nt))
+    return ni!=nt and abs(ni-nt)/max(ni,nt)>=MIN_NATIVE_IOR_CONTRAST
+
+
 def _dot(a, b):
     return math.fsum(x*y for x, y in zip(a, b))
 
@@ -93,6 +114,25 @@ def _dot(a, b):
 def _normal(v):
     length = math.hypot(*v)
     return tuple(x/length for x in v) if length > 0 and math.isfinite(length) else None
+
+
+def _disk_sincos(u):
+    """Double Taylor on [-pi/4,pi/4], also usable in GLSL without double trig.
+
+    Analytic degree17/16 remainder <3e-18. This is a trigonometric evaluation
+    approximation, not a change to input distribution or a normal-Z floor.
+    """
+    quarter=math.floor(4*u+.5)
+    x=(u-.25*quarter)*(2*math.pi);z=x*x
+    s=1/355687428096000
+    for coefficient in (-1/1307674368000,1/6227020800,-1/39916800,1/362880,-1/5040,1/120,-1/6):
+        s=coefficient+z*s
+    s=x*(1+z*s)
+    c=1/20922789888000
+    for coefficient in (-1/87178291200,1/479001600,-1/3628800,1/40320,-1/720,1/24,-.5):
+        c=coefficient+z*c
+    c=1+z*c
+    return ((c,s),(-s,c),(-c,-s),(s,-c))[quarter&3]
 
 
 def ggx_ndf(m, alpha):
@@ -155,8 +195,9 @@ def sample_visible_normal(wo, roughness, uniforms):
     xy = math.hypot(view[0], view[1])
     t1 = (-view[1]/xy, view[0]/xy, 0.) if xy > 0 else (1., 0., 0.)
     t2 = (view[1]*t1[2]-view[2]*t1[1], view[2]*t1[0]-view[0]*t1[2], view[0]*t1[1]-view[1]*t1[0])
-    radius, phi = math.sqrt(u), 2*math.pi*v
-    x, y = radius*math.cos(phi), radius*math.sin(phi)
+    radius = math.sqrt(u)
+    c,s = _disk_sincos(v)
+    x, y = radius*c, radius*s
     fraction = (1+view[2])*.5
     y = (1-fraction)*math.sqrt(max(0., 1-x*x)) + fraction*y
     z = math.sqrt(max(0., 1-x*x-y*y))

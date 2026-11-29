@@ -320,3 +320,5 @@ C6单帧实测setup off83s/on287s，C7 fresh23还观察到多owner期间持续�
 先在artifact克隆中实现/编译，不修改冻结repo；186SPV与C7逐bytes相同。GPU小图用原full-normal shader族做空cache及2个带seed的新owner：全部HDR/mean/GUIDE/display/sensors/有效最终计数逐bytes，关闭资源/Vulkan0；暖owner图形创建API平均墙时≤首次空cache50%才纳入。必须区分创建API时间与整个setup，不将初始数据量或调用数当渲染FPS。接受后才复制已核同bytes源码到codex/rendering、冻结新DLL并fresh81/7及完整正式验收。当前只有只读设计，无缓存实现/命中/提速通过声明。
 
 参考：https://docs.vulkan.org/spec/latest/chapters/pipelines.html 及 https://docs.vulkan.org/samples/latest/samples/performance/pipeline_cache/README.html 。
+
+f775978dce1e366f84ae7abafe81221999275b34部署精简单元已由当前r6/add23三真实GPU方法通过并核post_cleanup；每探针4原SPV+1新编shader。world目录40393141→1237312B，required-rejections40187550→1054612B，latent39969658→812563B，三个目录实际总省117445862B（约112.01MiB）。这是整目录实际值，不把仅SPV副本理论113.26MiB当完整结果。原wrapper/fixture/编译flag/数值阈值和输出字段未变；完整23当时仍运行，不冒称全部回归完成。root-probe-minimal-deployment-gpu-audit.json记录范围及已完成三方法的实际关闭证据。

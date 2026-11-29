@@ -104,6 +104,39 @@ void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 pointNormal,vec3 V){
     }
 }
 #endif
+// A whole opaque-instance box disjoint from an active medium's original
+// closed-mesh root box proves that no opaque terminal can be in that medium.
+// Overlap/touch/unsupported arithmetic stays UNKNOWN (possible), never guessed.
+// This shares the existing conditional-binary64 dc affine interval arithmetic.
+bool dielectricInstanceWorldBounds(uint slot,out DcInterval bounds[3]) {
+    Mesh mesh=assets.meshes[scene.instances[slot].binding.x];
+    if(mesh.bvh.y==0u)return false;
+    Node root=tree.nodes[mesh.bvh.x];mat4 world=motion.transforms[slot].world;
+    if(!dcInput(root.minimum.xyz)||!dcInput(root.maximum.xyz)||
+       any(greaterThan(root.minimum.xyz,root.maximum.xyz)))return false;
+    for(uint k=0u;k<4u;++k)if(!dcInput(world[k].xyz))return false;
+    for(uint k=0u;k<3u;++k){
+        bounds[k]=dcPoint(double(world[3][k]));
+        for(uint j=0u;j<3u;++j)
+            bounds[k]=dcAdd(bounds[k],dcMul(dcPoint(double(world[j][k])),
+                DcInterval(double(root.minimum[j]),double(root.maximum[j]))));
+        if(!dcFinite(bounds[k]))return false;
+    }
+    return true;
+}
+bool dielectricOpaqueStackPossible(uint opaqueSlot,uint stack[8],uint depth) {
+    if(depth==0u)return true;
+    DcInterval opaqueBounds[3];
+    if(!dielectricInstanceWorldBounds(opaqueSlot,opaqueBounds))return true;
+    for(uint i=0u;i<depth;++i){
+        DcInterval mediumBounds[3];
+        if(!dielectricInstanceWorldBounds(stack[i],mediumBounds))continue;
+        for(uint k=0u;k<3u;++k)
+            if(opaqueBounds[k].high<mediumBounds[k].low||
+               mediumBounds[k].high<opaqueBounds[k].low)return false;
+    }
+    return true;
+}
 vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth) {
     Instance instance=scene.instances[hit.slot];Mesh mesh=assets.meshes[instance.binding.x];
     uint first=mesh.range.z+3u*hit.primitive;
@@ -220,16 +253,19 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
     for(uint i=0u;i<initialDepth;++i)initialStack[i]=dielectricInitial(i);
     float primaryMaximum=u.clipping.w/max(-(mat3(u.view)*D).z,1e-20);
     DielectricIntersection first;bool firstFound=dielectricClosest(u.camera.xyz,D,primaryMaximum,first,false,true);
+    bool firstOpaquePossible=true;
+    if(firstFound&&!dielectricEnabled(first.slot))firstOpaquePossible=dielectricOpaqueStackPossible(first.slot,initialStack,initialDepth);
     bool firstPrecise=false;DmpRay initialRay=dmpRay(vec3(0.0),vec3(0.0),0.0lf,0.0lf);DmpHit preciseFirst=DmpHit(dvec2(0.0lf),0.0lf,0u,0u,vec2(0.0),false);
     // Recover before any medium update, absorption, RNG choice or guide path.
     // A true inside-camera/wrong stack still fails the original strict checks.
-    if(forcePrecision||(firstFound&&dielectricEnabled(first.slot)&&!dielectricMembership(first.slot,D,first.face,initialStack,initialDepth))||(!firstFound&&initialDepth!=0u)){
+    if(forcePrecision||!firstOpaquePossible||(firstFound&&dielectricEnabled(first.slot)&&!dielectricMembership(first.slot,D,first.face,initialStack,initialDepth))||(!firstFound&&initialDepth!=0u)){
         if(!dmpBegin(u.camera.xyz,D))return vec3(0.0);
         initialRay=dmpRay(u.camera.xyz,D,double(u.options.y),double(primaryMaximum));
         uint state=dmpNearest(initialRay,preciseFirst);if(state==2u)return vec3(0.0);
         firstFound=state==1u;firstPrecise=true;
         if(firstFound){
             first=dmpLegacyHit(initialRay,preciseFirst);
+            firstOpaquePossible=dielectricEnabled(first.slot)||dielectricOpaqueStackPossible(first.slot,initialStack,initialDepth);
             float nearDistance=u.clipping.z/max(-(mat3(u.view)*D).z,1e-20);
             if(preciseFirst.interval.x<double(nearDistance)&&dielectricEnabled(first.slot)){dielectricFail(64u);return vec3(0.0);}
         }
@@ -240,6 +276,7 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
     }
     atomicMax(dielectricStatus.words[12],initialDepth);
     if(!dielectricEnabled(first.slot)) {
+        if(!firstOpaquePossible){dielectricFail(1u);return vec3(0.0); }
         dielectricCount(1u,1u);dielectricCount(8u,1u);
         dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));dielectricGuidesAdvance(first.distance);
 #ifdef PR_RESIDENT_FOOTPRINT
@@ -277,6 +314,9 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
         uint stack[8];uint depth=initialDepth;
         for(uint i=0u;i<depth;++i)stack[i]=initialStack[i];
         vec3 P=u.camera.xyz,dir=D,weight=vec3(1.0);DielectricIntersection hit=startHit;float pathDistance=0.0;bool restart=false;
+        // Only a precise retry can replace the original first dielectric hit
+        // with an opaque hit. Validate it before Beer, guides or RNG work.
+        if(!dielectricEnabled(startHit.slot)&&!dielectricOpaqueStackPossible(startHit.slot,stack,depth)){dielectricFail(1u);break;}
         uint random=dielectricHash(base^(sampleIndex*0x9e3779b9u)),events=0u;
 #ifdef PR_RESIDENT_FOOTPRINT
         fpRay=fpCamera(D);
@@ -372,6 +412,13 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
                 if((found&&dielectricEnabled(hit.slot)&&!dielectricMembership(hit.slot,dir,hit.face,stack,depth))||(!found&&depth!=0u)){
                     restart=true;break;
                 }
+            }
+            // Prove the opaque terminal stack once per new nearest candidate,
+            // before emitter selection and before any terminal guide/lighting.
+            // This remains before the next step's Beer update as well.
+            if(found&&!dielectricEnabled(hit.slot)&&!dielectricOpaqueStackPossible(hit.slot,stack,depth)){
+                if(recoveredPath)dielectricFail(1u);else restart=true;
+                break;
             }
             vec3 emitter;float emitterDistance;bool emitterFound;
             if(recoveredPath){uint emitterState=dmpEmitter(preciseRay,found,preciseHit,emitter,emitterDistance);if(emitterState==2u)break;emitterFound=emitterState==1u;}

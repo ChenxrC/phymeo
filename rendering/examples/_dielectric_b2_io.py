@@ -15,61 +15,125 @@ class EvidenceStorageError(RuntimeError):
 
 
 class CompactStore:
-    """Compress in memory before writing; never auto-delete existing evidence."""
-    def __init__(self,root,*,maximum_bytes=150*MIB,reserve_bytes=100*MIB,gzip_jsonl=False):
-        if type(gzip_jsonl) is not bool:
-            raise TypeError("gzip_jsonl must be bool")
-        self.gzip_jsonl = gzip_jsonl
-        self.root = Path(root)
-        self.maximum_bytes = maximum_bytes
-        self.reserve_bytes = reserve_bytes
+    """In-memory compression, immutable outputs, optional shared whole-NPZ objects."""
+    def __init__(self,root,*,maximum_bytes=150*MIB,reserve_bytes=100*MIB,gzip_jsonl=False,
+                 npz_compression='deflate',npz_layout='C',object_root=None,budget_root=None):
+        if type(gzip_jsonl) is not bool:raise TypeError('gzip_jsonl must be bool')
+        if npz_compression not in ('deflate','lzma'):raise ValueError('npz_compression must be deflate/lzma')
+        if npz_layout not in ('C','F'):raise ValueError('npz_layout must be C/F')
+        self.gzip_jsonl=gzip_jsonl
+        self.npz_compression=npz_compression;self.npz_layout=npz_layout
+        self.root=Path(root)
+        self.budget_root=Path(budget_root).resolve() if budget_root is not None else self.root.resolve()
+        self.object_root=Path(object_root).resolve() if object_root is not None else None
+        if not self.root.resolve().is_relative_to(self.budget_root):
+            raise EvidenceStorageError('phase output must be inside budget_root')
+        if self.object_root is not None and not self.object_root.is_relative_to(self.budget_root):
+            raise EvidenceStorageError('shared object_root must be inside budget_root')
+        self.maximum_bytes=maximum_bytes;self.reserve_bytes=reserve_bytes
+        self._logical_names=set();self._closed=False
         self.root.mkdir(parents=True,exist_ok=True)
         self.check()
 
     def check(self,additional_bytes=0):
-        used = sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file())
-        free = shutil.disk_usage(self.root).free
-        if used+additional_bytes > self.maximum_bytes:
+        if type(additional_bytes) is not int or additional_bytes<0:
+            raise ValueError('pending byte count must be a nonnegative integer')
+        used=sum(p.stat().st_size for p in self.budget_root.rglob('*') if p.is_file())
+        free=shutil.disk_usage(self.budget_root).free
+        if used+additional_bytes>self.maximum_bytes:
             raise EvidenceStorageError(f'evidence budget exceeded: {used}+{additional_bytes}>{self.maximum_bytes}; stop without deletion')
-        if free-additional_bytes < self.reserve_bytes:
+        if free-additional_bytes<self.reserve_bytes:
             raise EvidenceStorageError(f'free space {free} minus pending {additional_bytes} below reserve {self.reserve_bytes}; stop and report')
         return dict(evidence_bytes=used,free_bytes=free,maximum_bytes=self.maximum_bytes,reserve_bytes=self.reserve_bytes)
 
+    def _ensure_open(self):
+        if self._closed:raise EvidenceStorageError('evidence store is explicitly closed')
+
+    def _target(self,name):
+        target=self.root/name
+        if not target.resolve().is_relative_to(self.root.resolve()):
+            raise EvidenceStorageError('logical evidence path escapes phase root')
+        return target
+
+    def _claimable(self,name):
+        self._ensure_open();target=self._target(name);key=str(target.resolve())
+        if key in self._logical_names or target.exists():raise FileExistsError(str(target))
+        return target,key
+
     def write(self,name,data):
-        self.check(len(data))
-        target = self.root/name
+        target,key=self._claimable(name);self.check(len(data))
         target.parent.mkdir(parents=True,exist_ok=True)
-        with target.open('xb') as output:
-            output.write(data)
+        with target.open('xb') as output:output.write(data)
+        self._logical_names.add(key)
         return dict(path=str(target),bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
 
     def json(self,name,value):
         return self.write(name,json.dumps(value,indent=2).encode('utf-8'))
 
-    def npz(self,name,**arrays):
+    def _npz_bytes(self,arrays):
         import numpy as np
-        stream = BytesIO()
-        np.savez_compressed(stream,**arrays)
-        return self.write(name,stream.getvalue())
+        stream=BytesIO()
+        # Preserve the exact original writer/default behavior, even for a
+        # legacy caller supplying an already-Fortran or strided input array.
+        if self.npz_compression=='deflate' and self.npz_layout=='C':
+            np.savez_compressed(stream,**arrays)
+        else:
+            import zipfile
+            codec=zipfile.ZIP_LZMA if self.npz_compression=='lzma' else zipfile.ZIP_DEFLATED
+            with zipfile.ZipFile(stream,'w',compression=codec,allowZip64=True) as archive:
+                for name,value in arrays.items():
+                    array=np.array(value,copy=True,order=self.npz_layout,subok=False)
+                    with archive.open(name+'.npy','w',force_zip64=True) as member:
+                        np.lib.format.write_array(member,array,allow_pickle=False)
+        return stream.getvalue()
+
+    def npz(self,name,**arrays):
+        self._ensure_open();data=self._npz_bytes(arrays)
+        if self.object_root is None:return self.write(name,data)
+        logical,key=self._claimable(name)
+        digest=hashlib.sha256(data).hexdigest()
+        target=self.object_root/digest[:2]/(digest+'.npz')
+        if not target.resolve().is_relative_to(self.budget_root):
+            raise EvidenceStorageError('object path escapes budget root')
+        reused=target.exists()
+        if not reused:
+            self.check(len(data));target.parent.mkdir(parents=True,exist_ok=True)
+            try:
+                with target.open('xb') as output:output.write(data)
+            except FileExistsError:reused=True
+        if reused:
+            # Never trust a digest-shaped filename or size alone; do not
+            # overwrite a corrupted/partial/preexisting object.
+            self.check();existing=target.read_bytes()
+            if len(existing)!=len(data) or hashlib.sha256(existing).hexdigest()!=digest or existing!=data:
+                raise EvidenceStorageError('existing shared object bytes do not match; preserve and reject')
+        self._logical_names.add(key)
+        return dict(path=str(target),bytes=len(data),sha256=digest,logical_name=str(name),object_reused=reused)
 
     def append(self,name,value):
-        # Store the complete original serialization directly as independent
-        # gzip members. Never create/delete a plain intermediate ledger.
-        data = (json.dumps(value,separators=(',',':'))+'\n').encode('utf-8')
-        target = self.root/name
+        self._ensure_open()
+        data=(json.dumps(value,separators=(',',':'))+'\n').encode('utf-8')
+        target=self._target(name)
         if self.gzip_jsonl:
-            if not str(name).endswith('.jsonl'):
-                raise ValueError('gzip JSONL append requires a .jsonl logical name')
-            if target.exists():
-                raise EvidenceStorageError('plain/compressed ledger would be ambiguous; preserve existing evidence')
+            if not str(name).endswith('.jsonl'):raise ValueError('gzip JSONL append requires a .jsonl logical name')
+            if target.exists():raise EvidenceStorageError('plain/compressed ledger would be ambiguous; preserve existing evidence')
             import gzip
-            data = gzip.compress(data,compresslevel=6,mtime=0)
-            target = self.root/(str(name)+'.gz')
-        elif str(name).endswith('.jsonl') and (self.root/(str(name)+'.gz')).exists():
+            data=gzip.compress(data,compresslevel=6,mtime=0)
+            target=self._target(str(name)+'.gz')
+        elif str(name).endswith('.jsonl') and self._target(str(name)+'.gz').exists():
             raise EvidenceStorageError('plain/compressed ledger would be ambiguous; preserve existing evidence')
         self.check(len(data))
-        with target.open('ab') as output:
-            output.write(data)
+        with target.open('ab') as output:output.write(data)
+
+    def close(self):
+        self._closed=True
+        return self.check()
+
+    def __enter__(self):
+        self._ensure_open();return self
+
+    def __exit__(self,*error):
+        self.close();return False
 
 
 def state_digest(frame,camera):

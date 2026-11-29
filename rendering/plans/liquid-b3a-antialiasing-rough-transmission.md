@@ -164,3 +164,15 @@ ordinary RGBA32F cube使用独立binding20，mip0与public converter逐bit，禁
 56c7a5054d3c97317c81c1ff05c5d4068d0396f4新增固定Ng的CPU/GLSL forward JVP及独立测试共3文件，不改既有sampler/latent/ABI。root独立微表面62项CPU全部通过；144矩阵中的140有效样例与同uniform ±h/H2 oracle比较，最大导数L2误差5.796e-13，另4项真实model-null明确回退。保留微面法线变化、matched incoming导数identity，pole/critical/branch/null/nonfinite与邻域非线性均明确reason。point模式一次dual sweep；半cell axis guard至多4额外latent，共≤5 primal map，非整个2D square光滑证明。独立GLSL wrapper编译成功，尚无生产GPU JVP或加速结论，实际work将由新增Info统计。证据microfacet-fixed-ng-jvp-cpu-v1.json。
 
 8aeb0d61e0e012bece2259eb2276107f6016202a提交capture_b3及driver测试2文件，root独立16CPU通过。新增ABI1/layout5有效footprint操作统计与coverage，缺失/disabled/invalid保unknown，不按0填；11counts求和，max_environment_lod由匹配F32bits解码后独立max，零environment call时为None。Pixel环境上传bytes/calls只留resource snapshot、不逐draw重复累计。nested footprint fatal/overflow在status guard后拒收同draw、保失败诊断及旧mean读回检查，不发布consumer RGB或继续采样。film/short aggregate保独立max/coverage与硬件ray/software BVH成本边界。当前仍是CPU采集合同验证，新layout5设备数据待实际组合capture。
+
+## 粗糙/环境足迹组合原生功能交付
+
+a3e24f127a8e3735936ccff000f055e90123fa80提交25文件。full shader以77=8/9、89=3、91=1和92方法标记严格准入；旧144B/status4及其scratch保留，新layout5为192B再接原scratch。独立ordinary pixel cube与原材质GGX prefilter并存，禁privateCDF改写其A1。中心重建使用同camera stratum，joint节点共用UV/N/r/Vnode；已joint时不再叠完整角核，unknown时显式full-period K64/broadest mip近似。绑定/信息/操作计数分别使用optional ABI，不改变PrInfo128。
+
+root独立native CPU430项：299执行通过、131条件skip；6个真实组合GPU方法全部通过、0skip，7owner均Vulkan warnings/errors0、live0、alloc/free平衡及当前bytes0。验证无贴图constant/HDR环境global K64/aniso8实际保留、HDR IBL真正K64节点、miss实际ordinary mip且depth/ID/mask为空、rough R/T/null+GUIDE64+JVP、matched Beer、mixed r0/rough严格介质栈。首次rough冷JIT145.941s单列，warm6方法总墙时4.027s，均不当GPU timestamp/实时FPS。
+
+粗糙gate实际28121个足迹界面continuation、23819 JVP helper调用、110222 primal尝试、10123保守回退，17998个导数接受；matched rough27648界面且primal/fallback0并与legacy Beer一致。HDR miss768 pixel-environment calls/1706 pixel-cube fetches，HDR IBL768个K64 terminal。field_k*是terminal组，不是ray或节点数；full-period是k64子集；JVP helper含identity/early exit且primal含其中心值，不能相加当独立样本。单位按实码声明。
+
+此前root源码审阅发现camera quality整字覆盖K高位、无资源时aniso getter回报0，均在新候选修正并由无贴图两类实际gate覆盖。candidate0已保留known-issue源/产品；candidate1的runner缺旧helper环境变量在0owner失败也保留，修复test环境后fresh候选绑定实际测试源。最终candidate2的209prebuild源码、25active/frozen变更、163runtime经root逐SHA独立核对，root-full-footprint-unit-audit.json另验7owner关闭；bundle19fe68a1da8af2f420f92630ef34c17a8b27b8c80a2286b8370545a8849994f4，DLL714f3238dbaf307c8b41774f5f2e479816d5b5aa47af66a3690e155c79d6b2b8。
+
+新组合采集前冻结full-footprint-candidate2-pilot-acceptance-v1（163runtime/283source-input），授权原5case GGX/GUIDE64、off/on各seed0×8的80draw快速诊断。保持原physical ROI/参考/曝光/预算/门槛，formal=null；此功能交付不替代原53、完整224owner静态、运动或300帧影片验收。

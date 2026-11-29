@@ -135,14 +135,27 @@ def point_radiance(case,camera,extra,pixel_x,pixel_y,prepared=None):
         step=inside*(.4/-inside[...,2])[...,None]
         F=fresnel(-d[...,2],1.,1.5);result=np.zeros_like(d)
         shadow=(1-float(fresnel(1.,1.,1.5)))**2
+        # Opaque N=L, roughness1: diffuse<=1 and spec<=1/(4*cosV)
+        # in this scene's pi illuminance. Bound the whole remaining FINITE
+        # geometric series, not one term and not an empirical GPU tolerance.
+        radiance_bound=1+1/(4*float(np.min(-d[...,2])))
+        work=prepared.get('work')
         for k in range(16):
+            tail=(1-F)**2*F**(2*k)*(1-F**(2*(16-k)))/(1-F*F)
+            omitted_bound=float(np.max(tail))*radiance_bound
+            if omitted_bound<=1e-12 and not prepared.get('force_all_slab_terms',False):
+                if work is not None:
+                    work['max_omitted_absolute_rgb_bound']=max(work.get('max_omitted_absolute_rgb_bound',0.),omitted_bound)
+                    work['omitted_point_path_terms']=work.get('omitted_point_path_terms',0)+int(np.prod(d.shape[:-1]))*(16-k)
+                    work['minimum_evaluated_slab_terms']=min(work.get('minimum_evaluated_slab_terms',16),k)
+                break
             back=front+(2*k+1)*step;back[...,2]=-1.4
             result+=((1-F)**2*F**(2*k))[...,None]*_panel_radiance(back,d,panels,shadow=shadow)
         return result
     raise ValueError('no independent full RGB integrator for '+case)
 
 
-def pixel_reference(case,camera,extra,indices,*,axis=128,chunk_pixels=16):
+def pixel_reference(case,camera,extra,indices,*,axis=128,chunk_pixels=16,work=None):
     """Tensor Gauss-Legendre unit-square pixel integral, memory bounded."""
     if type(axis) is not int or axis<1:raise ValueError('positive integer quadrature axis required')
     indices=np.asarray(indices,dtype=np.int64)
@@ -150,6 +163,7 @@ def pixel_reference(case,camera,extra,indices,*,axis=128,chunk_pixels=16):
     node,weight=np.polynomial.legendre.leggauss(axis);node=(node+1)*.5;weight=weight*.5
     yy,xx=np.meshgrid(node,node,indexing='ij');weights=(weight[:,None]*weight[None,:]).reshape(-1)
     prepared=({'environment':load_environment(extra['environment'])} if case=='environment_hdr' else {'panels':analytic_panels(extra)})
+    if work is not None:prepared['work']=work
     result=np.empty((len(indices),3),dtype=np.float64)
     for start in range(0,len(indices),chunk_pixels):
         part=indices[start:start+chunk_pixels];x=part%camera.width;y=part//camera.width

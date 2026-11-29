@@ -95,6 +95,17 @@ class B3AReferenceTests(unittest.TestCase):
             at_center=ray_directions(camera,np.array([128.]),np.array([72.]))[0]
             self.assertAlmostEqual(-at_center[0]/at_center[2],-math.tan(math.pi/3),places=13)
 
+    def test_bounded_slab_tail_matches_all16_terms_with_declared_error_bound(self):
+        with TemporaryDirectory() as root:
+            _,_,camera,_,_,extra=fixture('parallel_glass',root,minimal_protocol())
+            panels=analytic_panels(extra);work={}
+            x=np.array([20.25,73.125,180.75,223.99]);y=np.array([32.125,71.3,82.5,111.99])
+            full=point_radiance('parallel_glass',camera,extra,x,y,dict(panels=panels,force_all_slab_terms=True))
+            fast=point_radiance('parallel_glass',camera,extra,x,y,dict(panels=panels,work=work))
+            self.assertLessEqual(float(np.max(abs(full-fast))),work['max_omitted_absolute_rgb_bound']+2e-16)
+            self.assertLessEqual(work['max_omitted_absolute_rgb_bound'],1e-12)
+            self.assertLess(work['minimum_evaluated_slab_terms'],16)
+
     def test_pixel_integrator_has_exact_polynomial_anchor(self):
         with TemporaryDirectory() as root:
             _,_,camera,_,_,extra=fixture('oblique_npot',root,minimal_protocol())

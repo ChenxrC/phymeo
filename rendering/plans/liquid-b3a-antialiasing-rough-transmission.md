@@ -128,3 +128,5 @@ root独立native CPU408项中286执行通过、122条件跳过。最终same-bina
 623bb2de3562d9d560f930ebf19339ecc6267b11已交付field-v2 CPU资源（2文件），保留v1函数与语义。新L0保raw线性N/r，normal在bilinear后normalize；coarse r^4在bilinear patch knots切分后Gauss3×3积分（每轴degree4），raw normal粗级只作area summary、不宣称unit-normal均值/方差。root独立24项纹理测试全部通过，含periodic ramp E[r^4]=1/5、midpoint r=1/2、tinycell解析、NPOT守恒与repeat guard。尚未由此推断原生联合路径或正式画质通过。
 
 2cd87194c1f31b144ed1169597d1ae67d90c4ae2对无roughness贴图的恒r=1省去重复patch积分，复用不可变原级别；同257×193输入九级RGBA逐字节相同，准备实测2.821s→0.289s（9.76倍），24项纹理回归通过。证据field-resource-cpu-cost-v2.json；这仅减少CPU预备成本，不宣称画质或GPU速度改善。
+
+3fcd50305fc2ed55707e91d12237f24e5a248bf0提交3文件的precast连续world映射helper。返回binary64世界方向和微面法线，±h时重建frame/wo并用相同uniform重新采微面元，不把量化后的vec3差分当连续导数；branch/chart变化和不收敛保留unstable语义。root独立微表面53项CPU全部通过（新增8项），既有生产sample/eval/canonical函数源码未改；旧364 packets的CPU输出一致与wrapper编译记录在microfacet-latent-cpu-v1.json。新组合GPU优化器和rough足迹仍需设备核验，不由纯函数源码不变推断逐位GPU一致。

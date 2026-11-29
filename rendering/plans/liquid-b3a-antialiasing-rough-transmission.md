@@ -220,3 +220,13 @@ alias mean RMSE0.13463674653075375→0.041810520782613436，ratio0.3105431604666
 40a86de1b0fb9a1319266c5a4bea93e73d0f4ccf只改2份测试：用唯一camera分支/raster delimiter替换测量入口，保全部production helpers/raster、原measurement body和production-camera保活调用；缺失/歧义拒绝。root独立4tiny CPU及全native444（308执行通过/136条件skip）全过。新source-panorama-candidate3-test-instrumentation冻结216源并构建，root独立逐187 actualbytes全部等C2、所有package/native/shader源不变，只有原shadow测试修改及新增rewrite测试。证据root-probe-instrumentation-candidate3-audit.json。
 
 新source-panorama-candidate3-regression-acceptance-v1冻结403source-input/187runtime后，在source-panorama-same-product-regressions2重新顺序执行原53→新增23→旧6关键帧；不复用失败首轮部分计数。生产产品仍bundle1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e。正式静态/运动/影片尚未启动。
+
+## 同产品原53通过与Windows探针长路径处置
+
+source-panorama-same-product-regressions2/original53完整53/53通过，0failure/error/skip，341.04s；root-source-panorama-original53-audit.json独立核187runtime/403source-input当时后验一致、53unique IDs、逐test global live0及70个保留validation snapshot全0。17snapshot未含live字段，不补造；逐test真实global counts另核，1个predevice拒绝无cached owner snapshot如实列明。包括原距离/Fraction、matched-IOR Beer、frame48/58/85/152与预算耗尽历史失效等合同。
+
+随后新增23在第8(world probe)编译准备停下：7pass/1compile failure/0skip、0world-owner，未启动legacy。冻结include的resident_dielectric_main_precision.glsl实际存在且SHA匹配，但绝对路径恰260。short-path-probe-replay1用相同wrapper/compiler与36源文件逐bytes/SHA核对，仅-I目录改短（-o另存以保失败原件）：长路径return2、短路径return0，0GPU/未load DLL，403/187前后匹配。没有改生产、测试数学、阈值或输入。
+
+新短a4/manifest.json冻结408source-input/187runtime，probe include最大路径213。root-a4-identity-correspondence.json核旧403全部snapshot保持、新408 active/snapshot相同、全部repository source/test/consumer及187产品一致；唯一共同验证输入变化为freeze helper增纳审计receipt，非运行渲染算法。Q3/r4/add23将从头重跑23，后续r4/legacy重放旧6帧。旧长路径失败原件保留，原53不无理由重复。
+
+正式采集将采用独立static/motion/short/film目录防jsonl同tag混合，retention仍按整个正式root并集≤768MiB审计；不按phase倍增预算。原planned命令artifact保留为历史，新的phase runner与最终审计工具在正式采集前另行冻结。

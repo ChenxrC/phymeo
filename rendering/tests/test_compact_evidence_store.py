@@ -227,13 +227,14 @@ class CaptureMainFinalization(unittest.TestCase):
         main=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='main')
         args=SimpleNamespace(mode='cpu-reference',protocol=Path(folder)/'protocol.json',output=Path(folder)/'output',
             cases=None,reference_accelerator=None,reference_accelerator_audit=None,cpu_motion_reference_root=None,
+            tile_size=None,footprint_samples_per_submit=0,
             evidence_root=Path(folder) if shared_root else None,npz_compression='lzma',npz_layout='F',gzip_stream=True)
         parser=Mock();parser.parse_args.return_value=args;store=Mock();store.check.return_value={}
         if configuration_error:store.json.side_effect=configuration_error
         if close_error:store.close.side_effect=close_error
         ctor=Mock(return_value=store);work=Mock(side_effect=work_error)
         ns=dict(__file__=str(path),argparse=SimpleNamespace(ArgumentParser=Mock(return_value=parser),BooleanOptionalAction=object()),
-            __doc__='CPU mocked main',Path=Path,read_json=Mock(return_value=dict(cases=['case'],retention=dict(maximum_bytes=1234,free_reserve_bytes=0))),
+            __doc__='CPU mocked main',Path=Path,read_json=Mock(return_value=dict(cases=['case'],camera_samples=16,retention=dict(maximum_bytes=1234,free_reserve_bytes=0))),
             validate_protocol=Mock(),digest=Mock(return_value='fixed-sha'),pixel_reference=object(),CompactStore=ctor,cpu_references=work,
             time=__import__('time'))
         exec(compile(ast.Module(body=[main],type_ignores=[]),str(path),'exec'),ns)

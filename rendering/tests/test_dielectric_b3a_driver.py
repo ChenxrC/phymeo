@@ -59,6 +59,26 @@ def footprint_info(*,lod=2.5,work=3):
 
 @unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
 class B3ADriverTests(unittest.TestCase):
+    def test_execution_partition_preserves_optical_budget_and_control_variant(self):
+        from capture_dielectric_b3a import backend
+        variants={'off':{'texture_filtering':'legacy','texture_max_anisotropy':8},
+                  'on':{'texture_filtering':'footprint','texture_max_anisotropy':8}}
+        protocol=dict(variants=variants,dielectric_mode='ggx',camera_samples=16,
+                      fresnel_paths=8,max_events=32,smooth_normals=True)
+        args=SimpleNamespace(library=Path('fixture.dll'),shader_directory=None,device_index=0)
+        with patch('capture_dielectric_b3a.NativeBackend') as native:
+            backend(args,protocol,None,0,'on')
+            self.assertNotIn('dielectric_camera_samples_per_submit',native.call_args.kwargs)
+            self.assertNotIn('dielectric_tile_size',native.call_args.kwargs)
+            args.tile_size=32
+            args.footprint_samples_per_submit=1
+            for variant in variants:
+                backend(args,protocol,None,0,variant)
+                actual=native.call_args.kwargs
+                self.assertEqual((actual['dielectric_camera_samples'],actual['dielectric_samples'],
+                                  actual['dielectric_max_events'],actual['dielectric_tile_size']),(16,8,32,32))
+                self.assertEqual(actual.get('dielectric_camera_samples_per_submit'),1 if variant=='on' else None)
+
     def test_failed_analysis_cli_writes_full_reports_before_nonzero_exit(self):
         import os,subprocess
         examples=Path(__file__).parents[1]/'examples';p=minimal_protocol()

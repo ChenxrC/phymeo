@@ -219,6 +219,11 @@ def device_evidence(owner):
 
 def backend(args,p,studio,seed,variant,*,camera_media=(),display_exposure=1.,transform='clip'):
     settings=p['variants'][variant]
+    execution={}
+    if getattr(args,'tile_size',None) is not None:
+        execution['dielectric_tile_size']=args.tile_size
+    if settings['texture_filtering']=='footprint' and getattr(args,'footprint_samples_per_submit',0):
+        execution['dielectric_camera_samples_per_submit']=args.footprint_samples_per_submit
     return NativeBackend(library_path=args.library,shader_directory=args.shader_directory or args.library.parent,
         resident=True,shadow_mode='ray_query',linear_output=True,device_index=args.device_index,validation=True,
         dielectric_mode=p['dielectric_mode'],dielectric_accumulation=True,dielectric_guides=True,
@@ -226,7 +231,7 @@ def backend(args,p,studio,seed,variant,*,camera_media=(),display_exposure=1.,tra
         dielectric_camera_samples=p['camera_samples'],dielectric_samples=p['fresnel_paths'],dielectric_max_events=p['max_events'],
         dielectric_smooth_normals=p['smooth_normals'],dielectric_seed=seed,dielectric_camera_media=camera_media,
         texture_filtering=settings['texture_filtering'],texture_max_anisotropy=settings['texture_max_anisotropy'],
-        studio=studio,exposure=display_exposure,display_transform=transform)
+        studio=studio,exposure=display_exposure,display_transform=transform,**execution)
 
 
 def record_rejection(owner,frame,camera,store,tag,index,error,*,returned,stage):
@@ -464,6 +469,10 @@ def main():
     parser.add_argument('--reference-accelerator-audit',type=Path,help='required independent Python-vs-CPU-library comparison audit')
     parser.add_argument('--cpu-motion-reference-root',type=Path,help='explicit precomputed CPU-only eight-timepoint reference directory; verified before any native draw')
     parser.add_argument('--expected-bundle');parser.add_argument('--device-index',type=int,default=1)
+    parser.add_argument('--tile-size',type=int,choices=(16,32,64,128,256),
+                        help='pixel width and height of a rendering tile for both variants')
+    parser.add_argument('--footprint-samples-per-submit',type=int,default=0,
+                        help='camera samples per GPU submission in the full-footprint variant (0 uses the ordinary camera)')
     parser.add_argument('--cases',help='explicit partial diagnostic; cannot produce complete acceptance')
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
     parser.add_argument('--evidence-root',type=Path,help='whole-run budget/CAS root; default is output itself, never output.parent')
@@ -471,6 +480,8 @@ def main():
     parser.add_argument('--npz-layout',choices=('C','F'),default='F')
     parser.add_argument('--gzip-stream',action=argparse.BooleanOptionalAction,default=True)
     args=parser.parse_args();p=read_json(args.protocol);validate_protocol(p)
+    if not 0<=args.footprint_samples_per_submit<p['camera_samples']:
+        parser.error('footprint-samples-per-submit must be zero or smaller than the camera sample count')
     reference_backend=dict(kind='inspectable Python binary64 pixel reference',reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')))
     integrator=pixel_reference
     if args.reference_accelerator or args.reference_accelerator_audit:
@@ -512,6 +523,8 @@ def main():
             scene_sha256=digest(Path(__file__).with_name('_dielectric_b3a_scene.py')),reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')),
             storage=dict(npz_compression=args.npz_compression,npz_layout=args.npz_layout,gzip_jsonl=True,gzip_stream=args.gzip_stream,evidence_root=str(evidence_root),object_root=str(evidence_root/'arrays')),
             driver_sha256=digest(__file__),mode=args.mode,cases=cases,environment={key:__import__('os').environ.get(key) for key in ('VK_LAYER_PATH','VK_LAYER_ENABLES','VK_LAYER_VALIDATE_SYNC','PYTHONPATH','PYTHONDONTWRITEBYTECODE')})
+        if args.tile_size is not None or args.footprint_samples_per_submit:
+            run['execution']=dict(tile_size=args.tile_size,footprint_samples_per_submit=args.footprint_samples_per_submit)
         store.json(args.mode+'-configuration.json',run);start=time.perf_counter()
         try:
             if args.mode=='cpu-reference':cpu_references(p,store,cases,integrator=integrator)

@@ -1,4 +1,5 @@
 """Independent public storage API tests; no artifact paths or GPU dependencies."""
+import ast
 import gzip
 from io import BytesIO
 import json
@@ -6,6 +7,9 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+import zlib
 
 try:
     import numpy as np
@@ -119,6 +123,155 @@ class CompactStoreArchives(unittest.TestCase):
             root=Path(folder);store=storage.CompactStore(root/'phase',maximum_bytes=1,reserve_bytes=0,object_root=root/'objects',budget_root=root)
             with self.assertRaises(storage.EvidenceStorageError):store.npz('too-large.npz',**array_fixture())
             self.assertFalse((root/'objects').exists());self.assertEqual(store.check()['evidence_bytes'],0);store.close()
+
+
+class GzipStreamCPU(unittest.TestCase):
+    def store(self,path,**kw):return storage.CompactStore(path,reserve_bytes=0,gzip_jsonl=True,gzip_stream=True,**kw)
+
+    def test_one_standard_zero_mtime_stream_preserves_complete_original_lines(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder);values=[dict(i=i,text='汉字\n',full=list(range(20))) for i in range(30)]
+            for row in values:s.append('records.jsonl',row)
+            target=Path(folder)/'records.jsonl.gz'
+            with self.assertRaises(EOFError):gzip.decompress(target.read_bytes())
+            self.assertEqual(s.check()['reserved_footer_bytes'],10)
+            s.close();blob=target.read_bytes();self.assertEqual(blob[4:8],b'\0'*4)
+            expected=b''.join((json.dumps(v,separators=(',',':'))+'\n').encode() for v in values)
+            self.assertEqual(gzip.decompress(blob),expected)
+            decoder=zlib.decompressobj(wbits=31);self.assertEqual(decoder.decompress(blob),expected)
+            self.assertTrue(decoder.eof);self.assertEqual(decoder.unused_data,b'')
+
+    def test_budget_failure_keeps_accepted_state_and_lines_closeable(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder);first={'accepted':'yes'};s.append('records.jsonl',first)
+            target=Path(folder)/'records.jsonl.gz';before=target.read_bytes();key=str(target.resolve());state=s._streams[key]
+            original_compressor=state['compressor'];original_crc=state['crc'];original_size=state['size']
+            stats=s.check();s.maximum_bytes=stats['evidence_bytes']+stats['reserved_footer_bytes']+1
+            with self.assertRaises(storage.EvidenceStorageError):s.append('records.jsonl',dict(rejected=list(range(1000))))
+            self.assertEqual(target.read_bytes(),before);self.assertIs(state['compressor'],original_compressor)
+            self.assertEqual((state['crc'],state['size']),(original_crc,original_size))
+            s.close();self.assertEqual(gzip.decompress(target.read_bytes()),(json.dumps(first,separators=(',',':'))+'\n').encode())
+
+    def test_first_rejected_append_creates_no_file_or_state(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder,maximum_bytes=0)
+            with self.assertRaises(storage.EvidenceStorageError):s.append('records.jsonl',dict(row=1))
+            self.assertEqual(list(Path(folder).iterdir()),[]);self.assertEqual(s._streams,{});s.close()
+
+    def test_pending_footer_budget_shared_across_stores_and_ledgers(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder);a=self.store(root/'a',budget_root=root);b=self.store(root/'b',budget_root=root)
+            a.append('first.jsonl',dict(v=1));a.append('second.jsonl',dict(v=2))
+            status=b.check();self.assertEqual(status['reserved_footer_bytes'],20)
+            b.maximum_bytes=status['evidence_bytes']+20+1
+            with self.assertRaises(storage.EvidenceStorageError):b.write('extra',b'12')
+            a.close();b.close()
+            self.assertEqual(gzip.decompress((root/'a/second.jsonl.gz').read_bytes()),b'{"v":2}\n')
+
+    def test_context_exception_still_closes_accepted_ledger(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder)
+            with self.assertRaisesRegex(RuntimeError,'capture stopped'):
+                with s:
+                    s.append('records.jsonl',dict(accepted=1));raise RuntimeError('capture stopped')
+            self.assertEqual(gzip.decompress((Path(folder)/'records.jsonl.gz').read_bytes()),b'{"accepted":1}\n')
+
+    def test_close_idempotent_and_closed_writes_refused(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder);s.append('records.jsonl',dict(v=1));s.close()
+            path=Path(folder)/'records.jsonl.gz';before=path.read_bytes();s.close();self.assertEqual(before,path.read_bytes())
+            for call in (lambda:s.append('records.jsonl',dict(v=2)),lambda:s.write('new',b'x'),lambda:s.npz('new.npz',a=np.zeros(1))):
+                with self.assertRaises(storage.EvidenceStorageError):call()
+            self.assertEqual(before,path.read_bytes())
+
+    def test_crc_corruption_and_truncation_refused_by_standard_reader(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder);s.append('records.jsonl',dict(v=list(range(100))));s.close()
+            data=(Path(folder)/'records.jsonl.gz').read_bytes()
+            with self.assertRaises(EOFError):gzip.decompress(data[:-4])
+            bad=data[:-8]+bytes([data[-8]^1])+data[-7:]
+            with self.assertRaises(gzip.BadGzipFile):gzip.decompress(bad)
+
+    def test_existing_or_ambiguous_ledger_is_not_resumed_overwritten_or_deleted(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder);existing=gzip.compress(b'{"old":1}\n',mtime=0);(root/'records.jsonl.gz').write_bytes(existing)
+            s=self.store(root)
+            with self.assertRaises(storage.EvidenceStorageError):s.append('records.jsonl',dict(new=1))
+            self.assertEqual((root/'records.jsonl.gz').read_bytes(),existing);s.close()
+            (root/'plain.jsonl').write_bytes(b'kept');t=self.store(root)
+            with self.assertRaises(storage.EvidenceStorageError):t.append('plain.jsonl',dict(new=1))
+            self.assertEqual((root/'plain.jsonl').read_bytes(),b'kept');t.close()
+
+    def test_close_attempts_other_ledgers_after_one_failure_and_never_fakes_success(self):
+        with TemporaryDirectory() as folder:
+            s=self.store(folder);s.append('bad.jsonl',dict(v=1));s.append('good.jsonl',dict(v=2))
+            target=Path(folder)/'bad.jsonl.gz'
+            with target.open('ab') as output:output.write(b'external change')
+            with self.assertRaises(storage.EvidenceStorageError):s.close()
+            self.assertEqual(gzip.decompress((Path(folder)/'good.jsonl.gz').read_bytes()),b'{"v":2}\n')
+            self.assertTrue(all(state['file'].closed for state in s._streams.values()))
+            with self.assertRaises(storage.EvidenceStorageError):s.close()
+            self.assertTrue(target.read_bytes().endswith(b'external change'))
+
+    def test_stream_requires_explicit_gzip_and_no_destructor_finalization(self):
+        with TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):storage.CompactStore(folder,gzip_stream=True)
+            with self.assertRaises(TypeError):storage.CompactStore(folder,gzip_jsonl=True,gzip_stream=1)
+            self.assertNotIn('__del__',storage.CompactStore.__dict__)
+
+
+class CaptureMainFinalization(unittest.TestCase):
+    """Execute only the real main AST with CPU mocks, never import its backend."""
+    def run_main(self,folder,*,work_error=None,configuration_error=None,close_error=None,shared_root=False):
+        path=EXAMPLES/'capture_dielectric_b3a.py';tree=ast.parse(path.read_text(encoding='utf-8-sig'))
+        main=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='main')
+        args=SimpleNamespace(mode='cpu-reference',protocol=Path(folder)/'protocol.json',output=Path(folder)/'output',
+            cases=None,reference_accelerator=None,reference_accelerator_audit=None,cpu_motion_reference_root=None,
+            evidence_root=Path(folder) if shared_root else None,npz_compression='lzma',npz_layout='F',gzip_stream=True)
+        parser=Mock();parser.parse_args.return_value=args;store=Mock();store.check.return_value={}
+        if configuration_error:store.json.side_effect=configuration_error
+        if close_error:store.close.side_effect=close_error
+        ctor=Mock(return_value=store);work=Mock(side_effect=work_error)
+        ns=dict(__file__=str(path),argparse=SimpleNamespace(ArgumentParser=Mock(return_value=parser),BooleanOptionalAction=object()),
+            __doc__='CPU mocked main',Path=Path,read_json=Mock(return_value=dict(cases=['case'],retention=dict(maximum_bytes=1234,free_reserve_bytes=0))),
+            validate_protocol=Mock(),digest=Mock(return_value='fixed-sha'),pixel_reference=object(),CompactStore=ctor,cpu_references=work,
+            time=__import__('time'))
+        exec(compile(ast.Module(body=[main],type_ignores=[]),str(path),'exec'),ns)
+        try:ns['main']()
+        finally:
+            store.close.assert_called_once()
+            expected=(args.evidence_root or args.output).resolve()
+            self.assertEqual(ctor.call_args.kwargs['budget_root'],expected)
+            self.assertEqual(ctor.call_args.kwargs['object_root'],expected/'arrays')
+            self.assertEqual(ctor.call_args.kwargs['npz_compression'],'lzma')
+            self.assertEqual(ctor.call_args.kwargs['npz_layout'],'F')
+            self.assertIs(ctor.call_args.kwargs['gzip_stream'],True)
+            flags={call.args[0]:call.kwargs for call in parser.add_argument.call_args_list}
+            self.assertEqual(flags['--npz-compression']['default'],'lzma')
+            self.assertEqual(flags['--npz-layout']['default'],'F')
+            self.assertIs(flags['--gzip-stream']['default'],True)
+            self.assertIsNone(flags['--evidence-root'].get('default'))
+
+    def test_main_defaults_use_private_output_root_and_close_success(self):
+        with TemporaryDirectory() as folder:self.run_main(folder)
+
+    def test_main_honors_explicit_shared_evidence_root(self):
+        with TemporaryDirectory() as folder:self.run_main(folder,shared_root=True)
+
+    def test_main_closes_when_work_raises(self):
+        with TemporaryDirectory() as folder,self.assertRaisesRegex(RuntimeError,'physical mock failure'):
+            self.run_main(folder,work_error=RuntimeError('physical mock failure'))
+
+    def test_main_closes_when_configuration_write_raises(self):
+        with TemporaryDirectory() as folder,self.assertRaisesRegex(RuntimeError,'budget mock failure'):
+            self.run_main(folder,configuration_error=RuntimeError('budget mock failure'))
+
+    def test_main_close_failure_propagates_and_preserves_work_failure_context(self):
+        with TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(OSError,'footer mock failure') as caught:
+                self.run_main(folder,work_error=RuntimeError('physical mock failure'),close_error=OSError('footer mock failure'))
+            self.assertIsInstance(caught.exception.__context__,RuntimeError)
+            self.assertIn('physical mock failure',str(caught.exception.__context__))
 
 
 if __name__=='__main__':unittest.main()

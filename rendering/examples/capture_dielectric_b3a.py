@@ -466,6 +466,10 @@ def main():
     parser.add_argument('--expected-bundle');parser.add_argument('--device-index',type=int,default=1)
     parser.add_argument('--cases',help='explicit partial diagnostic; cannot produce complete acceptance')
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
+    parser.add_argument('--evidence-root',type=Path,help='whole-run budget/CAS root; default is output itself, never output.parent')
+    parser.add_argument('--npz-compression',choices=('deflate','lzma'),default='lzma')
+    parser.add_argument('--npz-layout',choices=('C','F'),default='F')
+    parser.add_argument('--gzip-stream',action=argparse.BooleanOptionalAction,default=True)
     args=parser.parse_args();p=read_json(args.protocol);validate_protocol(p)
     reference_backend=dict(kind='inspectable Python binary64 pixel reference',reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')))
     integrator=pixel_reference
@@ -485,43 +489,49 @@ def main():
         env=__import__('os').environ
         if env.get('VK_LAYER_ENABLES') or env.get('VK_LAYER_VALIDATE_SYNC')!='1' or not env.get('VK_LAYER_PATH'):
             raise ValueError('formal B3 requires actual modern SyncVal environment: unset VK_LAYER_ENABLES, VK_LAYER_VALIDATE_SYNC=1, explicit VK_LAYER_PATH')
-    store=CompactStore(args.output,maximum_bytes=p['retention']['maximum_bytes'],reserve_bytes=p['retention']['free_reserve_bytes'],gzip_jsonl=True)
-    support_path=args.protocol.parent/'protocol-support-addendum-v1.json'
-    support=read_json(support_path) if support_path.exists() else None
-    if identity and (not support or support.get('protocol_sha256')!=digest(args.protocol)):
-        raise ValueError('native run requires matching pre-GPU numerical support addendum')
-    motion_addendum_path=args.protocol.parent/'protocol-v1-motion-addendum.json'
-    if args.mode=='motion' and not motion_addendum_path.exists():raise ValueError('controlled motion requires approved pre-GPU addendum')
-    precomputed=None;precomputed_identity=None
-    if args.cpu_motion_reference_root:
-        if args.mode not in ('preflight','motion'):raise ValueError('precomputed motion reference is only used by motion/preflight phases')
-        precomputed,precomputed_identity=load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=digest(args.protocol),motion_addendum_sha256=digest(motion_addendum_path))
-    run=dict(protocol=p,protocol_sha256=digest(args.protocol),native_binary=identity,source_product_preflight=preflight,
-        reference_backend=reference_backend,reference_backend_used=args.mode=='cpu-reference' or args.mode=='motion' and precomputed is None,
-        precomputed_motion_reference=precomputed_identity,
-        motion_addendum=dict(path=str(motion_addendum_path),sha256=digest(motion_addendum_path),contract=read_json(motion_addendum_path)) if motion_addendum_path.exists() else None,
-        numerical_support_addendum=dict(path=str(support_path),sha256=digest(support_path),contract=support) if support else None,
-        material_domain_note='exact matched IOR or >=0.05 relative contrast only for nonzero roughness; near-matched non-equal IOR not native-supported',
-        scene_sha256=digest(Path(__file__).with_name('_dielectric_b3a_scene.py')),reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')),
-        driver_sha256=digest(__file__),mode=args.mode,cases=cases,environment={key:__import__('os').environ.get(key) for key in ('VK_LAYER_PATH','VK_LAYER_ENABLES','VK_LAYER_VALIDATE_SYNC','PYTHONPATH','PYTHONDONTWRITEBYTECODE')})
-    store.json(args.mode+'-configuration.json',run);start=time.perf_counter()
+    evidence_root=(args.evidence_root or args.output).resolve()
+    store=CompactStore(args.output,maximum_bytes=p['retention']['maximum_bytes'],reserve_bytes=p['retention']['free_reserve_bytes'],gzip_jsonl=True,
+        npz_compression=args.npz_compression,npz_layout=args.npz_layout,object_root=evidence_root/'arrays',budget_root=evidence_root,gzip_stream=args.gzip_stream)
     try:
-        if args.mode=='cpu-reference':cpu_references(p,store,cases,integrator=integrator)
-        elif args.mode=='static':static_capture(args,p,store,cases)
-        elif args.mode=='motion':controlled_motion(args,p,store,integrator=integrator,precomputed=precomputed)
-        elif args.mode in ('film','short'):film_capture(args,p,store,short=args.mode=='short')
-        if identity and native_product_identity(args.library,args.shader_directory or args.library.parent)!=identity:raise RuntimeError('native runtime files changed during acquisition')
-        if identity and source_product_preflight(args)!=preflight:raise RuntimeError('active/frozen source changed during formal acquisition')
-        if digest(args.protocol)!=run['protocol_sha256']:raise RuntimeError('frozen protocol changed during acquisition')
-        if args.reference_accelerator and verify_accelerator(args.reference_accelerator,args.reference_accelerator_audit,protocol_sha256=run['protocol_sha256'])!=reference_backend:
-            raise RuntimeError('CPU reference source/wrapper/library or comparison audit changed during acquisition')
-        if args.cpu_motion_reference_root and load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=run['protocol_sha256'],motion_addendum_sha256=digest(motion_addendum_path))[1]!=precomputed_identity:
-            raise RuntimeError('precomputed motion reference changed during acquisition')
-        store.json(args.mode+'-complete.json',dict(completed=True,wall_seconds=time.perf_counter()-start,native_binary=identity,storage=store.check()))
-    except BaseException as error:
-        try:store.json(args.mode+'-failure.json',dict(exception=repr(error),completed=False,native_binary=identity,wall_seconds=time.perf_counter()-start))
-        except BaseException:pass
-        raise
+        support_path=args.protocol.parent/'protocol-support-addendum-v1.json'
+        support=read_json(support_path) if support_path.exists() else None
+        if identity and (not support or support.get('protocol_sha256')!=digest(args.protocol)):
+            raise ValueError('native run requires matching pre-GPU numerical support addendum')
+        motion_addendum_path=args.protocol.parent/'protocol-v1-motion-addendum.json'
+        if args.mode=='motion' and not motion_addendum_path.exists():raise ValueError('controlled motion requires approved pre-GPU addendum')
+        precomputed=None;precomputed_identity=None
+        if args.cpu_motion_reference_root:
+            if args.mode not in ('preflight','motion'):raise ValueError('precomputed motion reference is only used by motion/preflight phases')
+            precomputed,precomputed_identity=load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=digest(args.protocol),motion_addendum_sha256=digest(motion_addendum_path))
+        run=dict(protocol=p,protocol_sha256=digest(args.protocol),native_binary=identity,source_product_preflight=preflight,
+            reference_backend=reference_backend,reference_backend_used=args.mode=='cpu-reference' or args.mode=='motion' and precomputed is None,
+            precomputed_motion_reference=precomputed_identity,
+            motion_addendum=dict(path=str(motion_addendum_path),sha256=digest(motion_addendum_path),contract=read_json(motion_addendum_path)) if motion_addendum_path.exists() else None,
+            numerical_support_addendum=dict(path=str(support_path),sha256=digest(support_path),contract=support) if support else None,
+            material_domain_note='exact matched IOR or >=0.05 relative contrast only for nonzero roughness; near-matched non-equal IOR not native-supported',
+            scene_sha256=digest(Path(__file__).with_name('_dielectric_b3a_scene.py')),reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')),
+            storage=dict(npz_compression=args.npz_compression,npz_layout=args.npz_layout,gzip_jsonl=True,gzip_stream=args.gzip_stream,evidence_root=str(evidence_root),object_root=str(evidence_root/'arrays')),
+            driver_sha256=digest(__file__),mode=args.mode,cases=cases,environment={key:__import__('os').environ.get(key) for key in ('VK_LAYER_PATH','VK_LAYER_ENABLES','VK_LAYER_VALIDATE_SYNC','PYTHONPATH','PYTHONDONTWRITEBYTECODE')})
+        store.json(args.mode+'-configuration.json',run);start=time.perf_counter()
+        try:
+            if args.mode=='cpu-reference':cpu_references(p,store,cases,integrator=integrator)
+            elif args.mode=='static':static_capture(args,p,store,cases)
+            elif args.mode=='motion':controlled_motion(args,p,store,integrator=integrator,precomputed=precomputed)
+            elif args.mode in ('film','short'):film_capture(args,p,store,short=args.mode=='short')
+            if identity and native_product_identity(args.library,args.shader_directory or args.library.parent)!=identity:raise RuntimeError('native runtime files changed during acquisition')
+            if identity and source_product_preflight(args)!=preflight:raise RuntimeError('active/frozen source changed during formal acquisition')
+            if digest(args.protocol)!=run['protocol_sha256']:raise RuntimeError('frozen protocol changed during acquisition')
+            if args.reference_accelerator and verify_accelerator(args.reference_accelerator,args.reference_accelerator_audit,protocol_sha256=run['protocol_sha256'])!=reference_backend:
+                raise RuntimeError('CPU reference source/wrapper/library or comparison audit changed during acquisition')
+            if args.cpu_motion_reference_root and load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=run['protocol_sha256'],motion_addendum_sha256=digest(motion_addendum_path))[1]!=precomputed_identity:
+                raise RuntimeError('precomputed motion reference changed during acquisition')
+            store.json(args.mode+'-complete.json',dict(completed=True,wall_seconds=time.perf_counter()-start,native_binary=identity,storage=store.check()))
+        except BaseException as error:
+            try:store.json(args.mode+'-failure.json',dict(exception=repr(error),completed=False,native_binary=identity,wall_seconds=time.perf_counter()-start))
+            except BaseException:pass
+            raise
+    finally:
+        store.close()
 
 
 if __name__=='__main__':main()

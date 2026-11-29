@@ -8,8 +8,12 @@ source code is copied. Source/revision/license notes are in the B3A artifact.
 Local +Z is the oriented GEOMETRIC normal: wo and wi point AWAY from the
 interface, wo.z>=0. For an exit, construct the opposite local frame and pass the
 actual current/target IORs; this module never swaps media from a cosine sign.
-Nonzero perceptual roughness is explicitly [.02,1], alpha=roughness**2, and both
-IORs are [1,4]. No material parameter is clamped. Zero roughness is a delta
+Nonzero authored roughness is explicitly [.02,1], alpha=roughness**2, and both
+IORs are [1,4]. The numeric reference also accepts the EXACT encoded endpoint
+float32(.02) and its alpha square, calculating at that supplied value rather
+than replacing it by .02. Native ORIGINAL request admission remains strictly
+[.02,1]; this one encoding sentinel does not broaden the authoring domain.
+No material parameter is clamped. Zero roughness is a delta
 reference (the native caller must keep its existing delta path/RNG). Matched
 IOR is straight delta transmission at every roughness. Delta eval/PDF in solid
 angle are zero; sample.pdf is DISCRETE probability when sample.delta is true.
@@ -29,6 +33,8 @@ from numbers import Real
 from .dielectric_optics import fresnel_dielectric, refract_direction
 
 MIN_ROUGHNESS = .02
+MIN_FP32_ROUGHNESS = struct.unpack('<f',struct.pack('<f',MIN_ROUGHNESS))[0]
+MIN_FP32_ALPHA = MIN_FP32_ROUGHNESS**2
 MAX_ROUGH_IOR = 4.
 MIN_NATIVE_IOR_CONTRAST = .05
 
@@ -72,8 +78,8 @@ def _unit(v, name):
 
 def _parameters(roughness, eta_i, eta_t, mode):
     r, ni, nt = (_real(x, n) for x, n in ((roughness, 'roughness'), (eta_i, 'eta_i'), (eta_t, 'eta_t')))
-    if r != 0 and not MIN_ROUGHNESS <= r <= 1:
-        raise ValueError('roughness must be zero or in [.02,1]; no implicit alpha floor')
+    if r != 0 and r != MIN_FP32_ROUGHNESS and not MIN_ROUGHNESS <= r <= 1:
+        raise ValueError('roughness must be zero, in [.02,1], or exact float32(.02) encoded endpoint; no implicit alpha floor')
     if ni < 1 or nt < 1 or (r != 0 and max(ni, nt) > MAX_ROUGH_IOR):
         raise ValueError('IOR must be >=1; nonzero roughness IOR must be in [1,4]')
     if mode not in ('radiance', 'importance'):
@@ -98,7 +104,13 @@ def native_microfacet_supported(roughness, eta_i, eta_t):
     still the existing backend's responsibility. Exact match remains delta.
     This measured conservative scope is not a guarantee for every direction.
     """
-    r,ni,nt=_parameters(roughness,eta_i,eta_t,'radiance')
+    # This function accepts ORIGINAL requests, not an uploaded-r reference.
+    # Do not let the math oracle's explicit encoded-min sentinel relax host
+    # admission, even for exact matched IOR.
+    requested_r=_real(roughness,'roughness')
+    if 0<requested_r<MIN_ROUGHNESS:
+        raise ValueError('original nonzero roughness must be in [.02,1]')
+    r,ni,nt=_parameters(requested_r,eta_i,eta_t,'radiance')
     if r==0 or ni==nt:
         return True
     if abs(ni-nt)/max(ni,nt)<MIN_NATIVE_IOR_CONTRAST:
@@ -136,11 +148,11 @@ def _disk_sincos(u):
 
 
 def ggx_ndf(m, alpha):
-    """D(m), per steradian of microfacet area, with m.z>0; alpha in [.0004,1]."""
+    """D(m); alpha in [.0004,1] or the exact encoded-min roughness square."""
     m = _unit(m, 'm')
     a = _real(alpha, 'alpha')
-    if not MIN_ROUGHNESS**2 <= a <= 1:
-        raise ValueError('alpha must be in [.0004,1]')
+    if a != MIN_FP32_ALPHA and not MIN_ROUGHNESS**2 <= a <= 1:
+        raise ValueError('alpha must be in [.0004,1] or the exact encoded-min square')
     if m[2] <= 0:
         return 0.
     denominator = m[0]*m[0] + m[1]*m[1] + (a*m[2])**2
@@ -154,8 +166,8 @@ def _root(w, alpha):
 def smith_g1(w, alpha):
     w = _unit(w, 'w')
     a = _real(alpha, 'alpha')
-    if not MIN_ROUGHNESS**2 <= a <= 1:
-        raise ValueError('alpha must be in [.0004,1]')
+    if a != MIN_FP32_ALPHA and not MIN_ROUGHNESS**2 <= a <= 1:
+        raise ValueError('alpha must be in [.0004,1] or the exact encoded-min square')
     return 2*abs(w[2])/(abs(w[2])+_root(w, a))
 
 

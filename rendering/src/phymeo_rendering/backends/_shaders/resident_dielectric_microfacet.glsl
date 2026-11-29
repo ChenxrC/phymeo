@@ -10,7 +10,8 @@
 // f/pdf are solid-angle quantities, except delta uses discrete probability.
 // Radiance transmission weight includes (ni/nt)^2 ONCE; no multiscatter repair.
 // VNDF/optics/eval use binary64. Final trace vec3 quantization is separately tested.
-layout(constant_id=90) const uint PR_DIELECTRIC_MICROFACET_ABI=1u;
+// ABI2 adds the world-space single-quantization sampling contract.
+layout(constant_id=90) const uint PR_DIELECTRIC_MICROFACET_ABI=2u;
 const double DMF_PI=3.1415926535897932384626433832795lf;
 const uint DMF_NULL=0u,DMF_REFLECTION=1u,DMF_TRANSMISSION=2u;
 struct DmfEval {float f,pdf;uint event;bool supported;};
@@ -121,6 +122,66 @@ DmfSample dmfSample(vec3 wo,float r,float ni,float nt,vec3 uniforms,bool radianc
     result.wi=vec3(incoming);
     if(!dmfUnit(result.wi)||(reflection?result.wi.z<=0.0:result.wi.z>=0.0)){result.supported=false;return result;}
     dvec3 actual=normalize(dvec3(result.wi));double value,pdf,weight;
+    if(delta){
+        result.delta=true;pdf=probability;weight=!reflection&&radiance?(i/t)*(i/t):1.0lf;
+        value=probability*weight/abs(actual.z);
+    }else{
+        DmfDoubleEval e=dmfEvalCore(outgoing,actual,double(r),i,t,radiance);
+        if(!e.supported||e.pdf<=0.0lf){result.supported=false;return result;}
+        value=e.f;pdf=e.pdf;weight=e.f*abs(actual.z)/e.pdf;
+    }
+    result.f=float(value);result.pdf=float(pdf);result.weight=float(weight);
+    result.supported=dmfFinite(double(result.f))&&dmfFinite(double(result.pdf))&&dmfFinite(double(result.weight))&&
+        (value==0.0lf||result.f>0.0)&&result.pdf>0.0;
+    result.valid=result.supported;return result;
+}
+
+// Native transport must use this WORLD interface, rather than transforming a
+// local vec3 sample and thereby quantizing a second direction after its PDF.
+// Inputs are original FP32 ray/Ng, incident points toward the interface, and
+// Ng is already oriented toward the current medium. No stack/side inference.
+dmat3 dmfWorldFrame(dvec3 N){
+    double signZ=N.z<0.0lf?-1.0lf:1.0lf,a=-1.0lf/(signZ+N.z),b=N.x*N.y*a;
+    return dmat3(dvec3(1.0lf+signZ*N.x*N.x*a,signZ*b,-signZ*N.x),
+                 dvec3(b,signZ+N.y*N.y*a,-N.y),N);
+}
+DmfEval dmfEvalWorld(vec3 incident,vec3 orientedNg,vec3 scattered,float r,float ni,float nt,bool radiance){
+    if(!dmfParameters(r,ni,nt)||!dmfUnit(incident)||!dmfUnit(orientedNg)||!dmfUnit(scattered))
+        return DmfEval(0.0,0.0,DMF_NULL,false);
+    dmat3 frame=dmfWorldFrame(normalize(dvec3(orientedNg)));
+    dvec3 wo=normalize(transpose(frame)*(-normalize(dvec3(incident))));
+    dvec3 wi=normalize(transpose(frame)*normalize(dvec3(scattered)));
+    if(wo.z<0.0lf)return DmfEval(0.0,0.0,DMF_NULL,false);
+    DmfDoubleEval e=dmfEvalCore(wo,wi,double(r),double(ni),double(nt),radiance);
+    float f=float(e.f),pdf=float(e.pdf);
+    bool representable=dmfFinite(double(f))&&dmfFinite(double(pdf))&&(e.f==0.0lf||f>0.0)&&(e.pdf==0.0lf||pdf>0.0);
+    return DmfEval(f,pdf,e.event,e.supported&&representable);
+}
+DmfSample dmfSampleWorld(vec3 incident,vec3 orientedNg,float r,float ni,float nt,vec3 uniforms,bool radiance){
+    DmfSample result=dmfEmpty(false);
+    if(!dmfParameters(r,ni,nt)||!dmfUnit(incident)||!dmfUnit(orientedNg)||!dmfInput(uniforms)||
+       any(lessThanEqual(uniforms,vec3(0.0)))||any(greaterThanEqual(uniforms,vec3(1.0))))return result;
+    dmat3 frame=dmfWorldFrame(normalize(dvec3(orientedNg)));
+    dvec3 outgoing=normalize(transpose(frame)*(-normalize(dvec3(incident))));
+    if(outgoing.z<0.0lf)return result;
+    result.supported=true;if(outgoing.z==0.0lf)return result;
+    dvec3 m=dvec3(0.0lf,0.0lf,1.0lf);double i=double(ni),t=double(nt);
+    bool delta=r==0.0||ni==nt;
+    if(!delta&&!dmfVisibleNormal(outgoing,double(r)*double(r),dvec2(uniforms.xy),m)){result.supported=false;return result;}
+    double om=clamp(dot(outgoing,m),0.0lf,1.0lf),ct,F=dmfFresnel(om,i,t,ct),probability;
+    bool reflection=double(uniforms.z)<F;dvec3 incoming;
+    if(reflection){incoming=normalize(2.0lf*om*m-outgoing);probability=F;result.event=DMF_REFLECTION;}
+    else{incoming=i==t?-outgoing:normalize(-(i/t)*outgoing+((i/t)*om-ct)*m);probability=1.0lf-F;result.event=DMF_TRANSMISSION;}
+    if(!dmfVector(incoming)){result.supported=false;return result;}
+    // This is the continuous model's null mass, before trace quantization.
+    if(reflection?incoming.z<=0.0lf:incoming.z>=0.0lf){result.event=DMF_NULL;return result;}
+    // EXACT matched-IOR T keeps the original ray for the precision global cursor.
+    // All other directions are cast only once, directly into WORLD vec3.
+    result.wi=!reflection&&ni==nt?incident:vec3(normalize(frame*incoming));
+    if(!dmfUnit(result.wi)){result.supported=false;return result;}
+    dvec3 actual=normalize(transpose(frame)*normalize(dvec3(result.wi)));
+    if(reflection?actual.z<=0.0lf:actual.z>=0.0lf){result.supported=false;return result;}
+    double value,pdf,weight;
     if(delta){
         result.delta=true;pdf=probability;weight=!reflection&&radiance?(i/t)*(i/t):1.0lf;
         value=probability*weight/abs(actual.z);

@@ -1,0 +1,56 @@
+# B3A：纹理足迹、高光抗混叠与粗糙界面光学
+
+用户于2026-11-29确认开始下一小批。使用codex/rendering；本批仅推进Q08与L06，Q07时域、L03曲面细分/倒角及其余组保持原依赖顺序。权威进度仍为25项CSV，不删除原16能力组。
+
+## 基线和目标
+
+基线HEAD 8a922fcb74c884a59e72ca633b0339da16798a27，B2核心bee71e05e68fe84a885871d3038a3f7581959f0a。已验收B2产品a2ccbfa5483e1593f5019c1b6617ba860fc8032efa6d2dff4e05260248de69c7保持只读，结果位于quality_b2/final-bvh-precision。不可覆盖旧产品、原始HDR、影片或审计。
+
+本批目标是减少反射/折射内高频纹理、HDR高光的空间混叠和运动爬动，并使非零粗糙度成为实际微表面反射/透射。纹理过滤、材料粗糙度和降噪分别对照，不用全图模糊、加粗糙度或提高采样量冒充Q08改善。
+
+现状：原生纹理资源仅1级mip且sampler maxLod=0；透射后终点颜色/法线和环境多处固定textureLod(...,0)；非零roughness dielectric被准入拒绝。已有平滑Fresnel/Snell/TIR、Ng介质栈、Beer、严格失败、独立累积与AOV必须保留。
+
+## 实施单元
+
+1. B3A-0 合同和协议：明确过滤/粗糙介质的显式选项、旧DLL/旧shader兼容拒绝、mip布局和包围守卫、粗糙度到alpha映射、有效范围、采样/PDF/零贡献样本、AOV语义。协议在首次画质采集前冻结。不可只把Python参数放开而没有真实原生实现。
+2. Q08-A 纹理资源与足迹：在线性域生成/上传颜色mip；roughness/normal按数据语义处理；守卫texel与每级原尺寸、atlas padding、wrap seam、非二次幂尺寸独立验证。颜色sRGB解码与线性roughness alpha不能混用。射线足迹从相机像素出发，经真实反射/折射路径传播到终点UV及环境方向，不能把第一界面的屏幕导数当终点导数。
+3. Q08-B 过滤：按足迹LOD与各向异性处理斜视缩小纹理；环境像素足迹过滤和材质GGX预过滤分开定义；normal平均长度/方差参与高光抗混叠，保留光学Ng/Ns安全约束。不把单一isotropic模糊宣称完整各向异性；未覆盖子项保留部分完成状态。
+4. L06-A 数学：各向同性GGX/Smith反射与透射、可见法线重要性采样、一致的f/PDF与radiance eta Jacobian；传入独立uniform随机量，处理开区间、掠射、TIR、匹配IOR、两侧介质和零粗糙度极限。
+5. L06-B 原生路径：接入实际采样方向与f*cos/pdf throughput，Ng继续控制栈与边界。无效微表面方向作为模型规定的零贡献样本处理，不能重采直到成功而漏PDF归一化，也不能静默改成光滑路径。零贡献/截断/物理吸收和RGB/AOV权重的语义要明确，不将新增粗糙事件冒充原光滑delta合同。
+6. 集成与验收：新配置显式启用；roughness=0保留原delta路径及RNG/Beer；无过滤配置保持旧纹理语义。薄壁、部分透射、色散、各向异性材料、微表面多次散射能量补偿、Q07时域均不在本小批，已有未支持项仍明确拒绝/标注。
+
+## 文件所有权与队列
+
+| 负责人 | 文件边界 | 交付 |
+|---|---|---|
+| liquid_hdr | 原生Python/C++/ABI、texture_data及纹理资源、resident.frag/transport/normal/reflection/environment的集成；可新增footprint模块 | Q08资源/路径/过滤、L06原生接线、兼容和GPU构建；独占构建/GPU初始阶段 |
+| liquid_materials | 新增microfacet数学Python参考模块、resident_dielectric_microfacet.glsl及对应独立CPU测试 | 推导、采样/eval/pdf契约、独立积分/极限校验；不改共享transport/native.py/renderer等 |
+| liquid_geometry | 新B3A协议、测试场景/采集/分析/真实影片脚本与其测试 | 在看结果前固定场景/ROI/种子/阈值，后接GPU验收；初始仅CPU |
+| root | 本计划、CSV、索引、集成审阅、共享Git index与串行提交 | 逐单元更新状态/实际demo，协调合同与GPU移交 |
+
+Agent不自行stage/commit；保留现有3个无关untracked。HDR接入materials模块时先确认签名，双方不同时修改同一文件。共享ABI/新增GLSL include/构建清单由HDR集成。CPU可以并行，GPU/DLL/SPV构建与捕获必须由root明确移交单队列。每个候选在再次构建前先冻结其全部运行文件、源码、SHA与实际命令，失败证据不可覆盖。
+
+## 验收协议的固定要求
+
+由geometry在首次画质采集前保存machine-readable protocol，并由root审阅；可在合同阶段补齐具体相机/ROI坐标，阈值不得观察结果后调低。
+
+- 质量场景至少覆盖：斜视细网格/非二次幂UV纹理与wrap seam；平面反射/平行玻璃后的纹理；HDR尖锐高光与normal高频纹理；roughness 0及至少3档非零值的封闭介质。采用数学解析/独立CPU高分辨率积分的控制例，并明确高采样原生参考的有限性。
+- Q08在同曝光/同几何/同roughness/同随机种子/同有效采样预算下对照off/on。原始线性HDR和未降噪版本是主要指标；降噪仅下游独立输出，不改变LOD对照的强度。采样数增加不是本项成果。
+- 主预算沿用C16/F8、每时刻8个独立批、32事件，adaptive关闭；测量seed 0/7/19/42/59/71/83/97，独立参考seed 113/127/139/151/163/179/191/211、每seed64批。控制例可小分辨率，具体参考方法/分辨率/采样在protocol中预声明。
+- 预声明的明显缩小/斜视alias ROI：曝光前RGB误差相对独立足迹参考比LOD0下降至少20%；亮度偏差绝对值≤3%。原本可分辨的≥2px细节，对比保留≥90%，误差相对关闭过滤增幅≤2%；轮廓位移≤0.5px，防止过度模糊。每项不适用或零基准误差须明确处理，不能除零得PASS。
+- 高光过滤必须有受控高频normal/环境场景及匹配足迹参考，报告运动中的alias误差，不将含真实运动的相邻帧差当纯噪声。若部分近似未达此门槛，保留失败并标Q08部分完成。
+- L06独立CPU积分与采样估计交叉验证，不能只用同一eval/PDF互相除。包含R/T Jacobian、正反面、TIR、匹配IOR、零roughness极限、PDF有效质量及零贡献质量。无吸收单次微表面能量积分不得超过1.02（包括数值/MC容差）；不把单次散射的能量损失宣称已完成多散射补偿。GPU常环境/板材/球体与CPU oracle匹配，透射模糊随roughness出现，但不要求每个含噪像素单调。
+- 保留旧53项设备合同及关键frame0/48/58/85/152/299的旧配置精确场景重放，验证Snell/TIR/Beer、严格错误、HDR/AOV失败失效、资源归零。新/旧shader和DLL组合要在可解释阶段明确拒绝不支持，不能输出假成功。
+- 最终新组合真实输出10秒300帧/30fps影片；原场景/轨迹与B3A受控材质/纹理版本分别标注。Q08 off/on两路保持相同预算，不跨时间平均，输出来源/是否降噪明确。慢速相机/物体、遮挡和切镜用于查看稳定性/重置，但不把Q07未实现写成通过。
+- 所有run记录实际DLL+全部SPV、源码/输入/参数/环境SHA；validation错误/警告0、关闭资源0、预算和截断计数如实记录。生成实际MP4并完整解码核300帧/10秒后才填demo；先小控制例和关键短窗，再完整长片，不重复生成大规模失败片。
+- 结果/下载依赖/二进制仅放会话artifact的liquid_research/quality_b3a，单次正式结果768MiB上限、free至少100MiB；保持所有B2证据。端到端wall与capture-only分别报告，不将编码30fps当实时速度。
+
+## 原始技术来源
+
+- [Ray Tracing Gems: Texture LOD](https://research.nvidia.com/publication/2019-03_texture-level-detail-strategies-real-time-ray-tracing)
+- [Refraction Ray Cones](https://research.nvidia.com/publication/2021-08_refraction-ray-cones-texture-level-detail)：须确认全文/半角约定，不能混用。
+- [PBRT 4 Rough Dielectric BSDF](https://www.pbr-book.org/4ed/Reflection_Models/Dielectric_BSDF)
+- [Walter等2007微表面透射](https://www.graphics.cornell.edu/~bjw/microfacetbsdf.pdf)
+- [Heitz 2018/2019 GGX可见法线采样](https://jcgt.org/published/0007/04/01/)
+
+优先自行实现公式并保留来源；若移植源码，先记录许可证、修订版本和文件来源。实现算法不等于获得第三方renderer一致性或全设备证明。

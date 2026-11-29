@@ -290,10 +290,14 @@ def capture_batches(owner,frame,camera,n,store,tag,*,reference=False):
 
 
 def checked_owner_close(owner,store,tag):
-    owner.close()
-    try:closed=checked_close(owner)
-    except BaseException:
-        store.append('closures.jsonl',dict(tag=tag,passed=False,device=device_evidence(owner)));raise
+    try:
+        owner.close()
+        closed=checked_close(owner)
+    except BaseException as error:
+        failure=dict(tag=tag,passed=False,exception=repr(error))
+        try:failure['device']=device_evidence(owner)
+        except BaseException as diagnostic_error:failure['diagnostic_error']=repr(diagnostic_error)
+        store.append('closures.jsonl',failure);raise
     store.append('closures.jsonl',dict(tag=tag,passed=True,device=closed))
     return closed
 

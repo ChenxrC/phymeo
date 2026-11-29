@@ -157,6 +157,7 @@ def analyze(root,cpu_root):
             report['exact_edge']=exact_positions
             on=exact_positions['on']['edge'];result['gates'][name+'/edge_shift_le_half_pixel']=on['valid'] and on['maximum_absolute_shift_px']<=.5
         elif name=='rough_quartet':
+            report['detail_metrics_scope']='diagnostics_only: declared rough_rois use a finite native reference; no detail ROI is declared here; independent BSDF gates remain separate'
             for roi,mask in masks.items():
                 ref=arrays['off']['reference'].mean(axis=0)
                 # Finite native result is clearly separate; independent CPU
@@ -225,7 +226,10 @@ def main():
     run=read_json(args.root/('motion-configuration.json' if args.motion else 'static-configuration.json'))
     store=CompactStore(args.root,maximum_bytes=run['protocol']['retention']['maximum_bytes'],reserve_bytes=run['protocol']['retention']['free_reserve_bytes'])
     receipt=store.json('motion-quality.json' if args.motion else 'static-quality.json',report)
-    print(json.dumps(dict(report=receipt,numeric_thresholds_met=report.get('motion_numeric_thresholds_met',report.get('q08_numeric_thresholds_met')))))
+    numeric_met=report.get('motion_numeric_thresholds_met',report.get('q08_numeric_thresholds_met'))
+    print(json.dumps(dict(report=receipt,numeric_thresholds_met=numeric_met)))
+    if numeric_met is not True:raise SystemExit(1)
+
 
 
 if __name__=='__main__':main()

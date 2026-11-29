@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 
 try:
     import numpy as np
@@ -15,7 +15,7 @@ except ImportError:
     np=None
 sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
 if np is not None:
-    from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet,summarize_footprint,merge_footprint
+    from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet,summarize_footprint,merge_footprint,checked_owner_close
     from analyze_dielectric_b3a import compare_roi,analyze_motion
     from test_dielectric_b3a import minimal_protocol
     from _dielectric_b3a_accel import verify_accelerator
@@ -59,6 +59,61 @@ def footprint_info(*,lod=2.5,work=3):
 
 @unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
 class B3ADriverTests(unittest.TestCase):
+    def test_failed_analysis_cli_writes_full_reports_before_nonzero_exit(self):
+        import os,subprocess
+        examples=Path(__file__).parents[1]/'examples';p=minimal_protocol()
+        p['retention']=dict(maximum_bytes=10*1024**2,free_reserve_bytes=0)
+        with TemporaryDirectory() as directory:
+            for motion in (False,True):
+                with self.subTest(motion=motion):
+                    root=Path(directory)/('motion' if motion else 'static');store=CompactStore(root,reserve_bytes=0)
+                    run=dict(protocol=p,protocol_sha256='CPU test',scene_sha256='CPU scene',reference_sha256='CPU oracle',native_binary=None)
+                    store.json(('motion' if motion else 'static')+'-configuration.json',run)
+                    if motion:
+                        store.json('motion-captures.json',dict(complete=False,actual_owners=0,actual_subcaptures=0,cases={}))
+                        extra=['--motion'];target=root/'motion-quality.json';key='motion_numeric_thresholds_met'
+                    else:
+                        cpu=root/'cpu';cpu_store=CompactStore(cpu,reserve_bytes=0)
+                        cpu_store.json('cpu-reference-configuration.json',run);cpu_store.json('cpu-references.json',{})
+                        store.json('static-captures.json',dict(complete=False,cases={}))
+                        extra=['--cpu-reference-root',str(cpu)];target=root/'static-quality.json';key='q08_numeric_thresholds_met'
+                    environment=dict(os.environ,PYTHONDONTWRITEBYTECODE='1')
+                    command=[sys.executable,'-B',str(examples/'analyze_dielectric_b3a.py'),'--root',str(root),*extra]
+                    result=subprocess.run(command,capture_output=True,text=True,env=environment)
+                    self.assertEqual(result.returncode,1,result.stdout+result.stderr)
+                    report=json.loads(target.read_text());self.assertIs(report[key],False)
+                    self.assertIs(report['complete'],False);self.assertIn('gates',report)
+                    output=json.loads(result.stdout);self.assertIs(output['numeric_thresholds_met'],False)
+                    self.assertEqual(output['report']['path'],str(target))
+
+    def test_numeric_pass_exit_does_not_claim_external_batch_acceptance(self):
+        import contextlib,io
+        import analyze_dielectric_b3a as analyzer
+        with TemporaryDirectory() as directory:
+            root=Path(directory);store=CompactStore(root,reserve_bytes=0)
+            store.json('static-configuration.json',dict(protocol=dict(retention=dict(maximum_bytes=1024**2,free_reserve_bytes=0))))
+            # A transport/CLI unit fixture, not an image-quality measurement.
+            numeric=dict(q08_numeric_thresholds_met=True,batch_acceptance_complete=False,gates={'fixture':True})
+            with patch.object(analyzer,'analyze',return_value=numeric),patch.object(sys,'argv',['analyze','--root',str(root),'--cpu-reference-root',str(root)]),contextlib.redirect_stdout(io.StringIO()):
+                self.assertIsNone(analyzer.main())
+            report=json.loads((root/'static-quality.json').read_text())
+            self.assertIs(report['q08_numeric_thresholds_met'],True)
+            self.assertIs(report['batch_acceptance_complete'],False)
+
+    def test_close_and_resource_check_failures_retain_actual_diagnostics(self):
+        for close_raises in (True,False):
+            with self.subTest(close_raises=close_raises),TemporaryDirectory() as root:
+                owner=Mock();actual=dict(live_contexts=1,live_frames=0,live_resources=9,validation_errors=2,validation_warnings=3)
+                owner.diagnostics.return_value={'device':actual}
+                if close_raises:owner.close.side_effect=RuntimeError('close failed')
+                with patch('capture_dielectric_b3a.checked_close',side_effect=RuntimeError('resources remain')) as check:
+                    with self.assertRaises(RuntimeError):checked_owner_close(owner,CompactStore(root,reserve_bytes=0),'cpu-close')
+                receipt=json.loads((Path(root)/'closures.jsonl').read_text())
+                self.assertIs(receipt['passed'],False);self.assertEqual(receipt['device'],actual)
+                self.assertIn('close failed' if close_raises else 'resources remain',receipt['exception'])
+                if close_raises:check.assert_not_called()
+                else:check.assert_called_once_with(owner)
+
     def test_precomputed_motion_is_read_only_complete_and_camera_hash_checked(self):
         import hashlib
         p=minimal_protocol();h=lambda path:hashlib.sha256(Path(path).read_bytes()).hexdigest()

@@ -110,3 +110,17 @@ cpu-reference-v1-cpp的5case/9ROI约33.9秒完成，cpu-motion-reference-v1-cpp�
 11f1cba9bd49097cf896eac9ce35d124c202b159仅在原始输入严格反向共线时规范化local wo=(0,0,1)，CPU精确dyadic predicate与shader original-F32/binary64 precise cross一致，不使用角度epsilon；near-but-not-collinear保持。sample/eval/同uniform差分参考共用规则，root独立45项CPU通过，独立wrapper编译通过。
 
 动因来自ggx-candidate2-world-ns的首world设备probe：363条实际返回ray的独立CPU f/PDF重评全部匹配；121条same-uniform方向差全部属于严格反向共线时Duff投影残余约1e-16触发VNDF pole方位，不是该例actual-ray PDF失配。原首失败未留4个raw文件，receipt如实记录gap；新world-conformance-raw-replay的4raw SHA与首记录逐项相同、SPV相同，标hash-identical recovery，不冒充原文件。外部instrumented输入/内部wo echo仅作佐证并单列其SPV身份。旧产品/来源/收据不覆盖，新canonical候选重新按原阈值验证。
+
+## 原生GGX稳定单元（已提交）
+
+ecba530b069def2a3ae89020b5753304b188076d提交24个实现及测试文件，接通显式GGX采样、实际world方向单次FP32量化后f/PDF重评、Ng介质栈、数值fatal2048与独立model-null覆盖率。r0旧delta/RNG以及smooth_normals两种设置的原RGB/sensor/旧guide字段逐字节一致；rough只用Ng。新shader77=6、sampling90=2与GUIDE83=2/64B分别声明，旧原生与旧采样prototype明确拒绝。
+
+root独立native CPU408项中286执行通过、122条件跳过。最终same-binary候选实际GPU9方法全部通过、0skip：7生产/ABI方法，367个原始及边界world正例与最小r下邻拒绝，另10个required数值反例。负例先建立有效HDR/guides，再以2048拒绝整帧并使旧历史不可读；Vulkan0/0、闭资源0。world同uniform方向与actual-ray f/PDF/weight分别核验，未改原阈值或删除反例。
+
+稳定产品quality_b3a/ggx-unit-final的115runtime与受测candidate3逐项bit-identical，bundle0f7c7ed6598a8cb2eabe3de7b897f72be67b4bc5d7d0c2921cb67a42c7b5a757、DLL f43ba0f2cb5939c30a137d3a6378db4288908ac7e76704b354a9303feb931fa2。root-ggx-unit-audit.json独立核对24份active/frozen源码、195份prebuild源、115运行文件与245证据哈希一致。此为N1限定域的有限功能/ABI验证，不等同正式B3A画质、旧53回归或300帧验收；footprint+ggx当前仍显式拒绝。
+
+## 法线材质过滤方案修订（GPU画质采集前）
+
+保留normal-footprint-cpu-result-v1/v2以及预声明点与同方程参考。v2在原6点、quarter/full cell上以texel-boundary split Gauss16/32消除bilinear kink积分误差，最坏参考差0.00002051%。即使采用真实连续unit-normal场的oracle平均值/方差，单GGX矩近似alias平均亮度仍偏高5.332%至9.064%；单独修正diffuse后full-cell仍+5.843%。这只否定当前设计假设，不替代正式全ROI验收。
+
+下一子单元改为version2 raw L0 normal/roughness，resolved cell保原continuous bilinear point；unresolved cell在原camera stratum中心积分joint base/N/r完整BRDF。K16默认候选、K4/K64显式诊断；固定选点K16最坏4.483%尚不能承诺门槛，K64更稳但需GPU成本验证。所有节点复用原几何和light/shadow查询，保留实际MIS proposal/PDF，不增加ray预算；不能在已jitter hit上再次box导致double-box核。粗糙微分采用同uniform的binary64连续world映射，普通环境mip与材料GGX预滤另行接线。质量门槛、ROI、seed、原采样预算均不降低。

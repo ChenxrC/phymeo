@@ -130,3 +130,17 @@ root独立native CPU408项中286执行通过、122条件跳过。最终same-bina
 2cd87194c1f31b144ed1169597d1ae67d90c4ae2对无roughness贴图的恒r=1省去重复patch积分，复用不可变原级别；同257×193输入九级RGBA逐字节相同，准备实测2.821s→0.289s（9.76倍），24项纹理回归通过。证据field-resource-cpu-cost-v2.json；这仅减少CPU预备成本，不宣称画质或GPU速度改善。
 
 3fcd50305fc2ed55707e91d12237f24e5a248bf0提交3文件的precast连续world映射helper。返回binary64世界方向和微面法线，±h时重建frame/wo并用相同uniform重新采微面元，不把量化后的vec3差分当连续导数；branch/chart变化和不收敛保留unstable语义。root独立微表面53项CPU全部通过（新增8项），既有生产sample/eval/canonical函数源码未改；旧364 packets的CPU输出一致与wrapper编译记录在microfacet-latent-cpu-v1.json。新组合GPU优化器和rough足迹仍需设备核验，不由纯函数源码不变推断逐位GPU一致。
+
+## Joint field原生子单元与成本诊断
+
+76438eb06cf8bcd0b33457adcf36ea2a860732a8提交19文件。独立field-v2 shader/config89=2、77=7，raw N/r语义、Gauss K4/16/64完整joint BRDF、原stratum中心的一阶UV重建、共享几何/light visibility及按节点单位法线均值的AOV已接通。5项实际GPU功能通过、0skip，旧candidate0遗漏raster marker guard导致fatal8的源/产品/log保留，candidate1修正后通过。旧scalar normal moment不再替代新joint radiance。
+
+quality_b3a/field-v2-candidate1-pilot-acceptance-v1在采集前冻结127runtime及257source/input；bundle d8f61e378c6d17432704b787f2e4edd894251ce0610c9a80d74d67aaa075e1f3。normal-hdr-field-v2-pilot2仅smooth/GUIDE48、seed0、每路C16/F8×8，off一次加三K，共4owner32draw；不更改正式GGX/GUIDE64协议，formal_quality_pass=null。pilot1导入历史artifact模块的路径冲突在0owner阶段被preflight拦下，保留失败；pilot2显式bootstrap固定实际repo模块路径与SHA。root-normal-field-pilot1-audit.json另从保存HDR与独立CPU参考重算RMSE/bias，127runtime/257source-input均核对一致。
+
+alias mean RGB误差off0.08493467、K40.17468986、K160.06837190、K640.03165665；误差比分别2.05676/0.804994/0.372718。K16下降19.5006%，略未达到原20%门槛；K64下降62.7282%。K16/K64亮度偏差−0.0137%/−0.0230%，detail误差增幅0.0962%。各路实际paths/ray_queries/shadow_queries均4,718,592，不以名义C/F虚构额外查询；8次capture调用墙时off0.191s、K40.589s、K161.120s、K643.533s。owner冷初始化另计，不能将其与GPU timestamp或实时FPS混淆。此单种子诊断不是完整ROI/8seed/运动正式通过。
+
+28754e39c67634b94781861545fee5bc27c5814e另交付latent设备harness/固定15输入×9状态。新冻结test f8a571c9ec1aab6b03e732a96614722831adcd1011c10ef043d12ca4b64200da实际3CPU+1GPU通过、0skip；9份raw以uint16分块保全binary64方向/m，再独立重评连续差分/branch/chart。预GPU容差未改。首次进程已import旧test后兼容补丁落盘，旧run与hash一致重建源明确标历史；fresh进程严格绑定新test复跑9raw逐位相同，未用后落盘SHA冒称旧import身份。此为纯map证据，非生产rough足迹已接通。
+
+## 下一过滤子单元：分层随机材质积分
+
+保留Gauss K64控制及全部旧候选，新增显式texture_field_sampling='gauss'|'stratified'，仅footprint opt-in采用新默认stratified。新sampler89/config3与旧Gauss89/config2严格区分，raw field-v2资源语义保持。K4/16/64在原cell的等面积strata内等权积分，pixel/seed/batch/camera/path/slot使用独立namespace与23bit整数全局bin生成open节点，不读取或消费原ray/Fresnel RNG；不改outer stratum/reconstruction、不新增K倍shadow/ray、不试选盐或winning seed。节点合同在CPU/GPU结果前保存field-stratified-node-contract-v1.json及精确Python公式，materials先按原6点/8seed CPU核验，再同pilot检查误差与实际成本。原alias比≤0.8及其他冻结门槛不变，rough同uniform足迹与ordinary environment随后接线；正式场景与影片保持待验收。

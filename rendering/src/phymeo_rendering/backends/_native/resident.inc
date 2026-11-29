@@ -1,5 +1,38 @@
 // Included inside renderer.cpp's private namespace. The ABI2 renderer is kept
 // separate; only explicitly resident contexts use these persistent resources.
+// Aggregate status bits identify failure categories, not the first faulty ray.
+std::string dielectric_transport_failure_message(uint32_t flags) {
+    struct FlagName { uint32_t bit; const char* name; };
+    static constexpr FlagName names[] = {
+        {1u, "medium stack membership/order mismatch"},
+        {2u, "medium stack capacity exceeded"},
+        {4u, "IOR continuity mismatch"},
+        {8u, "invalid numerical/invariant/ABI state"},
+        {16u, "environment miss with nonempty medium stack"},
+        {32u, "uint32 counter overflow"},
+        {64u, "clipped dielectric interface"},
+        {128u, "shadow precision budget exhausted"},
+        {256u, "shadow precision unresolved/unsupported input"},
+        {512u, "main precision budget exhausted"},
+        {1024u, "main precision unresolved/unsupported input or side mismatch"},
+        {2048u, "unsupported or invalid microfacet sampling"},
+    };
+    std::string message = "dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient, counter overflow or bounded precision failure; no publication";
+    message += "; fatal_flags=" + std::to_string(flags) + "; set_bits=[";
+    uint32_t known = 0u;
+    bool first = true;
+    for (const auto& entry : names) {
+        known |= entry.bit;
+        if ((flags & entry.bit) == 0u) continue;
+        if (!first) message += ", ";
+        message += std::to_string(entry.bit) + ":" + entry.name;
+        first = false;
+    }
+    if (first) message += "none";
+    message += "]; unknown_bits=" + std::to_string(flags & ~known);
+    return message;
+}
+
 struct GpuResidentMesh {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint32_t root, node_count, reserved[2];
@@ -980,7 +1013,8 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
         ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=dielectric_status_copy_bytes(c);
         if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
             ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}
-        require(c.dielectric_info.fatal_flags==0,"dielectric transport failed: invalid medium stack, clipped interface, nonfinite coefficient, counter overflow or bounded precision failure; no publication");
+        if(c.dielectric_info.fatal_flags!=0)
+            require(false,dielectric_transport_failure_message(c.dielectric_info.fatal_flags).c_str());
         c.telemetry.readback_bytes+=dielectric_status_copy_bytes(c);c.readback_info.copied_bytes+=dielectric_status_copy_bytes(c);
     }
     std::memcpy(output, frame.readback_mapping, output_bytes);

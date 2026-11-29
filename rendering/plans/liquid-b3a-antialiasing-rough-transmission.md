@@ -54,3 +54,13 @@ Agent不自行stage/commit；保留现有3个无关untracked。HDR接入material
 - [Heitz 2018/2019 GGX可见法线采样](https://jcgt.org/published/0007/04/01/)
 
 优先自行实现公式并保留来源；若移植源码，先记录许可证、修订版本和文件来源。实现算法不等于获得第三方renderer一致性或全设备证明。
+
+## B3A-0合同确认
+
+- 公共显式选项：texture_filtering='legacy'（默认）或'footprint'；texture_max_anisotropy取1/2/4/8/16，默认8。dielectric_mode新增'ggx'；现smooth/default语义保持。
+- 粗糙模型alpha=r²；r=0继续原delta/RNG。首批非零r支持[0.02,1]，rough介质IOR及外侧IOR支持[1,4]，其余不静默clamp。保留solid、transmission=1、white surface及Beer体吸收；这些限制仍在L02/L06后续完整需求中。
+- 新功能采用命名opt-in shader变体及optional ABI/marker。旧SPV路径保留；新DLL可legacy，缺少新能力时显式拒绝，新布局不得被旧DLL静默接受。
+- Q08采用显式mip-atlas及每级原始NPOT尺寸/guard/rect元数据，软件trilinear及最多16tap各向异性。RGB先sRGB解码再线性面积滤波；roughness参数alpha²矩与normal平均向量/方差分开解释，并验证小值量化精度。alpha²参数矩不等于GGX真实二阶矩。
+- 足迹按相机stratum双向ray differentials，经实际所选R/T及同随机微面元传播，再投影终点UV。C16每样本对应1/4px cell，不再按8批累积缩小。环境新增普通像素足迹mip，保留原GGX材质预滤语义，不混用或重复加宽roughness。
+- 粗糙采样使用独立开区间随机量；原24bit+.5生成式的F32上端点可round到1，rough路径需新的安全开区间量及端点测试，r0旧随机流不改。null不重采、不改栈，f*cos/pdf含radiance eta²只应用一次；null类别、AOV统计/权重及新语义由独立ABI/metadata声明，不伪装物理吸收。
+- 当前尚无GPU画质验收或新demo。geometry先冻结协议，root确认后交HDR设备队列；本批按新owner/seed实际记录冷初始化，不擅增seed setter或pipeline cache范围。

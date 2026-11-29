@@ -240,3 +240,15 @@ c7a2d5bc2e61d86e9bb527991976e561ba3494b3只改该HDR_miss方法内构造64×32 c
 5b4ac62910d5818da25214ccb1ca990eedd2c13f新增完整JSONL gzip opt-in，legacy默认False保原序列化bytes；B3 main仅启用gzip。直接逐member压缩后append，不产/删plain中间件，逐实际compressed bytes检查预算。6storage和原19driver CPU通过；实际原16行496949B→102577B，回解含全部字段/顺序/Unicode/signedzero逐bytes相同，actual auditor CRC/截断负例拒。ledger-storage-v1/storage-only-proof.json逐AST证明全部capture/backend/paired/static/motion/film及IO其它函数不变，只有main一个关键字和IO constructor/append变化。总cap仍768MiB，不通过拆phase增大；按旧实际行估算17984primary未压缩日志约533MiB，压缩约110MiB，给必须保留的浮点代表图留预算。
 
 C4只绑定上述测试/存储身份并复核187运行文件仍等C3，随后新短freeze+v2完整重跑23与旧6帧。当前没有正式静态/运动或新影片通过声明，L06物理v1仍7passed/3unknown等完整fresh23后出v2。
+
+## 全功能回归完成与正式采集冻结
+
+C4在源/测试收口后冻结216prebuild，root独立187runtime实际bytes全部等C3、package/native/shader全部源不变，只有已审单方法fixture和host CPU锚点两测试变化。a5在采集前冻结416source-input/187runtime，Q3/r5/add23 v2完整23unique/0fail/error/skip通过，23条真实post_cleanup全有且零audit错误；root-r5-additional23-audit.json独立核42个returned owner最终telemetry平衡/当前bytes0、115次五库global counts0。闭包不借即时失败callback补造，旧19pass/1fail缺post仍保历史边界。
+
+r5/legacy以旧smooth/legacy/48B在一个owner完成0/48/58/85/152/299，每帧8RGB=48批+6sensor-only=54calls，55.277s；12个原baseline raw/mean float SHA全部逐bit相同，sensor-only不改raw/mean/history。结束alloc40/free40、device/host/live0、Vulkan0/0，416源/runtime/original mesh/HDR/state后验保持。原53成功53/0skip来源不同旧403manifest，但生产/math/实际执行输入与187产品由明确桥接证明；不重复已有可信GPU结果，不声称旧完整300帧重采。
+
+l06-physical-gates-v2.json（SHAaf1631ba369c4d01abb967b4fed3d50a40a21400d67c4330f6d7faecb4862d80）以实际fresh23绑定world367、required10fatal+失效旧HDR/guides、15×9 latent及13raw/wrapper/SPV；10required全true。当前15CPU、NDF/PDF+null/单散射power≤1.02/eta Jacobian/零质量、同u CPU JVP与设备activity分别列证。未承诺的raw GPU JVP导数对照仍optional unknown，不用漂亮图替代物理门槛，也不新增未承诺阻断。
+
+最终审计3artifact冻结后root14CPU通过，再以真实existing original53/23/pano5/legacy/L06/storage逐scope解析及首末hash实测通过，full_acceptance保持null。最终短a6/manifest.json在正式采集前冻结436source-input/187runtime，纳独立CPU静态/40matched-motion参考、源/产品/协议、L06v2、lossless ledger proof、phase/audit/media工具和历史桥接。最长shader include213避免已证MAX_PATH问题，bundle仍1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e。
+
+正式root统一r5，static/motion/short/film分phase避免同tag/jsonl混合；整个root加外部复用结果并集≤768MiB，free≥100MiB，append-only完整gzip日志不删除任何历史。preflight完成后授权short先跑6原窗口off/on各8=96draw/2owner，以全尺寸真实cost/12完整NPZ估算后续资源，再启动多seed静态/运动/两300帧影片；目前没有正式numeric/影片pass声明。

@@ -2,7 +2,7 @@
 struct DielectricGuidesState {
     Context& c;Buffer output{};size_t bytes{};uint32_t prepared_batch{};bool prepared=false;
     PrResidentDielectricGuidesInfo info{1,1,1,0,0,0,48,0,0,0,0,0};
-    explicit DielectricGuidesState(Context& owner):c(owner){}
+    explicit DielectricGuidesState(Context& owner):c(owner){info.guides_abi_version=c.dielectric_guides_layout;info.record_bytes=info.guides_abi_version==2?64u:48u;}
     ~DielectricGuidesState(){
         release(output.handle,[&](auto h){vkDestroyBuffer(c.device,h,nullptr);});
         c.free_memory(output.memory,output.allocation);
@@ -33,7 +33,7 @@ void dielectric_guides_prepare(Context& c,uint32_t width,uint32_t height,uint32_
     require(width&&height&&width<=c.properties.max_width&&height<=c.properties.max_height&&batch<4096,
             "invalid dielectric guides extent/batch");
     require((reset&&batch==0)||(!reset&&batch==state.info.batches),"dielectric guides/RGB history mismatch");
-    const uint64_t bytes=uint64_t(width)*height*2ull*sizeof(PrResidentDielectricGuidesRecord);
+    const uint64_t bytes=uint64_t(width)*height*2ull*state.info.record_bytes;
     require(bytes<=c.storage_buffer_limit&&bytes<=SIZE_MAX,"dielectric guide output exceeds storage-buffer range");
     state.info.valid=0;
     if(state.info.width!=width||state.info.height!=height){
@@ -75,7 +75,7 @@ void dielectric_guides_invalidate(Context& c) {
 void dielectric_guides_query(Context& c,PrResidentDielectricGuidesInfo* output) {
     require(output,"null dielectric guides info");
     *output=c.dielectric_guides_state?c.dielectric_guides_state->info:
-        PrResidentDielectricGuidesInfo{1,uint32_t(c.dielectric_guides_compatible&&c.dielectric_guides_fullscreen_compatible),0,0,0,0,48,0,0,0,0,0};
+        PrResidentDielectricGuidesInfo{c.dielectric_guides_layout,uint32_t(c.dielectric_guides_compatible&&c.dielectric_guides_fullscreen_compatible),0,0,0,0,c.dielectric_guides_layout==2?64u:48u,0,0,0,0,0};
     if(c.poisoned)output->valid=0;
 }
 void dielectric_guides_read(Context& c,uint32_t accumulated,void* output,size_t bytes) {
@@ -83,14 +83,13 @@ void dielectric_guides_read(Context& c,uint32_t accumulated,void* output,size_t 
             "dielectric guides read requires open configured session");
     auto& state=*c.dielectric_guides_state;
     require(state.info.valid&&state.info.batches,"dielectric guides require matching accepted RGB exposure");
-    require(bytes==uint64_t(state.info.width)*state.info.height*sizeof(PrResidentDielectricGuidesRecord),
+    require(bytes==uint64_t(state.info.width)*state.info.height*state.info.record_bytes,
             "dielectric guides read size mismatch");
     void* mapping{};
     check(vkMapMemory(c.device,state.output.memory,0,state.bytes,0,&mapping),"dielectric guides read map");
-    const auto* source=static_cast<const PrResidentDielectricGuidesRecord*>(mapping);
-    auto* target=static_cast<PrResidentDielectricGuidesRecord*>(output);
-    const size_t pixels=bytes/sizeof(*target);
-    for(size_t i=0;i<pixels;++i)std::memcpy(target+i,source+2*i+accumulated,sizeof(*target));
+    const auto* source=static_cast<const uint8_t*>(mapping);auto* target=static_cast<uint8_t*>(output);
+    const size_t stride=state.info.record_bytes,pixels=bytes/stride;
+    for(size_t i=0;i<pixels;++i)std::memcpy(target+i*stride,source+(2*i+accumulated)*stride,stride);
     vkUnmapMemory(c.device,state.output.memory);
     c.telemetry.readback_bytes+=bytes;
 }

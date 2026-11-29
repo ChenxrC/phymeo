@@ -5,6 +5,8 @@
 struct PrResidentDielectricGuidesRecord {
     float albedo_coverage[4], normal_distance[4], outcomes[4];
 };
+struct PrResidentDielectricGuidesRecord64 {float albedo_coverage[4],normal_distance[4],outcomes[4],rough_events[4];};
+static_assert(sizeof(PrResidentDielectricGuidesRecord64)==64,"GGX guides record ABI2");
 struct PrResidentDielectricGuidesInfo {
     uint32_t guides_abi_version, supported, enabled, valid;
     uint32_t width, height, record_bytes, flags;
@@ -17,5 +19,5 @@ PR_API uint32_t pr_resident_dielectric_guides_abi_version();
 PR_API int pr_resident_set_dielectric_guides(void* context,uint32_t enabled);
 PR_API int pr_resident_dielectric_guides_info(void* context,PrResidentDielectricGuidesInfo* output);
 // accumulated=0 reads raw matching RGB batch, =1 the matching RGB mean.
-// Tightly packed 48-byte pixel records, row-major top-left. Borrowed output.
+// Tightly packed info.record_bytes pixels:48 legacy/64 GGX, row-major top-left.
 PR_API int pr_resident_read_dielectric_guides(void* context,uint32_t accumulated,void* output,size_t bytes);

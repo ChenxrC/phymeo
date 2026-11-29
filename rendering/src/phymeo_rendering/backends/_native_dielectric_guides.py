@@ -148,7 +148,7 @@ def weighted_guide_mean(previous, current, current_weight, history_weight):
 def validate_guides_options(enabled, *, mode, camera_samples, accumulation):
     if type(enabled) is not bool:
         raise TypeError('dielectric_guides must be bool')
-    if enabled and (mode != 'smooth' or (camera_samples == 1 and not accumulation)):
+    if enabled and (mode not in ('smooth','ggx') or (camera_samples == 1 and not accumulation)):
         raise UnsupportedRequestError('dielectric guides require smooth transport and a unique fullscreen RGB pass (camera_samples>1 or accumulation)')
 
 
@@ -180,7 +180,8 @@ def configure_guides(device, enabled):
     device._dielectric_guides_query = query
     device._dielectric_guides_read = read
     actual = query_guides(device)
-    if not actual['enabled'] or actual['record_bytes'] != RECORD_BYTES:
+    expected_abi=2 if getattr(device,'_microfacet_requested',False) else 1
+    if not actual['enabled'] or actual['guides_abi_version']!=expected_abi or actual['record_bytes'] != (64 if expected_abi==2 else 48):
         raise BackendUnavailableError('native dielectric guides differ from requested ABI')
 
 
@@ -196,7 +197,7 @@ def query_guides(device):
     return {name: int(getattr(info, name)) for name, _ in info._fields_}
 
 
-def guide_frame(data, *, width, height, batches, camera_samples, fresnel_samples, accumulated):
+def guide_frame(data, *, width, height, batches, camera_samples, fresnel_samples, accumulated, guides_abi_version=1):
     """Immutable packed view. Strides allow NumPy/OIDN without core NumPy deps."""
     for name, value in (('width', width), ('height', height), ('batches', batches),
                         ('camera_samples', camera_samples), ('fresnel_samples', fresnel_samples)):
@@ -205,10 +206,13 @@ def guide_frame(data, *, width, height, batches, camera_samples, fresnel_samples
     if type(accumulated) is not bool:
         raise TypeError('accumulated must be bool')
     data = bytes(data)
-    if len(data) != width * height * RECORD_BYTES:
+    if guides_abi_version not in (1,2):raise ValueError('unsupported guide frame ABI')
+    record_bytes=64 if guides_abi_version==2 else 48
+    if len(data) != width * height * record_bytes:
         raise ValueError('guide byte length does not match extent and stride')
-    return dict(width=width, height=height, format=GUIDES_FORMAT, data=data,
-        record_stride=RECORD_BYTES, row_stride=width*RECORD_BYTES,
+    result=dict(width=width, height=height, format=("DIELECTRIC_GUIDES64F32_LE" if guides_abi_version==2 else GUIDES_FORMAT), data=data,
+        guides_abi_version=guides_abi_version,
+        record_stride=record_bytes, row_stride=width*record_bytes,
         albedo_offset=0, coverage_offset=12, normal_offset=16,
         path_distance_offset=28, outcomes_offset=32, outcome_order=OUTCOMES,
         origin='top-left', normal_space='world', normal_normalized_after_average=False,
@@ -222,6 +226,12 @@ def guide_frame(data, *, width, height, batches, camera_samples, fresnel_samples
         rgb_history_batches=batches, camera_samples_per_batch=camera_samples,
         fresnel_samples_per_camera=fresnel_samples,
         nominal_fresnel_paths_per_pixel=camera_samples*fresnel_samples*(batches if accumulated else 1))
+    if guides_abi_version==2:
+        result.update(rough_events_offset=48,null_offset=48,rough_event_order=('null','reserved','reserved','reserved'),
+            terminal='first opaque terminal after delta or single-scatter GGX dielectric events; model-null is separate from absorption/truncation',
+            closure='coverage + sum(outcomes[env,emitter,truncation,absorption]) + rough_events.null = 1 for accepted active records',
+            weighting='camera/path/reconstruction weights, including model-null samples; independent of BSDF throughput')
+    return result
 
 
 def read_guides(device, *, accumulated=True):
@@ -230,11 +240,12 @@ def read_guides(device, *, accumulated=True):
     info = query_guides(device)
     if not info or not info['valid'] or not info['batches']:
         raise UnsupportedRequestError('dielectric guides require a matching accepted RGB exposure')
-    if info['guides_abi_version'] != GUIDES_ABI or info['record_bytes'] != RECORD_BYTES:
+    version=info['guides_abi_version'];record_bytes=info['record_bytes']
+    if version not in (1,2) or record_bytes != (64 if version==2 else 48):
         raise BackendUnavailableError('native dielectric guide readback ABI mismatch')
-    output = (ct.c_ubyte * (info['width']*info['height']*RECORD_BYTES))()
+    output = (ct.c_ubyte * (info['width']*info['height']*record_bytes))()
     if device._dielectric_guides_read(device._handle, int(accumulated), output, ct.sizeof(output)):
         raise RuntimeError(device._error())
     return guide_frame(output, width=info['width'], height=info['height'], batches=info['batches'],
                        camera_samples=info['camera_samples'], fresnel_samples=info['fresnel_samples'],
-                       accumulated=accumulated)
+                       accumulated=accumulated,guides_abi_version=version)

@@ -1,6 +1,13 @@
 // Q05 noisy guides. Included after dielectric types, before transport functions.
+#ifdef PR_RESIDENT_GGX
+layout(constant_id=83) const uint PR_DIELECTRIC_GUIDES_ABI=2u;
+#define PR_EXPECTED_GUIDES_ABI 2u
+struct DielectricGuideRecord {vec4 albedo_coverage;vec4 normal_distance;vec4 outcomes;vec4 rough_events;};
+#else
 layout(constant_id=83) const uint PR_DIELECTRIC_GUIDES_ABI=1u;
+#define PR_EXPECTED_GUIDES_ABI 1u
 struct DielectricGuideRecord {vec4 albedo_coverage;vec4 normal_distance;vec4 outcomes;};
+#endif
 layout(set=0,binding=19,std430) buffer DielectricGuideOutput {
     // Each pixel has raw then accumulated record; each record is 48 bytes.
     DielectricGuideRecord records[];
@@ -11,11 +18,14 @@ DielectricGuideRecord dielectricGuideCurrent;
 
 void dielectricGuidesBeginPixel(bool enabledInvocation) {
     // Pilot invocations have no guide output, including no mean initialization.
-    dielectricGuideActive=enabledInvocation&&PR_DIELECTRIC_GUIDES_ABI==1u&&(dielectric.control.w&2048u)!=0u;
+    dielectricGuideActive=enabledInvocation&&PR_DIELECTRIC_GUIDES_ABI==PR_EXPECTED_GUIDES_ABI&&(dielectric.control.w&2048u)!=0u;
     dielectricGuidePathOpen=false;
     dielectricGuideCurrent.albedo_coverage=vec4(0.0);
     dielectricGuideCurrent.normal_distance=vec4(0.0);
     dielectricGuideCurrent.outcomes=vec4(0.0);
+#ifdef PR_RESIDENT_GGX
+    dielectricGuideCurrent.rough_events=vec4(0.0);
+#endif
 }
 void dielectricGuidesBeginPixel() {dielectricGuidesBeginPixel(true);}
 void dielectricGuidesSkipPixel() {
@@ -25,7 +35,11 @@ void dielectricGuidesSkipPixel() {
     if(dielectricGuidePathOpen||dielectricGuideCurrent.albedo_coverage.w!=0.0||
        any(notEqual(dielectricGuideCurrent.outcomes,vec4(0.0)))){dielectricFail(8u);return;}
     uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
+    #ifdef PR_RESIDENT_GGX
+    dielectricGuides.records[2u*pixel]=DielectricGuideRecord(vec4(0.0),vec4(0.0),vec4(0.0),vec4(0.0));
+#else
     dielectricGuides.records[2u*pixel]=DielectricGuideRecord(vec4(0.0),vec4(0.0),vec4(0.0));
+#endif
     dielectricGuideActive=false;
 }
 void dielectricGuidesBeginPath(float sameRgbPathWeight) {
@@ -62,9 +76,20 @@ void dielectricGuidesOutcome(uint outcome) {
     dielectricGuideCurrent.outcomes[outcome]+=dielectricGuidePathWeight;
     dielectricGuidePathOpen=false;
 }
+#ifdef PR_RESIDENT_GGX
+void dielectricGuidesNull(){
+    if(!dielectricGuideActive)return;
+    if(!dielectricGuidePathOpen){dielectricFail(8u);return;}
+    dielectricGuideCurrent.rough_events.x+=dielectricGuidePathWeight;dielectricGuidePathOpen=false;
+}
+#endif
 void dielectricGuidesCommitPixel(float currentWeight,float historyWeight) {
     if(!dielectricGuideActive)return;
     float coverage=dielectricGuideCurrent.albedo_coverage.w+dot(dielectricGuideCurrent.outcomes,vec4(1.0));
+#ifdef PR_RESIDENT_GGX
+    coverage+=dielectricGuideCurrent.rough_events.x;
+    if(any(isnan(dielectricGuideCurrent.rough_events))||any(isinf(dielectricGuideCurrent.rough_events))){dielectricFail(8u);return;}
+#endif
     if(dielectricGuidePathOpen||abs(coverage-1.0)>2e-4||
        any(isnan(dielectricGuideCurrent.albedo_coverage))||any(isinf(dielectricGuideCurrent.albedo_coverage))||
        any(isnan(dielectricGuideCurrent.normal_distance))||any(isinf(dielectricGuideCurrent.normal_distance))||
@@ -83,6 +108,10 @@ void dielectricGuidesCommitPixel(float currentWeight,float historyWeight) {
         previous.albedo_coverage+=(dielectricGuideCurrent.albedo_coverage-previous.albedo_coverage)*blend;
         previous.normal_distance+=(dielectricGuideCurrent.normal_distance-previous.normal_distance)*blend;
         previous.outcomes+=(dielectricGuideCurrent.outcomes-previous.outcomes)*blend;
+#ifdef PR_RESIDENT_GGX
+        previous.rough_events+=(dielectricGuideCurrent.rough_events-previous.rough_events)*blend;
+        if(any(isnan(previous.rough_events))||any(isinf(previous.rough_events))){dielectricFail(8u);return;}
+#endif
         if(any(isnan(previous.albedo_coverage))||any(isinf(previous.albedo_coverage))||
            any(isnan(previous.normal_distance))||any(isinf(previous.normal_distance))||
            any(isnan(previous.outcomes))||any(isinf(previous.outcomes))){dielectricFail(8u);return;}

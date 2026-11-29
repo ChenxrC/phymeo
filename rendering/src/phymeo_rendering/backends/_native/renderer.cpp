@@ -151,6 +151,7 @@ struct Context {
     PrResidentReadbackInfo readback_info{};
     PrResidentTextureInfo texture_info{};
     PrResidentFilteringInfo filtering_info{};
+    PrResidentMicrofacetInfo microfacet_info{};uint32_t dielectric_shader_abi=1,dielectric_guides_layout=1;
     PrResidentEnvironmentInfo environment_info{};
     uint32_t storage_buffer_limit{};
     PrStudio studio{};
@@ -179,6 +180,7 @@ struct Context {
         readback_info.readback_abi_version=1; readback_info.memory_type_index=UINT32_MAX;
         texture_info.texture_abi_version=1;
         filtering_info.filtering_abi_version=1;
+        microfacet_info.microfacet_abi_version=1;
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
         dielectric_camera_info.camera_abi_version=1;dielectric_camera_info.camera_samples=1;
@@ -366,13 +368,18 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
+        const bool rough_layout=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,6);
         const bool footprint_layout=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,5);
-        filtering_info.supported=resident&&footprint_layout&&named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI");
+        microfacet_info.supported=resident&&rough_layout&&named_shader_marker(frag,frag_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2);
+        require(!rough_layout||microfacet_info.supported,"GGX shader ABI6 requires sampling marker90=2");
+        dielectric_guides_layout=rough_layout?2u:1u;
+        filtering_info.supported=resident&&(footprint_layout||rough_layout)&&named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI");
         require(!footprint_layout||filtering_info.supported,"footprint shader ABI5 requires marker89");
-        const bool dielectric_layout4=footprint_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
+        const bool dielectric_layout4=rough_layout||footprint_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
         const bool dielectric_layout3=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,3);
         const bool dielectric_layout2=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,2);
         dielectric_status_layout=dielectric_layout4?4u:(dielectric_layout3?3u:(dielectric_layout2?2u:1u));
+        dielectric_shader_abi=rough_layout?6u:(footprint_layout?5u:dielectric_status_layout);
         dielectric_info.shader_compatible=resident&&(dielectric_layout4||dielectric_layout3||dielectric_layout2||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI"));
         dielectric_info.supported=dielectric_info.shader_compatible&&ray_query;
         dielectric_camera_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,80,"PR_DIELECTRIC_CAMERA_ABI");
@@ -387,7 +394,7 @@ struct Context {
         dielectric_info.spawn_abi_version=named_shader_marker(frag,frag_bytes,81,"PR_DIELECTRIC_SPAWN_ABI")?1u:0u;
         dielectric_normal_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,78,"PR_DIELECTRIC_NORMAL_ABI");
         dielectric_accumulation_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
-        dielectric_guides_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,83,"PR_DIELECTRIC_GUIDES_ABI");
+        dielectric_guides_compatible=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,83,"PR_DIELECTRIC_GUIDES_ABI",4,dielectric_guides_layout);
         dielectric_adaptive_info.supported=dielectric_info.supported&&named_shader_marker(frag,frag_bytes,84,"PR_DIELECTRIC_ADAPTIVE_ABI");
         linear_output=resident && named_shader_marker(frag,frag_bytes,76,"PR_LINEAR_OUTPUT_ABI");
         const bool progressive_shader=resident && named_shader_marker(frag,frag_bytes,66,"PR_PROGRESSIVE_ABI");
@@ -1676,4 +1683,14 @@ int pr_resident_set_filtered_maps(void* handle,const PrResidentFilteredMapConfig
 int pr_resident_filtering_info(void* handle,PrResidentFilteringInfo* output){
     if(!handle||!output){last_error="null filtering info argument";return -1;}
     *output=static_cast<Context*>(handle)->filtering_info;return 0;
+}
+
+uint32_t pr_resident_dielectric_microfacet_abi_version(){return 1;}
+int pr_resident_dielectric_microfacet_info(void* handle,PrResidentMicrofacetInfo* output){
+    if(!handle||!output){last_error="null microfacet info argument";return -1;}
+    auto& c=*static_cast<Context*>(handle);*output=c.microfacet_info;
+    output->enabled=output->supported&&c.dielectric_info.enabled;
+    output->valid=output->enabled&&!c.poisoned&&c.dielectric_info.rgb_captures&&c.dielectric_info.fatal_flags==0;
+    output->numerical_failure=(c.dielectric_info.fatal_flags&2048u)!=0;output->status_layout_abi=c.dielectric_status_layout;
+    return 0;
 }

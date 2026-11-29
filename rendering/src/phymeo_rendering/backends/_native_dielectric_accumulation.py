@@ -57,7 +57,7 @@ class DielectricAccumulationHistory(ProgressiveHistory):
 
 def validate_accumulation_option(enabled,mode):
     if type(enabled) is not bool:raise TypeError('dielectric_accumulation must be bool')
-    if enabled and mode!='smooth':
+    if enabled and mode not in ('smooth','ggx'):
         raise UnsupportedRequestError('dielectric_accumulation requires dielectric_mode=smooth')
 
 

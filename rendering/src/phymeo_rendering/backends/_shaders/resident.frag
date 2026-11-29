@@ -199,7 +199,7 @@ void main() {
 #endif
     if(PR_DIELECTRIC_CANDIDATE_ABI!=1u){dielectricFail(8u);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
-    if(PR_DIELECTRIC_GUIDES_ABI!=1u)dielectricFail(8u);
+    if(PR_DIELECTRIC_GUIDES_ABI!=PR_EXPECTED_GUIDES_ABI)dielectricFail(8u);
     if(PR_DIELECTRIC_ADAPTIVE_ABI!=1u)dielectricFail(8u);
     rgb=vec4(u.counts.z!=0u&&(dielectric.control.w&255u)<=1u&&(dielectric.control.w&512u)==0u?residentDielectricRadiance():vec3(0.0),1.0);
     return;

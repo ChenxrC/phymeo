@@ -1016,6 +1016,24 @@ class NativeBackend:
     pixel-center first geometry, not refracted-background labels. No rough
     BTDF, thin wall, caustics, arbitrary overlap or automatic camera containment.
     Event limits and straight-ray shadow approximations are explicit diagnostics.
+    dielectric_mode='ggx' selects separate single-scatter isotropic GGX/Smith
+    VNDF shaders. Alpha=r*r; r0 retains the original delta/RNG contract. Nonzero
+    r must be in [.02,1], IORs in [1,4], with exact matched IOR or symmetric
+    abs(ni-nt)/max(ni,nt)>=.05 in both original request and uploaded FP32. All
+    possible surrounding media admitted by the existing exterior-IOR contract
+    are checked before native creation. In GGX mode dielectric_smooth_normals
+    applies ONLY to r0; r>0 always uses Ng and does not claim a rough Ns energy
+    correction. Thin walls, partial transmission and surface tint remain unsupported. The initial GGX slice
+    explicitly rejects footprint/adaptive combinations pending their own gates.
+    Three independent open rough uniforms have no legacy Fresnel stratification.
+    Invalid macro-hemisphere samples are zero-contribution model-null paths,
+    retained in RGB/AOV denominators; no resampling. Numerical unsupported sets
+    fatal2048 and rejects publication. No arbitrary light/energy clamp is used.
+    Throughput is f*abs(cos)/mixture_pdf with radiance eta-squared exactly once;
+    single-scatter masking may lose energy. Straight-shadow approximation is
+    unchanged and does not implement rough shadow connections or caustics.
+    GGX noisy guides use explicit ABI2/64-byte records, appending separate null
+    coverage to the legacy48 fields; old schemas must reject the new format.
     dielectric_accumulation=True independently resamples each accepted batch and
     keeps separate raw-batch/mean GPU FP32 images; capture RGB displays the mean.
     read_linear_batch/read_linear_mean distinguish the two. The complete frame
@@ -1158,16 +1176,18 @@ class NativeBackend:
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
+        if dielectric_mode=="ggx" and dielectric_adaptive is not False:
+            raise UnsupportedRequestError("GGX adaptive sampling is not supported in this slice")
         validate_accumulation_option(dielectric_accumulation,dielectric_mode)
         validate_guides_options(dielectric_guides,mode=dielectric_mode,camera_samples=dielectric_camera_samples,accumulation=dielectric_accumulation)
         adaptive=normalize_adaptive(dielectric_adaptive,mode=dielectric_mode,accumulation=dielectric_accumulation,camera_samples=dielectric_camera_samples,fresnel_samples=dielectric_samples)
-        if dielectric_mode=='smooth' and (not resident or shadow_mode!='ray_query' or not linear_output
+        if dielectric_mode in ('smooth','ggx') and (not resident or shadow_mode!='ray_query' or not linear_output
                                           or progressive or indirect_mode!='none' or reflection_mode!='environment'
                                           or msaa_samples!=1 or shared_cuda_device is not None):
             raise UnsupportedRequestError('smooth dielectrics require independent resident ray_query linear_output MSAA1; no progressive/shared/indirect fallback')
         if type(linear_output) is not bool:
             raise TypeError('linear_output must be bool')
-        if linear_output and (not resident or progressive or (shadow_mode!='software' and dielectric_mode!='smooth') or indirect_mode!='none'
+        if linear_output and (not resident or progressive or (shadow_mode!='software' and dielectric_mode not in ('smooth','ggx')) or indirect_mode!='none'
                               or reflection_mode!='environment' or msaa_samples!=1 or shared_cuda_device is not None):
             raise UnsupportedRequestError('linear_output requires independent resident software direct-light MSAA1; no progressive/shared/reflection/indirect fallback')
         self.linear_output = linear_output
@@ -1290,8 +1310,8 @@ class NativeBackend:
                     raise ValueError(f"prepared mesh {mesh_id!r} changed before upload")
         dielectric_upload=(pack_dielectrics(scene,meshes,max_events=self.dielectric_max_events,
                                              samples=self.dielectric_samples,seed=self.dielectric_seed,
-                                             camera_media=self.dielectric_camera_media)
-                           if self.dielectric_mode=='smooth' else None)
+                                             camera_media=self.dielectric_camera_media,mode=self.dielectric_mode)
+                           if self.dielectric_mode in ('smooth','ggx') else None)
         triangles = sum(len(meshes[item.mesh_id].triangles) for item in scene.instances)
         if not self.resident and triangles > 4096:
             raise UnsupportedRequestError("native raster currently supports at most 4096 triangles")
@@ -1387,7 +1407,8 @@ class NativeBackend:
             **({'indirect': True} if self.indirect_mode!='none' else {}),
             **({'progressive': True} if self.progressive else {}),
             **({'linear_output': True} if self.linear_output else {}),
-            **({'dielectric': True} if self.dielectric_mode=='smooth' else {}),
+            **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
+            **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
             **({'footprint': True} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})

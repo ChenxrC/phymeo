@@ -511,6 +511,13 @@ static_assert(sizeof(PrResidentSettlingInfo)==64,"settling info ABI");
 PR_API uint32_t pr_resident_settling_abi_version();
 PR_API int pr_resident_set_settling(void*,uint32_t,const uint32_t*,size_t,const uint32_t*,size_t,const uint32_t*,size_t);
 PR_API int pr_resident_settling_info(void*,PrResidentSettlingInfo*);
+// Optional GGX single-scatter diagnostics; counters are last attempted RGB.
+struct PrResidentMicrofacetInfo {
+    uint32_t microfacet_abi_version,supported,enabled,valid,rough_events,null_events,numerical_failure,status_layout_abi;
+};
+static_assert(sizeof(PrResidentMicrofacetInfo)==32,"microfacet info ABI");
+PR_API uint32_t pr_resident_dielectric_microfacet_abi_version();
+PR_API int pr_resident_dielectric_microfacet_info(void* context,PrResidentMicrofacetInfo* output);
 // Explicit FP32 semantic mip-atlas upload. The original texture ABI remains
 // RGBA8/mip0; these entry points must never reinterpret an old upload.
 struct PrResidentFilteredMapConfig {

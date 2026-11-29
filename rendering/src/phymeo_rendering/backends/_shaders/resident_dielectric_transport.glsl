@@ -1,3 +1,10 @@
+uint dielectricHash(uint x);
+#ifdef PR_RESIDENT_GGX
+#include "resident_dielectric_microfacet.glsl"
+// Separate open-interval RNG dimensions; r0 does not call this function.
+float dielectricRoughRandom(inout uint state){state=dielectricHash(state);return (float(state>>9)+.5)/8388608.0;}
+
+#endif
 #include "resident_dielectric_spawn.glsl"
 #include "resident_dielectric_guides.glsl"
 #include "resident_dielectric_adaptive.glsl"
@@ -181,21 +188,49 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
             }else if(!dielectricBoundary(hit.slot,dir,hit.face,stack,depth,entering,ni,nt,normal))break;
             float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0),f=dielectricFresnel(ci,ni,nt,ct,tir);
             bool opticalNormals=(dielectric.control.w&256u)!=0u;
+#ifdef PR_RESIDENT_GGX
+            // One global flag may coexist with mixed r0/rough objects. Only
+            // the exact-delta branch opts into the original safe optical Ns.
+            opticalNormals=opticalNormals&&scene.instances[hit.slot].colorRoughness.w==0.0;
+#endif
             vec3 opticalR=vec3(0.0),opticalT=vec3(0.0),opticalN=normal;
             bool opticalSafe=false;
             if(opticalNormals){bool safe=recoveredPath?dielectricOpticalDirectionsKnown(hit,dir,entering,ni,nt,opticalN,opticalR,opticalT,f,tir):dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);if(!safe)dielectricCount(15u,1u);opticalSafe=safe;}
             ++events;dielectricCount(3u,1u);atomicMax(dielectricStatus.words[13],events);
-            float choice=events==1u?(float(sampleIndex)+dielectricRandom(random))/float(dielectric.limits.w):dielectricRandom(random);
-            vec3 incoming=dir;bool reflected=tir||f>=1.0||choice<f;
-            if(reflected){dir=opticalNormals?opticalR:normalize(reflect(dir,normal));dielectricCount(4u,1u);if(tir)dielectricCount(6u,1u);}
-            else{
-                float eta=ni/nt;
-                // Matched media have no optical direction change. Keep the
-                // original line exactly in recovered mode, including its cursor.
-                dir=recoveredPath&&ni==nt?incoming:(opticalNormals?opticalT:normalize(eta*(dir+ci*normal)-ct*normal));
-                weight*=dielectric.records[hit.slot].optical.z*eta*eta;
-                if(entering)stack[depth++]=hit.slot;else --depth;
-                atomicMax(dielectricStatus.words[12],depth);dielectricCount(5u,1u);
+            vec3 incoming=dir;bool reflected;
+#ifdef PR_RESIDENT_GGX
+            float interfaceRoughness=scene.instances[hit.slot].colorRoughness.w;
+            if(interfaceRoughness>0.0){
+                if(PR_DIELECTRIC_MICROFACET_ABI!=2u){dielectricFail(2048u);break;}
+                dielectricCount(35u,1u);
+                float ux=dielectricRoughRandom(random);float uy=dielectricRoughRandom(random);float uz=dielectricRoughRandom(random);
+                DmfSample sampled=dmfSampleWorld(dir,normal,interfaceRoughness,ni,nt,vec3(ux,uy,uz),true);
+                if(!sampled.supported){dielectricFail(2048u);break;}
+                if(!sampled.valid){dielectricCount(34u,1u);dielectricGuidesAdvance(pathDistance);dielectricGuidesNull();break;}
+                reflected=sampled.event==DMF_REFLECTION;
+                dir=sampled.wi; // already final world FP32 ray; NO second transform/normalize
+                float geometricSide=dot(dir,normal);
+                if(isnan(geometricSide)||isinf(geometricSide)||(reflected?geometricSide<=0.0:geometricSide>=0.0)){
+                    dielectricFail(2048u);break;
+                }
+                weight*=sampled.weight;
+                if(reflected)dielectricCount(4u,1u);
+                else{if(entering)stack[depth++]=hit.slot;else --depth;atomicMax(dielectricStatus.words[12],depth);dielectricCount(5u,1u);}
+            }else
+#endif
+            {
+                // Exact legacy r0 path, including its first-event stratification
+                // and RNG consumption. Rough samples use three OPEN dimensions.
+                float choice=events==1u?(float(sampleIndex)+dielectricRandom(random))/float(dielectric.limits.w):dielectricRandom(random);
+                reflected=tir||f>=1.0||choice<f;
+                if(reflected){dir=opticalNormals?opticalR:normalize(reflect(dir,normal));dielectricCount(4u,1u);if(tir)dielectricCount(6u,1u);}
+                else{
+                    float eta=ni/nt;
+                    dir=recoveredPath&&ni==nt?incoming:(opticalNormals?opticalT:normalize(eta*(dir+ci*normal)-ct*normal));
+                    weight*=dielectric.records[hit.slot].optical.z*eta*eta;
+                    if(entering)stack[depth++]=hit.slot;else --depth;
+                    atomicMax(dielectricStatus.words[12],depth);dielectricCount(5u,1u);
+                }
             }
 #ifdef PR_RESIDENT_FOOTPRINT
             fpContinue(hit,incoming,opticalNormals?opticalN:normal,dir,ni,nt,reflected,opticalNormals&&opticalSafe);

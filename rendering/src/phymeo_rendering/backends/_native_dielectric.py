@@ -34,9 +34,9 @@ class ResidentDielectricInfo(ct.Structure):
 
 def validate_options(mode, max_events, samples, seed, camera_media):
     if not isinstance(mode,str):
-        raise TypeError('dielectric_mode must be none or smooth')
-    if mode not in ('none','smooth'):
-        raise ValueError('dielectric_mode must be none or smooth')
+        raise TypeError('dielectric_mode must be none, smooth or ggx')
+    if mode not in ('none','smooth','ggx'):
+        raise ValueError('dielectric_mode must be none, smooth or ggx')
     for name,value,low,high in (
         ('dielectric_max_events',max_events,2,32),
         ('dielectric_samples',samples,1,64),
@@ -74,15 +74,18 @@ def validate_scene_declaration(scene,mode,camera_media=()):
     """Validate actual bindings before loading any native DLL or mesh bytes."""
     materials={m.id:m for m in scene.materials}
     bound=[i for i in scene.instances if isinstance(materials[i.material_id],DielectricMaterial)]
-    if bound and mode!='smooth':
+    if bound and mode not in ('smooth','ggx'):
         raise UnsupportedRequestError('native dielectric transmission requires explicit dielectric_mode=smooth')
+    if mode=="ggx":
+        from ._native_microfacet import validate_rough_interfaces
+        validate_rough_interfaces(bound,materials)
     identities={}
     for instance in bound:
         m=materials[instance.material_id]
-        if m.thin_walled or m.roughness!=0 or m.transmission!=1 or m.base_color!=(1,1,1):
+        if m.thin_walled or (mode=="smooth" and m.roughness!=0) or m.transmission!=1 or m.base_color!=(1,1,1):
             raise UnsupportedRequestError(
-                f'dielectric {m.id!r} requires a solid, roughness=0, transmission=1 and white base_color; '
-                'rough BTDF, thin walls and surface tint are not implemented')
+                f'dielectric {m.id!r} requires solid, transmission=1 and white base_color, with roughness=0 in smooth mode; '
+                'thin walls, partial transmission and surface tint are not implemented')
         signature=(m.ior,m.attenuation_color,m.attenuation_distance)
         identity=m.interior_medium_id
         if identity in identities and identities[identity]!=signature:
@@ -108,9 +111,9 @@ class DielectricUpload:
     declaration: dict
 
 
-def pack_dielectrics(scene,decoded,*,max_events=16,samples=16,seed=0,camera_media=()):
-    validate_options('smooth',max_events,samples,seed,camera_media)
-    bound=validate_scene_declaration(scene,'smooth',camera_media)
+def pack_dielectrics(scene,decoded,*,max_events=16,samples=16,seed=0,camera_media=(),mode="smooth"):
+    validate_options(mode,max_events,samples,seed,camera_media)
+    bound=validate_scene_declaration(scene,mode,camera_media)
     materials={m.id:m for m in scene.materials}
     records=(ResidentDielectric*len(scene.instances))()
     mesh_reports={}
@@ -139,9 +142,9 @@ def pack_dielectrics(scene,decoded,*,max_events=16,samples=16,seed=0,camera_medi
         records[slot].optical[:]=optical
         records[slot].attenuation[:]=(*color,distance)
         declared.append(dict(instance_id=instance.id,slot=slot,material_id=m.id,
-                             medium_id=m.interior_medium_id,ior=optical[0],exterior_ior=optical[1],
+                             medium_id=m.interior_medium_id,ior=optical[0],exterior_ior=optical[1],roughness=_fp32(m.roughness,'roughness'),
                              attenuation_color=list(color),attenuation_distance_m=distance or None))
-    declaration=dict(mode='smooth',max_events=max_events,samples_per_pixel=samples,seed=seed,
+    declaration=dict(mode=mode,max_events=max_events,samples_per_pixel=samples,seed=seed,
                      camera_medium_instances=list(camera_media),instances=declared,
                      geometry=mesh_reports,medium_policy='strict nested nonintersecting instance boundaries; explicit camera seed',
                      geometry_scope='closed outward FP32 topology; not an arbitrary self-intersection or containment proof',

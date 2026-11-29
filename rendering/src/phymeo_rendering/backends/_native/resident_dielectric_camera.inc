@@ -17,7 +17,8 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         require((named_shader_marker(fragment,fragment_bytes,86,"PR_DIELECTRIC_CANDIDATE_ABI")?1u:0u)==c.dielectric_info.reserved[0],"main/fullscreen dielectric candidate certification ABI mismatch");
         require((named_shader_marker(fragment,fragment_bytes,87,"PR_DIELECTRIC_SHADOW_PRECISION_ABI",4,2)?2u:(named_shader_marker(fragment,fragment_bytes,87,"PR_DIELECTRIC_SHADOW_PRECISION_ABI")?1u:0u))==c.dielectric_shadow_precision_marker,"main/fullscreen whole-shadow precision ABI mismatch");
         require(named_shader_marker(fragment,fragment_bytes,88,"PR_DIELECTRIC_MAIN_PRECISION_ABI")==c.dielectric_main_precision_compatible,"main/fullscreen main precision ABI mismatch");
-        require(named_shader_marker(fragment,fragment_bytes,77,"PR_DIELECTRIC_ABI",4,c.filtering_info.supported?5u:c.dielectric_status_layout),"main/fullscreen dielectric status layout ABI mismatch");
+        require(named_shader_marker(fragment,fragment_bytes,77,"PR_DIELECTRIC_ABI",4,c.dielectric_shader_abi),"main/fullscreen dielectric status layout ABI mismatch");
+        require(!c.microfacet_info.supported||named_shader_marker(fragment,fragment_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2),"fullscreen shader lacks sampling ABI2");
         require(!c.filtering_info.supported||named_shader_marker(fragment,fragment_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI"),"fullscreen shader lacks footprint ABI1");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
         require(vs.valid&&vs.main&&vs.bindings==0&&vs.locations==0,"camera fullscreen vertex ABI unavailable");
@@ -31,7 +32,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
                 "camera fullscreen optical-normal ABI unavailable");
         require(bool(c.dielectric_adaptive_info.supported)==named_shader_marker(fragment,fragment_bytes,84,"PR_DIELECTRIC_ADAPTIVE_ABI"),
                 "camera fullscreen adaptive bundle mismatch");
-        require(c.dielectric_guides_compatible==named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI"),
+        require(c.dielectric_guides_compatible==named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI",4,c.dielectric_guides_layout),
                 "camera fullscreen guide bundle mismatch");
         camera=std::make_unique<DielectricCameraState>(c);
         VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
@@ -64,7 +65,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         if(temporary){camera->pipeline=temporary;++live_resources;}check(result,"dielectric camera fullscreen pipeline");
     } else require(vertex_bytes==0&&fragment_bytes==0,"single camera sample must not upload a fullscreen shader");
     c.dielectric_camera_accumulation_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,82,"PR_DIELECTRIC_ACCUMULATION_ABI");
-    c.dielectric_guides_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI");
+    c.dielectric_guides_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,83,"PR_DIELECTRIC_GUIDES_ABI",4,c.dielectric_guides_layout);
     c.dielectric_adaptive_fullscreen_compatible=fullscreen&&named_shader_marker(fragment,fragment_bytes,84,"PR_DIELECTRIC_ADAPTIVE_ABI");
     const uint32_t word=samples|(normals<<8)|(fullscreen?512u:0u);
     void* mapping{};check(vkMapMemory(c.device,c.dielectric_state->records.memory,0,VK_WHOLE_SIZE,0,&mapping),"camera quality map");

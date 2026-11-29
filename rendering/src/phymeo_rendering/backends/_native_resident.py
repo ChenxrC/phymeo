@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -145,6 +145,9 @@ class ResidentDevice(NativeDevice):
             raise UnsupportedRequestError('dielectric shaders require independent ray-query single-frame HDR')
         if type(footprint) is not bool:raise TypeError("footprint must be bool")
         if footprint and not dielectric:raise UnsupportedRequestError("footprint filtering requires dielectric HDR camera transport")
+        if type(microfacet) is not bool:raise TypeError("microfacet must be bool")
+        if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
+        self._microfacet_requested=microfacet
         self._footprint_requested=footprint
         self._dielectric_requested=dielectric
         self._dielectric_info_function=None
@@ -224,6 +227,7 @@ class ResidentDevice(NativeDevice):
     def _shader_filename(self, stage):
         prefix=self._shader_prefix+('_normal' if getattr(self,'_normal_maps_requested',False) else '')
         if stage=='frag' and getattr(self,'_dielectric_requested',False): prefix+='_dielectric'
+        if stage=='frag' and getattr(self,'_microfacet_requested',False): prefix+='_ggx'
         if stage=='frag' and getattr(self,'_footprint_requested',False): prefix+='_footprint'
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
@@ -275,6 +279,8 @@ class ResidentDevice(NativeDevice):
             bind_dielectrics(self)
         from ._native_filtering import bind_filtering
         bind_filtering(self)
+        from ._native_microfacet import bind_microfacet
+        bind_microfacet(self)
         if self._linear_output_requested:
             version = getattr(lib, 'pr_resident_linear_output_abi_version', None)
             if version is None:
@@ -491,6 +497,8 @@ class ResidentDevice(NativeDevice):
         result['resident_dielectric_accumulation_info']=query_accumulation(self)
         from ._native_filtering import query_filtering
         result['resident_filtering_info']=query_filtering(self)
+        from ._native_microfacet import query_microfacet
+        result['resident_dielectric_microfacet_info']=query_microfacet(self)
         from ._native_dielectric_adaptive import query_adaptive
         result['resident_dielectric_adaptive_info']=query_adaptive(self)
         from ._native_dielectric_guides import query_guides

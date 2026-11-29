@@ -1,0 +1,1057 @@
+{
+  "schema": "phymeo-microfacet-latent-fixtures-v2",
+  "gpu_execution": "not performed during preparation",
+  "purpose": "finite dynamic-SSBO PRECAST state/derivative conformance; not production footprint or image quality acceptance",
+  "state_order": [
+    "centre",
+    "dx+h",
+    "dx-h",
+    "dx+h/2",
+    "dx-h/2",
+    "dy+h",
+    "dy-h",
+    "dy+h/2",
+    "dy-h/2"
+  ],
+  "wire": "wi/m binary64\u2192unpackDouble2x32\u2192four uint16 words/component in raw linear FP32 integer lanes",
+  "tolerance_scope": "preGPU finite CPU rounding envelope; not a universal Vulkan precision bound, no GPU-conditioned retuning",
+  "cpu_calibration": "max abs component spread of naive/fsum/FMA VNDF/optics/frame expressions; bound max(2^-40,16*spread); derivative4*bound/h+2^-36",
+  "generator_sha256": "bb3363c7230b13d0e1f19f36006a6c2c2db769765940b4fd02e321b170db410d",
+  "fixtures": [
+    {
+      "name": "offaxis-min-air-water-T",
+      "incident": [
+        -0.44543540477752686,
+        0.08908708393573761,
+        -0.8908708095550537
+      ],
+      "oriented_ng": [
+        0.18814417719841003,
+        0.28221625089645386,
+        0.9407208561897278
+      ],
+      "roughness": 0.019999999552965164,
+      "eta_i": 1.0,
+      "eta_t": 1.3329999446868896,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.019285714253783226,
+          -0.01785714365541935,
+          -0.011428571306169033
+        ],
+        [
+          -0.014999999664723873,
+          0.02500000037252903,
+          0.009999999776482582
+        ]
+      ],
+      "dnormal": [
+        [
+          -0.023185839876532555,
+          0.03522123768925667,
+          -0.005929203238338232
+        ],
+        [
+          0.008053096942603588,
+          -0.022920353338122368,
+          0.005265486426651478
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.196959198423997e-16,
+          "m": 2.220446049250313e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "offaxis-air-glass-R",
+      "incident": [
+        -0.44543540477752686,
+        0.08908708393573761,
+        -0.8908708095550537
+      ],
+      "oriented_ng": [
+        0.18814417719841003,
+        0.28221625089645386,
+        0.9407208561897278
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.0010000000474974513
+      ],
+      "dincident": [
+        [
+          0.019285714253783226,
+          -0.01785714365541935,
+          -0.011428571306169033
+        ],
+        [
+          -0.014999999664723873,
+          0.02500000037252903,
+          0.009999999776482582
+        ]
+      ],
+      "dnormal": [
+        [
+          -0.023185839876532555,
+          0.03522123768925667,
+          -0.005929203238338232
+        ],
+        [
+          0.008053096942603588,
+          -0.022920353338122368,
+          0.005265486426651478
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 2.220446049250313e-16,
+          "m": 2.220446049250313e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "offaxis-glass-air-T",
+      "incident": [
+        -0.44543540477752686,
+        0.08908708393573761,
+        -0.8908708095550537
+      ],
+      "oriented_ng": [
+        0.18814417719841003,
+        0.28221625089645386,
+        0.9407208561897278
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.5,
+      "eta_t": 1.0,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.019285714253783226,
+          -0.01785714365541935,
+          -0.011428571306169033
+        ],
+        [
+          -0.014999999664723873,
+          0.02500000037252903,
+          0.009999999776482582
+        ]
+      ],
+      "dnormal": [
+        [
+          -0.023185839876532555,
+          0.03522123768925667,
+          -0.005929203238338232
+        ],
+        [
+          0.008053096942603588,
+          -0.022920353338122368,
+          0.005265486426651478
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 2.220446049250313e-16,
+          "m": 2.220446049250313e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "matched-IOR-continuous",
+      "incident": [
+        -0.44543540477752686,
+        0.08908708393573761,
+        -0.8908708095550537
+      ],
+      "oriented_ng": [
+        0.18814417719841003,
+        0.28221625089645386,
+        0.9407208561897278
+      ],
+      "roughness": 0.699999988079071,
+      "eta_i": 1.3329999446868896,
+      "eta_t": 1.3329999446868896,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.019285714253783226,
+          -0.01785714365541935,
+          -0.011428571306169033
+        ],
+        [
+          -0.014999999664723873,
+          0.02500000037252903,
+          0.009999999776482582
+        ]
+      ],
+      "dnormal": [
+        [
+          -0.023185839876532555,
+          0.03522123768925667,
+          -0.005929203238338232
+        ],
+        [
+          0.008053096942603588,
+          -0.022920353338122368,
+          0.005265486426651478
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 2.220446049250313e-16,
+          "m": 1.1102230246251565e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "strict-pole-original-F32-identity",
+      "incident": [
+        -0.30304574966430664,
+        -0.8081220388412476,
+        -0.5050762891769409
+      ],
+      "oriented_ng": [
+        0.30304574966430664,
+        0.8081220388412476,
+        0.5050762891769409
+      ],
+      "roughness": 0.019999999552965164,
+      "eta_i": 1.0,
+      "eta_t": 1.3329999446868896,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.0010000000474974513
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 5.551115123125783e-17,
+          "m": 1.1102230246251565e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "strict-pole-one-F32-ulp-neighbour",
+      "incident": [
+        -0.30304577946662903,
+        -0.8081220388412476,
+        -0.5050762891769409
+      ],
+      "oriented_ng": [
+        0.30304574966430664,
+        0.8081220388412476,
+        0.5050762891769409
+      ],
+      "roughness": 0.019999999552965164,
+      "eta_i": 1.0,
+      "eta_t": 1.3329999446868896,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.0010000000474974513
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 2.524647157997606e-13,
+          "m": 1.2612133559741778e-13
+        },
+        "vector_abs": {
+          "wi": 4.0394354527961696e-12,
+          "m": 2.0179413695586845e-12
+        },
+        "derivative_abs": {
+          "wi": 1.6172292958961527e-08,
+          "m": 8.086317010074835e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "strict-pole-common-Y-rotation",
+      "incident": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.1102230246251565e-16,
+          "m": 1.1102230246251565e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "pole-chart-crossing",
+      "incident": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.10000000149011612,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.1102230246251565e-16,
+          "m": 6.938893903907228e-18
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "vndf_normal_incidence_chart"
+      }
+    },
+    {
+      "name": "Duff-chart-crossing",
+      "incident": [
+        -0.800000011920929,
+        0.0,
+        -0.6000000238418579
+      ],
+      "oriented_ng": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.10000000149011612
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.6653345369377348e-16,
+          "m": 1.1102230246251565e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "duff_frame_chart_change"
+      }
+    },
+    {
+      "name": "Fresnel-branch-crossing",
+      "incident": [
+        -0.6000000238418579,
+        -0.0,
+        -0.800000011920929
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.4000000059604645,
+        0.699999988079071,
+        0.04212988540530205
+      ],
+      "dincident": [
+        [
+          -0.10000000149011612,
+          0.0,
+          0.07500000298023224
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 2.7755575615628914e-16,
+          "m": 4.163336342344337e-17
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "branch_or_null_change"
+      }
+    },
+    {
+      "name": "TIR-high-to-low-min-r",
+      "incident": [
+        -0.994987428188324,
+        0.0,
+        -0.10000000149011612
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.019999999552965164,
+      "eta_i": 1.5,
+      "eta_t": 1.0,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.9999999403953552
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.029999999329447746,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.1102230246251565e-16,
+          "m": 5.421010862427522e-20
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "model-null-no-resample",
+      "incident": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 1.0,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.8999999761581421,
+        0.12300000339746475,
+        5.960464477539063e-08
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 0.0,
+          "m": 0.0
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "central_model_null"
+      }
+    },
+    {
+      "name": "exact-grazing-zero-flux",
+      "incident": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 0.0,
+          "m": 0.0
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 3.652530549525367e-09,
+          "m": 3.652530549525367e-09
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "central_model_null"
+      }
+    },
+    {
+      "name": "open-endpoint-min-r",
+      "incident": [
+        -0.8660253882408142,
+        0.0,
+        -0.5
+      ],
+      "oriented_ng": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "roughness": 0.019999999552965164,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.9999999403953552,
+        0.6299999952316284,
+        0.9999999403953552
+      ],
+      "dincident": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.0010000000474974513,
+      "convergence": {
+        "atol": 1e-08,
+        "rtol": 0.001
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 9.529022015897226e-11,
+          "m": 2.4031651668643406e-10
+        },
+        "vector_abs": {
+          "wi": 1.5246435225435562e-09,
+          "m": 3.845064266982945e-09
+        },
+        "derivative_abs": {
+          "wi": 6.098588352422741e-06,
+          "m": 1.5380270889324032e-05
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": true,
+        "reason": null
+      }
+    },
+    {
+      "name": "nonconverged-full-half-step",
+      "incident": [
+        -0.44543540477752686,
+        0.08908708393573761,
+        -0.8908708095550537
+      ],
+      "oriented_ng": [
+        0.18814417719841003,
+        0.28221625089645386,
+        0.9407208561897278
+      ],
+      "roughness": 0.30000001192092896,
+      "eta_i": 1.0,
+      "eta_t": 1.5,
+      "uniforms": [
+        0.3700000047683716,
+        0.6299999952316284,
+        0.8999999761581421
+      ],
+      "dincident": [
+        [
+          0.19285714626312256,
+          -0.1785714328289032,
+          -0.11428571492433548
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "dnormal": [
+        [
+          -0.23185840249061584,
+          0.35221239924430847,
+          -0.059292033314704895
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "step": 0.05000000074505806,
+      "convergence": {
+        "atol": 1e-12,
+        "rtol": 1e-10
+      },
+      "tolerance": {
+        "cpu_expression_spread": {
+          "wi": 1.6653345369377348e-16,
+          "m": 1.1102230246251565e-16
+        },
+        "vector_abs": {
+          "wi": 9.094947017729282e-13,
+          "m": 9.094947017729282e-13
+        },
+        "derivative_abs": {
+          "wi": 8.731149028599895e-11,
+          "m": 8.731149028599895e-11
+        },
+        "rule": "max(2^-40,16*preGPU CPU naive/fsum/FMA max component spread); derivative4*vectorbound/h+2^-36"
+      },
+      "expected_status": {
+        "stable": false,
+        "reason": "finite_difference_not_converged"
+      }
+    }
+  ]
+}

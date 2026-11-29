@@ -252,3 +252,15 @@ l06-physical-gates-v2.json（SHAaf1631ba369c4d01abb967b4fed3d50a40a21400d67c4330
 最终审计3artifact冻结后root14CPU通过，再以真实existing original53/23/pano5/legacy/L06/storage逐scope解析及首末hash实测通过，full_acceptance保持null。最终短a6/manifest.json在正式采集前冻结436source-input/187runtime，纳独立CPU静态/40matched-motion参考、源/产品/协议、L06v2、lossless ledger proof、phase/audit/media工具和历史桥接。最长shader include213避免已证MAX_PATH问题，bundle仍1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e。
 
 正式root统一r5，static/motion/short/film分phase避免同tag/jsonl混合；整个root加外部复用结果并集≤768MiB，free≥100MiB，append-only完整gzip日志不删除任何历史。preflight完成后授权short先跑6原窗口off/on各8=96draw/2owner，以全尺寸真实cost/12完整NPZ估算后续资源，再启动多seed静态/运动/两300帧影片；目前没有正式numeric/影片pass声明。
+
+## 全尺寸失效证据与有界GPU工作修订
+
+r5/short真实失败：off/frame0/state bb59ee…2ae，仅batch0/1成功，batch2的native timestamp读取返回VkResult1 NOT_READY，finally close又返回vkDeviceWaitIdle=-4 DEVICE_LOST。0完整frame/0NPZ，原mean拒读；closures passed=false，虽然逻辑alloc50/free50/live0及validation0/0，也不能称干净关闭。旧原件与18份逐bytes副本在short-fail-a6；root-short-device-loss-identity-audit.json在源码变更前独立核436active/snapshot及187runtime后验一致。未读到近期System Display4101事件，不把原因断言为OS TDR。
+
+成功前两批capture API墙时2.97635/3.05081s，每批约24.7m paths、55.0m main rayqueries、246m shadowqueries与43.7m rough事件；第二批仅1次软件shadow恢复（12tri/8node）、main恢复0，不能把事件数当FP64 ALU数。最后成功profile两capture GPU render累计5.94069s、copy0.000435s，不代表失败第3批耗时。不是storage门槛触发，整root约239.94MiB/free约2GiB。没有自动重试、降分辨率/样本、换seed/参考或修改系统超时。
+
+总体计划先插入Q08有界调度子单元，再恢复正式验收：begin一次（TLAS/status/全屏raster或sensor）、保持全局viewport与原绝对gl_FragCoord/RNG的row-major非重叠64px scissor，每tile独立command/submission/fence，最终一次guides barrier/线性mean/display/copy/publish。全逻辑曝光仅一次status reset、共享原shadow/main预算，不按tile清fatal或扩大预算；每pixel原C/F循环和加和顺序不拆。跨提交有真实SSBO/image依赖，不能以fence替代内存依赖；query/fence/command真正完成后才复用。任何tile失败整exposure poison，旧raw/mean/guides失效，不发布部分图。
+
+拟独立optional调度ABI1/info96记录planned/completed tiles、actual submissions、phase/failedtile与真实逐submit GPU max/sum，不改SPV/采样和旧status布局。public dielectric_tile_size=None仅已有unique-fullscreen RGB GGX自动64，0作单块参考，显式32/64/128/256严格准入；旧smooth/r0默认单块路径保持。先声明API/验收合同、CPU partition/lifecycle与小GPU单块/多块（奇数尺寸/块边、raw+mean+GUIDE64+sensors、RNG、8批/reset、末块失效）等价，再新冻结原960540参数短窗。新DLL必须重新实际跑81合同及正式采集，不能沿用旧C4同产品通过。
+
+分工：HDR负责原生调度/ABI/同步/小GPU，geometry只读审等价与未来审计元数据，materials只读评估现shadow路径是否已有保守broadphase以定位高query成本，不先做未证优化；root保失败原件、修改计划/CSV、独立冻结/审核和单GPU排队。当前无完整画质/影片完成声明。

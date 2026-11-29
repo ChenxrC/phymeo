@@ -212,3 +212,11 @@ source-panorama-candidate2-env-pilot-acceptance-v1在采集前冻结187runtime/3
 alias mean RMSE0.13463674653075375→0.041810520782613436，ratio0.3105431604666938（下降68.9457%）；on相对线性亮度偏差−0.00064978%。off/on真实全部光学计数相同：paths12,582,912、rayqueries26,738,688、transmissions25,165,824等；on普通源环境12,582,912 calls/19,836,608 fetches、40显式fallback/maxLOD10。源1024×512/11mips/11,184,816B，实际冷image bytes11,184,820含dummy4，一次上传，不逐draw累加。
 
 8次capture调用墙时off0.3864s/on0.4637s，owner含源准备各约6.3s，整个诊断12.90s；不是GPU timestamp/稳定FPS。原门槛保持，单seed改善不替代7case/8seed正式通过，formal=null。现同187产品/397受锁源串行执行原53、精确新增23及旧6关键帧回归；完成后再冻结正式画质入口和最终审计工具。
+
+## 旧回归探针入口兼容修复
+
+同187产物的首次原53回归在37run/36pass/1error/0skip按failfast停止；失败为WholeShadowDevice.compile_camera旧单行文本锚点StopIteration，0.0246s/0returned owner，未进入GPU精度计算。source-panorama-same-product-regressions1保完整旧结果与403前版本397受锁源/runtime后验、关闭资源0；没有把36项部分成功记作完整回归。
+
+40a86de1b0fb9a1319266c5a4bea93e73d0f4ccf只改2份测试：用唯一camera分支/raster delimiter替换测量入口，保全部production helpers/raster、原measurement body和production-camera保活调用；缺失/歧义拒绝。root独立4tiny CPU及全native444（308执行通过/136条件skip）全过。新source-panorama-candidate3-test-instrumentation冻结216源并构建，root独立逐187 actualbytes全部等C2、所有package/native/shader源不变，只有原shadow测试修改及新增rewrite测试。证据root-probe-instrumentation-candidate3-audit.json。
+
+新source-panorama-candidate3-regression-acceptance-v1冻结403source-input/187runtime后，在source-panorama-same-product-regressions2重新顺序执行原53→新增23→旧6关键帧；不复用失败首轮部分计数。生产产品仍bundle1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e。正式静态/运动/影片尚未启动。

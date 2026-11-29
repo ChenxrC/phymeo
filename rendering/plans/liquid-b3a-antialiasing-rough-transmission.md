@@ -204,3 +204,11 @@ candidate0保留构建但未GPU：root审出Python旧cube带HDR缺分流，candi
 root独立440项native CPU：304执行通过/136条件skip，215prebuild active/snapshot及187runtime SHA全匹配。5个unique实际GPU门槛全过、required skip0；6owner关闭后Vulkan0/0、global live0、alloc/free平衡与当前bytes0。验证HDR2.0、真实LOD、GUIDE64/sensor、seam/yaw对原bilinear源、pole单call/tap/fallback及UV1x1；新native+旧9shader真实cube HDR上传131040B/linear2.0，旧native对新11shader在创建前拒绝且counts0。新源64×32/7mips/43696B加dummy4B实际冷上传，旧cube dummy24B分别核对。总158.90s含首次JIT，不当作GPU timestamp或实时帧率。
 
 见root-source-panorama-unit-audit.json及source-panorama-unit-delivery-v1。bundle1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e，DLLd3afc59b9b6630ca54c960797ab3aa2336fbb3c0fcee0f2869e1c7d1115ba6ce。下步仍需原environment_hdr同预算seed0×8 off/on复测；功能交付不替代正式画质、原53/新增23或两段完整影片。
+
+## 源HDR原环境同预算诊断
+
+source-panorama-candidate2-env-pilot-acceptance-v1在采集前冻结187runtime/397source-input。source-panorama-env-pilot1只跑原environment_hdr、GGX/GUIDE64、seed0、off/on各8draw；2owner/16accepted，source/runtime/协议/参考/输入后验一致，Vulkan/闭资源0。root-source-panorama-env-pilot1-audit.json从原ROI/CPU fine参考独立重算，root-source-panorama-env-pilot1-budget-bits.json另核原off全图raw/mean bytes（含signedzero）与先前五case基线完全相同。
+
+alias mean RMSE0.13463674653075375→0.041810520782613436，ratio0.3105431604666938（下降68.9457%）；on相对线性亮度偏差−0.00064978%。off/on真实全部光学计数相同：paths12,582,912、rayqueries26,738,688、transmissions25,165,824等；on普通源环境12,582,912 calls/19,836,608 fetches、40显式fallback/maxLOD10。源1024×512/11mips/11,184,816B，实际冷image bytes11,184,820含dummy4，一次上传，不逐draw累加。
+
+8次capture调用墙时off0.3864s/on0.4637s，owner含源准备各约6.3s，整个诊断12.90s；不是GPU timestamp/稳定FPS。原门槛保持，单seed改善不替代7case/8seed正式通过，formal=null。现同187产品/397受锁源串行执行原53、精确新增23及旧6关键帧回归；完成后再冻结正式画质入口和最终审计工具。

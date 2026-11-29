@@ -342,3 +342,6 @@ pc8/gpu-admission-v2实测disabled-reference八批完成，empty-cache owner完�
 缓存的新压力实验仍原35×33/full-normal/HDR/studio/C16F8E32/field16/seed/四fresh owner各8批，tile16为9tiles/11提交，逐批立即保存SHA/计数/实际状态，并核历史disabled八批；成功/拒读/close_error/poison全部留证，暖两owner创建API≤空cache50%门槛不变。此改变只细分camera tile阶段；setup/finish仍原全幅，最大tile256像素不等于所有GPU chunk≤256，更不是执行时间保证。旧C8失败与未完成比较保持原状。
 
 实际小单元/缓存准入通过后才接正式高负载32（960×540=510tiles/512提交），先完整frame0 off/on各8批和6短窗；新增严格schedule auditor v2保原v1不改，所有物理draw/owner总数、质量阈值、样本、768MiB整根预算保持。候选在独立pc9 artifact实现，root实GPU核验后才决定合入，不能把计划或CPU测试当实GPU通过。
+C9完整生产构建图候选已冻结：attempt-production1实际DLL05af01cc25624f707306c83a031c8e999688394785f2a801800db48e3e752932；186SPV均由原依赖图实际编译并与C7逐bytes同，CMake原b80b83无例外，264源中仅14个feature paths与当前repo不同，其余250同。native实际flags沿用C7/C8的/O2 /Ob2 /DNDEBUG /W4 /EHsc、FloatingPointModel空；之前继承记录将native误写显式/fp:strict应纠正，CPU-reference独立strict不受影响。构建后处理旧路径/GBK错误原件保留，独立finalizer只取build-production1实际输出且无重编，不将旧9f3产物充当本次构建。
+
+root独立39CPU全部执行通过；完整native506=356pass/150条件skip，非GPU通过。preimage4固定264源/187产品；root-unit-freeze1严格schema adapter再pin285个输入（诚实标artifact-prototype/未合入），compiled/build声明SHA、全部active/snapshot/真实origin/源CMake/186shader均核；第二agent独立复核同结果。8方法/16owner真实GPU调度现于pc9/gpu-unit8-production1执行，未完成前不计通过，不启动下一个GPU任务；之后缓存16压力准入仍须新实测，正式32/画质/影片未验收。

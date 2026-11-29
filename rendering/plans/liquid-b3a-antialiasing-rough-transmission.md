@@ -335,3 +335,10 @@ pc8/gpu-admission-v2实测disabled-reference八批完成，empty-cache owner完�
 逻辑资源/alloc/current-bytes归零不代表成功关闭：失败owner poisoned=1，cleanup_errors保留close -4；旧launcher的两组局部closure checks遗漏close_error/poison，不应当作clean，overall实际false而未误接纳。其success2累计GPU4.5180s；失败attempt显示38,432ns只对应已成功读回的setup，失败tile耗时未知。disabled八批累计GPU16.3366s，末批tile约1.9679s；像素面积有界不保证执行时长。
 
 暂停长采集与缓存合入，先评估更小执行块。35×33由64改32后最大块仍1024/1155=88.66%，只减11.34%面积，不能保证稳定；候选方案是扩展显式16小块、默认64和既有行为保持，再以原场景/种子/曝光八批验证逐bytes与提交原子性。任何新实验均先登记参数与完整逐批失败/关闭证据；不得同参数自动重试、提高TDR或下调物理样本。后续全部画质/影片仍未验收，CSV无新增demo。
+## 执行计划 v2：显式16压力验证、32正式候选
+
+按liquid-b3a-execution-tiling-v2.json先修计划再分派实现：允许显式tile16，默认64及原0/32/64/128/256行为保持，96B/ABI1不变；新增可选最小tile capability export，旧DLL请求16须在device创建前拒绝。保原7调度方法并新增独立第8方法，完整比较所有planes/raw/mean/raw+mean GUIDE64及5组有效计数，验证sensor-only不推进history/调度；计划16 actual closed owners全部实GPU通过。
+
+缓存的新压力实验仍原35×33/full-normal/HDR/studio/C16F8E32/field16/seed/四fresh owner各8批，tile16为9tiles/11提交，逐批立即保存SHA/计数/实际状态，并核历史disabled八批；成功/拒读/close_error/poison全部留证，暖两owner创建API≤空cache50%门槛不变。此改变只细分camera tile阶段；setup/finish仍原全幅，最大tile256像素不等于所有GPU chunk≤256，更不是执行时间保证。旧C8失败与未完成比较保持原状。
+
+实际小单元/缓存准入通过后才接正式高负载32（960×540=510tiles/512提交），先完整frame0 off/on各8批和6短窗；新增严格schedule auditor v2保原v1不改，所有物理draw/owner总数、质量阈值、样本、768MiB整根预算保持。候选在独立pc9 artifact实现，root实GPU核验后才决定合入，不能把计划或CPU测试当实GPU通过。

@@ -40,7 +40,8 @@ class MipChain:
     levels: tuple[MipLevel, ...]
 
     def __post_init__(self):
-        if self.semantic not in ('linear_color_roughness4', 'normal_mean_second_moment'):
+        if self.semantic not in ('linear_color_roughness4', 'normal_mean_second_moment',
+                                 'linear_color_raw_roughness_field_v2', 'raw_normal_field_v2'):
             raise ValueError('unsupported mip semantic')
         if not isinstance(self.levels, tuple) or not self.levels:
             raise ValueError('mip levels must be a nonempty tuple')
@@ -216,3 +217,82 @@ def mip_atlas(chains, *, max_bytes=_MAX_ATLAS_BYTES) -> MipAtlas:
                     target = (((layer * height + y0 + y) * width) + x0 + x) * 16
                     pixels[target:target + 16] = level.rgba32f[source:source + 16]
     return MipAtlas(width, height, len(chains), bytes(pixels), tuple(rectangles), semantic)
+
+
+# Field-v2 deliberately has a different upload/shader semantic ABI. Its L0
+# represents glTF's continuous bilinear field, never interpolated moments.
+_GL3 = ((.1127016653792583, 5/18), (.5, 4/9), (.8872983346207417, 5/18))
+
+
+def _field_parts(lo, hi):
+    first = math.floor(lo - .5) + 1
+    cuts = [lo] + [j + .5 for j in range(first, math.ceil(hi - .5)) if lo < j + .5 < hi] + [hi]
+    return zip(cuts, cuts[1:])
+
+
+def _bilinear_scalar(values, width, height, x, y):
+    x -= .5; y -= .5
+    ix, iy = math.floor(x), math.floor(y)
+    tx, ty = x - ix, y - iy
+    a = values[(iy % height)*width + ix % width]
+    b = values[(iy % height)*width + (ix+1) % width]
+    c = values[((iy+1) % height)*width + ix % width]
+    d = values[((iy+1) % height)*width + (ix+1) % width]
+    return (1-ty)*((1-tx)*a+tx*b) + ty*((1-tx)*c+tx*d)
+
+
+def _roughness_cell_moment(values, width, height, x0, x1, y0, y1):
+    """Integral of the actual bilinear r field's fourth parameter moment.
+
+    Split at L0 texel centres (the bilinear polynomial's knots). Gauss3x3 is
+    exact in real arithmetic on each patch: bilinear r**4 has degree4 in each
+    coordinate. This is an alpha-squared parameter moment, not GGX variance.
+    """
+    terms = []
+    for ya, yb in _field_parts(y0, y1):
+        for xa, xb in _field_parts(x0, x1):
+            total = math.fsum(wx*wy*_bilinear_scalar(values,width,height,
+                xa+qx*(xb-xa), ya+qy*(yb-ya))**4
+                for qx, wx in _GL3 for qy, wy in _GL3)
+            terms.append(total*(xb-xa)*(yb-ya))
+    return math.fsum(terms)/((x1-x0)*(y1-y0))
+
+
+def field_color_mips(color: TextureData | None, roughness: TextureData | None = None, *, channel='g') -> MipChain:
+    """Field-v2 RGB linear colour, L0 A raw r, coarser A bilinear-field E[r**4].
+
+    L0 is reconstructed first and then exponentiated by a consumer if needed.
+    Coarse moments can guide sampling; complete nonlinear BRDF integration
+    must still evaluate the joint original colour/normal/roughness field.
+    """
+    original = color_mips(color, roughness, channel=channel)
+    first = original.levels[0]; base = _floats(first.rgba32f)
+    for pixel in range(first.width*first.height):
+        base[4*pixel+3] = roughness.rgb8[3*pixel+'rgb'.index(channel)]/255 if roughness is not None else 1.0
+    levels = [MipLevel(first.width,first.height,_bytes(base))]
+    scalar = tuple(base[i] for i in range(3,len(base),4))
+    for old in original.levels[1:]:
+        out = _floats(old.rgba32f)
+        for y in range(old.height):
+            for x in range(old.width):
+                out[4*(y*old.width+x)+3] = _roughness_cell_moment(scalar,first.width,first.height,
+                    x*first.width/old.width,(x+1)*first.width/old.width,
+                    y*first.height/old.height,(y+1)*first.height/old.height)
+        levels.append(MipLevel(old.width,old.height,_bytes(out)))
+    return MipChain('linear_color_raw_roughness_field_v2',tuple(levels))
+
+
+def field_normal_mips(image: TextureData) -> MipChain:
+    """Field-v2: retain raw linear decoded normals, normalize AFTER L0 sampling.
+
+    Coarse RGB is a raw-vector area summary and A=1 is reserved; it is NOT the
+    mean unit-normal field or a variance estimator. Radiance uses cell-centred
+    BRDF quadrature of normalized bilinear L0, not a normalized coarse moment.
+    """
+    if not isinstance(image,TextureData):
+        raise TypeError('normal source must be TextureData')
+    base = array('f',[1.0])*(image.width*image.height*4)
+    for pixel in range(image.width*image.height):
+        for channel in range(3):
+            base[4*pixel+channel] = 2*image.rgb8[3*pixel+channel]/255-1
+    return _chain(base,image.width,image.height,'raw_normal_field_v2')

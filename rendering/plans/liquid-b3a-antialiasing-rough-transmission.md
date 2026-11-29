@@ -194,3 +194,13 @@ environment-pixel-error-decomposition-v1使用原2304px全ROI，将公开FP32 cu
 后续按source-panorama-design-v1.json实施：ordinary路径增加原分辨率源HDR RGBA32F equirect资源，L0保原值，coarse为原continuous bilinear场UV盒积分；repeatU/clampV、yaw一次，保旧cube与材质GGX资源。新77=10/11、91=2与独立optional panorama ABI1/info80严格区分；未知/pole采用全局UV均值低频回退并计数，不冒称精确球面平均。先只隔离表示，保原过滤核/预算/K16/参考/门槛。设计先由实施前message声明，JSON在初始central edit后、任何新build/GPU前持久化，时间边界如实记录。源路径尚未由此声明实现或验收通过。
 
 c05d6de172b170dc1acfa597d0f7f0cb456cf910先交付独立源全景CPU provider与测试2文件。root独立10项CPU全过：NPOT所有coarse texel由独立Fraction bilinear分片面积积分验证，周期U/夹紧V、strength只一次、yaw仅元数据、动态范围与非法资源拒绝。原1024×512 HDR生成11mips/11,184,816B，allmips SHA5554bfda7393afbe760156a63a11328e1bb3e96475219ed6a1fb25701e335e9d；root实际准备0.218s，L0正常源与strength=-0.0的signedzero均逐位保持。root-panorama-resource-cpu-audit.json记录精确源/test/输入哈希。此为CPU资源交付，原生采样/兼容/画质仍需设备核验。
+
+## 源HDR普通环境原生交付
+
+3e2156eec10dc61aa8106fd6cc1c9275c4dac9aa提交21中央/测试文件。新ordinary源全景使用77=10/11、91=2、optional panorama ABI1/info80，status5/192B与footprintInfo128保持；旧cube64 ABI及162个既有SPV实际bytes全部保留。原始源像素/strength、yaw一次、periodicU/clampV与独立完整UV mips已接线。实际call/tap/fallback/LOD和冷资源上传分开计数，不当成ray成本。
+
+candidate0保留构建但未GPU：root审出Python旧cube带HDR缺分流，candidate1修正并增强实际HDR兼容gate；candidate1在pole见证消息到达前已冻结/构建，也保持0GPU。candidate2加入conditional FP64正常/zero输入的原cell XY包络与推导舍入界，subnormal/nonfinite显式保守回退；不改物理方向/单元大小。独立72组mapping/Jacobian/SVD/recenter通过，1759正常FP32跨指数Fraction边界含982真inside无漏判，旧见证已修；不是全非线性square证明。旧候选与v1证据不覆盖。
+
+root独立440项native CPU：304执行通过/136条件skip，215prebuild active/snapshot及187runtime SHA全匹配。5个unique实际GPU门槛全过、required skip0；6owner关闭后Vulkan0/0、global live0、alloc/free平衡与当前bytes0。验证HDR2.0、真实LOD、GUIDE64/sensor、seam/yaw对原bilinear源、pole单call/tap/fallback及UV1x1；新native+旧9shader真实cube HDR上传131040B/linear2.0，旧native对新11shader在创建前拒绝且counts0。新源64×32/7mips/43696B加dummy4B实际冷上传，旧cube dummy24B分别核对。总158.90s含首次JIT，不当作GPU timestamp或实时帧率。
+
+见root-source-panorama-unit-audit.json及source-panorama-unit-delivery-v1。bundle1d2a7202eff611433eca73510b65893545457c8f5eac4486d02b7f7256a4b60e，DLLd3afc59b9b6630ca54c960797ab3aa2336fbb3c0fcee0f2869e1c7d1115ba6ce。下步仍需原environment_hdr同预算seed0×8 off/on复测；功能交付不替代正式画质、原53/新增23或两段完整影片。

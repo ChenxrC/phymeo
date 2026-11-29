@@ -1,0 +1,193 @@
+"""CPU consumer contracts and adversarial numerical guards, never GPU effects."""
+from dataclasses import asdict
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+try:
+    import numpy as np
+    import PIL
+except ImportError:
+    np=None
+sys.path.insert(0,str(Path(__file__).parents[1]/'examples'))
+if np is not None:
+    from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet
+    from analyze_dielectric_b3a import compare_roi,analyze_motion
+    from test_dielectric_b3a import minimal_protocol
+    from _dielectric_b2_io import CompactStore
+    from phymeo_rendering.scene import FrameKey,SceneFrame,Pose
+    from phymeo_rendering.cameras import Camera
+
+
+def state():
+    key=FrameKey('b3-cpu-mock','authored',0,0,0,'authored');frame=SceneFrame(key,0.,())
+    return frame,Camera('view',key,Pose(),2,2,2.,2.,1.,1.,.01,20.)
+
+
+def buffers(frame,camera,*,null=.25,history=1,accumulated=True):
+    rgba=np.zeros((2,2,4),dtype='<f4');packed=np.zeros((2,2,16),dtype='<f4')
+    packed[...,3]=1-null;packed[...,6]=1-null;packed[...,12]=null
+    metadata=dict(width=2,height=2,frame_key=asdict(frame.key),time_s=0.,batch_index=history-1,rgb_history_batches=history)
+    rgb=dict(metadata,format='RGBA32F_LE',space='scene-linear-before-exposure',data=rgba.tobytes(),
+        batches=history if accumulated else 1,camera_samples_per_pixel=16,fresnel_samples_per_camera=8,
+        nominal_fresnel_path_budget_per_pixel=128*(history if accumulated else 1))
+    guides=dict(metadata,format='DIELECTRIC_GUIDES64F32_LE',guides_abi_version=2,data=packed.tobytes(),
+        record_stride=64,row_stride=128,albedo_offset=0,coverage_offset=12,normal_offset=16,path_distance_offset=28,outcomes_offset=32,
+        rough_events_offset=48,null_offset=48,outcome_order=('environment','emitter','truncated','absorbed'),rough_event_order=('null','reserved','reserved','reserved'),
+        accumulated=accumulated,batches=history if accumulated else 1,clean_aux=False,noisy=True,camera_samples_per_batch=16,
+        fresnel_samples_per_camera=8,nominal_fresnel_paths_per_pixel=128*(history if accumulated else 1))
+    return rgb,guides,packed
+
+
+@unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
+class B3ADriverTests(unittest.TestCase):
+    def test_preflight_rejects_changed_runtime_or_active_source(self):
+        import hashlib
+        with TemporaryDirectory() as root:
+            root=Path(root);library=root/'native.dll';shader=root/'one.spv';active=root/'active.py';frozen=root/'frozen.py'
+            for path,data in ((library,b'CPU fake DLL identity only'),(shader,b'CPU fake SPV'),(active,b'example=1'),(frozen,b'example=1')):path.write_bytes(data)
+            def entry(path):return dict(path=str(path),sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            source=entry(frozen);source['original_path']=str(active)
+            manifest=root/'manifest.json';manifest.write_text(json.dumps(dict(files=[entry(library),entry(shader)],source_files=[source])))
+            args=SimpleNamespace(manifest=manifest,library=library,shader_directory=root)
+            self.assertTrue(source_product_preflight(args)['files'])
+            active.write_bytes(b'example=2')
+            with self.assertRaises(ValueError):source_product_preflight(args)
+            active.write_bytes(b'example=1');shader.write_bytes(b'altered')
+            with self.assertRaises(ValueError):source_product_preflight(args)
+
+    def test_motion_partial_cannot_pass_and_wrong_time_camera_is_rejected(self):
+        with TemporaryDirectory() as directory:
+            store=CompactStore(directory,reserve_bytes=0);root=Path(directory);p=minimal_protocol()
+            store.json('motion-configuration.json',dict(protocol=p))
+            indices=np.arange(4);masks=store.npz('masks.npz',indices=indices,alias=np.ones((2,2),dtype=bool))
+            mean=np.array(((1.,)*4,(.25,)*4,(.25,)*4,(1.,)*4),dtype=np.float32)
+            roi=store.npz('mean.npz',mean=mean)
+            refs=[]
+            for index in range(8):
+                ref=store.npz(f'ref-{index}.npz',indices=indices,fine=mean[:,:3],coarse=mean[:,:3])
+                ref.update(camera=dict(width=2,height=2,index=index));refs.append(ref)
+            shots=[dict(index=index,variant=variant,seed=seed,actual_subcaptures=8,
+                camera=refs[index]['camera'],frame=dict(key={'revision':index},time_s=index/30.),state_sha256=f'state-{index}',roi=roi)
+                for variant in ('off','on') for seed in p['seeds'] for index in range(8)]
+            data=dict(complete=True,actual_owners=80,actual_subcaptures=5120,cases={'oblique_npot':dict(roi_indices=masks,references=refs,shots=shots)})
+            target=root/'motion-captures.json';target.write_text(json.dumps(data))
+            self.assertFalse(analyze_motion(root)['motion_numeric_thresholds_met'])
+            data['cases']['oblique_npot']['shots'][1]['frame']['key']['revision']=0
+            target.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):analyze_motion(root)
+
+    def test_accepted_capture_preserves_null_and_unknown_cost_is_not_zero(self):
+        frame,camera=state();owner=Mock();history=[0]
+        def capture(*args):
+            history[0]+=1
+            return SimpleNamespace(planes=(SimpleNamespace(data=b'explicit CPU contract mock'),))
+        owner.capture.side_effect=capture
+        owner.diagnostics.side_effect=lambda:{'device':dict(validation_errors=0,validation_warnings=0,resident_dielectric_info=dict(
+            fatal_flags=0,paths=4,ray_queries=5,shadow_queries=6,boundary_events=1,shadow_boundary_events=2,event_limit_terminations=0,
+            shadow_event_limit_terminations=0,normal_fallbacks=0,reflections=1,transmissions=2,tir=0))}
+        owner.read_linear_batch.side_effect=lambda:buffers(frame,camera,history=history[0],accumulated=False)[0]
+        owner.read_linear_mean.side_effect=lambda:buffers(frame,camera,history=history[0],accumulated=True)[0]
+        owner.read_denoising_guides.side_effect=lambda accumulated:buffers(frame,camera,history=history[0],accumulated=accumulated)[1]
+        with TemporaryDirectory() as root:
+            result=capture_batches(owner,frame,camera,2,CompactStore(root,reserve_bytes=0),'cpu-accepted')
+            self.assertEqual(result['actual_subcaptures'],2)
+            self.assertEqual(result['aggregate_optical']['ray_queries'],10)
+            self.assertTrue(np.all(result['mean_guides'][...,12]==.25))
+            self.assertFalse(result['aggregate_main_precision']['complete_coverage'])
+            self.assertIsNone(result['aggregate_main_precision']['counts']['queries'])
+            self.assertEqual(len((Path(root)/'batches.jsonl').read_text().splitlines()),2)
+        unknown=summarize_main_precision([None]);merged=merge_precision([unknown,unknown])
+        self.assertEqual(merged['accepted_draws'],2);self.assertFalse(merged['complete_coverage'])
+        self.assertIsNone(merged['counts']['triangle_tests'])
+
+    def test_microfacet_model_null_cost_is_distinct_from_fatal_and_unknown(self):
+        good=dict(microfacet_abi_version=1,supported=1,enabled=1,valid=1,rough_events=20,null_events=3,numerical_failure=0,status_layout_abi=4)
+        summary=summarize_microfacet([good,None,dict(good,valid=0,numerical_failure=1,rough_events=100)])
+        self.assertEqual(summary['counts'],dict(rough_events=20,null_events=3))
+        self.assertEqual(summary['counted_draws'],1);self.assertFalse(summary['complete_coverage'])
+        self.assertIsNone(summarize_microfacet([None])['counts']['null_events'])
+
+    def test_guide64_null_preserved_and_old_or_invalid_partition_rejected(self):
+        frame,camera=state();rgb,guides,original=buffers(frame,camera)
+        color,packed=paired_b3_readback(rgb,guides,frame,camera,history_batches=1,accumulated=True)
+        np.testing.assert_array_equal(packed,original)
+        self.assertTrue(np.all(packed[...,11]==0))
+        self.assertEqual(guides['format'],'DIELECTRIC_GUIDES64F32_LE')
+        bad=dict(guides,guides_abi_version=1)
+        with self.assertRaises(ValueError):paired_b3_readback(rgb,bad,frame,camera,history_batches=1,accumulated=True)
+        broken=original.copy();broken[...,12]=.5
+        with self.assertRaises(ValueError):paired_b3_readback(rgb,dict(guides,data=broken.tobytes()),frame,camera,history_batches=1,accumulated=True)
+        broken=original.copy();broken[...,13]=.1
+        with self.assertRaises(ValueError):paired_b3_readback(rgb,dict(guides,data=broken.tobytes()),frame,camera,history_batches=1,accumulated=True)
+
+    def test_capture_success_with_warning_records_actual_guard_failure_and_stops(self):
+        frame,camera=state();owner=Mock();owner.capture.return_value=SimpleNamespace(planes=(SimpleNamespace(data=b'CPU mock'),))
+        device=dict(validation_errors=0,validation_warnings=1,resident_dielectric_info={'fatal_flags':0})
+        owner.diagnostics.return_value={'device':device};owner.read_linear_mean.side_effect=RuntimeError('rejected old mean')
+        with TemporaryDirectory() as root:
+            with self.assertRaises(RuntimeError):capture_batches(owner,frame,camera,8,CompactStore(root,reserve_bytes=0),'cpu-warning')
+            failure=json.loads((Path(root)/'failures.jsonl').read_text())
+            self.assertEqual(failure['device']['validation_warnings'],1)
+            self.assertTrue(failure['native_capture_returned']);self.assertEqual(failure['failure_stage'],'status_guard')
+            self.assertFalse(failure['rgb_published']);self.assertFalse(failure['counters_valid'])
+            self.assertEqual(owner.capture.call_count,1);owner.read_linear_batch.assert_not_called()
+            self.assertFalse((Path(root)/'batches.jsonl').exists())
+
+    def test_native_capture_failure_remains_distinct_and_preserves_diagnostics(self):
+        frame,camera=state();owner=Mock();owner.capture.side_effect=RuntimeError('strict optical fatal')
+        owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,resident_dielectric_info={'fatal_flags':9})}
+        owner.read_linear_mean.side_effect=RuntimeError('poison')
+        with TemporaryDirectory() as root:
+            with self.assertRaises(RuntimeError):capture_batches(owner,frame,camera,8,CompactStore(root,reserve_bytes=0),'cpu-fatal')
+            failure=json.loads((Path(root)/'failures.jsonl').read_text())
+            self.assertEqual(failure['device']['resident_dielectric_info']['fatal_flags'],9)
+            self.assertFalse(failure['native_capture_returned']);self.assertEqual(failure['failure_stage'],'native_capture')
+            self.assertFalse(failure['old_mean_readable_after_rejection']);self.assertEqual(owner.capture.call_count,1)
+
+    def test_successful_native_capture_with_stale_guides_is_consumer_rejection(self):
+        frame,camera=state();owner=Mock();owner.capture.return_value=SimpleNamespace(planes=(SimpleNamespace(data=b'CPU contract mock'),))
+        owner.diagnostics.return_value={'device':dict(validation_errors=0,validation_warnings=0,resident_dielectric_info=dict(fatal_flags=0))}
+        rgb,guides,_=buffers(frame,camera,accumulated=False)
+        owner.read_linear_batch.return_value=rgb;owner.read_linear_mean.return_value=rgb
+        owner.read_denoising_guides.return_value=dict(guides,batch_index=7)
+        with TemporaryDirectory() as root:
+            with self.assertRaises(ValueError):capture_batches(owner,frame,camera,8,CompactStore(root,reserve_bytes=0),'cpu-stale-guides')
+            receipt=json.loads((Path(root)/'failures.jsonl').read_text())
+            self.assertEqual(receipt['failure_stage'],'readback_validation');self.assertTrue(receipt['native_capture_returned'])
+            self.assertTrue(receipt['old_mean_readable_after_rejection']);self.assertFalse(receipt['rgb_published'])
+            self.assertFalse((Path(root)/'batches.jsonl').exists());self.assertEqual(owner.capture.call_count,1)
+
+    def test_detail_contrast_alone_cannot_hide_new_error(self):
+        y,x=np.indices((12,16));checker=np.where((x//3+y//3)%2,1.,.2)[...,None]*np.ones(3)
+        perpendicular=np.where(y%2,1.,-1.)[...,None]
+        off=np.repeat((checker+perpendicular*.005)[None,...],8,axis=0)
+        on=np.repeat((checker+perpendicular*.015)[None,...],8,axis=0)
+        report=compare_roi(off,on,checker,np.ones((12,16),dtype=bool),detail=True)
+        self.assertTrue(report['gates']['contrast_retained_ge90percent'])
+        self.assertTrue(report['gates']['on_brightness_bias_le3percent'])
+        self.assertFalse(report['gates']['rgb_error_increase_le2percent'])
+        self.assertFalse(report['gates']['gradient_error_increase_le2percent'])
+
+    def test_perfect_case_and_zero_luminance_are_not_divided_into_false_pass(self):
+        y,x=np.indices((6,8));ref=np.repeat(np.where((x//2+y//2)%2,1.,.25)[...,None],3,axis=-1)
+        eight=np.repeat(ref[None,...],8,axis=0);mask=np.ones((6,8),dtype=bool)
+        perfect=compare_roi(eight,eight,ref,mask,detail=True)
+        self.assertTrue(all(perfect['gates'].values()))
+        no_reduction=compare_roi(eight,eight,ref,mask)
+        self.assertFalse(no_reduction['gates']['alias_rgb_error_reduced_ge20percent'])
+        self.assertFalse(no_reduction['reduction_applicable'])
+        zero=compare_roi(eight*0,eight*0,ref*0,mask)
+        self.assertTrue(zero['gates']['on_brightness_bias_le3percent'])
+        new_error=compare_roi(eight*0,eight*0+1e-6,ref*0,mask)
+        self.assertFalse(new_error['gates']['on_brightness_bias_le3percent'])
+        zero_detail=compare_roi(eight*0,eight*0,ref*0,mask,detail=True)
+        self.assertFalse(zero_detail['gates']['contrast_retained_ge90percent'])
+        self.assertFalse(zero_detail['stages']['detail_applicable'])
+
+
+if __name__=='__main__':unittest.main()

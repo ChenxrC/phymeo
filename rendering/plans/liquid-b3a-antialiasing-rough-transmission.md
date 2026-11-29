@@ -176,3 +176,11 @@ root独立native CPU430项：299执行通过、131条件skip；6个真实组合G
 此前root源码审阅发现camera quality整字覆盖K高位、无资源时aniso getter回报0，均在新候选修正并由无贴图两类实际gate覆盖。candidate0已保留known-issue源/产品；candidate1的runner缺旧helper环境变量在0owner失败也保留，修复test环境后fresh候选绑定实际测试源。最终candidate2的209prebuild源码、25active/frozen变更、163runtime经root逐SHA独立核对，root-full-footprint-unit-audit.json另验7owner关闭；bundle19fe68a1da8af2f420f92630ef34c17a8b27b8c80a2286b8370545a8849994f4，DLL714f3238dbaf307c8b41774f5f2e479816d5b5aa47af66a3690e155c79d6b2b8。
 
 新组合采集前冻结full-footprint-candidate2-pilot-acceptance-v1（163runtime/283source-input），授权原5case GGX/GUIDE64、off/on各seed0×8的80draw快速诊断。保持原physical ROI/参考/曝光/预算/门槛，formal=null；此功能交付不替代原53、完整224owner静态、运动或300帧影片验收。
+
+## 五受控场景组合诊断与环境未达标记录
+
+quality_b3a/generic-full-footprint-pilot1完成原5case、GGX/GUIDE64、off/on各seed0×8，共10owner/80draw。原C16/F8/E32、场景、HDR、face256、ROI、曝光与独立CPU参考不变；formal_quality_pass=null。root-generic-full-footprint-pilot1-audit.json独立核对163runtime/283source-input前后一致、所有Vulkan/闭资源为0，并逐字节核对保存ROI/reference与原CPU数据、从保存HDR重算指标。
+
+alias mean RGB RMSE比on/off：oblique_npot 0.07971762、parallel_glass 0.18498872、tir_reflection 0.00778012、normal_hdr 0.20792650、environment_hdr 0.90893569。前四项为单seed有限诊断改善，不冒称完整正式通过。环境只下降9.1064%，未达到原≤0.8（下降≥20%）门槛；环境亮度偏差+0.0020007%，实际环境过滤12,582,912 calls/16,683,176 taps且fallback0，故不能把功能启用当画质达标。
+
+下一步保持参考和门槛，按全ROI像素积分分解原HDR→公开cube表示误差与当前LOD/过滤误差，再选最小通用修正。旧点态40.5%误差不能冒称像素积分下限，不据此校准参考或缩放结果。保留本候选、源和所有失败/诊断证据；环境修正前不启动正式长采集或发布新B3影片。

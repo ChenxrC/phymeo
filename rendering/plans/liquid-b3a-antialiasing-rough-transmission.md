@@ -104,3 +104,9 @@ a316936eca8c82993c46afdd12d9c54b574d7261另提交binary64 GGX纯shader数学与N
 e9b292c213f77bfa505aebb60c5ddabd4405467a的环境普通mip CPU资源另4项root验证通过，保public mip0逐bit与GGX材质mip分离；native采样器/环境足迹仍待实施。61750f99315c09542bdd57d2ffd4047670a22d90、8bcaa02be3540a5dcdbfa95bf85dd89faf3e9f49交付已审计CPU引擎与显式只读motion参考消费者，root最后13项driver测试通过；真实raw无mean-only nominal字段时按C/F及guide nominal严格核验。
 
 cpu-reference-v1-cpp的5case/9ROI约33.9秒完成，cpu-motion-reference-v1-cpp的40个匹配时刻/72ROI约276.1秒完成，全部64²/128²有限收敛≤0.5%，最差normal HDR约0.34688%。纯CPU，无新增GPU参考采样；环境平移不改变无限环境方向，不宣称真实环境运动或Q07证明。主源HDR积分不变，输入cube点重采样误差另在environment-input-cpu-v1报告，不校准掉。
+
+## 严格法向入射的采样坐标身份
+
+11f1cba9bd49097cf896eac9ce35d124c202b159仅在原始输入严格反向共线时规范化local wo=(0,0,1)，CPU精确dyadic predicate与shader original-F32/binary64 precise cross一致，不使用角度epsilon；near-but-not-collinear保持。sample/eval/同uniform差分参考共用规则，root独立45项CPU通过，独立wrapper编译通过。
+
+动因来自ggx-candidate2-world-ns的首world设备probe：363条实际返回ray的独立CPU f/PDF重评全部匹配；121条same-uniform方向差全部属于严格反向共线时Duff投影残余约1e-16触发VNDF pole方位，不是该例actual-ray PDF失配。原首失败未留4个raw文件，receipt如实记录gap；新world-conformance-raw-replay的4raw SHA与首记录逐项相同、SPV相同，标hash-identical recovery，不冒充原文件。外部instrumented输入/内部wo echo仅作佐证并单列其SPV身份。旧产品/来源/收据不覆盖，新canonical候选重新按原阈值验证。

@@ -106,6 +106,24 @@ class B3AReferenceTests(unittest.TestCase):
             self.assertLessEqual(work['max_omitted_absolute_rgb_bound'],1e-12)
             self.assertLess(work['minimum_evaluated_slab_terms'],16)
 
+    def test_off_axis_uploaded_f32_interface_shift_has_analytic_anchor(self):
+        with TemporaryDirectory() as root:
+            _,_,camera,_,_,extra=fixture('parallel_glass',root,minimal_protocol())
+            self.assertEqual(extra['glass_back_z_m'],float(np.float32(-1.4)))
+            x=np.array([180.25]);y=np.array([72.]);d=ray_directions(camera,x,y)[0]
+            slope=d[0]/-d[2];inside_slope=(d[0]/1.5)/math.sqrt(1-(d[0]/1.5)**2)
+            F=float(fresnel(-d[2],1.,1.5));delta=float(np.float32(-1.4))+1.4
+            expected=delta*(1-F)**2*(slope/(1-F*F)-inside_slope*(1+F*F)/(1-F*F)**2)
+            def board_x(origin,direction,panels,**kwargs):
+                hit=origin+(origin[...,2]+3.)[...,None]/(-direction[...,2,None])*direction
+                return np.repeat(hit[...,:1],3,axis=-1)
+            prepared=dict(panels=analytic_panels(extra),force_all_slab_terms=True)
+            with patch('_dielectric_b3a_reference._panel_radiance',side_effect=board_x):
+                actual=point_radiance('parallel_glass',camera,extra,x,y,prepared)
+                nominal=point_radiance('parallel_glass',camera,dict(extra,glass_back_z_m=-1.4),x,y,prepared)
+            self.assertGreater(abs(expected),1e-10)
+            np.testing.assert_allclose(actual-nominal,expected,rtol=0,atol=2e-16)
+
     def test_pixel_integrator_has_exact_polynomial_anchor(self):
         with TemporaryDirectory() as root:
             _,_,camera,_,_,extra=fixture('oblique_npot',root,minimal_protocol())

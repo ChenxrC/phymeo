@@ -118,6 +118,9 @@ def fixture(case,root,protocol,*,motion_index=0):
             boundary=box(root,'glass-boundary',(-20.,-20.,p['glass_front_z_m']),
                          (20.,20.,p['glass_back_z_m'])) if backward else box(root,'glass-boundary',(-20.,-20.,p['glass_back_z_m']),(20.,20.,p['glass_front_z_m']))
             meshes.append(boundary);materials.append(DielectricMaterial('glass',(1.,)*3,0.,0.,ior=p['ior']));instances.append(Instance(7,boundary.id,'glass','boundary'))
+            uploaded=load_mesh(boundary)
+            extra.update(glass_front_z_m=min(vertex[2] for vertex in uploaded.positions) if backward else max(vertex[2] for vertex in uploaded.positions),
+                         glass_back_z_m=max(vertex[2] for vertex in uploaded.positions) if backward else min(vertex[2] for vertex in uploaded.positions))
             if backward:
                 a=math.radians(p['camera_yaw_degrees'])/2;pose=Pose(orientation_xyzw=(0.,math.sin(a),0.,math.cos(a)))
         if case=='rough_quartet':

@@ -130,9 +130,10 @@ def point_radiance(case,camera,extra,pixel_x,pixel_y,prepared=None):
         reflected=d*np.array((1.,1.,-1.))
         return _panel_radiance(entry,reflected,panels,shadow=1-float(fresnel(1.,1.5,1.)))
     if case=='parallel_glass':
-        front=o+((-1.-o[2])/d[...,2])[...,None]*d
+        front_z=extra['glass_front_z_m'];back_z=extra['glass_back_z_m']
+        front=o+((front_z-o[2])/d[...,2])[...,None]*d
         inside=np.stack((d[...,0]/1.5,d[...,1]/1.5,-np.sqrt(1-(d[...,0]**2+d[...,1]**2)/1.5**2)),axis=-1)
-        step=inside*(.4/-inside[...,2])[...,None]
+        step=inside*((front_z-back_z)/-inside[...,2])[...,None]
         F=fresnel(-d[...,2],1.,1.5);result=np.zeros_like(d)
         shadow=(1-float(fresnel(1.,1.,1.5)))**2
         # Opaque N=L, roughness1: diffuse<=1 and spec<=1/(4*cosV)
@@ -149,7 +150,7 @@ def point_radiance(case,camera,extra,pixel_x,pixel_y,prepared=None):
                     work['omitted_point_path_terms']=work.get('omitted_point_path_terms',0)+int(np.prod(d.shape[:-1]))*(16-k)
                     work['minimum_evaluated_slab_terms']=min(work.get('minimum_evaluated_slab_terms',16),k)
                 break
-            back=front+(2*k+1)*step;back[...,2]=-1.4
+            back=front+(2*k+1)*step;back[...,2]=back_z
             result+=((1-F)**2*F**(2*k))[...,None]*_panel_radiance(back,d,panels,shadow=shadow)
         return result
     raise ValueError('no independent full RGB integrator for '+case)

@@ -24,6 +24,57 @@ void dielectricSetShadow(uint stack[8],uint depth) {
     dielectricShadowDepth=depth;
     for(uint i=0u;i<depth;++i)dielectricShadowStack[i]=stack[i];
 }
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+float fpFieldMajor(uint slot,mat2 gradient,bool normals){
+    uint count=fpWord(0u,normals),instances=fpWord(1u,normals),at=4u+instances+2u*slot;
+    vec2 size=vec2(fpWord(at,normals),fpWord(at+1u,normals));
+    vec2 x=gradient[0]*size,y=gradient[1]*size;
+    float scale=max(max(abs(x.x),abs(x.y)),max(abs(y.x),abs(y.y)));
+    if(isnan(scale)||isinf(scale)){dielectricFail(8u);return 0.0;}
+    if(scale==0.0)return 0.0;
+    x/=scale;y/=scale;float a=dot(x,x),b=dot(x,y),c=dot(y,y);
+    return scale*sqrt(max(0.0,.5*(a+c+length(vec2(a-c,2.0*b)))));
+}
+void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 V){
+    fpFieldCount=0u;
+    Instance instance=scene.instances[hit.slot];uvec3 vi=fpVertices(hit);
+    vec3 w=vec3(1.0-hit.bary.x-hit.bary.y,hit.bary.x,hit.bary.y);
+    uint colorSlot=textureData.words[4u+hit.slot];
+    vec2 cuv=vec2(0.0);mat2 cg=mat2(0.0);bool unresolved=false;uint count=16u;
+    if(colorSlot!=0xffffffffu){
+        cuv=w.x*fpUV(vi.x,false)+w.y*fpUV(vi.y,false)+w.z*fpUV(vi.z,false);cg=fpUVFootprint(hit,false);
+        uint descriptor=4u+textureData.words[1]+2u*textureData.words[0]+2u*colorSlot;
+        unresolved=(textureData.words[descriptor+1u]&65536u)!=0u&&fpFieldMajor(colorSlot,cg,false)>1.0;
+        count=textureData.words[textureData.words[3]-1u];
+    }
+    uint normalSlot=0xffffffffu;vec2 nuv=vec2(0.0),t0=vec2(0.0),t1=vec2(0.0),t2=vec2(0.0);mat2 ng=mat2(0.0);
+#ifdef PR_RESIDENT_NORMAL_MAPS
+    normalSlot=normalData.words[4u+hit.slot];
+    if(normalSlot!=0xffffffffu){
+        t0=fpUV(vi.x,true);t1=fpUV(vi.y,true);t2=fpUV(vi.z,true);
+        nuv=w.x*t0+w.y*t1+w.z*t2;ng=fpUVFootprint(hit,true);
+        unresolved=unresolved||fpFieldMajor(normalSlot,ng,true)>1.0;
+        count=normalData.words[normalData.words[3]-1u];
+    }
+#endif
+    if(!fpSurfaceValid){dielectricFail(8u);return;} // no silent L0 on unknown footprint
+    if(!unresolved)return;
+    if(count!=4u&&count!=16u&&count!=64u){dielectricFail(8u);return;}
+    fpFieldCount=count;
+    mat3 world=mat3(motion.transforms[hit.slot].world);vec3 p0=geometry.vertices[vi.x].position.xyz;
+    vec3 e1=world*(geometry.vertices[vi.y].position.xyz-p0),e2=world*(geometry.vertices[vi.z].position.xyz-p0);
+    vec3 meanColor=vec3(0.0),meanNormal=vec3(0.0);
+    [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=count)break;vec3 node=fpFieldNode(k,count);
+        vec2 cell=node.xy-fpCameraJitter;vec3 color=instance.colorRoughness.rgb,N=Ng;float roughness=instance.colorRoughness.w;
+        if(colorSlot!=0xffffffffu){vec4 texel=fpLevel(colorSlot,0u,cuv+cg*cell,false);color*=texel.rgb;roughness*=texel.a;}
+#ifdef PR_RESIDENT_NORMAL_MAPS
+        if(normalSlot!=0xffffffffu)N=reflectionHitNormal(Ng,normalSlot,nuv+ng*cell,e1,e2,t1-t0,t2-t0);
+#endif
+        if(dot(Ng,V)<0.0)N=-N;
+        fpFieldNormals[k]=vec4(N,roughness);fpFieldColors[k]=vec4(color,node.z);
+    }
+}
+#endif
 vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth) {
     Instance instance=scene.instances[hit.slot];Mesh mesh=assets.meshes[instance.binding.x];
     uint first=mesh.range.z+3u*hit.primitive;
@@ -47,7 +98,11 @@ vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth
 #endif
         albedo*=texel.rgb;
 #ifdef PR_RESIDENT_FOOTPRINT
+        #ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        roughness*=fpLevel(colorSlot,0u,uv,false).a;
+#else
         roughness*=pow(max(texel.a,0.0),.25);
+#endif
 #else
         if(PR_SURFACE_MAPS_ABI==1u)roughness*=texel.a;
 #endif
@@ -68,14 +123,30 @@ vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth
             mat3(motion.transforms[hit.slot].world)*(geometry.vertices[vi.z].position.xyz-p0),t1-t0,t2-t0);
     }
 #endif
-#ifdef PR_RESIDENT_FOOTPRINT
+#if defined(PR_RESIDENT_FOOTPRINT) && !defined(PR_RESIDENT_FOOTPRINT_FIELD)
     // Unresolved tangent-normal variance augments the alpha-squared parameter
     // moment once. This distribution approximation is not an exact GGX moment.
     roughness=pow(clamp(pow(roughness,4.0)+fpNormalVariance,0.0,1.0),.25);
 #endif
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    fpBuildField(hit,Ng,V);
+#endif
     if(dot(Ng,V)<0.0){Ng=-Ng;N=-N;}
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    if(fpFieldCount>1u){vec3 meanColor=vec3(0.0),meanNormal=vec3(0.0);
+        [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=fpFieldCount)break;meanColor+=fpFieldColors[k].rgb*fpFieldColors[k].w;meanNormal+=fpFieldNormals[k].xyz*fpFieldColors[k].w;}
+        dielectricGuidesSurfaceField(meanColor,meanNormal);
+    }else
+#endif
     dielectricGuidesSurface(albedo,N);
-    if(dot(N,V)<=0.0)return vec3(0.0);
+    if(dot(N,V)<=0.0
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        &&fpFieldCount<=1u
+#endif
+    )return vec3(0.0);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    if(fpFieldCount>1u&&dot(N,V)<=0.0)N=Ng; // valid common proposal, not a radiance normal replacement
+#endif
     dielectricSetShadow(stack,depth);
     vec3 color=reflectionDirect(hit.P,N,face,V,albedo,instance.material.x,roughness);
     if(studio.environment.w!=0.0||residentEnvironmentEnabled())
@@ -307,6 +378,9 @@ vec3 residentDielectricCameraRadiance() {
         offset=clamp(offset,vec2(-.49999997),vec2(.49999997));
         vec2 sensor=(gl_FragCoord.xy+offset-u.intrinsics.zw)/u.intrinsics.xy;
         vec3 D=transpose(mat3(u.view))*normalize(vec3(sensor.x,-sensor.y,-1.0));
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        fpCameraJitter=vec2(x,y)-.5;
+#endif
         vec3 radiance=dielectricCameraRay(D,i);
         mean+=(radiance-mean)/float(i+1u);
     }

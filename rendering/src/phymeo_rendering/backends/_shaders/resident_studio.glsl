@@ -99,6 +99,34 @@ vec3 studioVisibleNormal(vec3 eye, float alpha, int i) {
     return normalize(vec3(alpha*h.xy, max(0.0,h.z)));
 }
 
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+vec3 fpFieldEnvironment(vec3 V,float metal){
+    vec3 result=vec3(0.0);
+    [[dont_unroll]] for(uint k=0u;k<64u;++k){if(k>=fpFieldCount)break;
+        vec3 N=fpFieldNormals[k].xyz,albedo=fpFieldColors[k].rgb;float roughness=fpFieldNormals[k].w;
+        if(dot(N,V)<=0.0)continue;
+        vec3 f0=mix(vec3(.04),albedo,metal),diffuse=(1.0-metal)*albedo;
+        float alpha=max(roughness*roughness,.045*.045),a2=alpha*alpha;
+        vec3 diffuseEnv=studio.environment.rgb,specularEnv=studio.environment.rgb;
+        if(residentEnvironmentEnabled()){
+            diffuseEnv=residentEnvironmentDiffuse(N);
+            specularEnv=residentEnvironmentSpecular(reflect(-V,N),roughness);
+        }
+        vec3 value=diffuseEnv*diffuse*(1.0-f0);
+        vec3 axis=abs(N.z)<.9?vec3(0,0,1):vec3(0,1,0),T=normalize(cross(axis,N));
+        mat3 frame=mat3(T,cross(N,T),N);vec3 eye=transpose(frame)*V;
+        [[dont_unroll]] for(int i=0;i<studioBrdfSamples;++i){
+            vec3 H=frame*studioVisibleNormal(eye,alpha,i),L=reflect(-V,H);float nl=dot(N,L);
+            if(nl<=0.0)continue;
+            vec3 F=f0+(1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
+            value+=F*(studioG1(nl,a2)/float(studioBrdfSamples))*specularEnv;
+        }
+        result+=fpFieldColors[k].w*value;
+    }
+    return result;
+}
+#endif
+
 vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
                             float metal, float roughness
 #ifdef PR_RESIDENT_REFLECTION
@@ -137,6 +165,9 @@ vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
     if(overrideDiffuse) diffuseEnvironment=diffuseIncoming;
 #endif
     vec3 result = diffuseEnvironment*diffuse*(1.0-f0);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    if(fpFieldCount>1u)result=fpFieldEnvironment(V,metal);
+#endif
     vec3 biasP = P + Ng*u.options.y;
     vec3 axis = abs(N.z) < 0.9 ? vec3(0,0,1) : vec3(0,1,0);
     vec3 T = normalize(cross(axis,N));
@@ -169,13 +200,24 @@ vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
             float d2 = dot(delta,delta), dist = sqrt(d2);
             vec3 L = delta/dist;
             float nl = dot(N,L), emit = -dot(emitterNormal,L);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+            if(emit<=0.0||(fpFieldCount<=1u&&nl<=0.0)||occluded(biasP,L,dist))continue;
+#else
             if (nl<=0.0 || emit<=0.0 || occluded(biasP,L,dist)) continue;
+#endif
             float pdfArea = d2/(area*emit);
             vec3 H = normalize(V+L);
             vec3 F = f0+(1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
             float pdfGGX = studioD(clamp(dot(N,H),0.0,1.0),a2)*gv/(4.0*nv);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+            if(fpFieldCount>1u&&nl<=0.0)pdfGGX=0.0;
+#endif
             float w = studioMIS(float(studioAreaSamples)*pdfArea,float(studioBrdfSamples)*pdfGGX);
             vec3 brdfCos = (1.0-F)*diffuse*(nl/PI) + F*(w*pdfGGX*studioG1(nl,a2));
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+            if(fpFieldCount>1u){vec3 fieldDiffuse,fieldSpecular;fpFieldResponse(V,L,metal,fieldDiffuse,fieldSpecular);
+                brdfCos=fieldDiffuse+w*fieldSpecular;}
+#endif
 #ifdef PR_RESIDENT_DIELECTRIC
             result += panel.radiance.rgb*brdfCos*residentDielectricShadow(biasP,L,dist)/(float(studioAreaSamples)*pdfArea);
 #else
@@ -190,8 +232,15 @@ vec3 PR_STUDIO_FUNCTION(vec3 P, vec3 N, vec3 Ng, vec3 V, vec3 albedo,
         if (nl<=0.0) continue;
         vec3 F = f0+(1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
         vec3 response = F*(studioG1(nl,a2)/float(studioBrdfSamples));
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        if(fpFieldCount<=1u)
+#endif
         result += response*specularEnvironment;
         float pdfGGX = studioD(clamp(dot(N,H),0.0,1.0),a2)*gv/(4.0*nv);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        if(fpFieldCount>1u){vec3 fieldDiffuse,fieldSpecular;fpFieldResponse(V,L,metal,fieldDiffuse,fieldSpecular);
+            response=pdfGGX>0.0?fieldSpecular/(float(studioBrdfSamples)*pdfGGX):vec3(0.0);}
+#endif
         for (int j=0; j<2; ++j) {
             StudioPanel panel = studio.panels[j];
             if (all(lessThanEqual(panel.radiance.rgb,vec3(0.0)))) continue;

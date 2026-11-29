@@ -7,9 +7,12 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
     const uint32_t* slots,uint32_t instance_count) {
     require(c.resident&&c.resident_state&&!c.poisoned,"filtered maps require live resident geometry");
     require(c.filtering_info.supported,"resident shader lacks footprint-filtering ABI1");
-    require(config.abi_version==1&&config.kind<=1&&config.reserved==0,"filtered map ABI/config unsupported");
+    require(config.abi_version==c.filtering_info.filtering_abi_version&&config.kind<=1&&
+        (config.abi_version==1?config.reserved==0:(config.reserved==4||config.reserved==16||config.reserved==64)),
+        "filtered map ABI/config unsupported");
     require(config.max_anisotropy==1||config.max_anisotropy==2||config.max_anisotropy==4||
             config.max_anisotropy==8||config.max_anisotropy==16,"filtered anisotropy must be 1/2/4/8/16");
+    require(config.abi_version!=2||c.filtering_field_samples==0||c.filtering_field_samples==config.reserved,"color/normal field quadrature budgets must match");
     auto& state=*c.resident_state;
     const bool normals=config.kind==1;
     require(!normals||c.normal_info.shader_compatible,"filtered normals need normal-map shader ABI");
@@ -37,7 +40,8 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
             if(w==1&&h==1)break;
             w=std::max(1u,w/2);h=std::max(1u,h/2);
         }
-        require(t.mip_count==count,"filtered source mip count mismatch");
+        require((config.abi_version==2?(t.mip_count&65535u):t.mip_count)==count&&
+                (config.abi_version==1||(t.mip_count>>16)<=1u),"filtered source mip count mismatch");
         width=std::max(width,layer_width);height=std::max(height,std::max(t.height+2,y));
     }
     require(cursor==config.mip_count&&width==config.array_width&&height==config.array_height,
@@ -55,7 +59,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
     // Validate periodic guards as data, not only rectangle allocation. A bad
     // client upload cannot silently turn repeat into cross-level bleed.
     for(uint32_t layer=0;layer<config.texture_count;++layer){const auto& t=textures[layer];
-        for(uint32_t level=0;level<t.mip_count;++level){const auto& m=mips[t.first_mip+level];
+        for(uint32_t level=0;level<(t.mip_count&65535u);++level){const auto& m=mips[t.first_mip+level];
             for(uint32_t y=0;y<m.height+2;++y)for(uint32_t x=0;x<m.width+2;++x){
                 if(x!=0&&x!=m.width+1&&y!=0&&y!=m.height+1)continue;
                 const size_t dst=((size_t(layer)*height+m.y+y-1)*width+m.x+x-1)*4;
@@ -85,7 +89,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
         words[d]=t.width;words[d+1]=t.height;words[p]=t.first_mip;words[p+1]=t.mip_count;
     }
     for(uint32_t i=0;i<config.mip_count;++i)std::memcpy(words.data()+rect_base+4*i,&mips[i],16);
-    words[uv_offset-2]=config.max_anisotropy;words[uv_offset-1]=config.mip_count;
+    words[uv_offset-2]=config.max_anisotropy;words[uv_offset-1]=config.abi_version==2?config.reserved:config.mip_count;
     for(uint32_t i=0;i<uv_count;++i)std::memcpy(words.data()+uv_offset+2*i,&uv[i],8);
     std::vector<uint8_t> pixels(bytes);std::memcpy(pixels.data(),rgba,bytes);
     const auto errors=c.errors.load();
@@ -94,6 +98,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
         require(c.errors.load()==errors,"Vulkan validation failed during filtered map upload");
         if(normals)state.normal_maps=std::move(uploaded);else state.textures=std::move(uploaded);
     }catch(...){c.poisoned=true;throw;}
+    if(config.abi_version==2)c.filtering_field_samples=config.reserved;
     auto& out=c.filtering_info;out.enabled=1;out.max_anisotropy=config.max_anisotropy;out.mip_records+=config.mip_count;
     out.metadata_bytes+=words.size()*4;++out.upload_calls;
     if(normals){out.normal_loaded=1;out.normal_bytes=bytes;}else{out.color_loaded=1;out.color_bytes=bytes;}

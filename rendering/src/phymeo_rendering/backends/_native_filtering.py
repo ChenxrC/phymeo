@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import hashlib
 
 from ..texture_data import TextureData
-from ..texture_filtering import color_mips, normal_mips, mip_atlas
+from ..texture_filtering import color_mips, normal_mips, field_color_mips, field_normal_mips, mip_atlas
 from . import BackendUnavailableError, UnsupportedRequestError
 from ._native_texture import ResidentUV
 
@@ -50,11 +50,13 @@ def validate_filtering(mode, anisotropy):
         raise UnsupportedRequestError('texture_max_anisotropy must be 1/2/4/8/16')
 
 
-def filtered_upload(source, *, normals=False, max_anisotropy=8):
+def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=None):
     """Convert validated legacy cold-source texels; returned upload owns all data."""
     validate_filtering('footprint', max_anisotropy)
     if source is None:
         return None
+    if field_samples is not None and (type(field_samples) is not int or field_samples not in (4,16,64)):
+        raise UnsupportedRequestError('texture_field_samples must be 4/16/64')
     chains = []
     for record in source.records:
         start, size = record.first_byte, record.width * record.height * 4
@@ -62,13 +64,13 @@ def filtered_upload(source, *, normals=False, max_anisotropy=8):
         rgb = bytes(v for p in range(record.width * record.height) for v in raw[4 * p:4 * p + 3])
         image = TextureData(record.width, record.height, rgb, hashlib.sha256(rgb).hexdigest())
         if normals:
-            chains.append(normal_mips(image))
+            chains.append((field_normal_mips if field_samples is not None else normal_mips)(image))
         else:
             rough = None
             if record.reserved:
                 rr = bytes(v for p in range(record.width * record.height) for v in (raw[4 * p + 3],) * 3)
                 rough = TextureData(record.width, record.height, rr, hashlib.sha256(rr).hexdigest())
-            chains.append(color_mips(image, rough, channel='g'))
+            chains.append((field_color_mips if field_samples is not None else color_mips)(image, rough, channel='g'))
     try:
         atlas = mip_atlas(chains)
     except ValueError as e:
@@ -79,20 +81,22 @@ def filtered_upload(source, *, normals=False, max_anisotropy=8):
     cursor = 0
     for i, (chain, rects) in enumerate(zip(chains, atlas.rectangles, strict=True)):
         first = chain.levels[0]
-        records[i] = FilteredTexture(first.width, first.height, cursor, len(chain.levels))
+        records[i] = FilteredTexture(first.width, first.height, cursor, len(chain.levels)|
+            (65536 if field_samples is not None and not normals and source.records[i].reserved else 0))
         for rect in rects:
             mips[cursor] = FilteredMip(*rect)
             cursor += 1
     # from_buffer_copy owns aligned float storage and preserves FP32 bytes.
     rgba = (ct.c_float * (len(atlas.rgba32f) // 4)).from_buffer_copy(atlas.rgba32f)
-    config = FilteredConfig(1, int(normals), atlas.width, atlas.height, atlas.layers, count, max_anisotropy, 0)
-    diagnostics = dict(source.diagnostics, filtering_abi_version=1, semantic=atlas.semantic,
+    config = FilteredConfig(2 if field_samples is not None else 1, int(normals), atlas.width, atlas.height, atlas.layers, count, max_anisotropy, field_samples or 0)
+    diagnostics = dict(source.diagnostics, filtering_abi_version=config.abi_version, semantic=atlas.semantic,
+        field_samples=field_samples, field_integration='cell-centred joint BRDF quadrature; shared geometric visibility' if field_samples is not None else None,
         logical_mip_levels=[len(c.levels) for c in chains], mip_rectangles=atlas.rectangles,
         array_width=atlas.width, array_height=atlas.height, array_layers=atlas.layers,
         atlas_bytes=len(atlas.rgba32f), atlas_sha256=hashlib.sha256(atlas.rgba32f).hexdigest(),
         image_encoding='RGBA32F linear semantic data; no hardware sRGB transfer',
         sampler='explicit logical trilinear mip rectangles with independent periodic guards',
-        roughness='A = mean linear roughness-map factor^4; alpha-squared parameter moment, not a GGX second moment',
+        roughness=('L0 A=raw linear r; coarse A=integral of bilinear r^4; complete joint BRDF quadrature uses L0' if field_samples is not None else 'A = mean linear roughness-map factor^4; alpha-squared parameter moment, not a GGX second moment'),
         max_anisotropy=max_anisotropy)
     return FilteredUpload(config, records, mips, rgba, source.uv, source.slots, diagnostics)
 
@@ -120,9 +124,17 @@ def query_filtering(device):
     value = FilteringInfo()
     if getter(device._handle, ct.byref(value)):
         raise RuntimeError(device._error())
-    if value.filtering_abi_version != 1:
+    if value.filtering_abi_version not in (1,2):
         raise RuntimeError('unsupported filtering info ABI')
-    return {n: int(getattr(value, n)) for n, _ in FilteringInfo._fields_}
+    result={n: int(getattr(value, n)) for n, _ in FilteringInfo._fields_}
+    if value.filtering_abi_version==2:
+        query=getattr(device._lib,'pr_resident_filtering_field_samples',None)
+        if query is None:raise RuntimeError('field-filtering actual budget query unavailable')
+        query.argtypes=[ct.c_void_p];query.restype=ct.c_uint32
+        result.update(field_samples=int(query(device._handle)),field_semantics='L0 raw bilinear N/r; unresolved joint BRDF quadrature at original stratum centre',
+            field_visibility='same geometric hit/view/light visibility reused; no K-fold ray-query fanout',
+            guide_normals='reconstruction-weighted mean unit normals at joint-field nodes; never throughput weighted or renormalized')
+    return result
 
 
 def set_filtered_maps(device, upload):
@@ -134,7 +146,7 @@ def set_filtered_maps(device, upload):
     if setter is None:
         raise BackendUnavailableError('native filtered-map ABI1 export unavailable')
     info = query_filtering(device)
-    if not info or not info['supported']:
+    if not info or not info['supported'] or info['filtering_abi_version']!=upload.config.abi_version:
         raise BackendUnavailableError('native shader lacks footprint-filtering ABI1')
     if setter(device._handle, ct.byref(upload.config), upload.records, upload.mips,
               upload.rgba, ct.sizeof(upload.rgba), upload.uv, len(upload.uv), upload.slots, len(upload.slots)):

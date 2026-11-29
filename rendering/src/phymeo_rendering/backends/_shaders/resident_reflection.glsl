@@ -12,6 +12,12 @@ vec3 reflectionDirect(vec3 P,vec3 N,vec3 Ng,vec3 V,vec3 albedo,float metallic,fl
     for(uint i=0u;i<u.counts.x;++i) {
         vec3 L=normalize(-u.lightDirections[i].xyz);
         float nl=max(dot(N,L),0.0);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        if(fpFieldCount>1u){vec3 diffuseCos,specularCos;fpFieldResponse(V,L,metallic,diffuseCos,specularCos);
+            vec3 response=diffuseCos+specularCos;if(all(lessThanEqual(response,vec3(0.0))))continue;
+            if(occluded(P+Ng*u.options.y,L,3.402823466e38))continue;
+            color+=response*u.lightColors[i].rgb*residentDielectricShadow(P+Ng*u.options.y,L,3.402823466e38);continue;}
+#endif
         if(nl<=0.0 || occluded(P+Ng*u.options.y,L,3.402823466e38)) continue;
         vec3 H=normalize(V+L);
         float nh=max(dot(N,H),0.0),vh=max(dot(V,H),0.0);

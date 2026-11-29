@@ -1,6 +1,9 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
-#ifdef PR_RESIDENT_GGX
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=7u;
+#define PR_EXPECTED_DIELECTRIC_ABI 7u
+#elif defined(PR_RESIDENT_GGX)
 layout(constant_id=77) const uint PR_DIELECTRIC_ABI=6u;
 #define PR_EXPECTED_DIELECTRIC_ABI 6u
 #elif defined(PR_RESIDENT_FOOTPRINT)

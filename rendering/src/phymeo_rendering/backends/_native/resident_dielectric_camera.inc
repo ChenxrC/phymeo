@@ -19,7 +19,7 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         require(named_shader_marker(fragment,fragment_bytes,88,"PR_DIELECTRIC_MAIN_PRECISION_ABI")==c.dielectric_main_precision_compatible,"main/fullscreen main precision ABI mismatch");
         require(named_shader_marker(fragment,fragment_bytes,77,"PR_DIELECTRIC_ABI",4,c.dielectric_shader_abi),"main/fullscreen dielectric status layout ABI mismatch");
         require(!c.microfacet_info.supported||named_shader_marker(fragment,fragment_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2),"fullscreen shader lacks sampling ABI2");
-        require(!c.filtering_info.supported||named_shader_marker(fragment,fragment_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI"),"fullscreen shader lacks footprint ABI1");
+        require(!c.filtering_info.supported||named_shader_marker(fragment,fragment_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,c.filtering_info.filtering_abi_version),"fullscreen shader lacks footprint ABI1");
         auto vs=spirv_interface(vertex,vertex_bytes,0),fs=spirv_interface(fragment,fragment_bytes,4);
         require(vs.valid&&vs.main&&vs.bindings==0&&vs.locations==0,"camera fullscreen vertex ABI unavailable");
         require(fs.valid&&fs.main&&fs.locations==0xfull&&

@@ -1,5 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+#extension GL_EXT_control_flow_attributes : require
+#endif
 #ifdef PR_RESIDENT_DIELECTRIC
 #extension GL_ARB_gpu_shader_fp64 : require
 #endif
@@ -195,7 +198,13 @@ void main() {
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
 #ifdef PR_RESIDENT_FOOTPRINT
-    if(PR_TEXTURE_FOOTPRINT_ABI!=1u)dielectricFail(8u);
+    if(PR_TEXTURE_FOOTPRINT_ABI!=
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+       2u
+#else
+       1u
+#endif
+    )dielectricFail(8u);
 #endif
     if(PR_DIELECTRIC_CANDIDATE_ABI!=1u){dielectricFail(8u);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);

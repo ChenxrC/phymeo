@@ -69,6 +69,20 @@ void dielectricGuidesSurface(vec3 actualAlbedo,vec3 actualWorldShadingNormal) {
     dielectricGuideCurrent.normal_distance+=dielectricGuidePathWeight*vec4(N,dielectricGuidePathDistance);
     dielectricGuidePathOpen=false;
 }
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+void dielectricGuidesSurfaceField(vec3 meanAlbedo,vec3 meanWorldUnitNormal){
+    if(!dielectricGuideActive)return;
+    if(!dielectricGuidePathOpen||any(isnan(meanAlbedo))||any(isinf(meanAlbedo))||
+        any(lessThan(meanAlbedo,vec3(0.0)))||any(greaterThan(meanAlbedo,vec3(1.0)))||
+        any(isnan(meanWorldUnitNormal))||any(isinf(meanWorldUnitNormal))||
+        dot(meanWorldUnitNormal,meanWorldUnitNormal)>1.00001){dielectricFail(8u);return;}
+    // Weighted mean of actual unit normals at inner reconstruction nodes.
+    // Do NOT normalize this mean again; zero is a valid cancelling mean.
+    dielectricGuideCurrent.albedo_coverage+=dielectricGuidePathWeight*vec4(meanAlbedo,1.0);
+    dielectricGuideCurrent.normal_distance+=dielectricGuidePathWeight*vec4(meanWorldUnitNormal,dielectricGuidePathDistance);
+    dielectricGuidePathOpen=false;
+}
+#endif
 // 0 environment, 1 analytic emitter, 2 event truncation, 3 zero-throughput absorption.
 void dielectricGuidesOutcome(uint outcome) {
     if(!dielectricGuideActive)return;

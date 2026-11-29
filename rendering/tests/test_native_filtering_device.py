@@ -118,11 +118,12 @@ class NativeFootprintDevice(unittest.TestCase):
         from phymeo_rendering.backends._native_texture import pack_textures
         scene,frame,camera=self.scene();plain=replace(scene,materials=(Material('paint',(1,1,1),0,1),))
         owner=self.open(plain);device=owner._delegate.device
-        raw=pack_textures(scene,owner._delegate.meshes,device.info());bad=filtered_upload(raw);bad.rgba[0]=.25
+        raw=pack_textures(scene,owner._delegate.meshes,device.info());field=16 if device.info()['resident_filtering_info']['filtering_abi_version']==2 else None
+        bad=filtered_upload(raw,field_samples=field);bad.rgba[0]=.25
         with self.assertRaisesRegex(RuntimeError,'periodic guard'):
             set_filtered_maps(device,bad)
         self.assertEqual(device.info()['resident_filtering_info']['upload_calls'],0)
-        set_filtered_maps(device,filtered_upload(raw))
+        set_filtered_maps(device,filtered_upload(raw,field_samples=field))
         owner.capture(frame,CaptureRequest(camera,RenderPath.RASTER,(Channel.RGB,)))
         self.assertEqual(device.info()['resident_filtering_info']['upload_calls'],1)
 

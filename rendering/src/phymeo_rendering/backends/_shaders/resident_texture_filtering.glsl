@@ -1,6 +1,11 @@
 // Explicit semantic mip-atlas ABI. Hardware mip0 only: logical levels own
 // independent repeat guards and original NPOT sizes. FP32 linear channels.
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=2u;
+#include "resident_field_filtering.glsl"
+#else
 layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=1u;
+#endif
 struct FpRay { vec3 ox,oy,dx,dy; bool valid; };
 FpRay fpRay;
 vec3 fpPx=vec3(0.0),fpPy=vec3(0.0);
@@ -58,7 +63,7 @@ mat2 fpUVFootprint(DielectricIntersection hit,bool normals){
 vec4 fpLevel(uint slot,uint level,vec2 uv,bool normals){
     uint count=fpWord(0u,normals),instances=fpWord(1u,normals);
     uint descriptor=4u+instances+2u*count+2u*slot;
-    uint first=fpWord(descriptor,normals),levels=fpWord(descriptor+1u,normals);
+    uint first=fpWord(descriptor,normals),levels=fpWord(descriptor+1u,normals)&65535u;
     uint address=4u+instances+4u*count+4u*(first+min(level,levels-1u));
     vec2 position=vec2(fpWord(address,normals),fpWord(address+1u,normals));
     vec2 size=vec2(fpWord(address+2u,normals),fpWord(address+3u,normals));
@@ -69,10 +74,16 @@ vec4 fpLevel(uint slot,uint level,vec2 uv,bool normals){
     return textureLod(baseColorTextures,vec3(coordinate,float(slot)),0.0);
 }
 vec4 fpSample(uint slot,vec2 uv,mat2 gradients,bool normals){
-    if(PR_TEXTURE_FOOTPRINT_ABI!=1u){dielectricFail(8u);return vec4(0.0);}
+    if(PR_TEXTURE_FOOTPRINT_ABI!=
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        2u
+#else
+        1u
+#endif
+    ){dielectricFail(8u);return vec4(0.0);}
     uint count=fpWord(0u,normals),instances=fpWord(1u,normals);
     uint dimensions=4u+instances+2u*slot,descriptor=4u+instances+2u*count+2u*slot;
-    uint levels=fpWord(descriptor+1u,normals),limit=fpWord(fpWord(3u,normals)-2u,normals);
+    uint levels=fpWord(descriptor+1u,normals)&65535u,limit=fpWord(fpWord(3u,normals)-2u,normals);
     vec2 size=vec2(fpWord(dimensions,normals),fpWord(dimensions+1u,normals));
     vec2 x=gradients[0]*size,y=gradients[1]*size;
     float scale=max(max(abs(x.x),abs(x.y)),max(abs(y.x),abs(y.y)));
@@ -81,6 +92,10 @@ vec4 fpSample(uint slot,vec2 uv,mat2 gradients,bool normals){
     x/=scale;y/=scale;float a=x.x*x.x+y.x*y.x,b=x.x*x.y+y.x*y.y,c=x.y*x.y+y.y*y.y;
     float trace=a+c,gap=length(vec2(a-c,2.0*b)),lambda=max(0.0,.5*(trace+gap));
     float major=sqrt(lambda)*scale,minor=abs(x.x*y.y-x.y*y.x)*scale/max(sqrt(lambda),1e-30);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    if(major<=1.0)return fpLevel(slot,0u,uv,normals);
+    uv-=gradients*fpCameraJitter; // restore original cell centre, avoid double-box kernel
+#endif
     float footprint=max(1.0,max(minor,major/float(limit))),lod=clamp(log2(footprint),0.0,float(levels-1u));
     uint taps=uint(clamp(ceil(major/footprint),1.0,float(limit)));
     vec2 axis;
@@ -94,8 +109,13 @@ vec4 fpSample(uint slot,vec2 uv,mat2 gradients,bool normals){
     return sum/float(taps);
 }
 vec4 fpSampleNormal(uint slot,vec2 uv,mat2 gradients){
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    // Actual unit bilinear L0 field. Joint BRDF integration owns unresolved variation.
+    fpNormalVariance=0.0;return fpLevel(slot,0u,uv,true);
+#else
     vec4 value=fpSample(slot,uv,gradients,true);float length2=dot(value.xyz,value.xyz);
     fpNormalVariance=max(0.0,value.w-length2)/max(length2,1e-4);return value;
+#endif
 }
 void fpContinue(DielectricIntersection hit,vec3 incoming,vec3 normal,vec3 outgoing,float ni,float nt,bool reflected,bool curvedNormal){
     vec3 nx=vec3(0.0),ny=vec3(0.0);

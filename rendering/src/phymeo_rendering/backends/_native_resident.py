@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -148,6 +148,9 @@ class ResidentDevice(NativeDevice):
         if type(microfacet) is not bool:raise TypeError("microfacet must be bool")
         if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
         self._microfacet_requested=microfacet
+        if type(field_filtering) is not bool:raise TypeError('field_filtering must be bool')
+        if field_filtering and not footprint:raise UnsupportedRequestError('field filtering requires footprint transport')
+        self._field_filtering_requested=field_filtering
         self._footprint_requested=footprint
         self._dielectric_requested=dielectric
         self._dielectric_info_function=None
@@ -229,6 +232,7 @@ class ResidentDevice(NativeDevice):
         if stage=='frag' and getattr(self,'_dielectric_requested',False): prefix+='_dielectric'
         if stage=='frag' and getattr(self,'_microfacet_requested',False): prefix+='_ggx'
         if stage=='frag' and getattr(self,'_footprint_requested',False): prefix+='_footprint'
+        if stage=='frag' and getattr(self,'_field_filtering_requested',False): prefix+='_field'
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
         if stage=='frag' and getattr(self,'_progressive_requested',False):prefix+='_progressive'
@@ -279,6 +283,11 @@ class ResidentDevice(NativeDevice):
             bind_dielectrics(self)
         from ._native_filtering import bind_filtering
         bind_filtering(self)
+        if self._field_filtering_requested:
+            version=getattr(lib,'pr_resident_filtering_field_abi_version',None)
+            if version is None:raise BackendUnavailableError('native field-filtering ABI2 unavailable before device creation')
+            version.argtypes=[];version.restype=ct.c_uint32
+            if version()!=2:raise BackendUnavailableError('native field-filtering ABI2 unsupported before device creation')
         from ._native_microfacet import bind_microfacet
         bind_microfacet(self)
         if self._linear_output_requested:

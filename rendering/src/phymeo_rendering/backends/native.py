@@ -1099,6 +1099,7 @@ class NativeBackend:
         linear_output=False,
         texture_filtering='legacy',
         texture_max_anisotropy=8,
+        texture_field_samples=16,
         dielectric_mode='none',
         dielectric_max_events=16,
         dielectric_samples=16,
@@ -1173,6 +1174,9 @@ class NativeBackend:
             raise UnsupportedRequestError("footprint filtering requires dielectric_mode=smooth in this implementation slice")
         self.texture_filtering=texture_filtering
         self.texture_max_anisotropy=texture_max_anisotropy
+        if type(texture_field_samples) is not int or texture_field_samples not in (4,16,64):
+            raise UnsupportedRequestError('texture_field_samples must be 4/16/64')
+        self.texture_field_samples=texture_field_samples
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
@@ -1327,7 +1331,7 @@ class NativeBackend:
                 textures = pack_textures(scene,meshes,device.info())
                 if textures is not None:
                     if self.texture_filtering=="footprint":
-                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy)
+                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples)
                         set_filtered_maps(device,textures)
                     else:device.set_textures(textures)
                     texture_info = textures.diagnostics
@@ -1348,7 +1352,7 @@ class NativeBackend:
                     studio_info['environment']['replaced_by'] = 'directional environment map'
             normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
             if self.texture_filtering=="footprint" and normals is not None:
-                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy)
+                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples)
                 set_filtered_maps(device,normals);normal_info=normals.diagnostics
             else:normal_info=configure_normal_maps(device,normals) if self.resident else None
             reflection_info=configure_reflection(device,reflection)
@@ -1409,7 +1413,7 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
-            **({'footprint': True} if self.texture_filtering=='footprint' else {}),
+            **({'footprint': True,'field_filtering':True} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

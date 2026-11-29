@@ -535,4 +535,6 @@ PR_API int pr_resident_set_filtered_maps(void* context,const PrResidentFilteredM
     const PrResidentFilteredTexture* textures,const PrResidentFilteredMip* mips,
     const float* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
     const uint32_t* instance_slots,uint32_t instance_count);
+PR_API uint32_t pr_resident_filtering_field_abi_version();
+PR_API uint32_t pr_resident_filtering_field_samples(void* handle);
 PR_API int pr_resident_filtering_info(void* context,PrResidentFilteringInfo* output);

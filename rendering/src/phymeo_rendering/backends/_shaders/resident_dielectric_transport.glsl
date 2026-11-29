@@ -61,6 +61,9 @@ void fpBuildField(DielectricIntersection hit,vec3 Ng,vec3 V){
     if(!unresolved)return;
     if(count!=4u&&count!=16u&&count!=64u){dielectricFail(8u);return;}
     fpFieldCount=count;
+    uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
+    fpFieldKey=fpFieldHash(pixel^dielectric.control.y^(fpFieldCameraIndex*0x632be59bu)^
+        (fpFieldPathIndex*0x9e3779b9u)^(hit.slot*0x85ebca6bu)^dielectricBatchSalt()^0x4f1bbcdcu);
     mat3 world=mat3(motion.transforms[hit.slot].world);vec3 p0=geometry.vertices[vi.x].position.xyz;
     vec3 e1=world*(geometry.vertices[vi.y].position.xyz-p0),e2=world*(geometry.vertices[vi.z].position.xyz-p0);
     vec3 meanColor=vec3(0.0),meanNormal=vec3(0.0);
@@ -178,6 +181,9 @@ vec3 dielectricEnvironment(vec3 D) {
 vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
 #ifdef PR_RESIDENT_FOOTPRINT
     fpRay=fpCamera(D);
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+    fpFieldCameraIndex=cameraIndex;fpFieldPathIndex=0u;
+#endif
 #endif
     uint initialStack[8];uint initialDepth=dielectric.control.x;
     for(uint i=0u;i<initialDepth;++i)initialStack[i]=dielectricInitial(i);
@@ -218,6 +224,9 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
     for(uint sampleIndex=0u;sampleIndex<64u;++sampleIndex) {
         if(sampleIndex>=dielectric.limits.w)break;
         dielectricCount(1u,1u);dielectricGuidesBeginPath(1.0/(float(dielectric.control.w&255u)*float(dielectric.limits.w)));
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        fpFieldPathIndex=sampleIndex;
+#endif
         bool recoveredPath=firstPrecise;
         // Secondary membership failure discards only the uncommitted sample.
         // Its retry starts from the original camera ray/stack and RNG state,

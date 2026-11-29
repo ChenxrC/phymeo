@@ -50,13 +50,15 @@ def validate_filtering(mode, anisotropy):
         raise UnsupportedRequestError('texture_max_anisotropy must be 1/2/4/8/16')
 
 
-def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=None):
+def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=None, field_sampling='gauss'):
     """Convert validated legacy cold-source texels; returned upload owns all data."""
     validate_filtering('footprint', max_anisotropy)
     if source is None:
         return None
     if field_samples is not None and (type(field_samples) is not int or field_samples not in (4,16,64)):
         raise UnsupportedRequestError('texture_field_samples must be 4/16/64')
+    if field_sampling not in ('gauss','stratified') or (field_samples is None and field_sampling!='gauss'):
+        raise UnsupportedRequestError('field sampling requires explicit gauss/stratified field budget')
     chains = []
     for record in source.records:
         start, size = record.first_byte, record.width * record.height * 4
@@ -88,9 +90,9 @@ def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=No
             cursor += 1
     # from_buffer_copy owns aligned float storage and preserves FP32 bytes.
     rgba = (ct.c_float * (len(atlas.rgba32f) // 4)).from_buffer_copy(atlas.rgba32f)
-    config = FilteredConfig(2 if field_samples is not None else 1, int(normals), atlas.width, atlas.height, atlas.layers, count, max_anisotropy, field_samples or 0)
+    config = FilteredConfig((3 if field_sampling=='stratified' else 2) if field_samples is not None else 1, int(normals), atlas.width, atlas.height, atlas.layers, count, max_anisotropy, field_samples or 0)
     diagnostics = dict(source.diagnostics, filtering_abi_version=config.abi_version, semantic=atlas.semantic,
-        field_samples=field_samples, field_integration='cell-centred joint BRDF quadrature; shared geometric visibility' if field_samples is not None else None,
+        field_samples=field_samples,field_sampling=field_sampling if field_samples is not None else None, field_integration='cell-centred joint BRDF quadrature; shared geometric visibility' if field_samples is not None else None,
         logical_mip_levels=[len(c.levels) for c in chains], mip_rectangles=atlas.rectangles,
         array_width=atlas.width, array_height=atlas.height, array_layers=atlas.layers,
         atlas_bytes=len(atlas.rgba32f), atlas_sha256=hashlib.sha256(atlas.rgba32f).hexdigest(),
@@ -124,14 +126,14 @@ def query_filtering(device):
     value = FilteringInfo()
     if getter(device._handle, ct.byref(value)):
         raise RuntimeError(device._error())
-    if value.filtering_abi_version not in (1,2):
+    if value.filtering_abi_version not in (1,2,3):
         raise RuntimeError('unsupported filtering info ABI')
     result={n: int(getattr(value, n)) for n, _ in FilteringInfo._fields_}
-    if value.filtering_abi_version==2:
+    if value.filtering_abi_version>=2:
         query=getattr(device._lib,'pr_resident_filtering_field_samples',None)
         if query is None:raise RuntimeError('field-filtering actual budget query unavailable')
         query.argtypes=[ct.c_void_p];query.restype=ct.c_uint32
-        result.update(field_samples=int(query(device._handle)),field_semantics='L0 raw bilinear N/r; unresolved joint BRDF quadrature at original stratum centre',
+        result.update(field_samples=int(query(device._handle)),field_sampling='independent-stratified' if value.filtering_abi_version==3 else 'deterministic-gauss',field_semantics='L0 raw bilinear N/r; unresolved joint BRDF quadrature at original stratum centre',
             field_visibility='same geometric hit/view/light visibility reused; no K-fold ray-query fanout',
             guide_normals='reconstruction-weighted mean unit normals at joint-field nodes; never throughput weighted or renormalized')
     return result

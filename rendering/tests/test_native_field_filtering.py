@@ -22,6 +22,15 @@ class NativeFieldHostTests(unittest.TestCase):
             with self.assertRaises(UnsupportedRequestError):filtered_upload(source(),field_samples=invalid)
             with self.assertRaises(UnsupportedRequestError):NativeBackend(texture_field_samples=invalid)
 
+    def test_stratified_has_separate_semantic_shader_and_upload_version(self):
+        p=filtered_upload(source(True),field_samples=16,field_sampling='stratified')
+        self.assertEqual(p.config.abi_version,3)
+        self.assertEqual(p.diagnostics['field_sampling'],'stratified')
+        self.assertEqual(NativeBackend().texture_field_sampling,'stratified')
+        for invalid in ('random','',None):
+            with self.assertRaises(UnsupportedRequestError):NativeBackend(texture_field_sampling=invalid)
+            with self.assertRaises(UnsupportedRequestError):filtered_upload(source(),field_samples=16,field_sampling=invalid)
+
     def test_field_normal_keeps_raw_decode_before_bilinear_normalization(self):
         p=filtered_upload(source(),normals=True,field_samples=4)
         self.assertEqual(p.config.kind,1);self.assertIn('raw_normal_field_v2',p.diagnostics['semantic'])
@@ -32,8 +41,10 @@ class NativeFieldHostTests(unittest.TestCase):
         d=object.__new__(ResidentDevice)
         d._shader_prefix='resident_rayquery';d._area_light_grid=2;d._normal_maps_requested=True
         d._dielectric_requested=True;d._microfacet_requested=False;d._footprint_requested=True
-        d._field_filtering_requested=True
+        d._field_filtering_requested=True;d._field_sampling_requested='gauss'
         self.assertEqual(d._shader_filename('frag'),'resident_rayquery_normal_dielectric_footprint_field.frag.spv')
+        d._field_sampling_requested='stratified'
+        self.assertEqual(d._shader_filename('frag'),'resident_rayquery_normal_dielectric_footprint_field_stratified.frag.spv')
         d._field_filtering_requested=False
         self.assertEqual(d._shader_filename('frag'),'resident_rayquery_normal_dielectric_footprint.frag.spv')
 

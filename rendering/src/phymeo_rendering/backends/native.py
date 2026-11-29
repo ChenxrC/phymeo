@@ -990,17 +990,24 @@ class NativeBackend:
     Explicit dielectric_mode=smooth instead uses ray_query and the same HDR output.
     read_linear_frame() explicitly copies the last accepted RGB exposure.
     Sensor-only captures preserve it; failed RGB publication invalidates it.
-    texture_filtering='footprint' selects separate ABI5 shaders, semantic FP32
-    mip atlases and explicit ray-differential terminal colour/normal sampling.
-    This first slice requires dielectric_mode='smooth' and uses the fullscreen
-    camera pass. Stratum footprints shrink by sqrt(camera_samples), never by
-    accumulated batch count. Up to texture_max_anisotropy (1/2/4/8/16) taps
-    cover the projected UV major axis. Degenerate/critical footprints use the
-    coarsest logical mip and count a conservative footprint; no mip0 fallback.
-    Normal variance augments an alpha-squared PARAMETER moment, not a claimed
-    exact GGX distribution moment. Environment pixel-mip filtering and rough
-    dielectric propagation are not included in this slice. The default legacy
-    path retains its original texture ABI and explicit mip0 semantics.
+    texture_filtering='footprint' uses separate versioned FP32 field shaders.
+    This slice requires dielectric_mode='smooth' and fullscreen camera rays.
+    Ray differentials describe the original camera stratum, never shrink with
+    accumulation batches, and project through smooth reflection/refraction.
+    Colour-only minification uses bounded anisotropic linear-colour mip taps.
+    Normal and roughness L0 retain the authored raw bilinear fields. Resolved
+    cells preserve the point estimator; unresolved cells integrate complete
+    joint colour/normal/roughness BRDFs at texture_field_samples=4/16/64 nodes.
+    The default texture_field_sampling='stratified' uses an independent pixel,
+    batch, camera/path and terminal-slot namespace, with equal weights. 'gauss'
+    retains the deterministic diagnostic control. Neither advances ray RNG.
+    Node placement restores the original stratum centre using its UV Jacobian.
+    Geometry, view and light visibility remain the shared actual hit values;
+    no K-fold visibility queries or distribution-moment radiance replacement.
+    Guides average the same reconstruction nodes without throughput weighting
+    or renormalizing the mean normal. Unknown footprint geometry fails closed.
+    Ordinary environment pixel mips and rough-dielectric propagation remain
+    pending in this slice. The default legacy texture path is unchanged.
     dielectric_mode=smooth enables bounded stochastic smooth-solid transport.
     It requires resident ray_query, linear_output, MSAA1, white base color,
     roughness zero and full transmission. It supports strict nested boundaries;
@@ -1100,6 +1107,7 @@ class NativeBackend:
         texture_filtering='legacy',
         texture_max_anisotropy=8,
         texture_field_samples=16,
+        texture_field_sampling='stratified',
         dielectric_mode='none',
         dielectric_max_events=16,
         dielectric_samples=16,
@@ -1177,6 +1185,9 @@ class NativeBackend:
         if type(texture_field_samples) is not int or texture_field_samples not in (4,16,64):
             raise UnsupportedRequestError('texture_field_samples must be 4/16/64')
         self.texture_field_samples=texture_field_samples
+        if texture_field_sampling not in ('gauss','stratified'):
+            raise UnsupportedRequestError('texture_field_sampling must be gauss or stratified')
+        self.texture_field_sampling=texture_field_sampling
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
@@ -1331,7 +1342,7 @@ class NativeBackend:
                 textures = pack_textures(scene,meshes,device.info())
                 if textures is not None:
                     if self.texture_filtering=="footprint":
-                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples)
+                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples,field_sampling=self.texture_field_sampling)
                         set_filtered_maps(device,textures)
                     else:device.set_textures(textures)
                     texture_info = textures.diagnostics
@@ -1352,7 +1363,7 @@ class NativeBackend:
                     studio_info['environment']['replaced_by'] = 'directional environment map'
             normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
             if self.texture_filtering=="footprint" and normals is not None:
-                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples)
+                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples,field_sampling=self.texture_field_sampling)
                 set_filtered_maps(device,normals);normal_info=normals.diagnostics
             else:normal_info=configure_normal_maps(device,normals) if self.resident else None
             reflection_info=configure_reflection(device,reflection)
@@ -1413,7 +1424,7 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
-            **({'footprint': True,'field_filtering':True} if self.texture_filtering=='footprint' else {}),
+            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

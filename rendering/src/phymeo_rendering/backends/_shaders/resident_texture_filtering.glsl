@@ -1,10 +1,17 @@
 // Explicit semantic mip-atlas ABI. Hardware mip0 only: logical levels own
 // independent repeat guards and original NPOT sizes. FP32 linear channels.
 #ifdef PR_RESIDENT_FOOTPRINT_FIELD
+#ifdef PR_RESIDENT_FIELD_STRATIFIED
+layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=3u;
+#define PR_EXPECTED_TEXTURE_FOOTPRINT_ABI 3u
+#else
 layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=2u;
+#define PR_EXPECTED_TEXTURE_FOOTPRINT_ABI 2u
+#endif
 #include "resident_field_filtering.glsl"
 #else
 layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=1u;
+#define PR_EXPECTED_TEXTURE_FOOTPRINT_ABI 1u
 #endif
 struct FpRay { vec3 ox,oy,dx,dy; bool valid; };
 FpRay fpRay;
@@ -74,13 +81,7 @@ vec4 fpLevel(uint slot,uint level,vec2 uv,bool normals){
     return textureLod(baseColorTextures,vec3(coordinate,float(slot)),0.0);
 }
 vec4 fpSample(uint slot,vec2 uv,mat2 gradients,bool normals){
-    if(PR_TEXTURE_FOOTPRINT_ABI!=
-#ifdef PR_RESIDENT_FOOTPRINT_FIELD
-        2u
-#else
-        1u
-#endif
-    ){dielectricFail(8u);return vec4(0.0);}
+    if(PR_TEXTURE_FOOTPRINT_ABI!=PR_EXPECTED_TEXTURE_FOOTPRINT_ABI){dielectricFail(8u);return vec4(0.0);}
     uint count=fpWord(0u,normals),instances=fpWord(1u,normals);
     uint dimensions=4u+instances+2u*slot,descriptor=4u+instances+2u*count+2u*slot;
     uint levels=fpWord(descriptor+1u,normals)&65535u,limit=fpWord(fpWord(3u,normals)-2u,normals);

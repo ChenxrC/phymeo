@@ -198,13 +198,7 @@ void main() {
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
 #ifdef PR_RESIDENT_FOOTPRINT
-    if(PR_TEXTURE_FOOTPRINT_ABI!=
-#ifdef PR_RESIDENT_FOOTPRINT_FIELD
-       2u
-#else
-       1u
-#endif
-    )dielectricFail(8u);
+    if(PR_TEXTURE_FOOTPRINT_ABI!=PR_EXPECTED_TEXTURE_FOOTPRINT_ABI)dielectricFail(8u);
 #endif
     if(PR_DIELECTRIC_CANDIDATE_ABI!=1u){dielectricFail(8u);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);

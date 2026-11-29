@@ -12,7 +12,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
         "filtered map ABI/config unsupported");
     require(config.max_anisotropy==1||config.max_anisotropy==2||config.max_anisotropy==4||
             config.max_anisotropy==8||config.max_anisotropy==16,"filtered anisotropy must be 1/2/4/8/16");
-    require(config.abi_version!=2||c.filtering_field_samples==0||c.filtering_field_samples==config.reserved,"color/normal field quadrature budgets must match");
+    require(config.abi_version<2||c.filtering_field_samples==0||c.filtering_field_samples==config.reserved,"color/normal field quadrature budgets must match");
     auto& state=*c.resident_state;
     const bool normals=config.kind==1;
     require(!normals||c.normal_info.shader_compatible,"filtered normals need normal-map shader ABI");
@@ -40,8 +40,8 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
             if(w==1&&h==1)break;
             w=std::max(1u,w/2);h=std::max(1u,h/2);
         }
-        require((config.abi_version==2?(t.mip_count&65535u):t.mip_count)==count&&
-                (config.abi_version==1||(t.mip_count>>16)<=1u),"filtered source mip count mismatch");
+        require((config.abi_version>=2?(t.mip_count&65535u):t.mip_count)==count&&
+                (config.abi_version==1||(normals?(t.mip_count>>16)==0u:(t.mip_count>>16)<=1u)),"filtered source mip count mismatch");
         width=std::max(width,layer_width);height=std::max(height,std::max(t.height+2,y));
     }
     require(cursor==config.mip_count&&width==config.array_width&&height==config.array_height,
@@ -89,7 +89,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
         words[d]=t.width;words[d+1]=t.height;words[p]=t.first_mip;words[p+1]=t.mip_count;
     }
     for(uint32_t i=0;i<config.mip_count;++i)std::memcpy(words.data()+rect_base+4*i,&mips[i],16);
-    words[uv_offset-2]=config.max_anisotropy;words[uv_offset-1]=config.abi_version==2?config.reserved:config.mip_count;
+    words[uv_offset-2]=config.max_anisotropy;words[uv_offset-1]=config.abi_version>=2?config.reserved:config.mip_count;
     for(uint32_t i=0;i<uv_count;++i)std::memcpy(words.data()+uv_offset+2*i,&uv[i],8);
     std::vector<uint8_t> pixels(bytes);std::memcpy(pixels.data(),rgba,bytes);
     const auto errors=c.errors.load();
@@ -98,7 +98,7 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
         require(c.errors.load()==errors,"Vulkan validation failed during filtered map upload");
         if(normals)state.normal_maps=std::move(uploaded);else state.textures=std::move(uploaded);
     }catch(...){c.poisoned=true;throw;}
-    if(config.abi_version==2)c.filtering_field_samples=config.reserved;
+    if(config.abi_version>=2)c.filtering_field_samples=config.reserved;
     auto& out=c.filtering_info;out.enabled=1;out.max_anisotropy=config.max_anisotropy;out.mip_records+=config.mip_count;
     out.metadata_bytes+=words.size()*4;++out.upload_calls;
     if(normals){out.normal_loaded=1;out.normal_bytes=bytes;}else{out.color_loaded=1;out.color_bytes=bytes;}

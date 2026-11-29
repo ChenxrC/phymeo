@@ -4,10 +4,19 @@
 vec4 fpFieldNormals[64]; // xyz world unit shading N, w authored roughness
 vec4 fpFieldColors[64];  // xyz linear albedo, w normalized integration weight
 uint fpFieldCount=0u;
+uint fpFieldKey=0u,fpFieldCameraIndex=0u,fpFieldPathIndex=0u;
+uint fpFieldHash(uint x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;return x^(x>>16)^0x9e3779b9u;}
 vec2 fpCameraJitter=vec2(0.0); // within original camera stratum, in cell widths
 
 vec3 fpFieldNode(uint i,uint count){
     uint n=count==4u?2u:(count==16u?4u:8u),x=i%n,y=i/n;
+#ifdef PR_RESIDENT_FIELD_STRATIFIED
+    uint bits=23u-(n==2u?1u:(n==4u?2u:3u));
+    uint state=fpFieldHash(fpFieldKey^((i+1u)*0x27d4eb2du));
+    uint sx=fpFieldHash(state^0x68bc21ebu),sy=fpFieldHash(state^0x02e5be93u);
+    uint gx=(x<<bits)|(sx>>(32u-bits)),gy=(y<<bits)|(sy>>(32u-bits));
+    return vec3((vec2(gx,gy)+.5)/8388608.0-.5,1.0/float(count));
+#else
     float q[8],w[8];
     if(n==2u){q[0]=.2113248654051871;q[1]=.7886751345948129;w[0]=.5;w[1]=.5;}
     else if(n==4u){
@@ -19,6 +28,7 @@ vec3 fpFieldNode(uint i,uint count){
         w[0]=.05061426814518815;w[1]=.11119051722668724;w[2]=.15685332293894363;w[3]=.18134189168918088;
         w[4]=w[3];w[5]=w[2];w[6]=w[1];w[7]=w[0];}
     return vec3(q[x]-.5,q[y]-.5,w[x]*w[y]);
+#endif
 }
 
 void fpFieldResponse(vec3 V,vec3 L,float metallic,out vec3 diffuseCos,out vec3 specularCos){

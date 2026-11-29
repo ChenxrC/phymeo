@@ -48,3 +48,15 @@ class PanoramaHostTests(unittest.TestCase):
         self.assertLessEqual(abs(centre),extent+error)
         # A genuinely far-away linear cell is not snapped into a pole cell.
         self.assertGreater(.5,.005+(.5+.005)*32*2**-52)
+
+    def test_functional_minification_source_has_independent_nonzero_minor_footprint(self):
+        import numpy as np,math
+        def uv(pixel):
+            d=np.array((pixel[0]/4.,-pixel[1]/4.,-1.));d/=np.linalg.norm(d)
+            return np.array((math.atan2(d[1],d[0])/(2*math.pi)+.5,math.acos(d[2])/math.pi))
+        p=np.array((4.,0.));h=1e-5;gradient=np.column_stack([(uv(p+h*np.eye(2)[k])-uv(p-h*np.eye(2)[k]))/(2*h) for k in range(2)])
+        old=np.linalg.svd(np.diag((8.,4.))@gradient,compute_uv=False)
+        actual=np.linalg.svd(np.diag((64.,32.))@gradient,compute_uv=False)
+        self.assertLess(old[0],1.);self.assertLess(old[1],1.)
+        self.assertGreater(actual[1],1.2)
+        np.testing.assert_allclose(actual,(8./math.pi,4./math.pi),rtol=0,atol=1e-8)

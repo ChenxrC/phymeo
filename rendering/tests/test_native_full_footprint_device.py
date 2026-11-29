@@ -51,7 +51,12 @@ class NativeFullFootprintDevice(unittest.TestCase):
 
     def test_HDR_miss_uses_ordinary_mips_with_no_sensor_occupancy(self):
         import numpy as np
-        helper,scene,frame,camera=self.fixture();env=self.environment(helper)
+        helper,scene,frame,camera=self.fixture()
+        # Original8x4 is resolved in the source panorama (multi-tap LOD0 is
+        # valid). This gate specifically needs a nonzero MINOR mip footprint.
+        raw=b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n'+bytes((128,128,128,129))*(64*32)
+        path=helper.root/'constant-minification.hdr';path.write_bytes(raw)
+        env=RadianceEnvironment(str(path),hashlib.sha256(raw).hexdigest(),face_size=32)
         moved=replace(frame,nodes=(replace(frame.nodes[0],world_pose=replace(frame.nodes[0].world_pose,position_m=(0.,0.,4.))),))
         owner=self.open(helper,scene,StudioLighting(environment_map=env,panel_strength=0))
         result=owner.capture(moved,CaptureRequest(camera,RenderPath.RASTER,tuple(Channel)))

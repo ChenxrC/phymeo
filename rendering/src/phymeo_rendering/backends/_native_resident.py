@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -148,6 +148,7 @@ class ResidentDevice(NativeDevice):
         if type(microfacet) is not bool:raise TypeError("microfacet must be bool")
         if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
         self._microfacet_requested=microfacet
+        self._work_schedule_requested=work_schedule
         if type(field_filtering) is not bool:raise TypeError('field_filtering must be bool')
         if field_filtering and not footprint:raise UnsupportedRequestError('field filtering requires footprint transport')
         if field_sampling not in ('gauss','stratified'):raise UnsupportedRequestError('unknown field sampling rule')
@@ -303,6 +304,8 @@ class ResidentDevice(NativeDevice):
             if version()<(3 if self._field_sampling_requested=='stratified' else 2):raise BackendUnavailableError('native field-filtering sampling ABI unavailable before device creation')
         from ._native_microfacet import bind_microfacet
         bind_microfacet(self)
+        from ._native_work_schedule import bind_work_schedule
+        bind_work_schedule(self)
         if self._linear_output_requested:
             version = getattr(lib, 'pr_resident_linear_output_abi_version', None)
             if version is None:
@@ -521,6 +524,8 @@ class ResidentDevice(NativeDevice):
         result['resident_filtering_info']=query_filtering(self)
         from ._native_footprint import query_footprint,query_pixel_environment
         result['resident_footprint_info']=query_footprint(self)
+        from ._native_work_schedule import query_work_schedule
+        result['resident_work_schedule_info']=query_work_schedule(self)
         from ._native_panorama import query_panorama
         result['resident_environment_footprint_info']=query_panorama(self) if getattr(self,'_panorama_footprint_requested',False) else query_pixel_environment(self)
         from ._native_microfacet import query_microfacet

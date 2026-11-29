@@ -166,7 +166,8 @@ struct Context {
     VkCommandPool command_pool{};
     VkDescriptorSetLayout descriptor_layout{};
     VkPipelineLayout pipeline_layout{};
-    VkRenderPass render_pass{};
+    VkRenderPass render_pass{},work_schedule_pass{};
+    PrResidentWorkScheduleInfo work_schedule_info{1};
     VkPipeline pipeline{};
     VkShaderModule vertex_shader{}, fragment_shader{}, shared_instance_shader{};
     VkPhysicalDeviceMemoryProperties memory_properties{};
@@ -212,6 +213,7 @@ struct Context {
             msaa_state.reset(); // per-camera framebuffers die before their shared render passes
             release(pipeline, [&](auto h) { vkDestroyPipeline(device,h,nullptr); });
             release(pipeline_layout, [&](auto h) { vkDestroyPipelineLayout(device,h,nullptr); });
+            release(work_schedule_pass, [&](auto h) { vkDestroyRenderPass(device,h,nullptr); });
             release(render_pass, [&](auto h) { vkDestroyRenderPass(device,h,nullptr); });
             release(vertex_shader, [&](auto h) { vkDestroyShaderModule(device,h,nullptr); });
             release(fragment_shader, [&](auto h) { vkDestroyShaderModule(device,h,nullptr); });
@@ -1747,4 +1749,16 @@ int pr_resident_dielectric_microfacet_info(void* handle,PrResidentMicrofacetInfo
     output->valid=output->enabled&&!c.poisoned&&c.dielectric_info.rgb_captures&&c.dielectric_info.fatal_flags==0;
     output->numerical_failure=(c.dielectric_info.fatal_flags&2048u)!=0;output->status_layout_abi=c.dielectric_status_layout;
     return 0;
+}
+
+uint32_t pr_resident_work_schedule_abi_version(){return 1;}
+int pr_resident_set_work_schedule(void* handle,uint32_t size){
+    try{require(handle,"null work schedule context");work_schedule_setup(*static_cast<Context*>(handle),size);return 0;}
+    catch(const std::exception& e){last_error=e.what();return -1;}
+}
+int pr_resident_work_schedule_info(void* handle,PrResidentWorkScheduleInfo* output){
+    if(!handle||!output){last_error="null work schedule info";return -1;}
+    auto& c=*static_cast<Context*>(handle);*output=c.work_schedule_info;
+    output->supported=c.microfacet_info.supported&&c.linear_output&&c.ray_query;
+    if(c.poisoned)output->valid=0;return 0;
 }

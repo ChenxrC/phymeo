@@ -1057,6 +1057,14 @@ class NativeBackend:
     only changes reset. Repeat the same exposure to accumulate up to4096 batches.
     Failed captures discard history; reset_accumulation repeats batch zero.
     There is no motion reprojection or averaging across distinct movie frames.
+    dielectric_tile_size=None uses 64px independent GPU submissions for GGX
+    already configured with unique fullscreen camera integration. Explicit 0
+    retains monolithic recording; 32/64/128/256 require that same fullscreen
+    path. Scissors preserve global pixel coordinates and all optical samples.
+    Status/budgets reset once and RGB/guide/history publish only after the full
+    exposure completes. Smooth/raster-only defaults keep their original path.
+    Pixel area is bounded, not arbitrary optical execution time.
+
     dielectric_guides=True adds optional noisy terminal albedo/world-normal/path
     guides with exactly the RGB camera/Fresnel/batch weights. Read with
     read_denoising_guides(accumulated=False/True); cleanAux is explicitly false.
@@ -1125,6 +1133,7 @@ class NativeBackend:
         dielectric_accumulation=False,
         dielectric_guides=False,
         dielectric_adaptive=False,
+        dielectric_tile_size=None,
         dielectric_seed=0,
         dielectric_camera_media=(),
         indirect_bounces=1,
@@ -1217,6 +1226,9 @@ class NativeBackend:
                               or reflection_mode!='environment' or msaa_samples!=1 or shared_cuda_device is not None):
             raise UnsupportedRequestError('linear_output requires independent resident software direct-light MSAA1; no progressive/shared/reflection/indirect fallback')
         self.linear_output = linear_output
+        from ._native_work_schedule import resolve_tile_size
+        self.dielectric_tile_size=resolve_tile_size(dielectric_tile_size,mode=dielectric_mode,
+            camera_samples=dielectric_camera_samples,accumulation=dielectric_accumulation,filtering=texture_filtering)
         self.dielectric_mode=dielectric_mode
         self.dielectric_max_events=dielectric_max_events
         self.dielectric_samples=dielectric_samples
@@ -1417,6 +1429,8 @@ class NativeBackend:
                 configure_adaptive(device,self.dielectric_adaptive)
                 progressive_history.adaptive=self.dielectric_adaptive
             configure_guides(device,self.dielectric_guides)
+            from ._native_work_schedule import configure_work_schedule
+            configure_work_schedule(device,self.dielectric_tile_size)
             spatial_info = configure_spatial(device, self.spatial_filter)
             if self.progressive:
                 indirect_info = dict(indirect_info)
@@ -1451,6 +1465,7 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
+            **({'work_schedule': True} if self.dielectric_tile_size else {}),
             **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified','panorama_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})

@@ -16,12 +16,17 @@ void upload_camera_params(Context& c,FrameResources& frame,const PrParams& param
     info.parameter_upload_bytes += sizeof(params);
 }
 struct DeviceOutputSlice { VkDeviceSize offset; bool acquire,release; };
+enum class CameraRecordPhase {whole,setup,tile,finish};
 void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint32_t channel_mask,
                    uint32_t camera_index,uint32_t progressive_batch,size_t output_bytes,
-                   const DeviceOutputSlice* device_slice=nullptr) {
+                   const DeviceOutputSlice* device_slice=nullptr,CameraRecordPhase phase=CameraRecordPhase::whole,
+                   VkRect2D tile={{0,0},{0,0}}) {
     auto& state=*c.resident_state;
     const auto& info=c.resident_properties;
     const uint32_t instance_count=info.instance_count,width=frame.width,height=frame.height;
+    const bool first=phase==CameraRecordPhase::whole||phase==CameraRecordPhase::setup;
+    const bool final=phase==CameraRecordPhase::whole||phase==CameraRecordPhase::finish;
+    const bool tiled=phase==CameraRecordPhase::tile;
     const bool shared=c.shared_input,progressive_rgb=c.progressive_info.enabled && params.counts[2]!=0;
     const bool msaa_color=c.msaa_info.requested_samples==4 && params.counts[2]!=0;
     const bool center_pass=!msaa_color || (channel_mask&14u)!=0;
@@ -36,6 +41,8 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
         vkCmdResetQueryPool(frame.commands,frame.timestamps,0,3);
         vkCmdWriteTimestamp(frame.commands,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,frame.timestamps,0);
     }
+    if(!first)work_schedule_dependency(c,frame,frame.commands,tiled);
+    if(first){
     if (c.ray_query && !shared) record_ray_update(c,state,frame.commands);
     if(progressive_rgb&&c.dielectric_info.enabled)dielectric_record_begin(c,frame.commands);
     if(progressive_rgb)dielectric_adaptive_before_fragment(c,frame.commands);
@@ -74,8 +81,9 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
         vkCmdPipelineBarrier(frame.commands,VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_VERTEX_SHADER_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,0,0,nullptr,1,&barrier,0,nullptr);
     }
+    } // one exposure input/status initialization
     VkDeviceSize offset=0;
-    if (center_pass) {
+    if (center_pass&&phase!=CameraRecordPhase::finish) {
     std::array<VkClearValue, 6> clear{};
     clear[0].color.float32[3] = 1;
     if (c.studio.environment[3] != 0 && params.counts[2] != 0) {
@@ -93,12 +101,12 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     clear[1].color.float32[0] = std::numeric_limits<float>::infinity();
     clear[4].depthStencil.depth = 1;
     VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-    pass.renderPass = c.render_pass; pass.framebuffer = frame.framebuffer;
+    pass.renderPass = tiled?c.work_schedule_pass:c.render_pass; pass.framebuffer = frame.framebuffer;
     pass.renderArea.extent = {width, height}; pass.clearValueCount = 5; pass.pClearValues = clear.data();
     vkCmdBeginRenderPass(frame.commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindPipeline(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, c.pipeline);
     VkViewport viewport{0,0,static_cast<float>(width),static_cast<float>(height),0,1};
-    VkRect2D scissor{{0,0},{width,height}};
+    VkRect2D scissor=tiled?tile:VkRect2D{{0,0},{width,height}};
     vkCmdSetViewport(frame.commands, 0, 1, &viewport);
     vkCmdSetScissor(frame.commands, 0, 1, &scissor);
     offset = 0;
@@ -106,22 +114,27 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     vkCmdBindIndexBuffer(frame.commands, state.indices.handle, 0, VK_INDEX_TYPE_UINT32);
     vkCmdBindDescriptorSets(frame.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, c.pipeline_layout,
                            0, 1, &frame.scene_set, 0, nullptr);
-    if (c.environment_info.loaded && params.counts[2] && !msaa_color) {
+    if (first&&c.environment_info.loaded && params.counts[2] && !msaa_color) {
         vkCmdBindPipeline(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,state.environment->sky_pipeline);
         vkCmdDraw(frame.commands,3,1,0,0);
         vkCmdBindPipeline(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,c.pipeline);
     }
-    for (uint32_t slot = 0; slot < instance_count; ++slot) {
+    if(first)for (uint32_t slot = 0; slot < instance_count; ++slot) {
         const auto& mesh = state.meshes[state.instances[slot].mesh_index];
         vkCmdDrawIndexed(frame.commands, mesh.index_count, 1, mesh.first_index,
                          static_cast<int32_t>(mesh.first_vertex), slot);
     }
-    if(progressive_rgb&&c.dielectric_state&&c.dielectric_state->camera&&c.dielectric_state->camera->pipeline){
+    if(phase!=CameraRecordPhase::setup&&progressive_rgb&&c.dielectric_state&&c.dielectric_state->camera&&c.dielectric_state->camera->pipeline){
         require(c.dielectric_state->camera&&c.dielectric_state->camera->pipeline,"camera reconstruction pipeline missing");
         vkCmdBindPipeline(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,c.dielectric_state->camera->pipeline);
         vkCmdDraw(frame.commands,3,1,0,0);
     }
     vkCmdEndRenderPass(frame.commands);
+    }
+    if(!final){
+        if(frame.timestamps){vkCmdWriteTimestamp(frame.commands,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,frame.timestamps,1);
+            vkCmdWriteTimestamp(frame.commands,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,frame.timestamps,2);}
+        check(vkEndCommandBuffer(frame.commands),"resident end work chunk");return;
     }
     if(progressive_rgb&&!c.dielectric_adaptive_pilot_phase)dielectric_guides_barrier(c,frame.commands);
     if (msaa_color) msaa_record(c,frame,params);
@@ -184,6 +197,42 @@ CameraGpuTiming camera_gpu_timing(Context& c,FrameResources& frame,const SubmitT
         }
     }
     return result;
+}
+struct ScheduledTiming { SubmitTiming host{};CameraGpuTiming gpu{};uint64_t record{}; };
+ScheduledTiming record_submit_camera(Context& c,FrameResources& frame,const PrParams& params,uint32_t mask,
+    uint32_t camera_index,uint32_t batch,size_t bytes){
+    ScheduledTiming result;
+    const bool active=c.work_schedule_info.enabled&&params.counts[2]!=0;
+    auto run=[&](CameraRecordPhase phase,VkRect2D rect=VkRect2D{{0,0},{0,0}}){
+        if(active)c.work_schedule_info.last_phase=phase==CameraRecordPhase::setup?1u:(phase==CameraRecordPhase::tile?2u:3u);
+        auto start=HostClock::now();record_camera(c,frame,params,mask,camera_index,batch,bytes,nullptr,phase,rect);
+        result.record=work_sum(result.record,elapsed_ns(start));
+        const uint64_t before=c.telemetry.submissions;
+        SubmitTiming submitted{};
+        try{submitted=submit_and_wait(c,frame);}
+        catch(...){if(active){auto& q=c.work_schedule_info;const auto n=c.telemetry.submissions-before;
+            q.submissions_last=work_sum(q.submissions_last,n);q.submissions_total=work_sum(q.submissions_total,n);}throw;}
+        if(active){auto& q=c.work_schedule_info;const auto n=c.telemetry.submissions-before;
+            q.submissions_last=work_sum(q.submissions_last,n);q.submissions_total=work_sum(q.submissions_total,n);}
+        const auto gpu=camera_gpu_timing(c,frame,submitted);
+        result.host.submit=work_sum(result.host.submit,submitted.submit);result.host.wait=work_sum(result.host.wait,submitted.wait);
+        result.gpu.render=work_sum(result.gpu.render,gpu.render);result.gpu.copy=work_sum(result.gpu.copy,gpu.copy);
+        result.gpu.total=work_sum(result.gpu.total,gpu.total);result.gpu.samples=work_sum(result.gpu.samples,gpu.samples);
+        if(active){auto& q=c.work_schedule_info;q.gpu_max_chunk_ns_last=std::max(q.gpu_max_chunk_ns_last,gpu.total);
+            q.gpu_total_ns_last=result.gpu.total;q.timestamp_samples_last=result.gpu.samples;}
+    };
+    if(!active){run(CameraRecordPhase::whole);return result;}
+    auto& q=c.work_schedule_info;q.valid=0;q.tiles_completed=0;q.submissions_last=0;q.gpu_max_chunk_ns_last=0;
+    q.gpu_total_ns_last=q.timestamp_samples_last=0;q.last_failed_tile=UINT64_MAX;q.rgb_attempts=work_sum(q.rgb_attempts,1);
+    const uint32_t size=q.tile_size;
+    q.tiles_planned=((frame.width+size-1)/size)*((frame.height+size-1)/size);
+    run(CameraRecordPhase::setup);
+    for(uint32_t y=0;y<frame.height;y+=size)for(uint32_t x=0;x<frame.width;x+=size){
+        q.last_failed_tile=q.tiles_completed;
+        run(CameraRecordPhase::tile,{{static_cast<int32_t>(x),static_cast<int32_t>(y)},{std::min(size,frame.width-x),std::min(size,frame.height-y)}});
+        ++q.tiles_completed;
+    }
+    q.last_failed_tile=UINT64_MAX;run(CameraRecordPhase::finish);return result;
 }
 void count_camera(Context& c,const PrParams& params,bool msaa_color,bool center_pass) {
     const bool shared=c.shared_input;

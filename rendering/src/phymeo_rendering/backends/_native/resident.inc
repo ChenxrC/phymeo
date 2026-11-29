@@ -842,6 +842,7 @@ void validate_resident_params(const Context& c, const PrParams& params,
     }
 }
 
+#include "resident_work_schedule.inc"
 #include "resident_camera_record.inc"
 #include "resident_camera_batch.inc"
 
@@ -938,15 +939,15 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     if (!shared) info.host_transform_input_bytes += static_cast<uint64_t>(instance_count)*64;
     upload_camera_params(c,frame,params,progressive_rgb,progressive_batch);
     const auto record_begin=HostClock::now();
-    record_camera(c,frame,params,channel_mask,camera_index,progressive_batch,output_bytes);
-    const uint64_t record_ns=elapsed_ns(record_begin);
-    const auto timing=submit_and_wait(c, frame);
+    const auto scheduled=record_submit_camera(c,frame,params,channel_mask,camera_index,progressive_batch,output_bytes);
+    const uint64_t record_ns=scheduled.record;
+    const auto timing=scheduled.host;
     const auto readback_begin=HostClock::now();
     if (c.errors.load() != errors_before) {
         c.poisoned = true;
         throw std::runtime_error("Vulkan validation failed during resident capture: "+c.validation_message);
     }
-    const auto gpu=camera_gpu_timing(c,frame,timing);
+    const auto gpu=scheduled.gpu;
     // The HOST_COHERENT mapping lives with the target. Fence completion and the
     // transfer->HOST barrier make writes visible without invalidate operations.
     if(progressive_rgb) {
@@ -1020,7 +1021,10 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     if(c.indirect_info.enabled){++c.indirect_info.captures;if(params.counts[2])++c.indirect_info.rgb_captures;}
     if (c.reflection_info.enabled) { ++c.reflection_info.captures; if(params.counts[2]) ++c.reflection_info.rgb_captures; }
     count_camera(c,params,msaa_color,center_pass);
+    if(progressive_rgb&&c.work_schedule_info.enabled){auto& q=c.work_schedule_info;
+        q.rgb_successes=work_sum(q.rgb_successes,1);q.last_phase=4;q.valid=1;q.last_failed_tile=UINT64_MAX;}
     } catch (...) {
+        c.work_schedule_info.valid=0;
         dielectric_guides_invalidate(c);
         dielectric_adaptive_invalidate(c);
         c.poisoned = true; // a failed GPU operation cannot publish or be silently retried

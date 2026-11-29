@@ -547,3 +547,14 @@ PR_API int pr_resident_set_environment_footprint(void* handle,uint32_t side,uint
 PR_API uint32_t pr_resident_filtering_field_abi_version();
 PR_API uint32_t pr_resident_filtering_field_samples(void* handle);
 PR_API int pr_resident_filtering_info(void* context,PrResidentFilteringInfo* output);
+
+// CPU-confirmed optional fullscreen scheduling. Shader payload/status ABIs unchanged.
+struct PrResidentWorkScheduleInfo {
+    uint32_t abi_version,supported,enabled,valid,tile_size,tiles_planned,tiles_completed,last_phase;
+    uint64_t rgb_attempts,rgb_successes,submissions_last,submissions_total,
+        gpu_max_chunk_ns_last,gpu_total_ns_last,timestamp_samples_last,last_failed_tile;
+};
+static_assert(sizeof(PrResidentWorkScheduleInfo)==96,"work schedule info ABI");
+PR_API uint32_t pr_resident_work_schedule_abi_version();
+PR_API int pr_resident_set_work_schedule(void*,uint32_t tile_size);
+PR_API int pr_resident_work_schedule_info(void*,PrResidentWorkScheduleInfo*);

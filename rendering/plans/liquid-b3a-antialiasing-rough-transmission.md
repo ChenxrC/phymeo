@@ -264,3 +264,11 @@ r5/short真实失败：off/frame0/state bb59ee…2ae，仅batch0/1成功，batch
 拟独立optional调度ABI1/info96记录planned/completed tiles、actual submissions、phase/failedtile与真实逐submit GPU max/sum，不改SPV/采样和旧status布局。public dielectric_tile_size=None仅已有unique-fullscreen RGB GGX自动64，0作单块参考，显式32/64/128/256严格准入；旧smooth/r0默认单块路径保持。先声明API/验收合同、CPU partition/lifecycle与小GPU单块/多块（奇数尺寸/块边、raw+mean+GUIDE64+sensors、RNG、8批/reset、末块失效）等价，再新冻结原960540参数短窗。新DLL必须重新实际跑81合同及正式采集，不能沿用旧C4同产品通过。
 
 分工：HDR负责原生调度/ABI/同步/小GPU，geometry只读审等价与未来审计元数据，materials只读评估现shadow路径是否已有保守broadphase以定位高query成本，不先做未证优化；root保失败原件、修改计划/CSV、独立冻结/审核和单GPU排队。当前无完整画质/影片完成声明。
+
+## 有界提交子单元实现与小图验收
+
+7b36808767c0742c1763be2d511318599b3fbe20实现optional scheduling ABI1/info96与64px默认块：同一全局viewport/像素坐标/RNG，setup一次、绝对scissor tiles逐submit/fence、finish一次。原186生产SPV逐bytes不变，192B status与全曝光恢复预算不变；跨提交显式内存/image barrier，最终验证后才推进history与发布。GPU时间记录实际完成提交的sum与max，不能从有界像素面积推定执行时间上限。
+
+candidate3冻结220prebuild/187runtime；root独立SHA与实际bytes核对通过。9 CPU和7小GPU/0skip通过，单块/多块/奇数尺寸/块边的raw、mean、GUIDE64、display、sensor逐bytes一致，8批/reset计数正确。合成末tile在第二批最后3像素执行原production transport后置fatal2048：4/4tiles与6次提交完成，attempts2/success1/valid0，第二曝光不发布且旧raw/mean/guides拒读。14实际owner最终closed、alloc=free、device/host/live0、Vulkan0/0。负例仅证明事务行为，不作为物理正确性依据。
+
+下一门槛保持原960×540/C16F8/E32/K16/seed0，off/on各8批完整frame0，核135tiles/137submissions/完整NPZ及旧首批bytes。全尺寸尚未执行；旧device-lost失败证据保留，当前不能声称调度解决根因。新DLL还需fresh81功能、物理证据与完整静态/运动/影片验收。

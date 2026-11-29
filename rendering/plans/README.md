@@ -47,4 +47,4 @@ G3／R0 已在 RTX 4060 Laptop 上通过。自研 Vulkan 光栅及 SAPIEN 光栅
 
 若需要更改另一个模块的字段、单位或生命周期，先附一个会失败的生产者／消费者样例，交给该字段的负责人和集成人一起修订。集成人独占共享夹具、集成测试、打包配置及验收清单；每个工作树保留自己的单元测试。多人可同时写代码，同机项目验证按一个执行队列安排。
 
-画质优先B1已完成，见[画质B1结果](../results/liquid-quality-b1/README.md)。B2的Q03累积、Q05终点引导及Q06真实OIDN与主/影有界BVH精度恢复已通过最终核心功能验收（53项GPU门槛）；完整300帧与四场景画质待新数据复验完成，见[B2计划](liquid-b2-highlight-denoising.md)与[结果记录](../results/liquid-quality-b2/README.md)。Q04近成本质量实验失败，仍关闭；Q07时域尚未实现。
+画质优先B1已完成，见[画质B1结果](../results/liquid-quality-b1/README.md)。B2的Q03累积、Q05终点引导及Q06真实OIDN与主/影有界BVH精度恢复已通过本批画质验收（53项GPU门槛、300帧与四场景合计4704子采集），见[B2计划](liquid-b2-highlight-denoising.md)与[结果记录](../results/liquid-quality-b2/README.md)。Q04近成本质量实验失败，仍关闭；Q07时域尚未实现。

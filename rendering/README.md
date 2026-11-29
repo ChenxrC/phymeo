@@ -2,7 +2,7 @@
 
 [原生水与玻璃光学基础](results/liquid-phase1/README.md)提供10秒功能验收样片、显式smooth介质接口、嵌套与吸收门槛，以及噪声、预算和传感器语义限制。
 
-[画质B1](results/liquid-quality-b1/README.md)记录像素采样与安全法线；[画质B2](results/liquid-quality-b2/README.md)记录独立HDR累积、终点辅助通道、保细节OIDN与阴影精度恢复。B2最终组合53项GPU门槛通过，完整300帧与四场景画质待新数据复验完成；自适应采样质量尚未通过，保持关闭。
+[画质B1](results/liquid-quality-b1/README.md)记录像素采样与安全法线；[画质B2](results/liquid-quality-b2/README.md)记录独立HDR累积、终点辅助通道、保细节OIDN、主光路与阴影精度恢复。B2在冻结场景通过53项GPU门槛及完整300帧/四场景画质验收；自适应采样质量尚未通过，保持关闭。
 
 [渲染快速入门（中文）](docs/quickstart-zh.md)提供启动命令、后台仿真接入、相机查看和模型下载后的行走示例。
 

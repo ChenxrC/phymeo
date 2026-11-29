@@ -286,3 +286,11 @@ off8批capture38.0811s、GPU sum37.2404s、max chunk0.1555s；on8批capture455.3
 真实full on每批约57秒、约4360万JVP/2.18亿latent评估后，按jvp-readonly-performance-design-v1只增加一个独立候选：四个guard共享frame/r/IOR/u不变检查在首个实际endpoint懒计算一次，后续只复用布尔结果；每endpoint的wo检查、normalize、VNDF/Fresnel/branch/null/critical、四guard与secant收敛、F64表达式顺序、reason优先级及primal计数保持。原公开latent helper保留，候选逐raw64返回字段/reason/计数对原helper，完整四数组/最终计数对C5与fresh81才可接受。SPV静态OpVariable与function-call数量不当作实测寄存器/溢出或瓶颈证据；本提案不patch DontInline、不预言提速。
 
 执行先artifact候选与CPU设计证据；统计聚合先小GPU、成本单批诊断，再按候选独立冻结/字节对照。只有最终产品通过完整门槛才恢复长采集，所有旧试验保持原样。
+
+## 存储改用标准格式与跨阶段复用候选
+
+实测普通LZMA-F仅将off/on完整包降至约29.49/28.77MiB；字节重排专用格式仅约26.73/27.81MiB且增加reader成本，本轮不采用。改拟保持标准np.load的LZMA-F NPZ opt-in、同完整内容SHA跨phase只存一份（每次曝光仍实际采集且各自保留独立state/seed/receipt），并将完整JSONL以显式关闭的单gzip流压缩，让重复元数据共享字典。legacy默认原DEFLATE/C布局及独立gzip member保持；新replay可显式选存储模式。
+
+单gzip流要保留原序列化逐bytes、CRC/EOF验证和失败证据：每次append先copy compressor状态生成完整待写片段，预算检查后才提交状态，预留footer，finally显式close；失败不删除旧数据。共享NPZ只允许真实压缩bytes/内容SHA全等复用，所有receipt保原字段与逻辑tag，跨phase对象在同整体root计一次真实bytes，cap仍768MiB。先以真实短窗体积检验，不按预计压缩比例冒称预算通过。
+
+同时拟审测试probe bundle是否复制了未消费的生产SPV；只减少部署副本、不删数值fixture/结果/编译源/必要依赖，实际GPU门槛和before/after SHA仍完整。所有数值方法和验收阈值不变。

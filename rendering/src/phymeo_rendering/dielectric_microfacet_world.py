@@ -35,6 +35,18 @@ class WorldMicrofacetEval(MicrofacetEval):
     reason: str | None = None
 
 
+@dataclass(frozen=True)
+class LatentWorldSample:
+    """Continuous binary64 directions, not an accepted/quantized trace sample."""
+    wi_world: tuple | None = None
+    micro_normal_world: tuple | None = None
+    event: str = 'null'
+    delta: bool = False
+    valid: bool = False
+    supported: bool = True
+    reason: str | None = None
+
+
 def world_frame(oriented_ng):
     """Binary64 right-handed Duff frame (T,B,Ng), after normalizing Ng."""
     x,y,z=_unit(oriented_ng,'oriented_ng');sign=-1. if z<0 else 1.
@@ -135,3 +147,45 @@ def sample_dielectric_world(incident,oriented_ng,roughness,eta_i,eta_t,uniforms,
     weight=value.f*abs(actual[2])/value.pdf
     if not math.isfinite(weight):return WorldMicrofacetSample(wi=world,supported=False,reason='weight_unrepresentable')
     return WorldMicrofacetSample(world,value.f,value.pdf,weight,event,False,True)
+
+
+def sample_dielectric_world_latent(frame,wo,roughness,eta_i,eta_t,uniforms,mode='radiance'):
+    """One binary64 PRECAST map, for caller-supplied (frame,wo) at each +/-h.
+
+    The tuple frame contains right-handed world T/B/Ng columns. wo is local,
+    points away, and must already be unit/canonicalized by the caller. Three
+    uniforms are held fixed across all perturbations; m is resampled each time.
+    No final-world FP32 representability or actual-ray PDF is claimed here.
+    radiance/importance only validates the mode; it never changes directions.
+
+    This mathematical reference accepts the existing CPU math domain. Native
+    GLSL additionally requires fixed scalar/u values to be exact FP32 promotions.
+    """
+    if not isinstance(frame,tuple) or len(frame)!=3:raise TypeError('frame must contain three world column tuples')
+    for axis in frame:_unit(axis,'frame column')
+    if any(abs(_dot(frame[i],frame[j]))>1e-6 for i,j in ((0,1),(0,2),(1,2))):
+        raise ValueError('frame must be orthonormal')
+    cross=(frame[0][1]*frame[1][2]-frame[0][2]*frame[1][1],
+           frame[0][2]*frame[1][0]-frame[0][0]*frame[1][2],
+           frame[0][0]*frame[1][1]-frame[0][1]*frame[1][0])
+    if _dot(cross,frame[2])<=0:raise ValueError('frame must be right handed')
+    _unit(wo,'wo')  # validate, retain the supplied binary64 components
+    r,ni,nt=_parameters(roughness,eta_i,eta_t,mode)
+    if wo[2]<0:raise ValueError('wo must be in the oriented +Z hemisphere')
+    if not isinstance(uniforms,tuple) or len(uniforms)!=3:raise TypeError('three independent open uniforms required')
+    u,v,branch=map(_uniform,uniforms)
+    if wo[2]==0:return LatentWorldSample()
+    delta=r==0 or ni==nt
+    m=(0.,0.,1.) if delta else sample_visible_normal(wo,r,(u,v))
+    if m is None:return LatentWorldSample(supported=False,reason='visible_normal_unrepresentable')
+    F=fresnel_dielectric(min(1.,_dot(wo,m)),ni,nt)
+    reflected=branch<F
+    wi=(_normal(tuple(2*_dot(wo,m)*m[i]-wo[i] for i in range(3))) if reflected else
+        refract_direction(tuple(-x for x in wo),m,ni,nt))
+    if wi is None:return LatentWorldSample(supported=False,reason='optical_direction_unrepresentable')
+    micro_world=_to_world(m,frame)
+    if micro_world is None:return LatentWorldSample(supported=False,reason='world_micro_normal_unrepresentable')
+    if (wi[2]<=0 if reflected else wi[2]>=0):return LatentWorldSample(micro_normal_world=micro_world)
+    world=_to_world(wi,frame)
+    if world is None:return LatentWorldSample(micro_normal_world=micro_world,supported=False,reason='world_direction_unrepresentable')
+    return LatentWorldSample(world,micro_world,'reflection' if reflected else 'transmission',delta,True)

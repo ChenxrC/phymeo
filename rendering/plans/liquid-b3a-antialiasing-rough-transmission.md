@@ -79,3 +79,13 @@ Agent不自行stage/commit；保留现有3个无关untracked。HDR接入material
 首版native非零roughness仍为[0.02,1]，两侧IOR各[1,4]，再限制实际界面为exact matched IOR的delta，或对称contrast=abs(ni-nt)/max(ni,nt)≥0.05。原参数及实际FP32值均检查，不将舍入后相等冒充匹配、不snap、不epsilon放宽。按既有strict外侧IOR匹配规则检查可能实际介质，运行时再检查真实stack pair；不可表示/unsupported是拒绝整帧的数值错误，不归入模型null或重采。r0的旧delta、RNG与IOR范围保持。
 
 VNDF/光学/eval中间采用binary64，最终硬件追踪仍为F32方向；有限CPU扫表不构成全参数或全设备保证，需新增F32边界/设备门槛。CPU数学参考的连续定义与native首次可支持域分开记录。L06只可按该明确子集验收，近匹配非相等IOR仍属后续内容。
+
+## B3A原生纹理功能子单元交付
+
+62c564291942f4454710b094c5ff9ae151f335a1提交20个实际实现/测试文件，显式footprint配置采用FP32语义mip-atlas、各向异性过滤与光滑R/T足迹到终点color/normal。root复核20源快照与103运行文件SHA；bundle cc9070cff375342579c5b705e42fe592afb72d5865feaed03069d2866e55bc09，DLL d38987fe20af5946fb166d616b439cf27b1f8f88445829920680be919a694c0c，证据texture-footprint-slice1-verified/manifest.json与root-filtering-slice1-audit.json。
+
+root独立执行native测试391项：278执行通过，113为显式条件跳过。该候选另有5项实际GPU功能全部通过、0skip，Vulkan warnings/errors为0、关闭资源0并验证alloc/free平衡。覆盖线性mip、NPOT normal、非法repeat guard拒绝与正确重试、旧DLL直接native入口具体ABI拒绝、极小主轴。初次checker功能fixture的1.6texel足迹不足以期望最终1×1均值，原失败保留；按独立投影改成6.4texel后验证，不修改算法或正式7case协议。
+
+此项为Q08部分完成：环境普通像素mip、rough同uniform微面元足迹仍待接线，正式静态/运动画质、旧53设备合同和300帧影片尚未执行，不填新demo。
+
+a316936eca8c82993c46afdd12d9c54b574d7261另提交binary64 GGX纯shader数学与N1原始/上传双阶段准入，root独立20项CPU全部通过；独立wrapper编译通过仍不等于native GPU粗糙传输完成。76a3c8cb8ce8015998429e58b6fcf0dd04edc593的独立参考尾界优化仅省略已证明总RGB贡献≤1e-12的有限slab尾项，保留全部32事件模型和Gauss参考门槛。

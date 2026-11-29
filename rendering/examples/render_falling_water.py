@@ -5,6 +5,11 @@ Run with PYTHONPATH=rendering/src. Start with --mode prepare (CPU only), then
 two seconds twice, changing ONLY camera samples 1 -> --camera-samples; --mode
 film records ten seconds from the same camera. There is no optical compositor,
 denoiser, interpolation, time remapping, or fake reflection in this example.
+Optional --render-profile full-sliced requests GGX/full-footprint + GUIDE64 and
+positive camera partitioning; its water still has the original roughness zero.
+Start with --mode probe3 for three real consecutive frames and measured costs.
+This opt-in candidate requires a separately GPU-validated new native product;
+default baseline preserves the historical B2 configuration and single-frame API.
 Lighting uses diffuse SH/specular HDR IBL without direct lamps or area panels.
 Environment occlusion is not traced; dielectric rays still intersect the scene.
 
@@ -228,14 +233,19 @@ def backend(args, camera_samples):
     from phymeo_rendering.backends.native import NativeBackend
     environment = RadianceEnvironment(str(args.hdr), digest(args.hdr.read_bytes()),
                                      strength=args.hdr_strength, yaw_degrees=20., face_size=128)
+    full = getattr(args, 'render_profile', 'baseline') == 'full-sliced'
+    extra = dict(dielectric_accumulation=True, dielectric_guides=True, dielectric_adaptive=False,
+        texture_filtering='footprint', texture_field_samples=16, texture_field_sampling='stratified',
+        dielectric_tile_size=args.tile_size,
+        dielectric_camera_samples_per_submit=args.samples_per_submit) if full else {}
     return NativeBackend(library_path=args.library, shader_directory=args.shader_directory,
         device_index=args.device_index, resident=True, validation=True,
-        shadow_mode='ray_query', linear_output=True, dielectric_mode='smooth',
+        shadow_mode='ray_query', linear_output=True, dielectric_mode='ggx' if full else 'smooth',
         dielectric_max_events=args.max_events, dielectric_samples=args.samples,
         dielectric_camera_samples=camera_samples, dielectric_smooth_normals=args.smooth_normals,
         dielectric_seed=args.seed, exposure=args.exposure, display_transform='pbr-neutral',
         studio=StudioLighting(center_m=(0., 0., .8), scale_m=2., panel_strength=0.,
-                              environment_radiance=.25, environment_map=environment))
+                              environment_radiance=.25, environment_map=environment), **extra)
 
 
 def capture(owner, scene, parked, index, args):
@@ -243,11 +253,39 @@ def capture(owner, scene, parked, index, args):
     begin = time.perf_counter()
     result = owner.capture(frame, CaptureRequest(camera, RenderPath.RASTER, tuple(Channel)))
     planes = {p.channel: p.data for p in result.planes}
-    raw = owner.read_linear_frame()
+    full = getattr(args, 'render_profile', 'baseline') == 'full-sliced'
+    raw = owner.read_linear_batch() if full else owner.read_linear_frame()
+    guide = None
+    if full:
+        # A different absolute frame/state resets accumulation. No temporal mix.
+        mean = owner.read_linear_mean()
+        guide = owner.read_denoising_guides(accumulated=False)
+        for name, read in (('raw', raw), ('mean', mean), ('guide64', guide)):
+            if ((read.get('width'), read.get('height')) != (args.width, args.height)
+                    or read.get('frame_key') != asdict(frame.key) or read.get('time_s') != frame.time_s
+                    or read.get('batch_index') != 0 or read.get('rgb_history_batches') != 1
+                    or read.get('batches') != 1):
+                raise RuntimeError('full-sliced readback is not this single accepted motion state: '+name)
+        if raw['data'] != mean['data']:
+            raise RuntimeError('new motion state retained an older HDR mean')
+        if guide.get('format') != 'DIELECTRIC_GUIDES64F32_LE' or guide.get('record_stride') != 64:
+            raise RuntimeError('full-sliced requires actual GUIDE64, not legacy guide reinterpretation')
+        g = np.frombuffer(guide['data'], '<f4').reshape(args.height, args.width, 16)
+        if (not np.isfinite(g).all() or np.max(np.abs(g[...,3]+g[...,8:13].sum(axis=-1)-1)) > 2e-4
+                or np.any(g[...,13:] != 0)):
+            raise RuntimeError('actual GUIDE64 outcomes/coverage are invalid')
     values = np.frombuffer(raw['data'], '<f4').reshape(args.height, args.width, 4)
     if not np.isfinite(values).all() or np.any(values[..., :3] < 0):
         raise RuntimeError('native radiance is invalid')
-    status = owner.diagnostics()['device'].get('resident_dielectric_info') or {}
+    device = owner.diagnostics()['device']
+    status = device.get('resident_dielectric_info') or {}
+    if full:
+        fp, mf = device.get('resident_footprint_info') or {}, device.get('resident_dielectric_microfacet_info') or {}
+        schedule = device.get('resident_work_schedule_info') or {}
+        if (status.get('counters_valid') is not True or not fp.get('valid') or fp.get('fatal_flags') != 0
+                or not mf.get('valid') or mf.get('numerical_failure') != 0
+                or schedule.get('camera_samples_per_submit') != args.samples_per_submit or schedule.get('valid') != 1):
+            raise RuntimeError('full-sliced actual native status/configuration is not valid')
     if status.get('fatal_flags', 0):
         raise RuntimeError(f'native transport rejected the frame: {status}')
     row = dict(index=index, time_s=frame.time_s, capture_seconds=time.perf_counter()-begin,
@@ -255,6 +293,12 @@ def capture(owner, scene, parked, index, args):
         phase_instance_id=WATER_ID+index,
         plane_sha256={channel.value: digest(data) for channel, data in planes.items()},
         linear_sha256=digest(raw['data']), native_status=status)
+    if full:
+        row.update(render_profile='full-sliced', readback_method='read_linear_batch; mean verified identical at reset',
+            one_independent_batch_per_motion_state=True,
+            linear_metadata={k:v for k,v in raw.items() if k!='data'},
+            guide64_sha256=digest(guide['data']), guide64_metadata={k:v for k,v in guide.items() if k!='data'},
+            work_schedule=device['resident_work_schedule_info'], footprint=fp, microfacet=mf)
     return planes, values, row
 
 
@@ -277,7 +321,7 @@ def run_variant(args, provider, indices, camera_samples, label):
             for start in range(0, len(indices), args.bank_size):
                 bank = indices[start:start+args.bank_size]
                 resident_indices = (list(range(bank[0], bank[0]+args.bank_size))
-                                    if args.mode == 'probe' else bank)
+                                    if args.mode in ('probe', 'probe3') else bank)
                 scene, parked, assets = make_bank(provider, args.output/'assets', resident_indices, args.fps)
                 begin = time.perf_counter(); owner = backend(args, camera_samples).open_scene(scene)
                 setup = time.perf_counter()-begin
@@ -292,6 +336,12 @@ def run_variant(args, provider, indices, camera_samples, label):
                             Image.frombytes('RGB', (args.width, args.height), planes[Channel.RGB]).save(folder/f'frame-{index:04d}.png')
                             ids = np.frombuffer(planes[Channel.INSTANCE_ID], '<u4').reshape(args.height, args.width)
                             np.savez_compressed(folder/f'frame-{index:04d}.npz', linear_rgba=values, instance_id=ids)
+                            if getattr(args, 'render_profile', 'baseline') == 'full-sliced':
+                                guide = owner.read_denoising_guides(accumulated=False)
+                                if digest(guide['data']) != row['guide64_sha256']:
+                                    raise RuntimeError('representative GUIDE64 changed without a capture')
+                                np.savez_compressed(folder/f'guides-{index:04d}.npz',
+                                    guides64=np.frombuffer(guide['data'], '<f4').reshape(args.height,args.width,16))
                             row['visible_water_first_boundary_pixels'] = int(np.count_nonzero(ids == WATER_ID+index))
                         records.append(row); stream.write(json.dumps(row, allow_nan=False)+'\n'); stream.flush()
                         print(json.dumps(dict(variant=label, accepted=len(records), total=len(indices), **row)), flush=True)
@@ -333,6 +383,13 @@ def run_variant(args, provider, indices, camera_samples, label):
             result['ten_second_cost_estimate_seconds'] = (math.ceil(10*args.fps/args.bank_size)
                 *owners[0]['setup_seconds'] + 10*args.fps*records[0]['capture_seconds'])
             result['cost_estimate_scope'] = 'one measured setup/capture; not a throughput or stability guarantee'
+        if args.mode == 'probe3':
+            setup = sum(row['setup_seconds'] for row in owners)/len(owners)
+            captures = sum(row['capture_seconds'] for row in records)/len(records)
+            result.update(three_real_frame_cost_probe=True,
+                mean_setup_seconds=setup, mean_capture_and_primary_readback_seconds=captures,
+                ten_second_cost_estimate_seconds=math.ceil(10*args.fps/args.bank_size)*setup+10*args.fps*captures,
+                cost_estimate_scope='three actual frames only; excludes encoder/representative IO; same bank size projection, no stability/throughput guarantee')
         dump(folder/'receipt.json', result)
         return result
     except BaseException as error:
@@ -346,7 +403,11 @@ def run_variant(args, provider, indices, camera_samples, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--mode', choices=('prepare', 'probe', 'compare', 'film'), default='probe')
+    parser.add_argument('--mode', choices=('prepare', 'probe', 'probe3', 'compare', 'film'), default='probe')
+    parser.add_argument('--render-profile', choices=('baseline', 'full-sliced'), default='baseline',
+                        help='baseline keeps B2; full-sliced is opt-in GGX/full footprint/guide64')
+    parser.add_argument('--samples-per-submit', type=int, default=2, help='full-sliced only; strictly between zero and camera samples')
+    parser.add_argument('--tile-size', type=int, choices=(16,32,64), default=64, help='full-sliced scheduling only')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--library', type=Path)
     parser.add_argument('--shader-directory', type=Path)
@@ -368,10 +429,16 @@ def main():
     parser.add_argument('--max-wall-seconds', type=float)
     args = parser.parse_args()
     if args.bank_size is None:
-        args.bank_size = 48 if args.mode in ('film', 'compare') else 1
+        args.bank_size = 48 if args.mode in ('film', 'compare') else (3 if args.mode == 'probe3' else 1)
     if (args.width < 2 or args.height < 2 or args.width % 2 or args.height % 2 or args.fps < 1
             or args.start_frame < 0 or not 1 <= args.bank_size <= 48):
         parser.error('positive even dimensions/fps, nonnegative start-frame and bank-size 1..48 required')
+    if args.render_profile == 'full-sliced':
+        if args.mode == 'compare':
+            parser.error('full-sliced does not silently change the legacy C1 comparison: use baseline compare or separate same-optics runs')
+        if not 0 < args.samples_per_submit < args.camera_samples:
+            parser.error('full-sliced samples-per-submit must be positive and less than camera-samples; no clamping')
+        if args.product_label == 'stable-baseline-preview':args.product_label = 'full-sliced-unvalidated-candidate'
     if args.camera_samples*args.samples > 256 or not 1 <= args.samples <= 64:
         parser.error('require samples 1..64 and camera_samples*samples <= 256')
     if not 2 <= args.max_events <= 32 or not 0 <= args.seed <= 2**32-1 or args.device_index < 0:
@@ -385,12 +452,16 @@ def main():
     args.output = args.output.resolve(); args.output.mkdir(parents=True, exist_ok=True)
     args.hdr = args.hdr.resolve()
     provider = build_falling_water_geometry(args.output/'assets'/'water', scene_config())
-    count = 1 if args.mode in ('prepare', 'probe') else args.fps*(2 if args.mode == 'compare' else 10)
+    count = 3 if args.mode == 'probe3' else 1 if args.mode in ('prepare', 'probe') else args.fps*(2 if args.mode == 'compare' else 10)
     indices = list(range(args.start_frame, args.start_frame+count))
     resident_indices = list(range(args.start_frame, args.start_frame+args.bank_size))
     scene, parked, assets = make_bank(provider, args.output/'assets', resident_indices, args.fps)
     plan = dict(schema=SCHEMA, mode=args.mode, product_label=args.product_label,
         producer_source_sha256=digest(Path(__file__).read_bytes()), geometry_config=asdict(provider.config),
+        render_profile=args.render_profile,
+        profile_scope=('GGX/full stratified footprint, guide64, positive camera partition; unchanged original water roughness=0; no new-quality claim'
+                       if args.render_profile=='full-sliced' else 'historical B2 smooth single-frame path'),
+        requested_samples_per_submit=args.samples_per_submit if args.render_profile=='full-sliced' else None,
         authored_animation='analytic mesh deformation, not a fluid dynamics simulation',
         fixed_camera_author_y_up=dict(eye=EYE, target=TARGET, vertical_fov_degrees=VERTICAL_FOV, pool_grazing_degrees=math.degrees(math.atan2(EYE[1], math.hypot(EYE[0], EYE[2])))),
         author_to_world='(x,y,z) -> (x,-z,y), rigid +90deg X; HDR world-Z-up',

@@ -1,3 +1,4 @@
+#include "resident_dielectric_microfacet_guard.glsl"
 // Fixed-Ng same-u PRECAST JVP. Include after resident_dielectric_microfacet.glsl.
 // Does not modify the production sampler, trace ray, medium, RNG, BSDF or ABI.
 // dDdx/dy span one whole camera cell. guardRadius=.5 checks axis half-cell
@@ -94,6 +95,7 @@ DmfJvpSample dmfFixedNgJvp(vec3 incident,vec3 Ng,dvec3 dDdx,dvec3 dDdy,double r,
     result.event=reflected?DMF_REFLECTION:DMF_TRANSMISSION;
     result.wiWorld=djValue(w);result.mWorld=djValue(mw);result.dwiDx=djDx(w);result.dwiDy=djDy(w);result.dmDx=djDx(mw);result.dmDy=djDy(mw);
     if(guardRadius>0.0lf){
+        bool fixedChecksReady=false,fixedValid=false;
         dvec3 derivatives[2]=dvec3[2](dDdx,dDdy);
         for(uint axis=0u;axis<2u;++axis){
             dvec3 a=transpose(frame)*(-D),b=transpose(frame)*(-derivatives[axis]);double b2=dot(b.xy,b.xy);
@@ -105,7 +107,8 @@ DmfJvpSample dmfFixedNgJvp(vec3 incident,vec3 Ng,dvec3 dDdx,dvec3 dDdy,double r,
                 if(!dmfVector(raw)||length(raw)==0.0lf){result.reason=DMF_JVP_NEIGHBOUR_NUMERICAL;return result;}
                 dvec3 local=normalize(transpose(frame)*(-normalize(raw)));
                 if(local.z<=0.0lf){result.reason=DMF_JVP_GRAZING;return result;}
-                points[side]=dmfSampleWorldLatent(frame,local,r,ni,nt,u,true);++result.primalEvaluations;
+                if(!fixedChecksReady){fixedValid=dmfLatentGuardFixedInputs(frame,r,ni,nt,u);fixedChecksReady=true;}
+                points[side]=dmfLatentGuardSample(frame,local,r,ni,nt,u,true,fixedValid);++result.primalEvaluations;
                 if(!points[side].supported){result.reason=DMF_JVP_NEIGHBOUR_NUMERICAL;return result;}
                 if(!points[side].valid||points[side].event!=result.event){result.reason=DMF_JVP_NEIGHBOUR_BRANCH;return result;}
             }

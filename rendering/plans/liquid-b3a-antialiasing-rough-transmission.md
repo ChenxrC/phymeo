@@ -96,3 +96,11 @@ a316936eca8c82993c46afdd12d9c54b574d7261另提交binary64 GGX纯shader数学与N
 - 3e4c4bf03e11ec69e2dfff9a289d24a525bd5c50交付同uniform VNDF的CPU微分参考，root独立14项通过，含重建world Duff frame、Snell/反射解析Jacobian、分支/chart变更与不可分辨扰动拒绝。未把固定world微面元导数冒充同uniform路径微分。
 - CPU参考另有显式C++加速器，保留原64²/128²Gauss点、同解析模型、逐pixel独立双精度与Kahan求和；它不是第二个独立物理renderer。root对5case随机点/积分比对，并将斜视全部11840px对原NumPy逐值验证，最大差约1.05e-13；64²/128²用时约0.80/3.14秒。源/二进制/编译参数保存在quality_b3a/reference-accel-parallel，receipt为root-reference-accelerator-parallel-audit.json与root-reference-accelerator-full-roi-audit.json。
 - 加速器实现一致性、64/128有限积分收敛、native FP32相机/光照及cube重采样相对源HDR差异分别报告；不通过标定或缩减采样掩盖。原NumPy参考和失败/partial证据保留。正式质量/影片仍待完整native组合。
+
+## 世界方向精度与参考准备交付
+
+08a62a737b03278f11e475737740e7082ba7b3b7修复先local量化/PDF、再F32世界frame映射的二次量化问题。新dmfSampleWorld/dmfEvalWorld采用binary64 frame/VNDF/光学，仅最终world方向一次F32转换，再按实际ray重评f/PDF；exactmatched保原incoming，spec90采样shader ABI2（Info32结构ABI1另记）。root独立42项microfacet CPU全过；参考显式接受exact FP32(.02)及其double alpha平方，按原值计算，host原始r仍严格≥.02。新v3非轴向CPU fixture共360（含72最小编码）；GPU世界方向门槛尚待原生接线后验证，不能从局部proto结果推断。
+
+e9b292c213f77bfa505aebb60c5ddabd4405467a的环境普通mip CPU资源另4项root验证通过，保public mip0逐bit与GGX材质mip分离；native采样器/环境足迹仍待实施。61750f99315c09542bdd57d2ffd4047670a22d90、8bcaa02be3540a5dcdbfa95bf85dd89faf3e9f49交付已审计CPU引擎与显式只读motion参考消费者，root最后13项driver测试通过；真实raw无mean-only nominal字段时按C/F及guide nominal严格核验。
+
+cpu-reference-v1-cpp的5case/9ROI约33.9秒完成，cpu-motion-reference-v1-cpp的40个匹配时刻/72ROI约276.1秒完成，全部64²/128²有限收敛≤0.5%，最差normal HDR约0.34688%。纯CPU，无新增GPU参考采样；环境平移不改变无限环境方向，不宣称真实环境运动或Q07证明。主源HDR积分不变，输入cube点重采样误差另在environment-input-cpu-v1报告，不校准掉。

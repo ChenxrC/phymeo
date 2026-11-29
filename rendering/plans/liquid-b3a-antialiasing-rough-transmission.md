@@ -184,3 +184,11 @@ quality_b3a/generic-full-footprint-pilot1完成原5case、GGX/GUIDE64、off/on�
 alias mean RGB RMSE比on/off：oblique_npot 0.07971762、parallel_glass 0.18498872、tir_reflection 0.00778012、normal_hdr 0.20792650、environment_hdr 0.90893569。前四项为单seed有限诊断改善，不冒称完整正式通过。环境只下降9.1064%，未达到原≤0.8（下降≥20%）门槛；环境亮度偏差+0.0020007%，实际环境过滤12,582,912 calls/16,683,176 taps且fallback0，故不能把功能启用当画质达标。
 
 下一步保持参考和门槛，按全ROI像素积分分解原HDR→公开cube表示误差与当前LOD/过滤误差，再选最小通用修正。旧点态40.5%误差不能冒称像素积分下限，不据此校准参考或缩放结果。保留本候选、源和所有失败/诊断证据；环境修正前不启动正式长采集或发布新B3影片。
+
+## 验收消费与源全景修订
+
+43c128214cbf725afed318e11e5da67e13feb1f8修正两个消费缺口：analyzer先保存完整报告，数值门槛False后exit1；owner.close与资源check同入异常留证，保实际诊断并重抛，不伪造closed0。root独立19项driver CPU通过，新增partial static/motion真实CLI与关闭两路失败验证。rough_quartet仅明确finite-native diagnostics_only，不把未声明detail ROI升为新门槛。
+
+environment-pixel-error-decomposition-v1使用原2304px全ROI，将公开FP32 cube连续bilinear场按解析tent积分；独立分片Gauss2最大差2.49e-14，public producer实际mip0前缀逐字节一致。source→cube像素RMSE0.110396113，on相对cube残差0.053519750、off0.081093718（比0.659974）；源64/128积分差0.000528276。表示损失占主导，均方交叉项单列，不能称通用误差下界。root另核保存数据身份、全/内/边/角ROI重算及tent常量/仿射测试，见root-environment-pixel-decomposition-audit.json。
+
+后续按source-panorama-design-v1.json实施：ordinary路径增加原分辨率源HDR RGBA32F equirect资源，L0保原值，coarse为原continuous bilinear场UV盒积分；repeatU/clampV、yaw一次，保旧cube与材质GGX资源。新77=10/11、91=2与独立optional panorama ABI1/info80严格区分；未知/pole采用全局UV均值低频回退并计数，不冒称精确球面平均。先只隔离表示，保原过滤核/预算/K16/参考/门槛。设计先由实施前message声明，JSON在初始central edit后、任何新build/GPU前持久化，时间边界如实记录。源路径尚未由此声明实现或验收通过。

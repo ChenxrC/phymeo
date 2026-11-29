@@ -18,6 +18,7 @@
     "new_method": "test_sixteen_pixel_tiles_preserve_all_packets_counts_and_sensor_history",
     "required_methods": 8,
     "expected_actual_closed_owners": 16,
+    "close_observation": "observe actual original close returns/errors for every owner, including errors swallowed by nested fixture cleanup; logical resources0 alone is insufficient. Expected strict rejection cases retain their original poison/fatal semantics but must close normally without device loss or close error",
     "new_method_comparison": "monolithic versus tile16 at35x33; every plane, raw and mean HDR, raw and mean GUIDE64, complete valid optical/shadow/main/microfacet/footprint dictionaries; sensor-only preserves history/schedule",
     "failure_or_skip_is_failure": true
   },
@@ -37,7 +38,7 @@
     "current_owner_comparison": "actual complete bytes and all valid count dictionaries equal across four fresh owners",
     "record_each_attempt": "persist batch success data/hashes/count/cache/work state immediately; preserve partial successes, failures and actual close errors",
     "failure_reads": "attempt raw/mean/raw-guide/mean-guide reads before closing after a rejected capture; retain actual returned-or-rejected results without inventing checks",
-    "clean_close": "required normal close return, no captured close error, poisoned0, Vulkan0/0, actual closed16/4 as applicable, all current bytes/resources0 and alloc/free balanced",
+    "clean_close": "all four positive cache owners require actual normal close return, no captured close error, poisoned0, Vulkan0/0, all current bytes/resources0 and alloc/free balanced",
     "performance_gate_unchanged": "two seeded native base+camera creation API host-time mean <=50% application-empty; seed bytes are not a hit; no rendering-FPS claim"
   },
   "formal_candidate_after_admission": {

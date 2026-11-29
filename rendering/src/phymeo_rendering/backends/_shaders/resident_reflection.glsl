@@ -60,7 +60,11 @@ vec3 reflectionHitNormal(vec3 N,uint slot,vec2 uv,vec3 e1,vec3 e2,vec2 t1,vec2 t
     uint dimensions=4u+u.counts.w+2u*slot;
     vec2 size=vec2(normalData.words[dimensions],normalData.words[dimensions+1u]);
     vec2 coordinate=(fract(uv)*size+vec2(1.0))/vec2(textureSize(normalMaps,0).xy);
+#ifdef PR_RESIDENT_FOOTPRINT
+    vec3 sampled=fpSampleNormal(slot,uv,fpMappedFootprint).xyz;
+#else
     vec3 sampled=2.0*textureLod(normalMaps,vec3(coordinate,float(slot)),0.0).rgb-vec3(1.0);
+#endif
     float sampled2=dot(sampled,sampled);if(sampled2<=1e-20) return N;
     sampled*=inversesqrt(sampled2);
     vec3 result=tangent*sampled.x+bitangent*sampled.y+N*sampled.z;

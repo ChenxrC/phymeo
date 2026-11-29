@@ -77,6 +77,7 @@ void resident_set_textures(Context& c,const PrResidentTexture* textures,uint32_t
     const uint8_t* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
     const uint32_t* instance_slots,uint32_t instance_count,bool surface_maps=false) {
     require(c.resident && c.resident_state && !c.poisoned,"resident geometry must precede texture upload");
+    require(!c.filtering_info.supported,"footprint shaders require explicit FP32 filtered-map upload");
     auto& info=c.texture_info; auto& state=*c.resident_state;
     require(!surface_maps || c.surface_maps_compatible,
         "resident fragment SPIR-V lacks named surface-map ABI marker");

@@ -32,7 +32,11 @@ vec3 residentShadingNormal(vec3 geometricNormal) {
     uint dimensions=4u+u.counts.w+2u*slot;
     vec2 size=vec2(normalData.words[dimensions],normalData.words[dimensions+1u]);
     vec2 coordinate=(fract(meshUV)*size+vec2(1.0))/vec2(textureSize(normalMaps,0).xy);
+#ifdef PR_RESIDENT_FOOTPRINT
+    vec3 sampled=fpSampleNormal(slot,meshUV,mat2(dFdx(meshUV),dFdy(meshUV))).xyz;
+#else
     vec3 sampled=2.0*textureLod(normalMaps,vec3(coordinate,float(slot)),0.0).rgb-vec3(1.0);
+#endif
     float sampled2=dot(sampled,sampled);
     if(sampled2<=1e-20) return geometricNormal;
     sampled*=inversesqrt(sampled2);

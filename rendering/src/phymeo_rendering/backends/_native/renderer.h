@@ -511,3 +511,21 @@ static_assert(sizeof(PrResidentSettlingInfo)==64,"settling info ABI");
 PR_API uint32_t pr_resident_settling_abi_version();
 PR_API int pr_resident_set_settling(void*,uint32_t,const uint32_t*,size_t,const uint32_t*,size_t,const uint32_t*,size_t);
 PR_API int pr_resident_settling_info(void*,PrResidentSettlingInfo*);
+// Explicit FP32 semantic mip-atlas upload. The original texture ABI remains
+// RGBA8/mip0; these entry points must never reinterpret an old upload.
+struct PrResidentFilteredMapConfig {
+    uint32_t abi_version,kind,array_width,array_height,texture_count,mip_count,max_anisotropy,reserved;
+};
+struct PrResidentFilteredTexture { uint32_t width,height,first_mip,mip_count; };
+struct PrResidentFilteredMip { uint32_t x,y,width,height; };
+struct PrResidentFilteringInfo {
+    uint32_t filtering_abi_version,supported,enabled,color_loaded,normal_loaded,max_anisotropy,mip_records,last_conservative_footprints;
+    uint64_t color_bytes,normal_bytes,metadata_bytes,upload_calls;
+};
+static_assert(sizeof(PrResidentFilteredMapConfig)==32 && sizeof(PrResidentFilteredTexture)==16 &&
+    sizeof(PrResidentFilteredMip)==16 && sizeof(PrResidentFilteringInfo)==64,"filtered texture ABI");
+PR_API int pr_resident_set_filtered_maps(void* context,const PrResidentFilteredMapConfig* config,
+    const PrResidentFilteredTexture* textures,const PrResidentFilteredMip* mips,
+    const float* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
+    const uint32_t* instance_slots,uint32_t instance_count);
+PR_API int pr_resident_filtering_info(void* context,PrResidentFilteringInfo* output);

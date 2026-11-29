@@ -1,6 +1,12 @@
 // Explicit smooth solid dielectric ABI. All distances are world metres.
 // No display-space compositor: returns radiance to the native FP32 attachment.
+#ifdef PR_RESIDENT_FOOTPRINT
+layout(constant_id=77) const uint PR_DIELECTRIC_ABI=5u;
+#define PR_EXPECTED_DIELECTRIC_ABI 5u
+#else
 layout(constant_id=77) const uint PR_DIELECTRIC_ABI=4u;
+#define PR_EXPECTED_DIELECTRIC_ABI 4u
+#endif
 layout(constant_id=78) const uint PR_DIELECTRIC_NORMAL_ABI=1u;
 struct DielectricRecord { vec4 optical; vec4 attenuation; };
 layout(set=0,binding=16,std430) readonly buffer Dielectrics {

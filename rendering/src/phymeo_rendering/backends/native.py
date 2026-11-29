@@ -32,6 +32,7 @@ from ._native_pixels import _image_planes
 from ._native_ray_query import RayQueryResidentDevice
 from ._native_studio import pack_studio
 from ._native_texture import pack_textures
+from ._native_filtering import validate_filtering,filtered_upload,set_filtered_maps
 from ._native_environment import pack_environment
 from ._native_display import configure_display
 from ._native_msaa import configure_msaa
@@ -989,6 +990,17 @@ class NativeBackend:
     Explicit dielectric_mode=smooth instead uses ray_query and the same HDR output.
     read_linear_frame() explicitly copies the last accepted RGB exposure.
     Sensor-only captures preserve it; failed RGB publication invalidates it.
+    texture_filtering='footprint' selects separate ABI5 shaders, semantic FP32
+    mip atlases and explicit ray-differential terminal colour/normal sampling.
+    This first slice requires dielectric_mode='smooth' and uses the fullscreen
+    camera pass. Stratum footprints shrink by sqrt(camera_samples), never by
+    accumulated batch count. Up to texture_max_anisotropy (1/2/4/8/16) taps
+    cover the projected UV major axis. Degenerate/critical footprints use the
+    coarsest logical mip and count a conservative footprint; no mip0 fallback.
+    Normal variance augments an alpha-squared PARAMETER moment, not a claimed
+    exact GGX distribution moment. Environment pixel-mip filtering and rough
+    dielectric propagation are not included in this slice. The default legacy
+    path retains its original texture ABI and explicit mip0 semantics.
     dielectric_mode=smooth enables bounded stochastic smooth-solid transport.
     It requires resident ray_query, linear_output, MSAA1, white base color,
     roughness zero and full transmission. It supports strict nested boundaries;
@@ -1067,6 +1079,8 @@ class NativeBackend:
         indirect_seed=0,
         progressive=False,
         linear_output=False,
+        texture_filtering='legacy',
+        texture_max_anisotropy=8,
         dielectric_mode='none',
         dielectric_max_events=16,
         dielectric_samples=16,
@@ -1136,6 +1150,11 @@ class NativeBackend:
         if indirect_mode!='none' and (not resident or shadow_mode!='ray_query'):
             raise UnsupportedRequestError('diffuse_bounce requires resident=True and shadow_mode=ray_query')
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
+        validate_filtering(texture_filtering,texture_max_anisotropy)
+        if texture_filtering=="footprint" and dielectric_mode!="smooth":
+            raise UnsupportedRequestError("footprint filtering requires dielectric_mode=smooth in this implementation slice")
+        self.texture_filtering=texture_filtering
+        self.texture_max_anisotropy=texture_max_anisotropy
         validate_dielectric_options(dielectric_mode,dielectric_max_events,dielectric_samples,
                                     dielectric_seed,dielectric_camera_media)
         validate_camera_options(dielectric_mode,dielectric_camera_samples,dielectric_smooth_normals,dielectric_samples)
@@ -1287,7 +1306,10 @@ class NativeBackend:
             if self.resident:
                 textures = pack_textures(scene,meshes,device.info())
                 if textures is not None:
-                    device.set_textures(textures)
+                    if self.texture_filtering=="footprint":
+                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy)
+                        set_filtered_maps(device,textures)
+                    else:device.set_textures(textures)
                     texture_info = textures.diagnostics
             environment_info = None
             if self.studio is not None and self.studio.environment_map is not None:
@@ -1304,13 +1326,17 @@ class NativeBackend:
                     environment_info = environment.diagnostics
                     studio_info['environment']['active_lighting'] = False
                     studio_info['environment']['replaced_by'] = 'directional environment map'
-            normal_info = configure_normal_maps(device, pack_normal_maps(scene, meshes, device.info())) if self.resident else None
+            normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
+            if self.texture_filtering=="footprint" and normals is not None:
+                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy)
+                set_filtered_maps(device,normals);normal_info=normals.diagnostics
+            else:normal_info=configure_normal_maps(device,normals) if self.resident else None
             reflection_info=configure_reflection(device,reflection)
             indirect_info=configure_indirect(device,indirect)
             msaa_info = configure_msaa(device, self.msaa_samples)
             dielectric_info=(configure_dielectrics(device,dielectric_upload) if dielectric_upload else None)
             if dielectric_info is not None:
-                configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals,force_fullscreen=self.dielectric_accumulation)
+                configure_camera_quality(device,self.dielectric_camera_samples,self.dielectric_smooth_normals,force_fullscreen=self.dielectric_accumulation or self.texture_filtering=="footprint")
                 dielectric_info.update(camera_samples=self.dielectric_camera_samples,
                     fresnel_samples_per_camera_ray=self.dielectric_samples,
                     max_paths_per_pixel=self.dielectric_camera_samples*self.dielectric_samples,
@@ -1362,6 +1388,7 @@ class NativeBackend:
             **({'progressive': True} if self.progressive else {}),
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode=='smooth' else {}),
+            **({'footprint': True} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

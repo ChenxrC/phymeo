@@ -150,6 +150,7 @@ struct Context {
     PrResidentProfile profile{};
     PrResidentReadbackInfo readback_info{};
     PrResidentTextureInfo texture_info{};
+    PrResidentFilteringInfo filtering_info{};
     PrResidentEnvironmentInfo environment_info{};
     uint32_t storage_buffer_limit{};
     PrStudio studio{};
@@ -177,6 +178,7 @@ struct Context {
         ++live_contexts; telemetry.telemetry_abi_version=1; profile.profile_abi_version=1;
         readback_info.readback_abi_version=1; readback_info.memory_type_index=UINT32_MAX;
         texture_info.texture_abi_version=1;
+        filtering_info.filtering_abi_version=1;
         normal_info.normal_abi_version=1;
         dielectric_info.dielectric_abi_version=1;
         dielectric_camera_info.camera_abi_version=1;dielectric_camera_info.camera_samples=1;
@@ -364,7 +366,10 @@ struct Context {
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
-        const bool dielectric_layout4=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
+        const bool footprint_layout=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,5);
+        filtering_info.supported=resident&&footprint_layout&&named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI");
+        require(!footprint_layout||filtering_info.supported,"footprint shader ABI5 requires marker89");
+        const bool dielectric_layout4=footprint_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
         const bool dielectric_layout3=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,3);
         const bool dielectric_layout2=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,2);
         dielectric_status_layout=dielectric_layout4?4u:(dielectric_layout3?3u:(dielectric_layout2?2u:1u));
@@ -1659,4 +1664,16 @@ int pr_resident_set_settling(void* handle,uint32_t bounces,const uint32_t* mean,
     const uint32_t* guide,size_t guide_bytes,const uint32_t* filter,size_t filter_bytes){
     try{require(handle,"null settling context");settling_setup(*static_cast<Context*>(handle),bounces,mean,mean_bytes,guide,guide_bytes,filter,filter_bytes);return 0;}
     catch(const std::exception& e){last_error=e.what();return -1;}
+}
+
+int pr_resident_set_filtered_maps(void* handle,const PrResidentFilteredMapConfig* config,
+    const PrResidentFilteredTexture* textures,const PrResidentFilteredMip* mips,const float* rgba,size_t bytes,
+    const PrResidentUV* uv,uint32_t uv_count,const uint32_t* slots,uint32_t instance_count){
+    try{last_error.clear();require(handle&&config,"null filtered-map argument");
+        resident_set_filtered_maps(*static_cast<Context*>(handle),*config,textures,mips,rgba,bytes,uv,uv_count,slots,instance_count);return 0;
+    }catch(const std::exception& e){last_error=e.what();return -1;}catch(...){last_error="unknown filtered-map upload error";return -1;}
+}
+int pr_resident_filtering_info(void* handle,PrResidentFilteringInfo* output){
+    if(!handle||!output){last_error="null filtering info argument";return -1;}
+    *output=static_cast<Context*>(handle)->filtering_info;return 0;
 }

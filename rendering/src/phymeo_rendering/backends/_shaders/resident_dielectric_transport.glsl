@@ -30,21 +30,41 @@ vec3 dielectricOpaque(DielectricIntersection hit,vec3 D,uint stack[8],uint depth
     uint colorSlot=textureData.words[4u+hit.slot];
     if(colorSlot!=0xffffffffu) {
         vec2 uv=w.x*reflectionUV(vi.x,false)+w.y*reflectionUV(vi.y,false)+w.z*reflectionUV(vi.z,false);
+#ifdef PR_RESIDENT_FOOTPRINT
+        vec4 texel=fpSample(colorSlot,uv,fpUVFootprint(hit,false),false);
+#else
         uint dimensions=4u+u.counts.w+2u*colorSlot;
         vec2 size=vec2(textureData.words[dimensions],textureData.words[dimensions+1u]);
         vec2 coordinate=(fract(uv)*size+vec2(1.0))/vec2(textureSize(baseColorTextures,0).xy);
         vec4 texel=textureLod(baseColorTextures,vec3(coordinate,float(colorSlot)),0.0);
-        albedo*=texel.rgb;if(PR_SURFACE_MAPS_ABI==1u)roughness*=texel.a;
+#endif
+        albedo*=texel.rgb;
+#ifdef PR_RESIDENT_FOOTPRINT
+        roughness*=pow(max(texel.a,0.0),.25);
+#else
+        if(PR_SURFACE_MAPS_ABI==1u)roughness*=texel.a;
+#endif
     }
 #ifdef PR_RESIDENT_NORMAL_MAPS
+#ifdef PR_RESIDENT_FOOTPRINT
+    fpNormalVariance=0.0;
+#endif
     uint normalSlot=normalData.words[4u+hit.slot];
     if(normalSlot!=0xffffffffu) {
         vec2 t0=reflectionUV(vi.x,true),t1=reflectionUV(vi.y,true),t2=reflectionUV(vi.z,true);
         vec3 p0=geometry.vertices[vi.x].position.xyz;
+#ifdef PR_RESIDENT_FOOTPRINT
+        fpMappedFootprint=fpUVFootprint(hit,true);
+#endif
         N=reflectionHitNormal(Ng,normalSlot,w.x*t0+w.y*t1+w.z*t2,
             mat3(motion.transforms[hit.slot].world)*(geometry.vertices[vi.y].position.xyz-p0),
             mat3(motion.transforms[hit.slot].world)*(geometry.vertices[vi.z].position.xyz-p0),t1-t0,t2-t0);
     }
+#endif
+#ifdef PR_RESIDENT_FOOTPRINT
+    // Unresolved tangent-normal variance augments the alpha-squared parameter
+    // moment once. This distribution approximation is not an exact GGX moment.
+    roughness=pow(clamp(pow(roughness,4.0)+fpNormalVariance,0.0,1.0),.25);
 #endif
     if(dot(Ng,V)<0.0){Ng=-Ng;N=-N;}
     dielectricGuidesSurface(albedo,N);
@@ -78,6 +98,9 @@ vec3 dielectricEnvironment(vec3 D) {
         (studio.environment.w!=0.0?studio.environment.rgb:vec3(0.0));
 }
 vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
+#ifdef PR_RESIDENT_FOOTPRINT
+    fpRay=fpCamera(D);
+#endif
     uint initialStack[8];uint initialDepth=dielectric.control.x;
     for(uint i=0u;i<initialDepth;++i)initialStack[i]=dielectricInitial(i);
     float primaryMaximum=u.clipping.w/max(-(mat3(u.view)*D).z,1e-20);
@@ -104,6 +127,9 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
     if(!dielectricEnabled(first.slot)) {
         dielectricCount(1u,1u);dielectricCount(8u,1u);
         dielectricGuidesBeginPath(1.0/float(dielectric.control.w&255u));dielectricGuidesAdvance(first.distance);
+#ifdef PR_RESIDENT_FOOTPRINT
+        fpAtHit(first,D);
+#endif
         vec3 result=dielectricOpaque(first,D,initialStack,initialDepth);
         if(initialDepth!=0u)result*=dielectricAttenuation(initialStack[initialDepth-1u],first.distance);
         if(firstPrecise)dielectricCount(31u,1u);return result;
@@ -134,7 +160,13 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
         for(uint i=0u;i<depth;++i)stack[i]=initialStack[i];
         vec3 P=u.camera.xyz,dir=D,weight=vec3(1.0);DielectricIntersection hit=startHit;float pathDistance=0.0;bool restart=false;
         uint random=dielectricHash(base^(sampleIndex*0x9e3779b9u)),events=0u;
+#ifdef PR_RESIDENT_FOOTPRINT
+        fpRay=fpCamera(D);
+#endif
         for(uint step=0u;step<33u;++step) {
+#ifdef PR_RESIDENT_FOOTPRINT
+            fpAtHit(hit,dir);
+#endif
             pathDistance+=hit.distance;
             if(isnan(pathDistance)||isinf(pathDistance)){dielectricFail(8u);break;}
             if(depth!=0u)weight*=dielectricAttenuation(stack[depth-1u],hit.distance);
@@ -150,7 +182,8 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
             float ct;bool tir;float ci=clamp(-dot(dir,normal),0.0,1.0),f=dielectricFresnel(ci,ni,nt,ct,tir);
             bool opticalNormals=(dielectric.control.w&256u)!=0u;
             vec3 opticalR=vec3(0.0),opticalT=vec3(0.0),opticalN=normal;
-            if(opticalNormals){bool safe=recoveredPath?dielectricOpticalDirectionsKnown(hit,dir,entering,ni,nt,opticalN,opticalR,opticalT,f,tir):dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);if(!safe)dielectricCount(15u,1u);}
+            bool opticalSafe=false;
+            if(opticalNormals){bool safe=recoveredPath?dielectricOpticalDirectionsKnown(hit,dir,entering,ni,nt,opticalN,opticalR,opticalT,f,tir):dielectricOpticalDirections(hit,dir,ni,nt,opticalN,opticalR,opticalT,f,tir);if(!safe)dielectricCount(15u,1u);opticalSafe=safe;}
             ++events;dielectricCount(3u,1u);atomicMax(dielectricStatus.words[13],events);
             float choice=events==1u?(float(sampleIndex)+dielectricRandom(random))/float(dielectric.limits.w):dielectricRandom(random);
             vec3 incoming=dir;bool reflected=tir||f>=1.0||choice<f;
@@ -164,6 +197,9 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
                 if(entering)stack[depth++]=hit.slot;else --depth;
                 atomicMax(dielectricStatus.words[12],depth);dielectricCount(5u,1u);
             }
+#ifdef PR_RESIDENT_FOOTPRINT
+            fpContinue(hit,incoming,opticalNormals?opticalN:normal,dir,ni,nt,reflected,opticalNormals&&opticalSafe);
+#endif
             if(any(isnan(weight))||any(isinf(weight))||any(isnan(dir))||any(isinf(dir))){dielectricFail(8u);break;}
             DielectricIntersection previous=hit;vec3 physicalOrigin=hit.P;bool found;uint preciseState=0u;
             if(recoveredPath){
@@ -206,7 +242,7 @@ vec3 dielectricCameraRay(vec3 D,uint cameraIndex,bool forcePrecision) {
 vec3 dielectricCameraRay(vec3 D,uint cameraIndex){return dielectricCameraRay(D,cameraIndex,false);}
 
 vec3 residentDielectricRadiance() {
-    if(PR_DIELECTRIC_ABI!=4u||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
+    if(PR_DIELECTRIC_ABI!=PR_EXPECTED_DIELECTRIC_ABI||dielectric.limits.x!=1u){dielectricFail(8u);return vec3(0.0);}
     uint jitterState=dielectricHash(uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y)^dielectric.control.y);
     // Fixed deterministic micro-jitter avoids measure-zero sharp triangle edges.
     // RGB ray stays within +/-0.025 pixel; sensors retain the pixel-center ray.

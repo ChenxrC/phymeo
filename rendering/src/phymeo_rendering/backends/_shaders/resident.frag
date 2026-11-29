@@ -148,8 +148,14 @@ bool occluded(vec3 worldOrigin, vec3 worldDirection, float tMax) {
 #ifdef PR_RESIDENT_DIELECTRIC
 #include "resident_dielectric.glsl"
 #endif
+#ifdef PR_RESIDENT_FOOTPRINT
+vec4 fpSampleNormal(uint slot,vec2 uv,mat2 gradients);
+#endif
 #ifdef PR_RESIDENT_NORMAL_MAPS
 #include "resident_normal.glsl"
+#endif
+#ifdef PR_RESIDENT_FOOTPRINT
+#include "resident_texture_filtering.glsl"
 #endif
 #include "resident_environment.glsl"
 #define PR_RESIDENT_DIRECTIONAL_ENVIRONMENT
@@ -181,13 +187,16 @@ vec3 encodeSRGB(vec3 linearColor) {
                greaterThan(x, vec3(0.0031308)));
 }
 #ifdef PR_DIELECTRIC_CAMERA_PASS
-void main(){if(PR_DIELECTRIC_ABI!=4u||dielectric.limits.x!=1u)dielectricFail(8u);vec3 color=residentDielectricCameraRadiance();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
+void main(){if(PR_DIELECTRIC_ABI!=PR_EXPECTED_DIELECTRIC_ABI||dielectric.limits.x!=1u)dielectricFail(8u);vec3 color=residentDielectricCameraRadiance();rgb=vec4(color,dielectricAdaptiveInvocationActive?1.0:0.0);forwardDepth=0.0;instanceId=0u;valid=0u;}
 #else
 void main() {
     forwardDepth = -(u.view*vec4(worldPosition, 1.0)).z;
     instanceId = ids.x;
     valid = 1u;
 #ifdef PR_RESIDENT_DIELECTRIC
+#ifdef PR_RESIDENT_FOOTPRINT
+    if(PR_TEXTURE_FOOTPRINT_ABI!=1u)dielectricFail(8u);
+#endif
     if(PR_DIELECTRIC_CANDIDATE_ABI!=1u){dielectricFail(8u);}
     if(PR_DIELECTRIC_CAMERA_ABI!=1u)dielectricFail(8u);
     if(PR_DIELECTRIC_GUIDES_ABI!=1u)dielectricFail(8u);

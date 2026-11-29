@@ -318,6 +318,7 @@ uint64_t upload_static(Context& c, const std::vector<StaticUpload>& uploads) {
 
 #include "resident_textures.inc"
 #include "resident_normal.inc"
+#include "resident_filtering.inc"
 #include "resident_environment.inc"
 #include "resident_rayquery.inc"
 #include "resident_shared_ray.inc"
@@ -937,6 +938,7 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
         else std::fill(std::begin(c.dielectric_main_precision_counts),std::end(c.dielectric_main_precision_counts),0u);
         if(c.dielectric_status_layout>=4)std::memcpy(&c.dielectric_shadow_precision_nodes,static_cast<const uint8_t*>(frame.readback_mapping)+offset+128,4);
         else c.dielectric_shadow_precision_nodes=0;
+        if(c.filtering_info.supported)std::memcpy(&c.filtering_info.last_conservative_footprints,static_cast<const uint8_t*>(frame.readback_mapping)+offset+132,4);
         ++c.dielectric_info.rgb_captures;c.dielectric_info.status_readback_bytes+=DIELECTRIC_STATUS_COPY_BYTES;
         if(c.dielectric_camera_info.enabled){auto& q=c.dielectric_camera_info;const uint64_t rays=uint64_t(width)*height*q.camera_samples;
             ++q.rgb_captures;q.nominal_camera_rays+=rays;q.nominal_fresnel_path_budget+=rays*q.fresnel_samples;}

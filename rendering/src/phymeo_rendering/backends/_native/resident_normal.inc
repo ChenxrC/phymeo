@@ -2,6 +2,7 @@
 void resident_set_normal_maps(Context& c,const PrResidentTexture* textures,uint32_t texture_count,
     const uint8_t* rgba,size_t rgba_bytes,const PrResidentUV* uv,uint32_t uv_count,
     const uint32_t* slots,uint32_t instance_count) {
+    require(!c.filtering_info.supported,"footprint shaders require explicit FP32 filtered-normal upload");
     require(c.resident && c.resident_state && !c.poisoned,"resident geometry must precede normal maps");
     auto& info=c.normal_info; auto& state=*c.resident_state;
     require(info.shader_compatible,"resident vertex/fragment lacks named normal-map ABI markers");

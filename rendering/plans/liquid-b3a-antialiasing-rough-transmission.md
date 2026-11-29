@@ -328,3 +328,10 @@ f775978dce1e366f84ae7abafe81221999275b34部署精简单元已由当前r6/add23�
 r6/add23 在 A9 529输入/187产品上完成23/23真实GPU方法，0失败/0错误/required_skips=0，3847.54s（含CPU/driver初始化，不是GPU渲染时长）。23个post_cleanup与当前源/产品后验均通过；此结论不涵盖尚未执行的原53、panorama5、work-schedule7及正式画质/影片。原53排队脚本将不存在的skipped字段当成门槛，提前中止且日志0B，未创建后续GPU owner；保留该调度失败，后续按实际required_skips与明确count严格判断。
 
 可选管线缓存已在隔离artifact编译，preimage2固定264源/187产品；root独立13CPU全执行与186个C7 SPV逐bytes核验通过。缓存实GPU四fresh owner等价/性能准入正在运行，生产仓库仍未引入该候选，不能声明命中、收益或完整验收。
+## 缓存隔离准入未通过：保持旧产品并审执行块
+
+pc8/gpu-admission-v2实测disabled-reference八批完成，empty-cache owner完成两批，在第三逻辑attempt（batch2）tile0报timestamp VkResult1，close报-4 DEVICE_LOST；其seed_bytes=0，无warm owner/无成功serialization，缓存性能与等价准入均未通过。不能由时间线直接把故障归因为缓存/驱动。源264 active+snapshot、187产品与原pre/post全部同SHA；原失败七文件保留并锁SHA，failure-audit-v1给出独立审计。
+
+逻辑资源/alloc/current-bytes归零不代表成功关闭：失败owner poisoned=1，cleanup_errors保留close -4；旧launcher的两组局部closure checks遗漏close_error/poison，不应当作clean，overall实际false而未误接纳。其success2累计GPU4.5180s；失败attempt显示38,432ns只对应已成功读回的setup，失败tile耗时未知。disabled八批累计GPU16.3366s，末批tile约1.9679s；像素面积有界不保证执行时长。
+
+暂停长采集与缓存合入，先评估更小执行块。35×33由64改32后最大块仍1024/1155=88.66%，只减11.34%面积，不能保证稳定；候选方案是扩展显式16小块、默认64和既有行为保持，再以原场景/种子/曝光八批验证逐bytes与提交原子性。任何新实验均先登记参数与完整逐批失败/关闭证据；不得同参数自动重试、提高TDR或下调物理样本。后续全部画质/影片仍未验收，CSV无新增demo。

@@ -31,6 +31,7 @@ import struct
 import subprocess
 import time
 import traceback
+import uuid
 
 import numpy as np
 from PIL import Image
@@ -310,13 +311,41 @@ def encoder(output, args, count):
         '-movflags', '+faststart', str(output)], stdin=subprocess.PIPE)
 
 
+def capture_output_folder(requested, *, reserve=True):
+    """Reuse prepared assets and isolate simultaneous or repeated recordings."""
+    requested = Path(requested)
+    requested.mkdir(parents=True, exist_ok=True)
+    markers = ('.capture-started', 'completed.json', 'receipt.json', 'failure.json',
+               'frames.jsonl', 'native-falling-water.mp4')
+    folders = (requested, *(p for p in requested.iterdir() if p.is_dir() and p.name != 'assets'))
+    occupied = any(any((folder/name).is_file() for name in markers)
+                   or any(folder.glob('native-falling-water*.pending.mp4')) for folder in folders)
+    if not occupied:
+        if not reserve:
+            return requested
+        try:
+            (requested/'.capture-started').touch(exist_ok=False)
+            return requested
+        except FileExistsError:
+            pass  # Another invocation acquired this directory after the scan.
+    actual = requested/('attempt-'+uuid.uuid4().hex)
+    actual.mkdir()
+    if reserve:
+        (actual/'.capture-started').touch(exist_ok=False)
+    print(json.dumps(dict(previous_capture_preserved=str(requested), output_directory=str(actual))), flush=True)
+    return actual
+
+
 def run_variant(args, provider, indices, camera_samples, label):
-    folder = args.output/label; folder.mkdir(parents=True, exist_ok=True)
+    folder = capture_output_folder(args.output/label)
     movie = folder/'native-falling-water.mp4'
-    process = encoder(movie, args, len(indices)) if len(indices) > 1 else None
+    pending = folder/('native-falling-water.'+uuid.uuid4().hex+'.pending.mp4')
+    receipt = folder/'receipt.json'
+    process = None
     records, owners = [], []
     started = time.perf_counter()
     try:
+        process = encoder(pending, args, len(indices)) if len(indices) > 1 else None
         with (folder/'frames.jsonl').open('w', encoding='utf-8') as stream:
             for start in range(0, len(indices), args.bank_size):
                 bank = indices[start:start+args.bank_size]
@@ -367,15 +396,16 @@ def run_variant(args, provider, indices, camera_samples, label):
             process.stdin.close()
             if process.wait() != 0:
                 raise RuntimeError('ffmpeg encoding failed')
-            subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(movie), '-f', 'null', '-'], check=True)
+            subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(pending), '-f', 'null', '-'], check=True)
             video = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames',
                 '-show_entries', 'stream=width,height,nb_read_frames,r_frame_rate:format=duration,size',
-                '-of', 'json', str(movie)]))
+                '-of', 'json', str(pending)]))
             if int(video['streams'][0]['nb_read_frames']) != len(indices):
                 raise RuntimeError('decoded movie frame count differs from actual native captures')
         else:
             video = None
         result = dict(completed=True, camera_samples=camera_samples, frames=len(records),
+            output_directory=str(folder),
             seconds=len(records)/args.fps, wall_seconds=time.perf_counter()-started,
             movie=str(movie) if process is not None else None, decoded_video=video,
             owners=owners, records=records)
@@ -390,15 +420,24 @@ def run_variant(args, provider, indices, camera_samples, label):
                 mean_setup_seconds=setup, mean_capture_and_primary_readback_seconds=captures,
                 ten_second_cost_estimate_seconds=math.ceil(10*args.fps/args.bank_size)*setup+10*args.fps*captures,
                 cost_estimate_scope='three actual frames only; excludes encoder/representative IO; same bank size projection, no stability/throughput guarantee')
-        dump(folder/'receipt.json', result)
+        dump(receipt, result)
+        if process is not None:
+            pending.replace(movie)  # Last step: only complete, decoded video is published.
         return result
     except BaseException as error:
+        receipt.unlink(missing_ok=True)
         dump(folder/'failure.json', dict(completed=False, accepted_frames=len(records), owners=owners,
-            error=repr(error), traceback=traceback.format_exc(), rgb_published_as_complete=False))
+            error=repr(error), traceback=traceback.format_exc(), rgb_published_as_complete=False,
+            pending_movie=str(pending) if process is not None else None))
         raise
     finally:
         if process is not None and process.poll() is None:
             process.kill(); process.wait()
+        if process is not None and not process.stdin.closed:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass  # The failed/killed encoder may already have closed its pipe.
 
 
 def main():
@@ -449,7 +488,7 @@ def main():
         parser.error('hdr-strength must be finite in [0,64] and fit the HDR peak limit')
     if args.max_wall_seconds is not None and (not math.isfinite(args.max_wall_seconds) or args.max_wall_seconds <= 0):
         parser.error('optional max-wall-seconds must be finite and positive')
-    args.output = args.output.resolve(); args.output.mkdir(parents=True, exist_ok=True)
+    args.output = capture_output_folder(args.output.resolve(), reserve=args.mode != 'prepare')
     args.hdr = args.hdr.resolve()
     provider = build_falling_water_geometry(args.output/'assets'/'water', scene_config())
     count = 3 if args.mode == 'probe3' else 1 if args.mode in ('prepare', 'probe') else args.fps*(2 if args.mode == 'compare' else 10)

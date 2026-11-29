@@ -22,6 +22,7 @@ from _dielectric_b2_io import CompactStore,state_digest,without_data
 from capture_dielectric_b2 import checked_status,checked_close,png_bytes,summarize_shadow_precision,summarize_main_precision
 from _dielectric_b3a_scene import fixture,controlled_film_scene
 from _dielectric_b3a_reference import validate_protocol,pixel_reference
+from _dielectric_b3a_accel import load_accelerator,verify_accelerator
 from film_native_dielectric import demo_exposure,native_product_identity
 
 
@@ -45,7 +46,7 @@ def source_product_preflight(args):
     declared_runtime={str(Path(item['path']).resolve()) for item in files}
     if actual_runtime!=declared_runtime:raise ValueError('manifest runtime set differs from exact DLL plus all shader files')
     examples=Path(__file__).parent
-    consumers=('capture_dielectric_b3a.py','_dielectric_b3a_scene.py','_dielectric_b3a_reference.py',
+    consumers=('capture_dielectric_b3a.py','_dielectric_b3a_scene.py','_dielectric_b3a_reference.py','_dielectric_b3a_accel.py',
         '_dielectric_b2_io.py','capture_dielectric_b2.py','_dielectric_b2_scene.py','_dielectric_scene.py',
         '_dielectric_quality_scene.py','_dielectric_quality.py','film_native_dielectric.py','_panda_scene.py')
     records.extend(dict(kind='consumer',path=str((examples/name).resolve()),sha256=digest(examples/name)) for name in consumers)
@@ -225,7 +226,7 @@ def checked_owner_close(owner,store,tag):
     return closed
 
 
-def cpu_references(p,store,case_names):
+def cpu_references(p,store,case_names,*,integrator=pixel_reference):
     report={}
     for case in case_names:
         if case in ('rough_quartet','geometric_edge'):continue
@@ -235,7 +236,7 @@ def cpu_references(p,store,case_names):
         for level in ('coarse','fine'):
             axis=p['cpu_reference'][level+'_gauss_legendre_axis']
             work[level]={}
-            values[level]=pixel_reference(case,camera,extra,indices,axis=axis,work=work[level])
+            values[level]=integrator(case,camera,extra,indices,axis=axis,work=work[level])
         reference=store.npz('cpu-reference/'+case+'.npz',indices=indices,**values)
         rms=float(np.sqrt(np.mean(values['fine']**2)));error=float(np.sqrt(np.mean((values['fine']-values['coarse'])**2)))
         ratio=error/rms if rms else (0. if error==0 else None)
@@ -332,7 +333,7 @@ def film_capture(args,p,store,*,short=False):
         complete=not short and all(item['complete'] for item in summaries.values()),publication='requires full ffprobe/decode and independent audit before demo'))
 
 
-def controlled_motion(args,p,store):
+def controlled_motion(args,p,store,*,integrator=pixel_reference):
     """Eight matched-view controls per seed; physically different exposures."""
     cases=[name for name in p['cases'] if name not in ('rough_quartet','geometric_edge')]
     result=dict(schema='phymeo-b3a-controlled-motion-v1',cases={},actual_subcaptures=0,actual_owners=0,
@@ -363,7 +364,7 @@ def controlled_motion(args,p,store):
         for index in range(8):
             _,frame,camera,_,_,current=fixture(case,store.root/'assets'/case,p,motion_index=index)
             work={level:{} for level in ('coarse','fine')}
-            arrays={level:pixel_reference(case,camera,current,indices,axis=p['cpu_reference'][level+'_gauss_legendre_axis'],work=work[level]) for level in ('coarse','fine')}
+            arrays={level:integrator(case,camera,current,indices,axis=p['cpu_reference'][level+'_gauss_legendre_axis'],work=work[level]) for level in ('coarse','fine')}
             ref=store.npz(f'motion-reference/{case}/time-{index}.npz',indices=indices,**arrays)
             ref.update(analytic_work=work,camera=asdict(camera),frame_key=asdict(frame.key),time_s=frame.time_s)
             references.append(ref)
@@ -380,10 +381,18 @@ def main():
     parser.add_argument('--protocol',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--library',type=Path);parser.add_argument('--shader-directory',type=Path)
     parser.add_argument('--manifest',type=Path,help='final frozen runtime and source hashes, both active and snapshot must match')
+    parser.add_argument('--reference-accelerator',type=Path,help='explicit audited CPU-only oracle DLL; default Python, no automatic fallback')
+    parser.add_argument('--reference-accelerator-audit',type=Path,help='required independent Python-vs-CPU-library comparison audit')
     parser.add_argument('--expected-bundle');parser.add_argument('--device-index',type=int,default=1)
     parser.add_argument('--cases',help='explicit partial diagnostic; cannot produce complete acceptance')
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
     args=parser.parse_args();p=read_json(args.protocol);validate_protocol(p)
+    reference_backend=dict(kind='inspectable Python binary64 pixel reference',reference_sha256=digest(Path(__file__).with_name('_dielectric_b3a_reference.py')))
+    integrator=pixel_reference
+    if args.reference_accelerator or args.reference_accelerator_audit:
+        if not args.reference_accelerator or not args.reference_accelerator_audit:raise ValueError('explicit CPU accelerator and its comparison audit are both required')
+        accelerator,reference_backend=load_accelerator(args.reference_accelerator,args.reference_accelerator_audit,protocol_sha256=digest(args.protocol))
+        integrator=accelerator.pixels
     cases=args.cases.split(',') if args.cases else list(p['cases'])
     if not cases or any(case not in p['cases'] for case in cases) or len(set(cases))!=len(cases):raise ValueError('unknown/duplicate cases')
     identity=None
@@ -404,6 +413,7 @@ def main():
     motion_addendum_path=args.protocol.parent/'protocol-v1-motion-addendum.json'
     if args.mode=='motion' and not motion_addendum_path.exists():raise ValueError('controlled motion requires approved pre-GPU addendum')
     run=dict(protocol=p,protocol_sha256=digest(args.protocol),native_binary=identity,source_product_preflight=preflight,
+        reference_backend=reference_backend,reference_backend_used=args.mode in ('cpu-reference','motion'),
         motion_addendum=dict(path=str(motion_addendum_path),sha256=digest(motion_addendum_path),contract=read_json(motion_addendum_path)) if motion_addendum_path.exists() else None,
         numerical_support_addendum=dict(path=str(support_path),sha256=digest(support_path),contract=support) if support else None,
         material_domain_note='exact matched IOR or >=0.05 relative contrast only for nonzero roughness; near-matched non-equal IOR not native-supported',
@@ -411,13 +421,15 @@ def main():
         driver_sha256=digest(__file__),mode=args.mode,cases=cases,environment={key:__import__('os').environ.get(key) for key in ('VK_LAYER_PATH','VK_LAYER_ENABLES','VK_LAYER_VALIDATE_SYNC','PYTHONPATH','PYTHONDONTWRITEBYTECODE')})
     store.json(args.mode+'-configuration.json',run);start=time.perf_counter()
     try:
-        if args.mode=='cpu-reference':cpu_references(p,store,cases)
+        if args.mode=='cpu-reference':cpu_references(p,store,cases,integrator=integrator)
         elif args.mode=='static':static_capture(args,p,store,cases)
-        elif args.mode=='motion':controlled_motion(args,p,store)
+        elif args.mode=='motion':controlled_motion(args,p,store,integrator=integrator)
         elif args.mode in ('film','short'):film_capture(args,p,store,short=args.mode=='short')
         if identity and native_product_identity(args.library,args.shader_directory or args.library.parent)!=identity:raise RuntimeError('native runtime files changed during acquisition')
         if identity and source_product_preflight(args)!=preflight:raise RuntimeError('active/frozen source changed during formal acquisition')
         if digest(args.protocol)!=run['protocol_sha256']:raise RuntimeError('frozen protocol changed during acquisition')
+        if args.reference_accelerator and verify_accelerator(args.reference_accelerator,args.reference_accelerator_audit,protocol_sha256=run['protocol_sha256'])!=reference_backend:
+            raise RuntimeError('CPU reference source/wrapper/library or comparison audit changed during acquisition')
         store.json(args.mode+'-complete.json',dict(completed=True,wall_seconds=time.perf_counter()-start,native_binary=identity,storage=store.check()))
     except BaseException as error:
         try:store.json(args.mode+'-failure.json',dict(exception=repr(error),completed=False,native_binary=identity,wall_seconds=time.perf_counter()-start))

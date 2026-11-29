@@ -18,6 +18,7 @@ if np is not None:
     from capture_dielectric_b3a import paired_b3_readback,capture_batches,source_product_preflight,merge_precision,summarize_main_precision,summarize_microfacet
     from analyze_dielectric_b3a import compare_roi,analyze_motion
     from test_dielectric_b3a import minimal_protocol
+    from _dielectric_b3a_accel import verify_accelerator
     from _dielectric_b2_io import CompactStore
     from phymeo_rendering.scene import FrameKey,SceneFrame,Pose
     from phymeo_rendering.cameras import Camera
@@ -45,6 +46,21 @@ def buffers(frame,camera,*,null=.25,history=1,accumulated=True):
 
 @unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
 class B3ADriverTests(unittest.TestCase):
+    def test_explicit_cpu_accelerator_rejects_unmatched_audit_or_changed_bytes(self):
+        import hashlib
+        with TemporaryDirectory() as directory:
+            root=Path(directory);library=root/'reference_accel.dll';wrapper=root/'reference_accel.py';source=root/'reference_accel.cpp';oracle=root/'oracle.py'
+            for path in (library,wrapper,source,oracle,root/'build_reference_accel.cmd',root/'build.log'):path.write_bytes(b'CPU verification fixture only; never loaded')
+            h=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
+            audit=dict(schema='phymeo-b3a-cpu-reference-accelerator-audit-v1',passed=True,protocol_sha256='frozen-protocol',
+                identity=dict(library=str(library),library_sha256=h(library),wrapper_sha256=h(wrapper),source_sha256=h(source)),input_source_sha256={str(oracle):h(oracle)})
+            path=root/'audit.json';path.write_text(json.dumps(audit))
+            verified=verify_accelerator(library,path,protocol_sha256='frozen-protocol')
+            self.assertEqual(len(verified['files']),5)
+            with self.assertRaises(ValueError):verify_accelerator(library,path,protocol_sha256='different')
+            library.write_bytes(b'changed')
+            with self.assertRaises(ValueError):verify_accelerator(library,path,protocol_sha256='frozen-protocol')
+
     def test_preflight_rejects_changed_runtime_or_active_source(self):
         import hashlib
         with TemporaryDirectory() as root:

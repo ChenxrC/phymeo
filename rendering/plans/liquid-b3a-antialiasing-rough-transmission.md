@@ -230,3 +230,13 @@ source-panorama-same-product-regressions2/original53完整53/53通过，0failure
 新短a4/manifest.json冻结408source-input/187runtime，probe include最大路径213。root-a4-identity-correspondence.json核旧403全部snapshot保持、新408 active/snapshot相同、全部repository source/test/consumer及187产品一致；唯一共同验证输入变化为freeze helper增纳审计receipt，非运行渲染算法。Q3/r4/add23将从头重跑23，后续r4/legacy重放旧6帧。旧长路径失败原件保留，原53不无理由重复。
 
 正式采集将采用独立static/motion/short/film目录防jsonl同tag混合，retention仍按整个正式root并集≤768MiB审计；不按phase倍增预算。原planned命令artifact保留为历史，新的phase runner与最终审计工具在正式采集前另行冻结。
+
+## 完整账本无损压缩与功能fixture收口
+
+Q3/r4/add23第二轮按failfast停20run/19pass/1fail/0skip，world367/required10/latent15三probe均已实际通过但不冒称完整23。失败为旧full HDR_miss断言非零LOD；原source8×4/4mips/688B实际calls768/taps775/fallback0/fatal0/valid1/LOD0，合法各向异性L0工作。它原来经cube face32扩大坐标密度，新source保8×4不再保证minification。仅功能fixture有此前提错误，正式1024源/ROI/参考/阈值均不改。
+
+c7a2d5bc2e61d86e9bb527991976e561ba3494b3只改该HDR_miss方法内构造64×32 constant1源，其余helper和method AST不变，保原>0断言。新增独立UV finite-difference锚点在原cell offset(4,0)/fx4给出64×32 major8/π、minor4/π>1，而旧8×4都<1；root host6CPU通过，当前native445为309通过/136条件skip。新artifact runner v2在unittest.stopTest实际cleanup后记录全部owner/五库global counts/telemetry；即时failure snapshot另标scope，旧失败行cleanup前的open不冒称真泄漏或已关闭。3个CPU行为模型覆盖失败后关闭、正常关闭、未关闭拒收，旧记录不覆盖。
+
+5b4ac62910d5818da25214ccb1ca990eedd2c13f新增完整JSONL gzip opt-in，legacy默认False保原序列化bytes；B3 main仅启用gzip。直接逐member压缩后append，不产/删plain中间件，逐实际compressed bytes检查预算。6storage和原19driver CPU通过；实际原16行496949B→102577B，回解含全部字段/顺序/Unicode/signedzero逐bytes相同，actual auditor CRC/截断负例拒。ledger-storage-v1/storage-only-proof.json逐AST证明全部capture/backend/paired/static/motion/film及IO其它函数不变，只有main一个关键字和IO constructor/append变化。总cap仍768MiB，不通过拆phase增大；按旧实际行估算17984primary未压缩日志约533MiB，压缩约110MiB，给必须保留的浮点代表图留预算。
+
+C4只绑定上述测试/存储身份并复核187运行文件仍等C3，随后新短freeze+v2完整重跑23与旧6帧。当前没有正式静态/运动或新影片通过声明，L06物理v1仍7passed/3unknown等完整fresh23后出v2。

@@ -322,3 +322,9 @@ C6单帧实测setup off83s/on287s，C7 fresh23还观察到多owner期间持续�
 参考：https://docs.vulkan.org/spec/latest/chapters/pipelines.html 及 https://docs.vulkan.org/samples/latest/samples/performance/pipeline_cache/README.html 。
 
 f775978dce1e366f84ae7abafe81221999275b34部署精简单元已由当前r6/add23三真实GPU方法通过并核post_cleanup；每探针4原SPV+1新编shader。world目录40393141→1237312B，required-rejections40187550→1054612B，latent39969658→812563B，三个目录实际总省117445862B（约112.01MiB）。这是整目录实际值，不把仅SPV副本理论113.26MiB当完整结果。原wrapper/fixture/编译flag/数值阈值和输出字段未变；完整23当时仍运行，不冒称全部回归完成。root-probe-minimal-deployment-gpu-audit.json记录范围及已完成三方法的实际关闭证据。
+
+## C7 fresh exact23 完成
+
+r6/add23 在 A9 529输入/187产品上完成23/23真实GPU方法，0失败/0错误/required_skips=0，3847.54s（含CPU/driver初始化，不是GPU渲染时长）。23个post_cleanup与当前源/产品后验均通过；此结论不涵盖尚未执行的原53、panorama5、work-schedule7及正式画质/影片。原53排队脚本将不存在的skipped字段当成门槛，提前中止且日志0B，未创建后续GPU owner；保留该调度失败，后续按实际required_skips与明确count严格判断。
+
+可选管线缓存已在隔离artifact编译，preimage2固定264源/187产品；root独立13CPU全执行与186个C7 SPV逐bytes核验通过。缓存实GPU四fresh owner等价/性能准入正在运行，生产仓库仍未引入该候选，不能声明命中、收益或完整验收。

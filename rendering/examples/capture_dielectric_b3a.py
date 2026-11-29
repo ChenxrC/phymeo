@@ -23,6 +23,7 @@ from capture_dielectric_b2 import checked_status,checked_close,png_bytes,summari
 from _dielectric_b3a_scene import fixture,controlled_film_scene
 from _dielectric_b3a_reference import validate_protocol,pixel_reference
 from _dielectric_b3a_accel import load_accelerator,verify_accelerator
+from _dielectric_b3a_motion_input import load_motion_reference
 from film_native_dielectric import demo_exposure,native_product_identity
 
 
@@ -46,7 +47,7 @@ def source_product_preflight(args):
     declared_runtime={str(Path(item['path']).resolve()) for item in files}
     if actual_runtime!=declared_runtime:raise ValueError('manifest runtime set differs from exact DLL plus all shader files')
     examples=Path(__file__).parent
-    consumers=('capture_dielectric_b3a.py','_dielectric_b3a_scene.py','_dielectric_b3a_reference.py','_dielectric_b3a_accel.py',
+    consumers=('capture_dielectric_b3a.py','_dielectric_b3a_scene.py','_dielectric_b3a_reference.py','_dielectric_b3a_accel.py','_dielectric_b3a_motion_input.py',
         '_dielectric_b2_io.py','capture_dielectric_b2.py','_dielectric_b2_scene.py','_dielectric_scene.py',
         '_dielectric_quality_scene.py','_dielectric_quality.py','film_native_dielectric.py','_panda_scene.py')
     records.extend(dict(kind='consumer',path=str((examples/name).resolve()),sha256=digest(examples/name)) for name in consumers)
@@ -116,8 +117,10 @@ def paired_b3_readback(rgb,guides,frame,camera,*,history_batches,accumulated):
     C=guides.get('camera_samples_per_batch');F=guides.get('fresnel_samples_per_camera')
     if C!=16 or F!=8:raise ValueError('rough guide sample budget differs from frozen16x8')
     expected=C*F*(history_batches if accumulated else 1)
-    if guides.get('nominal_fresnel_paths_per_pixel')!=expected or rgb.get('nominal_fresnel_path_budget_per_pixel')!=expected:
+    if guides.get('nominal_fresnel_paths_per_pixel')!=expected:
         raise ValueError('RGB/guide nominal paths differ')
+    if (accumulated or 'nominal_fresnel_path_budget_per_pixel' in rgb) and rgb.get('nominal_fresnel_path_budget_per_pixel')!=expected:
+        raise ValueError('RGB nominal accumulated/per-batch paths differ')
     if not accumulated and (rgb.get('camera_samples_per_pixel')!=C or rgb.get('fresnel_samples_per_camera')!=F):raise ValueError('raw RGB/guide per-batch budget differs')
     packed=np.frombuffer(guides['data'],'<f4')
     if packed.size!=camera.height*camera.width*16:raise ValueError('B3 guide byte count differs from64B ABI')
@@ -333,7 +336,7 @@ def film_capture(args,p,store,*,short=False):
         complete=not short and all(item['complete'] for item in summaries.values()),publication='requires full ffprobe/decode and independent audit before demo'))
 
 
-def controlled_motion(args,p,store,*,integrator=pixel_reference):
+def controlled_motion(args,p,store,*,integrator=pixel_reference,precomputed=None):
     """Eight matched-view controls per seed; physically different exposures."""
     cases=[name for name in p['cases'] if name not in ('rough_quartet','geometric_edge')]
     result=dict(schema='phymeo-b3a-controlled-motion-v1',cases={},actual_subcaptures=0,actual_owners=0,
@@ -350,6 +353,7 @@ def controlled_motion(args,p,store,*,integrator=pixel_reference):
                     result['actual_owners']+=1
                     for index in range(8):
                         _,frame,camera,_,_,current=fixture(case,store.root/'assets'/case,p,motion_index=index)
+                        if precomputed and asdict(camera)!=precomputed[case]['references'][index]['camera']:raise ValueError('GPU camera differs from precomputed CPU physical reference')
                         tag=f'motion/{case}/{variant}/seed-{seed}/time-{index}'
                         values=capture_batches(owner,frame,camera,8,store,tag)
                         roi=store.npz(tag+'-roi.npz',**{key:values[key].reshape(-1,values[key].shape[-1])[indices] for key in ('raw','mean','raw_guides','mean_guides')})
@@ -360,14 +364,15 @@ def controlled_motion(args,p,store,*,integrator=pixel_reference):
                 finally:
                     if owner is not None:checked_owner_close(owner,store,f'motion/{case}/{variant}/seed-{seed}')
         # CPU references at each exact camera time; no native image calibration.
-        references=[]
-        for index in range(8):
-            _,frame,camera,_,_,current=fixture(case,store.root/'assets'/case,p,motion_index=index)
-            work={level:{} for level in ('coarse','fine')}
-            arrays={level:integrator(case,camera,current,indices,axis=p['cpu_reference'][level+'_gauss_legendre_axis'],work=work[level]) for level in ('coarse','fine')}
-            ref=store.npz(f'motion-reference/{case}/time-{index}.npz',indices=indices,**arrays)
-            ref.update(analytic_work=work,camera=asdict(camera),frame_key=asdict(frame.key),time_s=frame.time_s)
-            references.append(ref)
+        references=precomputed[case]['references'] if precomputed else []
+        if not precomputed:
+            for index in range(8):
+                _,frame,camera,_,_,current=fixture(case,store.root/'assets'/case,p,motion_index=index)
+                work={level:{} for level in ('coarse','fine')}
+                arrays={level:integrator(case,camera,current,indices,axis=p['cpu_reference'][level+'_gauss_legendre_axis'],work=work[level]) for level in ('coarse','fine')}
+                ref=store.npz(f'motion-reference/{case}/time-{index}.npz',indices=indices,**arrays)
+                ref.update(analytic_work=work,camera=asdict(camera),frame_key=asdict(frame.key),time_s=frame.time_s)
+                references.append(ref)
         result['cases'][case]=dict(roi_indices=store.npz('motion/'+case+'-masks.npz',indices=indices,**masks),shots=shots,references=references,inputs=input_identity(scene,studio))
         store.json('motion-'+case+'-captures.json',result['cases'][case])
         print(json.dumps(dict(controlled_motion_case=case,accepted_subcaptures=result['actual_subcaptures'])),flush=True)
@@ -383,6 +388,7 @@ def main():
     parser.add_argument('--manifest',type=Path,help='final frozen runtime and source hashes, both active and snapshot must match')
     parser.add_argument('--reference-accelerator',type=Path,help='explicit audited CPU-only oracle DLL; default Python, no automatic fallback')
     parser.add_argument('--reference-accelerator-audit',type=Path,help='required independent Python-vs-CPU-library comparison audit')
+    parser.add_argument('--cpu-motion-reference-root',type=Path,help='explicit precomputed CPU-only eight-timepoint reference directory; verified before any native draw')
     parser.add_argument('--expected-bundle');parser.add_argument('--device-index',type=int,default=1)
     parser.add_argument('--cases',help='explicit partial diagnostic; cannot produce complete acceptance')
     parser.add_argument('--hdr',type=Path,default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
@@ -412,8 +418,13 @@ def main():
         raise ValueError('native run requires matching pre-GPU numerical support addendum')
     motion_addendum_path=args.protocol.parent/'protocol-v1-motion-addendum.json'
     if args.mode=='motion' and not motion_addendum_path.exists():raise ValueError('controlled motion requires approved pre-GPU addendum')
+    precomputed=None;precomputed_identity=None
+    if args.cpu_motion_reference_root:
+        if args.mode not in ('preflight','motion'):raise ValueError('precomputed motion reference is only used by motion/preflight phases')
+        precomputed,precomputed_identity=load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=digest(args.protocol),motion_addendum_sha256=digest(motion_addendum_path))
     run=dict(protocol=p,protocol_sha256=digest(args.protocol),native_binary=identity,source_product_preflight=preflight,
-        reference_backend=reference_backend,reference_backend_used=args.mode in ('cpu-reference','motion'),
+        reference_backend=reference_backend,reference_backend_used=args.mode=='cpu-reference' or args.mode=='motion' and precomputed is None,
+        precomputed_motion_reference=precomputed_identity,
         motion_addendum=dict(path=str(motion_addendum_path),sha256=digest(motion_addendum_path),contract=read_json(motion_addendum_path)) if motion_addendum_path.exists() else None,
         numerical_support_addendum=dict(path=str(support_path),sha256=digest(support_path),contract=support) if support else None,
         material_domain_note='exact matched IOR or >=0.05 relative contrast only for nonzero roughness; near-matched non-equal IOR not native-supported',
@@ -423,13 +434,15 @@ def main():
     try:
         if args.mode=='cpu-reference':cpu_references(p,store,cases,integrator=integrator)
         elif args.mode=='static':static_capture(args,p,store,cases)
-        elif args.mode=='motion':controlled_motion(args,p,store,integrator=integrator)
+        elif args.mode=='motion':controlled_motion(args,p,store,integrator=integrator,precomputed=precomputed)
         elif args.mode in ('film','short'):film_capture(args,p,store,short=args.mode=='short')
         if identity and native_product_identity(args.library,args.shader_directory or args.library.parent)!=identity:raise RuntimeError('native runtime files changed during acquisition')
         if identity and source_product_preflight(args)!=preflight:raise RuntimeError('active/frozen source changed during formal acquisition')
         if digest(args.protocol)!=run['protocol_sha256']:raise RuntimeError('frozen protocol changed during acquisition')
         if args.reference_accelerator and verify_accelerator(args.reference_accelerator,args.reference_accelerator_audit,protocol_sha256=run['protocol_sha256'])!=reference_backend:
             raise RuntimeError('CPU reference source/wrapper/library or comparison audit changed during acquisition')
+        if args.cpu_motion_reference_root and load_motion_reference(args.cpu_motion_reference_root,p,protocol_sha256=run['protocol_sha256'],motion_addendum_sha256=digest(motion_addendum_path))[1]!=precomputed_identity:
+            raise RuntimeError('precomputed motion reference changed during acquisition')
         store.json(args.mode+'-complete.json',dict(completed=True,wall_seconds=time.perf_counter()-start,native_binary=identity,storage=store.check()))
     except BaseException as error:
         try:store.json(args.mode+'-failure.json',dict(exception=repr(error),completed=False,native_binary=identity,wall_seconds=time.perf_counter()-start))

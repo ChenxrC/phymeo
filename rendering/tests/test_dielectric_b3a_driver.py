@@ -19,6 +19,7 @@ if np is not None:
     from analyze_dielectric_b3a import compare_roi,analyze_motion
     from test_dielectric_b3a import minimal_protocol
     from _dielectric_b3a_accel import verify_accelerator
+    from _dielectric_b3a_motion_input import load_motion_reference,expected_camera
     from _dielectric_b2_io import CompactStore
     from phymeo_rendering.scene import FrameKey,SceneFrame,Pose
     from phymeo_rendering.cameras import Camera
@@ -46,6 +47,40 @@ def buffers(frame,camera,*,null=.25,history=1,accumulated=True):
 
 @unittest.skipUnless(np is not None,'B3A examples require optional NumPy/Pillow')
 class B3ADriverTests(unittest.TestCase):
+    def test_precomputed_motion_is_read_only_complete_and_camera_hash_checked(self):
+        import hashlib
+        p=minimal_protocol();h=lambda path:hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        examples=Path(__file__).parents[1]/'examples'
+        with TemporaryDirectory() as directory:
+            root=Path(directory);store=CompactStore(root,reserve_bytes=0)
+            config=dict(protocol=p,protocol_sha256='frozen',motion_addendum_sha256='addendum',reference_backend={},
+                scene_sha256=h(examples/'_dielectric_b3a_scene.py'),reference_sha256=h(examples/'_dielectric_b3a_reference.py'),driver_sha256=h(examples/'prepare_dielectric_b3a_motion.py'))
+            store.json('cpu-motion-reference-configuration.json',config)
+            cases={}
+            for case in p['cases']:
+                if case in ('rough_quartet','geometric_edge'):continue
+                w,height=p['cases'][case]['size'];mask=np.zeros((height,w),dtype=bool)
+                for name in ('alias','detail'):
+                    bounds=p['cases'][case].get(name+'_roi_xyxy')
+                    if bounds:a,b,c,d=bounds;mask[b:d,a:c]=True
+                indices=np.flatnonzero(mask);values=np.full((len(indices),3),.5)
+                receipt=store.npz(case+'.npz',indices=indices,coarse=values,fine=values)
+                references=[]
+                for index in range(8):
+                    camera=expected_camera(p,case,index)
+                    references.append(dict(receipt,camera=camera,frame_key=camera['frame_key'],time_s=index/30.))
+                cases[case]=dict(references=references)
+            manifest=dict(schema='phymeo-b3a-cpu-motion-reference-v1',complete=True,actual_gpu_owners=0,actual_gpu_subcaptures=0,cases=cases)
+            path=root/'cpu-motion-references.json';path.write_text(json.dumps(manifest))
+            loaded,identity=load_motion_reference(root,p,protocol_sha256='frozen',motion_addendum_sha256='addendum')
+            self.assertEqual(len(loaded),5);self.assertEqual(len(identity['files']),40)
+            self.assertEqual(identity['actual_new_gpu_reference_subcaptures'],0)
+            cases['oblique_npot']['references'][3]['camera']['world_pose']['position_m'][0]+=.001
+            path.write_text(json.dumps(manifest))
+            with self.assertRaises(ValueError):load_motion_reference(root,p,protocol_sha256='frozen',motion_addendum_sha256='addendum')
+            cases.pop('environment_hdr');path.write_text(json.dumps(manifest))
+            with self.assertRaises(ValueError):load_motion_reference(root,p,protocol_sha256='frozen',motion_addendum_sha256='addendum')
+
     def test_explicit_cpu_accelerator_rejects_unmatched_audit_or_changed_bytes(self):
         import hashlib
         with TemporaryDirectory() as directory:
@@ -140,6 +175,13 @@ class B3ADriverTests(unittest.TestCase):
         with self.assertRaises(ValueError):paired_b3_readback(rgb,dict(guides,data=broken.tobytes()),frame,camera,history_batches=1,accumulated=True)
         broken=original.copy();broken[...,13]=.1
         with self.assertRaises(ValueError):paired_b3_readback(rgb,dict(guides,data=broken.tobytes()),frame,camera,history_batches=1,accumulated=True)
+
+    def test_actual_raw_metadata_uses_explicit_camera_fresnel_counts_without_mean_budget_key(self):
+        frame,camera=state();rgb,guides,_=buffers(frame,camera,accumulated=False)
+        rgb.pop('nominal_fresnel_path_budget_per_pixel')
+        paired_b3_readback(rgb,guides,frame,camera,history_batches=1,accumulated=False)
+        with self.assertRaises(ValueError):paired_b3_readback(dict(rgb,fresnel_samples_per_camera=16),guides,frame,camera,history_batches=1,accumulated=False)
+        with self.assertRaises(ValueError):paired_b3_readback(dict(rgb,nominal_fresnel_path_budget_per_pixel=129),guides,frame,camera,history_batches=1,accumulated=False)
 
     def test_capture_success_with_warning_records_actual_guard_failure_and_stops(self):
         frame,camera=state();owner=Mock();owner.capture.return_value=SimpleNamespace(planes=(SimpleNamespace(data=b'CPU mock'),))

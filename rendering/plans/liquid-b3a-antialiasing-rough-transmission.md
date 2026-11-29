@@ -89,3 +89,10 @@ root独立执行native测试391项：278执行通过，113为显式条件跳过�
 此项为Q08部分完成：环境普通像素mip、rough同uniform微面元足迹仍待接线，正式静态/运动画质、旧53设备合同和300帧影片尚未执行，不填新demo。
 
 a316936eca8c82993c46afdd12d9c54b574d7261另提交binary64 GGX纯shader数学与N1原始/上传双阶段准入，root独立20项CPU全部通过；独立wrapper编译通过仍不等于native GPU粗糙传输完成。76a3c8cb8ce8015998429e58b6fcf0dd04edc593的独立参考尾界优化仅省略已证明总RGB贡献≤1e-12的有限slab尾项，保留全部32事件模型和Gauss参考门槛。
+
+## 采集与微分验收工具交付
+
+- ae1dcd66d60236aa4b2158a7d6cb316e7fbd5d27将平板参考绑定实际上传FP32坐标；root独立10项参考测试通过。d46634651b85f88fa420934acd8f462da48bb5ad交付正式采集/分析及失败/ABI/完整性守卫，root另10项CPU通过；警告、stale guides和不完整motion不能发布B3结果，未知成本不填0。
+- 3e4c4bf03e11ec69e2dfff9a289d24a525bd5c50交付同uniform VNDF的CPU微分参考，root独立14项通过，含重建world Duff frame、Snell/反射解析Jacobian、分支/chart变更与不可分辨扰动拒绝。未把固定world微面元导数冒充同uniform路径微分。
+- CPU参考另有显式C++加速器，保留原64²/128²Gauss点、同解析模型、逐pixel独立双精度与Kahan求和；它不是第二个独立物理renderer。root对5case随机点/积分比对，并将斜视全部11840px对原NumPy逐值验证，最大差约1.05e-13；64²/128²用时约0.80/3.14秒。源/二进制/编译参数保存在quality_b3a/reference-accel-parallel，receipt为root-reference-accelerator-parallel-audit.json与root-reference-accelerator-full-roi-audit.json。
+- 加速器实现一致性、64/128有限积分收敛、native FP32相机/光照及cube重采样相对源HDR差异分别报告；不通过标定或缩减采样掩盖。原NumPy参考和失败/partial证据保留。正式质量/影片仍待完整native组合。

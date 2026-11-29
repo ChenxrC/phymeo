@@ -5,21 +5,24 @@ Run with PYTHONPATH=rendering/src. Start with --mode prepare (CPU only), then
 two seconds twice, changing ONLY camera samples 1 -> --camera-samples; --mode
 film records ten seconds from the same camera. There is no optical compositor,
 denoiser, interpolation, time remapping, or fake reflection in this example.
+Lighting uses diffuse SH/specular HDR IBL without direct lamps or area panels.
+Environment occlusion is not traced; dielectric rays still intersect the scene.
 
 The current public resident API uploads immutable meshes once. A bank contains
 successive, distinct absolute-time meshes; each owner serves at most that bank.
 Inactive meshes are disjoint and enclosed inside an opaque underground solid.
-bank=1 is the simple default. Before relying on a larger bank, compare probe
+Single-frame probes default to one phase. Film and comparison captures use up to 48 phases per bank. Before relying on a larger bank, compare probe
 HDR/plane hashes with bank=1 at the same absolute time. That finite comparison
 and CPU bounds do not prove arbitrary future paths cannot leak phases.
 """
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import argparse
 import hashlib
 import json
 import math
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import time
 import traceback
@@ -27,7 +30,7 @@ import traceback
 import numpy as np
 from PIL import Image
 
-from _dielectric_scene import box
+from _dielectric_scene import box, write_mesh
 from _panda_scene import look_at
 from falling_water_geometry import FallingWaterConfig, build_falling_water_geometry
 from phymeo_rendering.assets import DielectricMaterial, Material
@@ -35,7 +38,7 @@ from phymeo_rendering.cameras import Camera
 from phymeo_rendering.environment import RadianceEnvironment
 from phymeo_rendering.outputs import Channel
 from phymeo_rendering.pipeline import CaptureRequest, RenderPath
-from phymeo_rendering.scene import DirectionalLight, FrameKey, Instance, NodePose, Pose, SceneFrame, VisualScene
+from phymeo_rendering.scene import FrameKey, Instance, NodePose, Pose, SceneFrame, VisualScene
 from phymeo_rendering.studio import StudioLighting
 
 
@@ -105,6 +108,58 @@ def decorations(root, depth):
     return meshes, instances
 
 
+def _grout_f32(x):
+    return struct.unpack('<f',struct.pack('<f',x))[0]
+
+
+def _grout_rectangles():
+    return [(_grout_f32(x-.016),_grout_f32(x+.016),_grout_f32(-1.2),_grout_f32(1.2)) for x in (-.9,0.,.9)]+[
+        (_grout_f32(-1.7),_grout_f32(1.7),_grout_f32(z-.016),_grout_f32(z+.016)) for z in (-.6,.6)]
+
+
+def _grout_union(root,depth):
+    """Exact union of the old five FP32 rectangular prisms, with hard normals.
+
+    The old top/bottom heights, colour and footprint are retained. An occupied
+    rectilinear cell contributes one top and bottom; side faces exist only on
+    the union's exterior. Positions are welded within each hard-normal group;
+    topology validation also welds equal positions across normal seams.
+    """
+    rects=_grout_rectangles()
+    xs=sorted({v for r in rects for v in r[:2]})
+    zs=sorted({v for r in rects for v in r[2:]})
+    occupied=set()
+    for i in range(len(xs)-1):
+        for j in range(len(zs)-1):
+            x,z=(xs[i]+xs[i+1])/2,(zs[j]+zs[j+1])/2
+            if any(a<x<b and c<z<d for a,b,c,d in rects):occupied.add((i,j))
+    bottom,top=_grout_f32(-depth+.003),_grout_f32(-depth+.007)
+    positions,normals,faces=[],[],[]
+    vertices={}
+
+    def vertex(p,n):
+        key=(p,n)
+        if key not in vertices:
+            vertices[key]=len(positions);positions.append(p);normals.append(n)
+        return vertices[key]
+
+    def quad(points,normal):
+        a,b,c,d=[vertex(p,normal) for p in points]
+        faces.extend(((a,b,c),(a,c,d)))
+
+    for i,j in sorted(occupied):
+        a,b,c,d=(xs[i],zs[j]),(xs[i],zs[j+1]),(xs[i+1],zs[j+1]),(xs[i+1],zs[j])
+        quad(tuple((x,top,z) for x,z in (a,b,c,d)),(0,1,0))
+        quad(tuple((x,bottom,z) for x,z in (a,d,c,b)),(0,-1,0))
+        for p,q,neighbor,normal in ((a,b,(i-1,j),(-1,0,0)),(b,c,(i,j+1),(0,0,1)),
+                                    (c,d,(i+1,j),(1,0,0)),(d,a,(i,j-1),(0,0,-1))):
+            if neighbor not in occupied:
+                quad(((p[0],bottom,p[1]),(q[0],bottom,q[1]),
+                      (q[0],top,q[1]),(p[0],top,p[1])),normal)
+    mesh=write_mesh(root,'pool_grout_union',positions,normals,faces)
+    return mesh
+
+
 def make_bank(provider, root, indices, fps, *, include=None):
     """Build once; per-frame only public rigid node poses change."""
     assets = [provider.write_frame_assets(index/fps, index) for index in indices]
@@ -131,8 +186,9 @@ def make_bank(provider, root, indices, fps, *, include=None):
         node = f'water-{index}'
         meshes.append(asset.water)
         instances.append(Instance(WATER_ID+index, asset.water.id, 'water', node, AUTHOR_TO_WORLD))
-        # Eight by six disjoint cells fully inside the real opaque ground.
-        shift = ((slot % 8 - 3.5)*4.5, -10., (slot//8-2.5)*4.0)
+        # Keep inactive phases underground and forward of the camera near plane.
+        # Their bounds then take the existing fast clipping path.
+        shift = ((slot % 4 - 1.5)*4.5, -5. - 4.*(slot//12), -18. + 4.*((slot//4) % 3))
         low, high = np.array(asset.geometry.bounds_low)+shift, np.array(asset.geometry.bounds_high)+shift
         if not (np.all(low > (-25., -20., -25.)) and np.all(high < (25., -depth-.04, 25.))):
             raise ValueError('inactive water bounds escape the opaque enclosure')
@@ -141,13 +197,17 @@ def make_bank(provider, root, indices, fps, *, include=None):
                 raise ValueError('inactive water bounding boxes overlap')
         parked_bounds.append((low, high))
         parked[node] = Pose(world(shift))
-    sun = np.array((.32, -.86, -.4)); sun /= np.linalg.norm(sun)
-    fill = np.array((-.2, -.65, -1.)); fill /= np.linalg.norm(fill)
     key = 'falling-water-' + digest(json.dumps(dict(indices=indices, include=include,
         config=asdict(provider.config)), sort_keys=True).encode())[:18]
-    scene = VisualScene(key, tuple(meshes), materials, tuple(instances),
-        (DirectionalLight(world(sun), (2.2, 2.05, 1.8)),
-         DirectionalLight(world(fill), (.35, .42, .52))))
+    scene = VisualScene(key, tuple(meshes), materials, tuple(instances), ())
+    # Preserve non-grout IDs and order, including the static basin and water.
+    old_ids = {mesh.id for mesh in scene.meshes if mesh.id.startswith('seam-')}
+    grout = _grout_union(Path(root)/'clean-grout', depth)
+    old = next(instance for instance in scene.instances if instance.mesh_id in old_ids)
+    grout_instance = Instance(old.id, grout.id, old.material_id, grout.id, old.local_pose)
+    scene = replace(scene, key=scene.key+'-hdr-clean-grout',
+        meshes=tuple(mesh for mesh in scene.meshes if mesh.id not in old_ids)+(grout,),
+        instances=tuple(instance for instance in scene.instances if instance.mesh_id not in old_ids)+(grout_instance,))
     return scene, parked, assets
 
 
@@ -295,18 +355,20 @@ def main():
     parser.add_argument('--product-label', default='stable-baseline-preview',
                         help='descriptive only; this example does not certify a C10 safety fix')
     parser.add_argument('--device-index', type=int, default=1)
-    parser.add_argument('--width', type=int, default=640); parser.add_argument('--height', type=int, default=360)
+    parser.add_argument('--width', type=int, default=960); parser.add_argument('--height', type=int, default=540)
     parser.add_argument('--fps', type=int, default=30)
     parser.add_argument('--start-frame', type=int, default=0)
-    parser.add_argument('--bank-size', type=int, default=1)
-    parser.add_argument('--samples', type=int, default=8)
+    parser.add_argument('--bank-size', type=int, help='phases per scene; default 48 for film/compare and 1 for prepare/probe')
+    parser.add_argument('--samples', type=int, default=4)
     parser.add_argument('--camera-samples', type=int, choices=(4, 16, 64), default=4)
     parser.add_argument('--smooth-normals', action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument('--max-events', type=int, default=32)
-    parser.add_argument('--exposure', type=float, default=1.3)
+    parser.add_argument('--max-events', type=int, default=24)
+    parser.add_argument('--exposure', type=float, default=4.0)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--max-wall-seconds', type=float)
     args = parser.parse_args()
+    if args.bank_size is None:
+        args.bank_size = 48 if args.mode in ('film', 'compare') else 1
     if (args.width < 2 or args.height < 2 or args.width % 2 or args.height % 2 or args.fps < 1
             or args.start_frame < 0 or not 1 <= args.bank_size <= 48):
         parser.error('positive even dimensions/fps, nonnegative start-frame and bank-size 1..48 required')

@@ -280,7 +280,8 @@ class NativeMicrofacetLatentConformance(unittest.TestCase):
         output=Path(os.environ['PHYMEO_NATIVE_GGX_LATENT_OUTPUT']);output.mkdir(parents=True,exist_ok=False)
         lib=Path(os.environ['PHYMEO_NATIVE_GGX_DLL']);source=Path(os.environ['PHYMEO_NATIVE_GGX_PROBE_SOURCE'])
         bundle=output/'bundle';bundle.mkdir()
-        for p in lib.parent.glob('*.spv'):shutil.copyfile(p,bundle/p.name)
+        for name in ('resident_rayquery.vert.spv', 'resident_rayquery_dielectric_ggx.frag.spv', 'resident_sky.vert.spv', 'resident_linear.comp.spv'):
+            shutil.copyfile(lib.parent/name,bundle/name)
         shader=(source/'resident.frag').read_text().replace('void main()','void productionMain()')+_WRAPPER
         wrapper=output/'latent_conformance.frag';wrapper.write_text(shader,encoding='utf-8')
         command=[os.environ['PHYMEO_GLSLANG'],'-V','--target-env','vulkan1.2','--glsl-version','460',

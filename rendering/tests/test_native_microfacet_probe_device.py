@@ -36,7 +36,8 @@ class NativeMicrofacetRequiredRejections(unittest.TestCase):
         # Preserve exact shader inputs/flags and test packets. The production
         # candidate stays immutable; only its fullscreen fragment is overridden.
         bundle=output/'bundle';bundle.mkdir()
-        for p in lib.parent.glob('*.spv'):shutil.copyfile(p,bundle/p.name)
+        for name in ('resident_rayquery.vert.spv', 'resident_rayquery_dielectric_ggx.frag.spv', 'resident_sky.vert.spv', 'resident_linear.comp.spv'):
+            shutil.copyfile(lib.parent/name,bundle/name)
         original=(source/'resident.frag').read_text()
         wrapper=original.replace('void main()', 'void productionMain()')
         wrapper+='''

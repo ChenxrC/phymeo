@@ -52,7 +52,8 @@ class NativeMicrofacetWorldConformance(unittest.TestCase):
         lib=Path(os.environ['PHYMEO_NATIVE_GGX_DLL']);source=Path(os.environ['PHYMEO_NATIVE_GGX_PROBE_SOURCE'])
         output=Path(os.environ['PHYMEO_NATIVE_GGX_WORLD_OUTPUT']);output.mkdir(parents=True,exist_ok=False)
         bundle=output/'bundle';bundle.mkdir()
-        for p in lib.parent.glob('*.spv'):shutil.copyfile(p,bundle/p.name)
+        for name in ('resident_rayquery.vert.spv', 'resident_rayquery_dielectric_ggx.frag.spv', 'resident_sky.vert.spv', 'resident_linear.comp.spv'):
+            shutil.copyfile(lib.parent/name,bundle/name)
         wrapper=(source/'resident.frag').read_text().replace('void main()', 'void productionMain()')+'''
 void main(){
     if(u.counts.z==0u){productionMain();return;}

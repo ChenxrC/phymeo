@@ -41,10 +41,15 @@ from phymeo_rendering.studio import StudioLighting
 
 SCHEMA = 'phymeo-native-falling-water-v1'
 WATER_ID = 1000
-HDR_STRENGTH = .00065  # Garden Nook's 120320 peak becomes 78.208, below the 100-unit limit.
+HDR_STRENGTH = .075  # Workshop peak 1072 -> 80.4, within the native 100-unit limit.
 # Provider Y-up -> the native HDR convention Z-up, with a proper rigid rotation.
 AUTHOR_TO_WORLD = Pose(orientation_xyzw=(math.sqrt(.5), 0., 0., math.sqrt(.5)))
-EYE, TARGET = (4.4, 2.1, 6.8), (0., .75, 0.)
+EYE, TARGET = (1.7, 1.15, 3.6), (0., .82, 0.)
+VERTICAL_FOV = 46.
+
+
+def scene_config():
+    return FallingWaterConfig(nozzle_radius=.10, inlet_speed=3., impact_radius=.19)
 
 
 def world(v):
@@ -70,21 +75,21 @@ def product_identity(library, shaders):
 def decorations(root, depth):
     """Real local reference objects and broad pool-floor seams for R/T cues."""
     definitions = [
-        ('ground', (-25., -20., -25.), (25., -depth-.04, 25.), 'stone'),
-        ('rear-frame', (-1.62, .1, -1.89), (1.62, 1.92, -1.78), 'red'),
+        ('ground', (-25., -20., -25.), (25., -depth-.04, 25.), 'paving'),
+        ('red-post', (-1.48, .1, -1.08), (-1.24, 1.0, -.84), 'red'),
+        ('red-post-band-low', (-1.489, .30, -1.089), (-1.231, .43, -.831), 'ivory'),
+        ('red-post-band-high', (-1.489, .72, -1.089), (-1.231, .85, -.831), 'ivory'),
+        ('gold-post', (1.18, .1, -1.10), (1.42, .74, -.86), 'gold'),
+        ('gold-post-band', (1.171, .43, -1.109), (1.429, .56, -.851), 'charcoal'),
         ('feed-foot', (-.22, .0, -2.10), (.22, .16, -1.67), 'steel'),
         ('feed-support', (-.065, .12, -1.97), (.065, 2.31, -1.82), 'steel'),
-        ('feed-pipe', (-.11, 2.15, -1.88), (.11, 2.30, .11), 'steel'),
-        # Four walls make an open short outlet; the .065m jet clears its .075m bore.
-        ('outlet-left', (-.11, 1.965, -.11), (-.075, 2.18, .11), 'steel'),
-        ('outlet-right', (.075, 1.965, -.11), (.11, 2.18, .11), 'steel'),
-        ('outlet-back', (-.075, 1.965, -.11), (.075, 2.18, -.075), 'steel'),
-        ('outlet-front', (-.075, 1.965, .075), (.075, 2.18, .11), 'steel'),
+        ('feed-pipe', (-.145, 2.15, -1.88), (.145, 2.30, .145), 'steel'),
+        # The square bore clears the exact .10m circular nozzle and exposes the jet.
+        ('outlet-left', (-.145, 1.965, -.145), (-.115, 2.18, .145), 'steel'),
+        ('outlet-right', (.115, 1.965, -.145), (.145, 2.18, .145), 'steel'),
+        ('outlet-back', (-.115, 1.965, -.145), (.115, 2.18, -.115), 'steel'),
+        ('outlet-front', (-.115, 1.965, .115), (.115, 2.18, .145), 'steel'),
     ]
-    for i in range(6):
-        x = -1.47 + i*.49
-        definitions.append((f'reference-{i}', (x, .26, -1.745), (x+.47, 1.76, -1.715),
-                            'ivory' if i % 2 == 0 else 'charcoal'))
     # Visible at the true bottom through the water, not drawn onto a video.
     for i, x in enumerate((-.9, 0., .9)):
         definitions.append((f'seam-x-{i}', (x-.016, -depth+.003, -1.2),
@@ -109,11 +114,13 @@ def make_bank(provider, root, indices, fps, *, include=None):
         meshes.append(mesh)
         instances.append(Instance(100+len(instances), mesh.id, 'stone', mesh.id, AUTHOR_TO_WORLD))
     materials = (
-        Material('stone', (.62, .64, .59), 0., .8),
+        Material('paving', (.075, .095, .11), 0., .85),
+        Material('stone', (.37, .41, .39), 0., .8),
         Material('ivory', (.93, .91, .82), 0., .6),
         Material('charcoal', (.018, .024, .028), 0., .7),
         Material('red', (.65, .035, .018), 0., .35),
-        Material('steel', (.42, .45, .48), .8, .25),
+        Material('gold', (.78, .46, .055), .1, .35),
+        Material('steel', (.55, .59, .61), .55, .28),
         DielectricMaterial('water', (1., 1., 1.), 0., 0., ior=1.333,
             attenuation_color=(.62, .88, .96), attenuation_distance=2.),
     )
@@ -124,8 +131,8 @@ def make_bank(provider, root, indices, fps, *, include=None):
         node = f'water-{index}'
         meshes.append(asset.water)
         instances.append(Instance(WATER_ID+index, asset.water.id, 'water', node, AUTHOR_TO_WORLD))
-        # Four-metre disjoint cells fully inside the real opaque ground.
-        shift = ((slot % 4 - 1.5)*4.5, -10., (slot//4-1)*4.0)
+        # Eight by six disjoint cells fully inside the real opaque ground.
+        shift = ((slot % 8 - 3.5)*4.5, -10., (slot//8-2.5)*4.0)
         low, high = np.array(asset.geometry.bounds_low)+shift, np.array(asset.geometry.bounds_high)+shift
         if not (np.all(low > (-25., -20., -25.)) and np.all(high < (25., -depth-.04, 25.))):
             raise ValueError('inactive water bounds escape the opaque enclosure')
@@ -135,10 +142,12 @@ def make_bank(provider, root, indices, fps, *, include=None):
         parked_bounds.append((low, high))
         parked[node] = Pose(world(shift))
     sun = np.array((.32, -.86, -.4)); sun /= np.linalg.norm(sun)
+    fill = np.array((-.2, -.65, -1.)); fill /= np.linalg.norm(fill)
     key = 'falling-water-' + digest(json.dumps(dict(indices=indices, include=include,
         config=asdict(provider.config)), sort_keys=True).encode())[:18]
     scene = VisualScene(key, tuple(meshes), materials, tuple(instances),
-        (DirectionalLight(world(sun), (3.8, 3.5, 3.0)),))
+        (DirectionalLight(world(sun), (2.2, 2.05, 1.8)),
+         DirectionalLight(world(fill), (.35, .42, .52))))
     return scene, parked, assets
 
 
@@ -148,7 +157,7 @@ def exposure(scene, parked, index, args):
     nodes = tuple(NodePose(node, Pose() if node == active else parked.get(node, Pose()))
                   for node in dict.fromkeys(i.node_id for i in scene.instances))
     frame = SceneFrame(key, index/args.fps, nodes)
-    focal = .5*args.height/math.tan(math.radians(32.)/2)
+    focal = .5*args.height/math.tan(math.radians(VERTICAL_FOV)/2)
     camera = Camera('fixed-low-angle', key, look_at(world(EYE), world(TARGET), (0., 0., 1.)),
         args.width, args.height, focal, focal, args.width/2, args.height/2, .02, 100.)
     return frame, camera
@@ -158,7 +167,7 @@ def backend(args, camera_samples):
     # Importing this example / CPU preparation does not initialize Vulkan.
     from phymeo_rendering.backends.native import NativeBackend
     environment = RadianceEnvironment(str(args.hdr), digest(args.hdr.read_bytes()),
-                                     strength=HDR_STRENGTH, yaw_degrees=20., face_size=128)
+                                     strength=args.hdr_strength, yaw_degrees=20., face_size=128)
     return NativeBackend(library_path=args.library, shader_directory=args.shader_directory,
         device_index=args.device_index, resident=True, validation=True,
         shadow_mode='ray_query', linear_output=True, dielectric_mode='smooth',
@@ -281,7 +290,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--library', type=Path)
     parser.add_argument('--shader-directory', type=Path)
-    parser.add_argument('--hdr', type=Path, default=Path(__file__).parent/'materials/garden_nook_1k.hdr')
+    parser.add_argument('--hdr', type=Path, default=Path(__file__).parent/'materials/university_workshop_1k.hdr')
+    parser.add_argument('--hdr-strength', type=float, default=HDR_STRENGTH)
     parser.add_argument('--product-label', default='stable-baseline-preview',
                         help='descriptive only; this example does not certify a C10 safety fix')
     parser.add_argument('--device-index', type=int, default=1)
@@ -289,28 +299,30 @@ def main():
     parser.add_argument('--fps', type=int, default=30)
     parser.add_argument('--start-frame', type=int, default=0)
     parser.add_argument('--bank-size', type=int, default=1)
-    parser.add_argument('--samples', type=int, default=4)
+    parser.add_argument('--samples', type=int, default=8)
     parser.add_argument('--camera-samples', type=int, choices=(4, 16, 64), default=4)
     parser.add_argument('--smooth-normals', action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument('--max-events', type=int, default=24)
+    parser.add_argument('--max-events', type=int, default=32)
     parser.add_argument('--exposure', type=float, default=1.3)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--max-wall-seconds', type=float)
     args = parser.parse_args()
     if (args.width < 2 or args.height < 2 or args.width % 2 or args.height % 2 or args.fps < 1
-            or args.start_frame < 0 or not 1 <= args.bank_size <= 12):
-        parser.error('positive even dimensions/fps, nonnegative start-frame and bank-size 1..12 required')
+            or args.start_frame < 0 or not 1 <= args.bank_size <= 48):
+        parser.error('positive even dimensions/fps, nonnegative start-frame and bank-size 1..48 required')
     if args.camera_samples*args.samples > 256 or not 1 <= args.samples <= 64:
         parser.error('require samples 1..64 and camera_samples*samples <= 256')
     if not 2 <= args.max_events <= 32 or not 0 <= args.seed <= 2**32-1 or args.device_index < 0:
         parser.error('max-events 2..32, uint32 seed and nonnegative device-index required')
     if not math.isfinite(args.exposure) or args.exposure <= 0:
         parser.error('exposure must be finite and positive')
+    if not math.isfinite(args.hdr_strength) or not 0 <= args.hdr_strength <= 64:
+        parser.error('hdr-strength must be finite in [0,64] and fit the HDR peak limit')
     if args.max_wall_seconds is not None and (not math.isfinite(args.max_wall_seconds) or args.max_wall_seconds <= 0):
         parser.error('optional max-wall-seconds must be finite and positive')
     args.output = args.output.resolve(); args.output.mkdir(parents=True, exist_ok=True)
     args.hdr = args.hdr.resolve()
-    provider = build_falling_water_geometry(args.output/'assets'/'water', FallingWaterConfig())
+    provider = build_falling_water_geometry(args.output/'assets'/'water', scene_config())
     count = 1 if args.mode in ('prepare', 'probe') else args.fps*(2 if args.mode == 'compare' else 10)
     indices = list(range(args.start_frame, args.start_frame+count))
     resident_indices = list(range(args.start_frame, args.start_frame+args.bank_size))
@@ -318,16 +330,16 @@ def main():
     plan = dict(schema=SCHEMA, mode=args.mode, product_label=args.product_label,
         producer_source_sha256=digest(Path(__file__).read_bytes()), geometry_config=asdict(provider.config),
         authored_animation='analytic mesh deformation, not a fluid dynamics simulation',
-        fixed_camera_author_y_up=dict(eye=EYE, target=TARGET, vertical_fov_degrees=32., pool_grazing_degrees=math.degrees(math.atan2(EYE[1], math.hypot(EYE[0], EYE[2])))),
+        fixed_camera_author_y_up=dict(eye=EYE, target=TARGET, vertical_fov_degrees=VERTICAL_FOV, pool_grazing_degrees=math.degrees(math.atan2(EYE[1], math.hypot(EYE[0], EYE[2])))),
         author_to_world='(x,y,z) -> (x,-z,y), rigid +90deg X; HDR world-Z-up',
         comparison_only_change=dict(before_camera_samples=1, after_camera_samples=args.camera_samples),
         geometry_times_s=[i/args.fps for i in indices], fps=args.fps, output_frames=count,
         bank_size=args.bank_size, estimated_owner_count=math.ceil(count/args.bank_size)*(2 if args.mode == 'compare' else 1),
         resident_geometry='successive absolute times, no phase loop or vertex interpolation',
-        reflection='native smooth dielectric Fresnel rays intersect real striped board/scene and HDR; no post optical effects',
+        reflection='native smooth dielectric Fresnel rays intersect real banded posts/scene and HDR; no post optical effects',
         inactive_isolation='disjoint bounded volumes inside closed opaque ground; bank1 has no inactive volume',
         first_bank_triangles=sum(len(a.geometry.triangles) for a in assets),
-        hdr=dict(path=str(args.hdr), sha256=digest(args.hdr.read_bytes()), strength=HDR_STRENGTH, yaw_degrees=20.),
+        hdr=dict(path=str(args.hdr), sha256=digest(args.hdr.read_bytes()), strength=args.hdr_strength, yaw_degrees=20.),
         options={k:str(v) if isinstance(v, Path) else v for k,v in vars(args).items()},
         gpu_executed=False, completion_claim=False)
     dump(args.output/'plan.json', plan)

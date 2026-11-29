@@ -1108,6 +1108,14 @@ class NativeBackend:
     production image values. Defaults remain fixed-budget accumulation.
     display_transform='pbr-neutral' requires a declared resident display ABI;
     default 'clip' preserves the previous output and never probes that extension.
+    dielectric_camera_samples_per_submit=0 preserves whole-camera draws. A
+    positive integer smaller than dielectric_camera_samples explicitly partitions
+    every spatial tile into complete contiguous sample ranges, retaining the
+    global sample indices/RNG and online RGB/guide accumulation order. Requires
+    tiled full-stratified GGX, accumulation, GUIDE64 and no adaptive sampling.
+    It changes execution granularity, never the physical sample budget. Missing
+    optional DLL capability is rejected before device creation. Explicit tile16
+    likewise requires its optional native minimum-tile capability.
     stage_timing=True independently enables bounded resident CPU/GPU stage
     receipts, read through session.read_stage_timing() or device diagnostics.
     It changes no shaders, sampling, history or rendering schedule. Default False
@@ -1150,6 +1158,7 @@ class NativeBackend:
         dielectric_guides=False,
         dielectric_adaptive=False,
         dielectric_tile_size=None,
+        dielectric_camera_samples_per_submit=0,
         stage_timing=False,
         dielectric_seed=0,
         dielectric_camera_media=(),
@@ -1248,6 +1257,11 @@ class NativeBackend:
         from ._native_work_schedule import resolve_tile_size
         self.dielectric_tile_size=resolve_tile_size(dielectric_tile_size,mode=dielectric_mode,
             camera_samples=dielectric_camera_samples,accumulation=dielectric_accumulation,filtering=texture_filtering)
+        from ._native_camera_slices import validate_camera_slices
+        self.dielectric_camera_samples_per_submit=validate_camera_slices(
+            dielectric_camera_samples_per_submit,mode=dielectric_mode,camera_samples=dielectric_camera_samples,
+            tile_size=self.dielectric_tile_size,accumulation=dielectric_accumulation,guides=dielectric_guides,
+            adaptive=dielectric_adaptive,filtering=texture_filtering,field_sampling=texture_field_sampling)
         self.dielectric_mode=dielectric_mode
         self.dielectric_max_events=dielectric_max_events
         self.dielectric_samples=dielectric_samples
@@ -1484,7 +1498,8 @@ class NativeBackend:
             **({'linear_output': True} if self.linear_output else {}),
             **({'dielectric': True} if self.dielectric_mode in ('smooth','ggx') else {}),
             **({'microfacet': True} if self.dielectric_mode=='ggx' else {}),
-            **({'work_schedule': True} if self.dielectric_tile_size else {}),
+            **({'work_schedule': True,'work_schedule_tile_size': self.dielectric_tile_size} if self.dielectric_tile_size else {}),
+            **({'camera_samples_per_submit': self.dielectric_camera_samples_per_submit} if self.dielectric_camera_samples_per_submit else {}),
             **({'stage_timing': True} if self.stage_timing else {}),
             **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified','panorama_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
             **({'spatial': True} if self.spatial_filter != 'none' else {}),

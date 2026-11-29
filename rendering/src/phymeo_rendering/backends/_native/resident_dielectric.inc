@@ -4,10 +4,11 @@ size_t dielectric_status_storage_bytes(const Context& c){return dielectric_statu
 
 // Optional smooth-dielectric transport resources, separate from opaque ABI.
 struct DielectricCameraState {
-    Context& c;VkShaderModule vertex{},fragment{};VkPipeline pipeline{};
+    Context& c;VkShaderModule vertex{},fragment{};VkPipeline pipeline{};VkPipelineLayout sliced_layout{};
     explicit DielectricCameraState(Context& owner):c(owner){}
     ~DielectricCameraState(){
         release(pipeline,[&](auto h){vkDestroyPipeline(c.device,h,nullptr);});
+        release(sliced_layout,[&](auto h){vkDestroyPipelineLayout(c.device,h,nullptr);});
         release(fragment,[&](auto h){vkDestroyShaderModule(c.device,h,nullptr);});
         release(vertex,[&](auto h){vkDestroyShaderModule(c.device,h,nullptr);});
     }

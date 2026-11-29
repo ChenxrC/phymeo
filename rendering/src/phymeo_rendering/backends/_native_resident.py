@@ -128,7 +128,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, stage_timing=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, work_schedule_tile_size=0, camera_samples_per_submit=0, stage_timing=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -149,6 +149,13 @@ class ResidentDevice(NativeDevice):
         if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
         self._microfacet_requested=microfacet
         self._work_schedule_requested=work_schedule
+        if type(work_schedule_tile_size) is not int or work_schedule_tile_size not in (0,16,32,64,128,256):
+            raise ValueError('internal work schedule size must be 0/16/32/64/128/256')
+        if work_schedule_tile_size and not work_schedule:raise UnsupportedRequestError('internal tile size requires requested scheduling')
+        self._work_schedule_tile_size=work_schedule_tile_size
+        if type(camera_samples_per_submit) is not int or not 0<=camera_samples_per_submit<=63:
+            raise ValueError('internal camera sample slice size must be 0..63')
+        self._camera_samples_per_submit=camera_samples_per_submit
         from ._native_stage_timing import validate_stage_timing
         self._stage_timing_requested=validate_stage_timing(stage_timing,resident=True,shared_cuda_device=shared_cuda_device)
         self._stage_timing_snapshot=None
@@ -280,6 +287,8 @@ class ResidentDevice(NativeDevice):
         if tuple(map(ct.sizeof, (ResidentVertex, ResidentMesh, ResidentInstance, ResidentInfo))) != (32,16,48,128):
             raise BackendUnavailableError('resident C ABI structure layout mismatch')
         lib = self._lib
+        from ._native_camera_slices import bind_camera_slices
+        bind_camera_slices(self)
         if self._shared_identity is not None:
             from ._native_shared_matrices import bind
             bind(lib)

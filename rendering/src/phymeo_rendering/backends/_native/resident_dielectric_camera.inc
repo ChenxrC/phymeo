@@ -12,6 +12,9 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
     std::unique_ptr<DielectricCameraState> camera;
     const bool fullscreen=samples>1||fragment_bytes>0;
     if(fullscreen){
+        const bool sliced=named_shader_marker(fragment,fragment_bytes,110,"PR_CAMERA_SAMPLE_SLICES_ABI");
+        require(sliced==(c.camera_samples_per_submit!=0),"camera slicing shader and requested mode differ");
+        require(!sliced||c.camera_samples_per_submit<samples,"camera slice must be shorter than the exposure");
         VkPhysicalDeviceFeatures features{};vkGetPhysicalDeviceFeatures(c.physical,&features);
         require(features.independentBlend,"camera reconstruction requires independent RGB/sensor writes");
         require((named_shader_marker(fragment,fragment_bytes,86,"PR_DIELECTRIC_CANDIDATE_ABI")?1u:0u)==c.dielectric_info.reserved[0],"main/fullscreen dielectric candidate certification ABI mismatch");
@@ -66,6 +69,16 @@ void dielectric_camera_setup(Context& c,uint32_t samples,uint32_t normals,
         pipeline.pViewportState=&viewport;pipeline.pRasterizationState=&raster;pipeline.pMultisampleState=&msaa;
         pipeline.pDepthStencilState=&depth;pipeline.pColorBlendState=&blend;pipeline.pDynamicState=&dynamic;
         pipeline.layout=c.pipeline_layout;pipeline.renderPass=c.render_pass;
+        if(sliced){
+            VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT,0,2*sizeof(uint32_t)};
+            VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            layout.setLayoutCount=1;layout.pSetLayouts=&c.descriptor_layout;
+            layout.pushConstantRangeCount=1;layout.pPushConstantRanges=&range;
+            acquire(camera->sliced_layout,"sliced camera layout",[&](auto* out){
+                return vkCreatePipelineLayout(c.device,&layout,nullptr,out);
+            });
+            pipeline.layout=camera->sliced_layout;
+        }
         VkPipeline temporary{};auto result=vkCreateGraphicsPipelines(c.device,VK_NULL_HANDLE,1,&pipeline,nullptr,&temporary);
         if(temporary){camera->pipeline=temporary;++live_resources;}check(result,"dielectric camera fullscreen pipeline");
     } else require(vertex_bytes==0&&fragment_bytes==0,"single camera sample must not upload a fullscreen shader");

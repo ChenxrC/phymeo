@@ -52,12 +52,19 @@ def configure_camera_quality(device,camera_samples,smooth_normals,*,force_fullsc
     query.argtypes=[ct.c_void_p,ct.POINTER(DielectricCameraInfo)];query.restype=ct.c_int
     programs=[];hashes={}
     if camera_samples>1 or force_fullscreen:
+        slice_size=getattr(device,'_camera_samples_per_submit',0)
+        if slice_size:
+            if device._lib.pr_resident_set_camera_samples_per_submit(device._handle,slice_size):
+                raise BackendUnavailableError(device._error())
+            if device._lib.pr_resident_camera_samples_per_submit(device._handle)!=slice_size:
+                raise BackendUnavailableError('native camera slice configuration differs from request')
         prefix='resident_rayquery'+('_normal' if device._normal_maps_requested else '')
         feature=('_ggx' if getattr(device,'_microfacet_requested',False) else '')+('_footprint' if getattr(device,'_footprint_requested',False) else '')+('_field' if getattr(device,'_field_filtering_requested',False) else '')
         if getattr(device,'_field_filtering_requested',False) and getattr(device,'_field_sampling_requested','gauss')=='stratified':feature+='_stratified'
         if getattr(device,'_full_footprint_requested',False):feature+='_full'+('_pano' if getattr(device,'_panorama_footprint_requested',False) else '')
         grid=f'_area{device._area_light_grid}' if device._area_light_grid!=2 else ''
-        for stage,name in (('vert','resident_sky.vert.spv'),('frag',f'{prefix}_dielectric{feature}_camera{grid}.frag.spv')):
+        pass_name='camera_sliced' if slice_size else 'camera'
+        for stage,name in (('vert','resident_sky.vert.spv'),('frag',f'{prefix}_dielectric{feature}_{pass_name}{grid}.frag.spv')):
             path=device.shader_directory/name
             try:raw=path.read_bytes()
             except OSError as error:raise BackendUnavailableError(f'camera reconstruction shader unavailable: {path}') from error

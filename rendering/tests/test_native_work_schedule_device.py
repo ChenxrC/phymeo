@@ -141,3 +141,67 @@ class NativeWorkScheduleDevice(unittest.TestCase):
             with self.assertRaises(UnsupportedRequestError):getattr(owner,method)()
         self.receipts.append(dict(instrumentation=evidence,first_success=first,last_tile_failed=d,
             previous_raw_mean_guides_all_refused=True,second_exposure_published=False))
+
+    def test_sixteen_pixel_tiles_preserve_all_packets_counts_and_sensor_history(self):
+        # Rough slab control only. Full-normal/cache pressure is a separate test.
+        import copy,hashlib
+        groups=('resident_dielectric_info','resident_dielectric_shadow_precision_info',
+            'resident_dielectric_main_precision_info','resident_dielectric_microfacet_info','resident_footprint_info')
+        def valid_counts(device):
+            result={}
+            for group in groups:
+                value=device.get(group);self.assertIsInstance(value,dict,group)
+                if group=='resident_dielectric_info':
+                    self.assertEqual(value.get('fatal_flags'),0)
+                    self.assertIs(value.get('counters_valid'),True);self.assertIs(value.get('counter_overflow'),False)
+                elif group=='resident_footprint_info':
+                    self.assertEqual(value.get('valid'),1);self.assertEqual(value.get('fatal_flags'),0)
+                    self.assertIs(value.get('counters_valid'),True);self.assertIs(value.get('counter_overflow'),False)
+                else:
+                    for key in ('supported','enabled','valid'):self.assertEqual(value.get(key),1,(group,key))
+                    if group=='resident_dielectric_microfacet_info':self.assertEqual(value.get('numerical_failure'),0)
+                    else:self.assertEqual(value.get('error_flags'),0)
+                result[group]=copy.deepcopy(value)
+            return result
+        def packet(owner,planes):
+            raw=owner.read_linear_batch();mean=owner.read_linear_mean()
+            rg=owner.read_denoising_guides(accumulated=False);mg=owner.read_denoising_guides(accumulated=True)
+            self.h.guide64(rg);self.h.guide64(mg)
+            return dict(planes=planes,raw=raw['data'],mean=mean['data'],raw_guides=rg['data'],mean_guides=mg['data'])
+        def hashes(value):
+            return dict(**{key:hashlib.sha256(data).hexdigest() for key,data in value.items() if key!='planes'},
+                planes={str(key):hashlib.sha256(data).hexdigest() for key,data in value['planes'].items()})
+        scene,frame,camera=self.fixture(35,33)
+        a=self.h.open(scene,dielectric_tile_size=0,texture_filtering='footprint')
+        b=self.h.open(scene,dielectric_tile_size=16,texture_filtering='footprint')
+        latest=None
+        for batch in range(8):
+            ap=packet(a,self.h.shot(a,frame,camera));bp=packet(b,self.h.shot(b,frame,camera))
+            self.assertEqual(set(ap['planes']),set(Channel));self.assertEqual(set(bp['planes']),set(Channel))
+            ad=a.diagnostics()['device'];bd=b.diagnostics()['device'];ac=valid_counts(ad);bc=valid_counts(bd)
+            equal=ap==bp;counts_equal=ac==bc
+            self.receipts.append(dict(sixteen_pixel_batch=batch,width=35,height=33,
+                scope='rough slab control; not full-normal/cache admission',all_packets_byte_equal=equal,
+                full_valid_count_packets_equal=counts_equal,monolithic=ad,tiled=bd,
+                monolithic_packet_sha256=hashes(ap),tiled_packet_sha256=hashes(bp),
+                monolithic_full_valid_counts=ac,tiled_full_valid_counts=bc))
+            self.assertTrue(equal,'16px changed raw/mean/raw-guide/mean-guide or a plane')
+            self.assertTrue(counts_equal,'16px changed an entire valid optical/recovery/microfacet/footprint dictionary')
+            q=bd['resident_work_schedule_info']
+            self.assertEqual((q['tile_size'],q['tiles_planned'],q['tiles_completed'],q['submissions_last'],q['timestamp_samples_last']),(16,9,9,11,11))
+            self.assertEqual((q['valid'],q['rgb_attempts'],q['rgb_successes'],q['phase']),(1,batch+1,batch+1,'complete'))
+            self.assertEqual(q['submissions_total'],11*(batch+1))
+            self.assertIsNone(q['last_failed_tile']);self.assertLessEqual(q['gpu_max_chunk_ns_last'],q['gpu_total_ns_last'])
+            self.assertEqual(a.read_linear_mean()['batches'],batch+1);self.assertEqual(b.read_linear_mean()['batches'],batch+1)
+            latest=(ap,bp)
+        schedules=[copy.deepcopy(x.diagnostics()['device']['resident_work_schedule_info']) for x in (a,b)]
+        sensors=[]
+        for index,owner in enumerate((a,b)):
+            sensors.append(self.h.shot(owner,frame,camera,channels=(Channel.FORWARD_DEPTH,Channel.INSTANCE_ID,Channel.VALID)))
+            self.assertEqual(sensors[-1],{key:latest[index]['planes'][key] for key in sensors[-1]})
+            self.assertEqual(packet(owner,latest[index]['planes']),latest[index])
+            self.assertEqual(owner.read_linear_mean()['batches'],8)
+            self.assertEqual(owner.diagnostics()['device']['resident_work_schedule_info'],schedules[index])
+        self.assertEqual(sensors[0],sensors[1])
+        self.receipts.append(dict(sixteen_pixel_sensor_history_preserved=True,
+            sensor_channels=[str(x) for x in sensors[0]],batches=8,monolithic=a.diagnostics()['device'],tiled=b.diagnostics()['device']))

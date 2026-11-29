@@ -9,7 +9,7 @@ def resolve_tile_size(value,*,mode,camera_samples,accumulation,filtering):
     fullscreen=camera_samples>1 or accumulation or filtering=='footprint'
     if value is None:return 64 if mode=='ggx' and fullscreen else 0
     if type(value) is not int:raise TypeError('dielectric_tile_size must be None or an integer, not bool')
-    if value not in (0,32,64,128,256):raise ValueError('dielectric_tile_size must be 0/32/64/128/256')
+    if value not in (0,16,32,64,128,256):raise ValueError('dielectric_tile_size must be 0/16/32/64/128/256')
     if value and (mode!='ggx' or not fullscreen):
         raise UnsupportedRequestError('work tiles require existing fullscreen GGX; camera sampling is never changed')
     return value
@@ -29,6 +29,13 @@ def bind_work_schedule(device):
     if ct.sizeof(WorkScheduleInfo)!=96:raise BackendUnavailableError('work schedule info ABI layout mismatch')
     if getattr(device,'_work_schedule_requested',False) and (query is None or setter is None):
         raise BackendUnavailableError('native work scheduling ABI1 unavailable before device creation; no monolithic fallback')
+    minimum=getattr(lib,'pr_resident_work_schedule_min_tile_size',None)
+    if minimum is not None:
+        minimum.argtypes=[];minimum.restype=ct.c_uint32
+        minimum=int(minimum())
+    device._work_schedule_minimum_tile_size=minimum
+    if getattr(device,'_work_schedule_requested',False) and getattr(device,'_work_schedule_tile_size',0)==16 and minimum!=16:
+        raise BackendUnavailableError('native explicit tile16 capability unavailable before device creation; no tile-size fallback')
     device._work_schedule_query=query;device._work_schedule_setter=setter
     if query is not None:query.argtypes=[ct.c_void_p,ct.POINTER(WorkScheduleInfo)];query.restype=ct.c_int
     if setter is not None:setter.argtypes=[ct.c_void_p,ct.c_uint32];setter.restype=ct.c_int
@@ -47,7 +54,9 @@ def query_work_schedule(device):
         if fn(device._handle,ct.byref(value)):raise RuntimeError(device._error())
         if value.abi_version!=1:raise RuntimeError('unsupported work schedule info ABI')
         out={n:int(getattr(value,n)) for n,_ in WorkScheduleInfo._fields_}
-        out.update(phase={0:'idle',1:'setup',2:'tile',3:'finish',4:'complete'}.get(value.last_phase,'unknown'),
+        if getattr(device,'_camera_samples_per_submit',0):
+            out['camera_samples_per_submit']=int(device._lib.pr_resident_camera_samples_per_submit(device._handle))
+        out.update(minimum_tile_size=getattr(device,'_work_schedule_minimum_tile_size',None),phase={0:'idle',1:'setup',2:'tile',3:'finish',4:'complete'}.get(value.last_phase,'unknown'),
             last_failed_tile=None if value.last_failed_tile==2**64-1 else int(value.last_failed_tile),
             scope='last attempted tiled RGB exposure; completed submissions only for GPU timing; sensor-only retains this receipt',
             sampling='unchanged global viewport/pixel coordinates/RNG/samples; nonoverlapping absolute scissors',

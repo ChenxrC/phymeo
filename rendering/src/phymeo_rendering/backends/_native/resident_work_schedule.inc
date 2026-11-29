@@ -4,7 +4,7 @@
 // Render Pass Compatibility). Full renderArea preserves every sensor attachment.
 void work_schedule_setup(Context& c,uint32_t size){
     require(c.resident_state&&!c.poisoned&&!c.properties.captures,"work schedule requires uncaptured resident scene");
-    require(size==0||size==32||size==64||size==128||size==256,"work tile size must be 0/32/64/128/256");
+    require(size==0||size==16||size==32||size==64||size==128||size==256,"work tile size must be 0/16/32/64/128/256");
     require(c.microfacet_info.supported&&c.linear_output&&c.ray_query&&!c.shared_input&&
         c.progressive_info.enabled&&!c.spatial_info.enabled&&!c.indirect_info.enabled&&
         c.msaa_info.requested_samples==1&&!c.dielectric_adaptive_info.enabled,

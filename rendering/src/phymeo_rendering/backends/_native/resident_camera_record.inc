@@ -20,7 +20,7 @@ enum class CameraRecordPhase {whole,setup,tile,finish};
 void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint32_t channel_mask,
                    uint32_t camera_index,uint32_t progressive_batch,size_t output_bytes,
                    const DeviceOutputSlice* device_slice=nullptr,CameraRecordPhase phase=CameraRecordPhase::whole,
-                   VkRect2D tile={{0,0},{0,0}}) {
+                   VkRect2D tile={{0,0},{0,0}},uint32_t sample_begin=0,uint32_t sample_end=0) {
     auto& state=*c.resident_state;
     const auto& info=c.resident_properties;
     const uint32_t instance_count=info.instance_count,width=frame.width,height=frame.height;
@@ -127,6 +127,14 @@ void record_camera(Context& c,FrameResources& frame,const PrParams& params,uint3
     if(phase!=CameraRecordPhase::setup&&progressive_rgb&&c.dielectric_state&&c.dielectric_state->camera&&c.dielectric_state->camera->pipeline){
         require(c.dielectric_state->camera&&c.dielectric_state->camera->pipeline,"camera reconstruction pipeline missing");
         vkCmdBindPipeline(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,c.dielectric_state->camera->pipeline);
+        if(c.camera_samples_per_submit){
+            require(tiled&&sample_begin<sample_end&&sample_end<=c.dielectric_camera_info.camera_samples,
+                    "sliced camera draw requires an explicit valid sample range");
+            const uint32_t range[]={sample_begin,sample_end};
+            const VkPipelineLayout layout=c.dielectric_state->camera->sliced_layout;
+            vkCmdBindDescriptorSets(frame.commands,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&frame.scene_set,0,nullptr);
+            vkCmdPushConstants(frame.commands,layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(range),range);
+        }
         vkCmdDraw(frame.commands,3,1,0,0);
     }
     vkCmdEndRenderPass(frame.commands);
@@ -210,16 +218,21 @@ ScheduledTiming record_submit_camera(Context& c,FrameResources& frame,const PrPa
     uint32_t camera_index,uint32_t batch,size_t bytes){
     ScheduledTiming result;
     const bool active=c.work_schedule_info.enabled&&params.counts[2]!=0;
+    if(c.camera_samples_per_submit&&params.counts[2]!=0)
+        require(active&&c.dielectric_guides_state&&c.dielectric_accumulation_info.enabled&&!c.dielectric_adaptive_info.enabled,
+                "camera slices require tiled RGB, guides and non-adaptive accumulation");
     StageTraceState* trace=params.counts[2]?c.stage_trace.get():nullptr;
     if(trace)trace->begin(batch,frame.width,frame.height);
-    auto run=[&](CameraRecordPhase phase,VkRect2D rect=VkRect2D{{0,0},{0,0}}){
+    auto run=[&](CameraRecordPhase phase,VkRect2D rect=VkRect2D{{0,0},{0,0}},uint32_t sample_begin=0,uint32_t sample_end=0){
         if(active)c.work_schedule_info.last_phase=phase==CameraRecordPhase::setup?1u:(phase==CameraRecordPhase::tile?2u:3u);
         const bool is_tile=phase==CameraRecordPhase::tile,is_finish=phase==CameraRecordPhase::finish;
-        auto* stage=trace?trace->append(static_cast<uint32_t>(phase),is_tile?c.work_schedule_info.tiles_completed:UINT32_MAX,
+        auto* stage=trace?trace->append((is_tile&&c.camera_samples_per_submit)?4u:static_cast<uint32_t>(phase),is_tile?c.work_schedule_info.tiles_completed:UINT32_MAX,
             is_tile?static_cast<uint32_t>(rect.offset.x):0,is_tile?static_cast<uint32_t>(rect.offset.y):0,
             is_finish?0:(is_tile?rect.extent.width:frame.width),is_finish?0:(is_tile?rect.extent.height:frame.height)):nullptr;
+        if(stage&&is_tile&&c.camera_samples_per_submit){stage->flags|=ST_SAMPLE_RANGE_VALID;
+            stage->reserved=sample_begin;stage->reserved_result=static_cast<int32_t>(sample_end);}
         auto start=HostClock::now();
-        try{record_camera(c,frame,params,mask,camera_index,batch,bytes,nullptr,phase,rect);}
+        try{record_camera(c,frame,params,mask,camera_index,batch,bytes,nullptr,phase,rect,sample_begin,sample_end);}
         catch(...){if(stage)stage->record_ns=elapsed_ns(start);throw;}
         if(stage){stage->record_ns=elapsed_ns(start);stage->flags|=ST_RECORD_DONE;}
         result.record=work_sum(result.record,elapsed_ns(start));
@@ -246,7 +259,12 @@ ScheduledTiming record_submit_camera(Context& c,FrameResources& frame,const PrPa
     run(CameraRecordPhase::setup);
     for(uint32_t y=0;y<frame.height;y+=size)for(uint32_t x=0;x<frame.width;x+=size){
         q.last_failed_tile=q.tiles_completed;
-        run(CameraRecordPhase::tile,{{static_cast<int32_t>(x),static_cast<int32_t>(y)},{std::min(size,frame.width-x),std::min(size,frame.height-y)}});
+        const VkRect2D rect{{static_cast<int32_t>(x),static_cast<int32_t>(y)},{std::min(size,frame.width-x),std::min(size,frame.height-y)}};
+        if(c.camera_samples_per_submit){
+            const uint32_t samples=c.dielectric_camera_info.camera_samples;
+            for(uint32_t begin=0;begin<samples;begin+=c.camera_samples_per_submit)
+                run(CameraRecordPhase::tile,rect,begin,std::min(samples,begin+c.camera_samples_per_submit));
+        }else run(CameraRecordPhase::tile,rect);
         ++q.tiles_completed;
     }
     q.last_failed_tile=UINT64_MAX;run(CameraRecordPhase::finish);if(trace)trace->info.attempt_completed=1;return result;

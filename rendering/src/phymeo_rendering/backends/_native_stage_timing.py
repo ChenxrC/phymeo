@@ -3,8 +3,8 @@ import ctypes as ct
 from copy import deepcopy
 from . import BackendUnavailableError,UnsupportedRequestError
 NOT_CALLED=(1<<31)-1
-FLAGS=dict(record_entered=1,record_done=2,submit_entered=4,submit_done=8,wait_entered=16,wait_done=32,query_entered=64,query_done=128,gpu_time_valid=256,stage_done=512)
-PHASES={0:'whole',1:'setup',2:'tile',3:'finish'}
+FLAGS=dict(record_entered=1,record_done=2,submit_entered=4,submit_done=8,wait_entered=16,wait_done=32,query_entered=64,query_done=128,gpu_time_valid=256,stage_done=512,sample_range_valid=1024)
+PHASES={0:'whole',1:'setup',2:'tile',3:'finish',4:'camera_sample_slice'}
 class TraceInfo(ct.Structure):
     _fields_=[(x,ct.c_uint32) for x in ('abi_version','enabled','attempt_completed','truncated','record_bytes','record_count','max_records','reserved')]+[(x,ct.c_uint64) for x in ('attempts','batch_index','width','height')]
 class TraceRecord(ct.Structure):
@@ -23,6 +23,8 @@ def decode(info,records):
         result={name:(None if getattr(r,name)==NOT_CALLED else int(getattr(r,name))) for name in ('submit_result','wait_result','query_result')}
         rows.append(dict(phase=PHASES[r.phase],tile_index=None if r.tile_index==0xffffffff else r.tile_index,
             scissor=[r.x,r.y,r.width,r.height],flags=flags,api_results=result,
+            sample_begin=int(r.reserved) if flags['sample_range_valid'] else None,
+            sample_end=int(r.reserved_result) if flags['sample_range_valid'] else None,
             record_ns=r.record_ns if flags['record_entered'] else None,
             submit_ns=r.submit_ns if flags['submit_entered'] else None,
             wait_ns=r.wait_ns if flags['wait_entered'] else None,
@@ -36,10 +38,15 @@ def decode(info,records):
     return dict(abi_version=1,enabled=bool(info.enabled),attempt_completed=bool(info.attempt_completed),truncated=bool(info.truncated),
         record_bytes=info.record_bytes,record_count=info.record_count,max_records=info.max_records,
         attempts=info.attempts,batch_index=info.batch_index,extent=[info.width,info.height],records=rows,
-        completed_gpu_total_ns=sum(r['gpu_total_ns'] for r in completed),completed_gpu_intervals=len(completed),
-        max_completed_phase=None if maximum is None else dict(phase=maximum['phase'],tile_index=maximum['tile_index'],gpu_ns=maximum['gpu_total_ns']),
+        completed_gpu_total_ns=None if info.truncated else sum(r['gpu_total_ns'] for r in completed),completed_gpu_intervals=None if info.truncated else len(completed),
+        records_attempted=int(info.reserved) if info.reserved or info.record_count==0 else None,
+        omitted_records=max(0,int(info.reserved)-info.record_count) if info.reserved or info.record_count==0 else None,
+        retained_gpu_total_ns=sum(r['gpu_total_ns'] for r in completed),retained_gpu_intervals=len(completed),
+        max_retained_phase=None if maximum is None else dict(phase=maximum['phase'],tile_index=maximum['tile_index'],gpu_ns=maximum['gpu_total_ns'],**({'sample_begin':maximum['sample_begin'],'sample_end':maximum['sample_end']} if maximum['flags']['sample_range_valid'] else {})),
+        max_completed_phase=None if maximum is None or info.truncated else dict(phase=maximum['phase'],tile_index=maximum['tile_index'],gpu_ns=maximum['gpu_total_ns'],**({'sample_begin':maximum['sample_begin'],'sample_end':maximum['sample_end']} if maximum['flags']['sample_range_valid'] else {})),
+        timing_aggregation_scope='retained records only; if truncated, complete timing fields are None; full completed-submission totals/maxima remain in resident_work_schedule_info',
         scope='last attempted RGB scheduling path only; attempt_completed means all scheduled submissions returned, not optical acceptance; failed/unmeasured GPU intervals omitted; sensor-only preserves last RGB receipt; read before native context destruction',
-        storage='at most 4098 x 128-byte records per context; reused each RGB attempt; truncation never skips rendering work')
+        storage='at most 4098 x 128-byte records per context, reused each RGB group; retain first4097 plus latest attempted record on truncation, omit middle records only; rendering work is never skipped')
 
 
 def validate_stage_timing(enabled,*,resident,shared_cuda_device=None):

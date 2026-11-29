@@ -410,6 +410,74 @@ vec3 residentDielectricRadiance() {
 
 // Uniform box-filter pixel integral: distinct primary intersections in square
 // strata. Camera paths and Fresnel branches have independent dimensions/seeds.
+#ifdef PR_CAMERA_SAMPLE_SLICES
+#if !defined(PR_RESIDENT_GGX) || !defined(PR_DIELECTRIC_CAMERA_PASS)
+#error PR_CAMERA_SAMPLE_SLICES requires the GGX fullscreen camera module
+#endif
+layout(constant_id=110) const uint PR_CAMERA_SAMPLE_SLICES_ABI=1u;
+layout(push_constant) uniform CameraSampleSlice {
+    layout(offset=0) uint begin;
+    layout(offset=4) uint end;
+} cameraSampleSlice;
+vec3 residentDielectricCameraRadiance() {
+    uint count=dielectric.control.w&255u;
+    uint begin=cameraSampleSlice.begin,end=cameraSampleSlice.end;
+    // New modules only: host admits contiguous ranges and publishes only the
+    // final segment. Adaptive scheduling and GUIDE48 are intentionally absent.
+    if(PR_CAMERA_SAMPLE_SLICES_ABI!=1u||PR_DIELECTRIC_GUIDES_ABI!=2u||
+       (dielectric.control.w&2048u)==0u||(dielectric.control.w&4096u)!=0u||
+       (dielectric.control.w&512u)==0u||
+       (count!=1u&&count!=4u&&count!=16u&&count!=64u)||begin>=end||end>count){
+        dielectricFail(8u);dielectricAdaptiveInvocationActive=false;return vec3(0.0);
+    }
+    bool samplePixel=dielectricAdaptiveBeginPixel();
+    dielectricGuidesBeginPixel(!dielectricAdaptivePilot());
+    if(!samplePixel){dielectricGuidesSkipPixel();return vec3(0.0);}
+    if(PR_DIELECTRIC_CAMERA_ABI!=1u){dielectricFail(8u);return vec3(0.0);}
+    uint columns=uint(sqrt(float(count)));
+    uint base=dielectricHash((uint(gl_FragCoord.x)^dielectricHash(uint(gl_FragCoord.y)))^dielectric.control.y^dielectricBatchSalt());
+    vec3 mean=vec3(0.0);
+    if(begin!=0u){
+        uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
+        dielectricGuideCurrent=dielectricGuides.records[2u*pixel];
+        mean=dielectricGuideCurrent.rough_events.yzw;
+        dielectricGuideCurrent.rough_events.yzw=vec3(0.0);
+        if(any(isnan(mean))||any(isinf(mean))||any(lessThan(mean,vec3(0.0)))){
+            dielectricFail(8u);dielectricAdaptiveInvocationActive=false;return vec3(0.0);
+        }
+    }
+    for(uint i=begin;i<64u;++i) {
+        if(i>=end)break;
+        uint state=dielectricHash(base^(i*0x9e3779b9u));
+        state=dielectricHash(state);float x=(float(state>>9)+.5)/8388608.0;
+        state=dielectricHash(state);float y=(float(state>>9)+.5)/8388608.0;
+        vec2 offset=(vec2(i%columns,i/columns)+vec2(x,y))/float(columns)-.5;
+        offset=clamp(offset,vec2(-.49999997),vec2(.49999997));
+        vec2 sensor=(gl_FragCoord.xy+offset-u.intrinsics.zw)/u.intrinsics.xy;
+        vec3 D=transpose(mat3(u.view))*normalize(vec3(sensor.x,-sensor.y,-1.0));
+#ifdef PR_RESIDENT_FOOTPRINT_FIELD
+        fpCameraJitter=vec2(x,y)-.5;
+#endif
+        vec3 radiance=dielectricCameraRay(D,i);
+        mean+=(radiance-mean)/float(i+1u);
+    }
+    if(end<count){
+        if(dielectricGuidePathOpen||any(isnan(mean))||any(isinf(mean))||
+           any(lessThan(mean,vec3(0.0)))){
+            dielectricFail(8u);dielectricAdaptiveInvocationActive=false;return vec3(0.0);
+        }
+        // Raw-only scratch. Preserve rough_events.x and every guide sum.
+        // The accumulated record remains untouched until the final segment.
+        uint pixel=uint(gl_FragCoord.x)+uint(u.clipping.x)*uint(gl_FragCoord.y);
+        dielectricGuideCurrent.rough_events.yzw=mean;
+        dielectricGuides.records[2u*pixel]=dielectricGuideCurrent;
+        dielectricAdaptiveInvocationActive=false;
+        return vec3(0.0);
+    }
+    dielectricGuidesCommitPixel(1.0,dielectricAdaptiveHistoryWeight());
+    return mean;
+}
+#else
 vec3 residentDielectricCameraRadiance() {
     bool samplePixel=dielectricAdaptiveBeginPixel();
     dielectricGuidesBeginPixel(!dielectricAdaptivePilot());
@@ -437,3 +505,4 @@ vec3 residentDielectricCameraRadiance() {
     dielectricGuidesCommitPixel(1.0,dielectricAdaptiveHistoryWeight());
     return mean;
 }
+#endif // PR_CAMERA_SAMPLE_SLICES

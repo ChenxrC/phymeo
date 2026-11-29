@@ -194,6 +194,11 @@ vec3 encodeSRGB(vec3 linearColor) {
 }
 #ifdef PR_DIELECTRIC_CAMERA_PASS
 void main(){
+#ifdef PR_CAMERA_SAMPLE_SLICES
+    if(gl_HelperInvocation){
+        rgb=vec4(0.0);forwardDepth=0.0;instanceId=0u;valid=0u;return;
+    }
+#endif
 #ifdef PR_RESIDENT_FOOTPRINT_FULL
 if(PR_FOOTPRINT_ABI!=PR_EXPECTED_FOOTPRINT_ABI||PR_ROUGH_DIFFERENTIAL_METHOD>2u)dielectricFail(8u);
 #endif

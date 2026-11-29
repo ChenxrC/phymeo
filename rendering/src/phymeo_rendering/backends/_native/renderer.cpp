@@ -169,6 +169,7 @@ struct Context {
     VkPipelineLayout pipeline_layout{};
     VkRenderPass render_pass{},work_schedule_pass{};
     PrResidentWorkScheduleInfo work_schedule_info{1};
+    uint32_t camera_samples_per_submit=0;
     std::unique_ptr<StageTraceState> stage_trace;
     VkPipeline pipeline{};
     VkShaderModule vertex_shader{}, fragment_shader{}, shared_instance_shader{};
@@ -1771,6 +1772,24 @@ int pr_resident_stage_trace_read(void* handle,PrResidentStageTraceRecord* output
     if(bytes<n*sizeof(PrResidentStageTraceRecord)||(n&&!output)){last_error="stage trace output capacity";return -1;}
     if(n)std::memcpy(output,c.stage_trace->records.data(),n*sizeof(PrResidentStageTraceRecord));return 0;
 }
+uint32_t pr_resident_camera_sample_slices_abi_version(){return 1;}
+int pr_resident_set_camera_samples_per_submit(void* handle,uint32_t count){
+    try{
+        require(handle,"null camera slice context");
+        auto& c=*static_cast<Context*>(handle);
+        require(count>0&&count<=64,"camera slice size must be between 1 and 64");
+        require(c.resident_state&&c.dielectric_info.enabled&&c.microfacet_info.supported&&c.footprint_info.supported&&
+            c.panorama_footprint&&c.dielectric_guides_layout==2,"camera slicing requires full GGX and GUIDE64");
+        require(!c.properties.captures&&!c.poisoned&&!c.dielectric_camera_info.enabled&&!c.camera_samples_per_submit,
+            "set camera slice size once before camera configuration");
+        c.camera_samples_per_submit=count;
+        return 0;
+    }catch(const std::exception& e){last_error=e.what();return -1;}
+}
+uint32_t pr_resident_camera_samples_per_submit(void* handle){
+    return handle?static_cast<Context*>(handle)->camera_samples_per_submit:0u;
+}
+uint32_t pr_resident_work_schedule_min_tile_size(){return 16;}
 uint32_t pr_resident_work_schedule_abi_version(){return 1;}
 int pr_resident_set_work_schedule(void* handle,uint32_t size){
     try{require(handle,"null work schedule context");work_schedule_setup(*static_cast<Context*>(handle),size);return 0;}

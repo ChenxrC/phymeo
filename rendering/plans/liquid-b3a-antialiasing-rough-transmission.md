@@ -71,3 +71,11 @@ Agent不自行stage/commit；保留现有3个无关untracked。HDR接入material
 - 语义mip/NPOT逐级repeat atlas（fdb684c640cb2ccd2b865d7c2c48f425ac4e4482）root独立执行7项CPU测试通过；相机/镜面/平行板射线微分（d6a8aa632f5c03701d51a50fccf51022f47ee028）另7项通过。
 - GGX CPU参考及独立NDF/球面积分/Monte Carlo（0cbbe6d1cc625124bf9dce8ae1b74f9f104dc9d3）root独立执行15项通过。GPU着色器仍在集成，近匹配IOR下F32量化导致的方向PDF误差另行量化，不能由CPU通过推断GPU支持。
 - 初次CPU复核记录：quality_b3a/root-cpu-unit-audit.json。当前29项为CPU结果；原生ABI/路径、设备回归、画质门槛和300帧影片均未标完成。
+
+## GPU前数值支持修订N1
+
+纯F32采样扫表暴露VNDF端点与半向量重建误差；将中间量换成binary64后，最终vec3方向量化仍使近匹配IOR的极窄透射密度不可靠。GPU前support addendum保存于quality_b3a/protocol-support-addendum-v1.json；原协议、场景、预算、ROI与画质门槛不变。
+
+首版native非零roughness仍为[0.02,1]，两侧IOR各[1,4]，再限制实际界面为exact matched IOR的delta，或对称contrast=abs(ni-nt)/max(ni,nt)≥0.05。原参数及实际FP32值均检查，不将舍入后相等冒充匹配、不snap、不epsilon放宽。按既有strict外侧IOR匹配规则检查可能实际介质，运行时再检查真实stack pair；不可表示/unsupported是拒绝整帧的数值错误，不归入模型null或重采。r0的旧delta、RNG与IOR范围保持。
+
+VNDF/光学/eval中间采用binary64，最终硬件追踪仍为F32方向；有限CPU扫表不构成全参数或全设备保证，需新增F32边界/设备门槛。CPU数学参考的连续定义与native首次可支持域分开记录。L06只可按该明确子集验收，近匹配非相等IOR仍属后续内容。

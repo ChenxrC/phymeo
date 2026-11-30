@@ -959,18 +959,50 @@ def test_normal_control_overflow_is_atomic(mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_joint_solve_budget_exhaustion_rejects_whole_batch(mode):
+def test_joint_solve_budget_exhaustion_rejects_whole_batch(mode, monkeypatch):
     _deps()
+    from phymeo.backends.mujoco_tyx import _entry_kernels
+
     # Two equal loaded normals require two active faces from zero. One solve
     # cannot produce their joint optimum and must not publish a partial answer.
     xml = CASES[0].xml.replace('iterations="128"', 'iterations="1"')
     with MuJoCoTyxRuntime(_compile(xml), mode=mode, world_keys=(5, 113)) as runtime:
         before = runtime.snapshot()
-        with pytest.raises(PhysicsStepFailure) as caught:
-            runtime.step(H)
+        device = runtime._device
+        bank = device.active
+        # The five dynamics kernels and two entry-record kernels operate on
+        # one candidate batch. The host checks solver status after staging.
+        expected = [
+            device.geometry[bank],
+            device.mechanics[bank],
+            device.contacts[bank],
+            device.normal_solve,
+            device.solve[bank],
+            _entry_kernels.state,
+            _entry_kernels.normal,
+        ]
+        completed = []
+        kernel_type = type(device.geometry[bank])
+        launch = kernel_type.__call__
+
+        def record_launch(kernel, *args, **kwargs):
+            result = launch(kernel, *args, **kwargs)
+            completed.append(kernel)
+            return result
+
+        previous_count = runtime.counters["completed_kernels"]
+        with monkeypatch.context() as patch:
+            patch.setattr(kernel_type, "__call__", record_launch)
+            with pytest.raises(PhysicsStepFailure) as caught:
+                runtime.step(H)
+
+        assert completed == expected
+        assert runtime.counters["completed_kernels"] - previous_count == len(completed)
         assert caught.value.accepted_worlds == {5: False, 113: False}
+        assert str(caught.value.__cause__).count("normal_solver_not_converged") == 2
+        assert device.active == bank
         _same(before, runtime.snapshot())
-        assert runtime.counters["completed_kernels"] == 5
+    assert device.resources.closed
 
 
 @pytest.mark.parametrize(

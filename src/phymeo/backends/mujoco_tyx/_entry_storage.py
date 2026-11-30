@@ -124,8 +124,9 @@ def prepare_entry(device):
     old, new = device.active, 1 - device.active
     plan, cap = device.plan, device.capacities[0]
     na = _na(plan)
-    with device.tx.use_runtime(device.runtime):
-        kernels.state(
+    with device.runtime_scope():
+        device.launch_kernel(
+            kernels.state,
             device.nworld,
             max(8, int(plan.nq)),
             max(8, int(plan.nv)),
@@ -139,7 +140,6 @@ def prepare_entry(device):
             device.entry_meta[old],
             *(getattr(device, name)[new] for name in ENTRY_FIELDS),
             device.status,
-            mode=device.mode,
         )
         device.counts["completed_kernels"] += 1
         route = _route(plan)
@@ -150,7 +150,8 @@ def prepare_entry(device):
             device.status,
         )
         if route == "legacy":
-            kernels.legacy(
+            device.launch_kernel(
+                kernels.legacy,
                 device.nworld,
                 cap,
                 device.rows,
@@ -158,10 +159,10 @@ def prepare_entry(device):
                 device.entry_legacy_ids,
                 device.entry_legacy_frame,
                 *outputs,
-                mode=device.mode,
             )
         elif route == "normal":
-            kernels.normal(
+            device.launch_kernel(
+                kernels.normal,
                 device.nworld,
                 len(plan.slot_ids),
                 len(plan.geom_ids),
@@ -170,10 +171,10 @@ def prepare_entry(device):
                 device.geom_ids,
                 device.normal_rows,
                 *outputs,
-                mode=device.mode,
             )
         elif route == "constraint":
-            kernels.constraint(
+            device.launch_kernel(
+                kernels.constraint,
                 device.nworld,
                 int(plan.nslot),
                 int(plan.ngeom),
@@ -187,7 +188,6 @@ def prepare_entry(device):
                 device.contact_map,
                 device.contact_wrench,
                 *outputs,
-                mode=device.mode,
             )
         if route != "none":
             device.counts["completed_kernels"] += 1

@@ -8,49 +8,67 @@ import tyx as tx
 from ._tyx_numeric import _add, _mul
 
 
+# Each numerator is the xyzw quaternion times the same positive factor within its
+# branch. Select the branch before normalization, preserving the accepted FK sign.
 @tx.func
-def rotation_component(fk: tx.ndarray(tx.f32, 3), w: tx.i32, body: tx.i32, c: tx.i32) -> tx.f32:
-    """Largest-diagonal matrix-to-quaternion conversion of accepted FK only."""
-    r00 = fk[w, body, 3]
-    r11 = fk[w, body, 7]
-    r22 = fk[w, body, 11]
-    x = 0.0
-    y = 0.0
-    z = 0.0
-    scalar = 0.0
-    trace = r00 + r11 + r22
-    if trace > 0.0:
-        scale = 2.0 * tx.sqrt(1.0 + trace)
-        x = (fk[w, body, 10] - fk[w, body, 8]) / scale
-        y = (fk[w, body, 5] - fk[w, body, 9]) / scale
-        z = (fk[w, body, 6] - fk[w, body, 4]) / scale
-        scalar = scale * 0.25
-    elif r00 >= r11 and r00 >= r22:
-        scale = 2.0 * tx.sqrt(1.0 + r00 - r11 - r22)
-        x = scale * 0.25
-        y = (fk[w, body, 4] + fk[w, body, 6]) / scale
-        z = (fk[w, body, 5] + fk[w, body, 9]) / scale
-        scalar = (fk[w, body, 10] - fk[w, body, 8]) / scale
-    elif r11 >= r22:
-        scale = 2.0 * tx.sqrt(1.0 + r11 - r00 - r22)
-        x = (fk[w, body, 4] + fk[w, body, 6]) / scale
-        y = scale * 0.25
-        z = (fk[w, body, 8] + fk[w, body, 10]) / scale
-        scalar = (fk[w, body, 5] - fk[w, body, 9]) / scale
-    else:
-        scale = 2.0 * tx.sqrt(1.0 + r22 - r00 - r11)
-        x = (fk[w, body, 5] + fk[w, body, 9]) / scale
-        y = (fk[w, body, 8] + fk[w, body, 10]) / scale
-        z = scale * 0.25
-        scalar = (fk[w, body, 6] - fk[w, body, 4]) / scale
-    value = scalar
-    if c == 0:
-        value = x
-    elif c == 1:
-        value = y
-    elif c == 2:
-        value = z
-    return value / tx.sqrt(x * x + y * y + z * z + scalar * scalar)
+def _trace_numerator(r: tx.mat33f) -> tx.vec4f:
+    return tx.vec4f(
+        r[2, 1] - r[1, 2],
+        r[0, 2] - r[2, 0],
+        r[1, 0] - r[0, 1],
+        1.0 + (r[0, 0] + r[1, 1] + r[2, 2]),
+    )
+
+
+@tx.func
+def _x_numerator(r: tx.mat33f) -> tx.vec4f:
+    return tx.vec4f(
+        1.0 + r[0, 0] - r[1, 1] - r[2, 2],
+        r[0, 1] + r[1, 0],
+        r[0, 2] + r[2, 0],
+        r[2, 1] - r[1, 2],
+    )
+
+
+@tx.func
+def _y_numerator(r: tx.mat33f) -> tx.vec4f:
+    return tx.vec4f(
+        r[0, 1] + r[1, 0],
+        1.0 + r[1, 1] - r[0, 0] - r[2, 2],
+        r[1, 2] + r[2, 1],
+        r[0, 2] - r[2, 0],
+    )
+
+
+@tx.func
+def _z_numerator(r: tx.mat33f) -> tx.vec4f:
+    return tx.vec4f(
+        r[0, 2] + r[2, 0],
+        r[1, 2] + r[2, 1],
+        1.0 + r[2, 2] - r[0, 0] - r[1, 1],
+        r[1, 0] - r[0, 1],
+    )
+
+
+@tx.func
+def _diagonal_numerator(r: tx.mat33f) -> tx.vec4f:
+    return (
+        _x_numerator(r)
+        if r[0, 0] >= r[1, 1] and r[0, 0] >= r[2, 2]
+        else _y_numerator(r)
+        if r[1, 1] >= r[2, 2]
+        else _z_numerator(r)
+    )
+
+
+@tx.func
+def _rotation_numerator(r: tx.mat33f) -> tx.vec4f:
+    return _trace_numerator(r) if r[0, 0] + r[1, 1] + r[2, 2] > 0.0 else _diagonal_numerator(r)
+
+
+@tx.func
+def _unit_component(q: tx.vec4f, c: tx.i32) -> tx.f32:
+    return (q[0] if c == 0 else q[1] if c == 1 else q[2] if c == 2 else q[3]) / tx.length(q)
 
 
 def read_sphere_bodies(
@@ -107,12 +125,24 @@ def read_tree_bodies(
                 value = anchor[w, axis]
                 offset = axis
                 if code >= 3:
-                    offset += 15
+                    offset = offset + 15
                 value = _add(value, fk[w, body, offset])
             elif code < 15:
                 value = fk[w, body, code - 3]
             elif code >= 24:
-                value = rotation_component(fk, w, body, code - 24)
+                rotation = tx.mat33f(
+                    fk[w, body, 3],
+                    fk[w, body, 4],
+                    fk[w, body, 5],
+                    fk[w, body, 6],
+                    fk[w, body, 7],
+                    fk[w, body, 8],
+                    fk[w, body, 9],
+                    fk[w, body, 10],
+                    fk[w, body, 11],
+                )
+                numerator = _rotation_numerator(rotation)
+                value = _unit_component(numerator, code - 24)
             else:
                 ancestor = body
                 for depth in range(meta[w, 1]):
@@ -168,12 +198,24 @@ def read_floating_bodies(
             if code < 6:
                 offset = axis
                 if code >= 3:
-                    offset += 15
+                    offset = offset + 15
                 value = _add(anchor[w, axis], fk[w, body, offset])
             elif code < 15:
                 value = fk[w, body, code - 3]
             elif code >= 24:
-                value = rotation_component(fk, w, body, code - 24)
+                rotation = tx.mat33f(
+                    fk[w, body, 3],
+                    fk[w, body, 4],
+                    fk[w, body, 5],
+                    fk[w, body, 6],
+                    fk[w, body, 7],
+                    fk[w, body, 8],
+                    fk[w, body, 9],
+                    fk[w, body, 10],
+                    fk[w, body, 11],
+                )
+                numerator = _rotation_numerator(rotation)
+                value = _unit_component(numerator, code - 24)
             elif code >= 21:
                 value = twist[w, body, 3 + axis]
             else:

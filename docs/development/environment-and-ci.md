@@ -138,6 +138,15 @@ uv run --no-sync python examples/compare_cuda_graph.py --steps 30
 
 `requirements/tyx-cuda.in` 使用固定 tyx 所声明的依赖范围，`tyx-cuda.lock` 为单独带 hash 的解析结果。更新命令见 lock 顶部。此次本机组合：cuda-python/bindings 12.9.10、cuda-pathfinder 1.8.4、CUDA runtime headers 12.9.79，系统 Toolkit/NVRTC 12.6，驱动 566.07，RTX 4060 Laptop；Python 3.12.14。这条验证不代表其他驱动/OS 组合已通过。CUDA 当前每步主机/设备传输，未做设备常驻优化。
 
+### CUDA 常驻姿态读取
+
+在 NVIDIA GPU 上使用 `read_into(values, ticks=...)` 直接写入调用方预分配的 NumPy 数组，需要 TYX 的公开接口 `CudaArray.copy_to_host`。历史基线 `99f6df7c` 只提供返回新数组的 `to_numpy()`。此路径已用独立环境中的 TYX `a181827a` 和 RTX 4060 验证。在已安装 Phymeo 及 pytest 的独立 CUDA 环境中运行：
+
+```sh
+python -m pip install "tyx-compute[cuda] @ git+ssh://git@github.com/ChenxrC/tyx.git@a181827ac8e76e347f9323058e1d4cbce91c0b1c"
+python -m pytest -q --require-tyx tests/scale/test_resident_orientation_read.py
+```
+
 ## 5. GitHub Actions 分阶段启用
 
 ### 刚柔场景的复现顺序

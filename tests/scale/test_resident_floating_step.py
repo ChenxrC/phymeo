@@ -1027,7 +1027,7 @@ def test_p06_full_cross_motor_mobility_low_budget_rejects_then_full_budget_agree
 @pytest.mark.parametrize(
     "problem",
     (
-        "n17",
+        "n33",
         "gain_width",
         "negative_gain",
         "delay2",
@@ -1039,7 +1039,7 @@ def test_p06_full_cross_motor_mobility_low_budget_rejects_then_full_budget_agree
     ),
 )
 def test_p06_declared_input_dimensions_and_resources_reject_before_runtime(problem):
-    data = _reference().case("P05", n=17 if problem == "n17" else 1)
+    data = _reference().case("P05", n=33 if problem == "n33" else 1)
     options = {}
     if problem == "gain_width":
         options["kp"] = np.ones(2)
@@ -1063,7 +1063,7 @@ def test_p06_declared_input_dimensions_and_resources_reject_before_runtime(probl
             )
             tree.inputs(np.zeros((1, 3)), external)
     else:
-        with pytest.raises((TypeError, ValueError)):
+        with pytest.raises((TypeError, ValueError), match="32" if problem == "n33" else None):
             _tree(data, **options)
 
 

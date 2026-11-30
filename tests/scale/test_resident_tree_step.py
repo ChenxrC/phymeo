@@ -751,10 +751,14 @@ def test_t06_one_row_tree_has_actual_inertia_and_units(kind, tyx_mode, tmp_path)
         )
 
 
-@pytest.mark.parametrize("problem", ("n17", "delay2", "stops", "iterations0", "iterations4097"))
+@pytest.mark.parametrize("problem", ("n33", "delay2", "stops", "iterations0", "iterations4097"))
 def test_t06_capability_rejection_precedes_runtime_allocation(problem, tmp_path, monkeypatch):
-    data = _reference().model_data("N17" if problem == "n17" else "T01")
-    model = _ordinary_model(data)
+    if problem == "n33":
+        from test_resident_humanoid_capacity import _children
+
+        model = _children(33, branched=True)
+    else:
+        model = _ordinary_model(_reference().model_data("T01"))
     program, initial = _program(model, delay=2 if problem == "delay2" else 0)
     if problem == "stops":
         limits = ph.JointLimits(np.full(2, -1.0), np.ones(2), 2.0, 0.0)
@@ -770,9 +774,8 @@ def test_t06_capability_rejection_precedes_runtime_allocation(problem, tmp_path,
 
     monkeypatch.setattr(resident.TyxWorldBatch, "_buffer", allocation_forbidden)
     iterations = 0 if problem == "iterations0" else 4097 if problem == "iterations4097" else 512
-    with pytest.raises(
-        (ValueError, TypeError), match="16|count|capacity|delay|stop|limit|iteration"
-    ):
+    message = "joint count.*32" if problem == "n33" else "delay|stop|limit|iteration"
+    with pytest.raises((ValueError, TypeError), match=message):
         with resident.TyxWorldBatch(
             [(7, _tree(program, initial, iterations=iterations))], "interpret", cache_root=tmp_path
         ):

@@ -647,19 +647,30 @@ def test_a07_invalid_host_graph_rejected_before_device(fault, tmp_path):
         ph.load_mimic_urdf(path, gravity=(0, 0, 0))
 
 
-@pytest.mark.parametrize("fault", ("N17", "gain_underflow", "gain_overflow", "delay2", "budget0"))
+@pytest.mark.parametrize("n", (17, 32))
+def test_affine_capacity_admits_physical_rows_and_preserves_mimic_graph(n, tmp_path):
+    from phymeo.backends._resident_affine_tree import compile_affine_tree_world
+
+    data = _ref().case(f"N{n}")
+    asset = _load(tmp_path, data)
+    plan = compile_affine_tree_world(_world(asset, data))
+    full, independent = _permutations(asset, data)
+    assert (plan.n, plan.k) == data["P"].shape == (n, len(independent))
+    np.testing.assert_array_equal(plan.matrix, data["P"][np.ix_(full, independent)])
+    np.testing.assert_array_equal(plan.offset, data["c"][full])
+
+
+@pytest.mark.parametrize("fault", ("N33", "gain_underflow", "gain_overflow", "delay2", "budget0"))
 def test_a07_static_device_domain_rejects_without_silently_changing_graph(fault, tmp_path):
-    data = _ref().case("N17" if fault == "N17" else "A01")
+    data = _ref().case("N33" if fault == "N33" else "A01")
     if fault.startswith("gain"):
         a = 1e-50 if fault == "gain_underflow" else 1e40
         data["rows"] = ((0, 1, a, 0.0),)
         data["P"] = np.array([[1.0], [a]])
         data["c"][:] = 0
     asset = _load(tmp_path, data)
-    with pytest.raises(
-        (ValueError, TypeError),
-        match="16|count|capacity|represent|FP32|gain|multiplier|delay|iteration|budget",
-    ):
+    message = "joint count.*32" if fault == "N33" else "represent|FP32|gain|multiplier|delay|iteration|budget"
+    with pytest.raises((ValueError, TypeError), match=message):
         world = _world(
             asset,
             data,

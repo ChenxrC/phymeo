@@ -315,8 +315,12 @@ def test_world_identity_is_explicit_and_unique(mj, keys):
         MuJoCoRuntime(compiled(SLIDER_XML), world_keys=keys)
 
 
-def test_gpu_mode_never_silently_falls_back_to_cpu(mj):
-    with pytest.raises(NotImplementedError, match="Warp|GPU"):
+def test_gpu_mode_never_silently_falls_back_to_cpu(mj, monkeypatch):
+    def reject_cpu_initialization(*args, **kwargs):
+        pytest.fail("invalid GPU mode reached CPU initialization")
+
+    monkeypatch.setattr(MuJoCoRuntime, "__init__", reject_cpu_initialization)
+    with pytest.raises(ValueError, match="mode='cuda', implementation='warp'"):
         MuJoCoRuntime(compiled(SLIDER_XML), mode="warp")
 
 

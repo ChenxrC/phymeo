@@ -55,6 +55,8 @@ class Journal:
         if self.failed or self.stream.closed:
             raise RuntimeError("Journal no longer writable")
         try:
+            if {"seq", "previous", "kind", "monotonic_ns", "sha256"}.intersection(data):
+                raise ValueError("Payload collides with reserved journal fields")
             row = dict(
                 seq=self.seq,
                 previous=self.previous,

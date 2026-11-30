@@ -206,13 +206,27 @@ def scalar_boundary_kernel(
         out[i, 2] = scalar_cost_precise(r[i], low[i], 1.0, 1.0, 1)
 
 
-def test_scalar_loss_boundary_uses_tail(tmp_path):
+@pytest.mark.tyx
+def test_scalar_loss_boundary_uses_tail(tyx_mode, tmp_path):
     r = np.array([1, 1, -1, -1], np.float32)
     low = np.array([2e-8, -2e-8, -2e-8, 2e-8], np.float32)
     out = np.zeros((4, 3), np.float32)
-    with closing(tx.Runtime(backend="cpu", cache_root=tmp_path)) as runtime:
+    with closing(
+        tx.Runtime(backend="cuda" if tyx_mode == "cuda" else "cpu", cache_root=tmp_path)
+    ) as runtime:
         with runtime.activate():
-            scalar_boundary_kernel(r, low, out, mode="interpret")
+            arrays = (
+                [tx.cuda.array(x) for x in (r, low, out)] if tyx_mode == "cuda" else [r, low, out]
+            )
+            try:
+                scalar_boundary_kernel(*arrays, mode=tyx_mode)
+                runtime.sync()
+                if tyx_mode == "cuda":
+                    out = arrays[2].to_numpy()
+            finally:
+                if tyx_mode == "cuda":
+                    for value in arrays:
+                        value.free()
     np.testing.assert_array_equal(out[:, 1], [0, 1, 0, 1])
     full = r.astype(float) + low
     np.testing.assert_allclose(out[:, 0], np.clip(-full, -1, 1), atol=3e-8, rtol=0)

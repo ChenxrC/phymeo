@@ -1,0 +1,339 @@
+{
+  "schema": "phymeo-microfacet-required-rejections-v1",
+  "scope": "Ten CPU-predicted admitted-but-unrepresentable sampler tail cases; GPU rejection is REQUIRED and not yet executed. These are negative gates, not numeric-success cases.",
+  "shader_sha256": "e47ca43622ce80f7d0e216f2dce625294a96857567dfe1ecd3915541ddab4044",
+  "boundary_source_sha256": "13099ccc149dfb7bd9c836301ed4b54a235c6d05caa9bb59dfb067a3f8d81acc",
+  "count": 10,
+  "fixtures": [
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 0.7,
+        "roughness_uploaded_F32": 0.699999988079071,
+        "eta_i": 1.0526316165924072,
+        "eta_t": 1.0,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 6.357214633684307,
+      "quantized_wi": [
+        -0.8482019901275635,
+        -0.0595400407910347,
+        -0.5263158082962036
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 1.0526316165924072,
+        "eta_t": 1.0,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 20.401703815819914,
+      "quantized_wi": [
+        -0.8482019901275635,
+        -0.059540044516325,
+        -0.5263158082962036
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 0.7,
+        "roughness_uploaded_F32": 0.699999988079071,
+        "eta_i": 1.0,
+        "eta_t": 1.0526317358016968,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 9.649392361365807,
+      "quantized_wi": [
+        -0.878429651260376,
+        0.05231105536222458,
+        -0.47499993443489075
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 1.0,
+        "eta_t": 1.0526317358016968,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 30.967030275013727,
+      "quantized_wi": [
+        -0.878429651260376,
+        0.05231105908751488,
+        -0.47499993443489075
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 1.4249998331069946,
+        "eta_t": 1.5,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 30.967065421824557,
+      "quantized_wi": [
+        -0.878429651260376,
+        0.05231102928519249,
+        -0.47499996423721313
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 0.7,
+        "roughness_uploaded_F32": 0.699999988079071,
+        "eta_i": 1.5,
+        "eta_t": 1.4249999523162842,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 6.357215276094125,
+      "quantized_wi": [
+        -0.8482019901275635,
+        -0.0595400370657444,
+        -0.5263158082962036
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 1.5,
+        "eta_t": 1.4249999523162842,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 20.401705877454845,
+      "quantized_wi": [
+        -0.8482019901275635,
+        -0.0595400407910347,
+        -0.5263158082962036
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 3.799999952316284,
+        "eta_t": 4.0,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 30.96718065778723,
+      "quantized_wi": [
+        -0.8784295916557312,
+        0.05231092870235443,
+        -0.4749999940395355
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.8660253882408142,
+          0.0,
+          0.5
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 4.0,
+        "eta_t": 3.799999952316284,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 20.401724619613404,
+      "quantized_wi": [
+        -0.8482019901275635,
+        -0.05954001471400261,
+        -0.5263158082962036
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    },
+    {
+      "input": {
+        "wo": [
+          0.994987428188324,
+          0.0,
+          0.10000000149011612
+        ],
+        "roughness_requested": 1.0,
+        "roughness_uploaded_F32": 1.0,
+        "eta_i": 1.3329999446868896,
+        "eta_t": 1.5,
+        "uniforms": [
+          0.9999999403953552,
+          0.6299999952316284,
+          0.9999999403953552
+        ],
+        "radiance": true
+      },
+      "native_host_admitted": true,
+      "latent_sample_valid": true,
+      "latent_pdf": 15.395422928133893,
+      "quantized_wi": [
+        -0.9909841418266296,
+        0.10026556998491287,
+        -0.08886666595935822
+      ],
+      "quantized_direction_pdf": 0.0,
+      "required_sampler_result": {
+        "supported": false,
+        "valid": false
+      },
+      "required_native_capture_result": "reject and invalidate RGB/HDR/AOV; do not reclassify as model-null, resample, snap IOR or change uniforms"
+    }
+  ]
+}

@@ -6,6 +6,8 @@
 
 ## 从一个可运行的场景开始
 
+仿真场景的相机标定、Vulkan 离屏渲染和回放录制见[渲染快速入门](rendering/docs/quickstart-zh.md)。
+
 P2PE 实验分支的公共承接职责与多求解器边界见
 [外部接口层集成约束](docs/architecture/engine-integration.md)。该文档不赋予新运行资格。
 

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phymeo · 真实感渲染路线图</title>
+<style>
+:root{color-scheme:dark;--ink:#f3f3e8;--dim:#bbc8c6;--rule:#38514e;--mint:#a4e5c5;--amber:#ffd18e;--panel:#182724}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#0e1918;color:var(--ink);font:16px/1.7 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main,header,footer{max-width:1180px;margin:auto;padding-left:clamp(18px,4vw,48px);padding-right:clamp(18px,4vw,48px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:18px;padding-bottom:18px;border-bottom:1px solid var(--rule)}header strong{letter-spacing:.14em;font-size:15px}nav{display:flex;gap:20px;flex-wrap:wrap}a{color:var(--mint);text-underline-offset:4px}nav a{text-decoration:none;color:var(--dim);font-size:14px}a:hover,a:focus-visible{text-decoration:underline;color:white}
+h1{font-size:clamp(38px,6vw,72px);line-height:1.02;letter-spacing:-.035em;margin:18px 0 20px}h2{font-size:clamp(25px,3.2vw,37px);line-height:1.3;margin:0 0 14px}h3{font-size:20px;margin:0 0 8px}p{margin:8px 0 12px;color:var(--dim)}section{margin:clamp(32px,5vw,62px) 0;scroll-margin:16px}.tag{font:600 12px/1.6 "Segoe UI",sans-serif;letter-spacing:.1em;color:var(--mint)}.hero{display:grid;grid-template-columns:.85fr 1.25fr;gap:clamp(20px,3.6vw,52px);align-items:center}.hero .lead{font-size:18px;line-height:1.75;max-width:30em}.hero figure{margin:0}.hero img,.baseline img{width:100%;height:auto;display:block;border-radius:7px}figcaption{font-size:13px;color:var(--dim);margin-top:8px}.hero .jump{display:inline-block;margin:8px 12px 4px 0;background:var(--mint);color:#102921;text-decoration:none;padding:8px 16px;border-radius:4px;font-weight:650}.baseline{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;border-top:1px solid var(--rule);padding-top:32px}.baseline figure{margin:0}.svgbg{background:#14231f;border:1px solid var(--rule);border-radius:8px;padding:15px}.svgbg svg{display:block;width:100%;height:auto}.mobile-flow{display:none}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:18px 0}.cards article,.steps li{background:var(--panel);border:1px solid var(--rule);padding:18px;border-radius:6px}.cards article p{margin-bottom:0}.steps{padding:0;list-style:none;display:grid;gap:10px}.steps li{display:grid;grid-template-columns:62px minmax(180px,.85fr) 2fr;gap:16px;align-items:start}.steps li>strong{font:600 23px/1.4 Consolas,monospace;color:var(--amber)}.steps h3{font-size:17px;margin:0}.steps small{color:var(--dim)}.steps p{margin:0}.sources{display:flex;gap:12px 20px;flex-wrap:wrap}footer{border-top:1px solid var(--rule);padding-top:16px;padding-bottom:30px;font-size:13px;color:var(--dim)}.accent{color:var(--amber)}@media(max-width:780px){header{align-items:start}nav{gap:4px 12px}.hero,.baseline,.cards{grid-template-columns:1fr}.hero .lead{max-width:none}.steps li{grid-template-columns:40px 1fr}.steps p{grid-column:2}.svgbg{display:none}.mobile-flow{display:block;border-left:2px solid var(--mint);padding-left:16px}.cards{gap:10px}}@media print{body{color:#182522;background:white}p,figcaption,h1,h2,h3,.tag,.steps small,.steps li>strong,footer{color:#263832}header nav,.jump{display:none!important}.cards article,.steps li{background:#f3f7f4}.hero,section,.steps li{break-inside:avoid}}
+</style>
+<!-- Layout template license
+MIT License
+
+Copyright (c) 2025 Cocoon AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+</head><body>
+<header><strong>PHYMEO / RENDERING</strong><nav aria-label="本页导航"><a href="#evidence">画面依据</a><a href="#pipeline">渲染管线</a><a href="#milestones">实施顺序</a></nav></header>
+<main>
+<section class="hero" aria-labelledby="title">
+<div><div class="tag">渲染分支 · 2026.11.22</div><h1 id="title">真实感渲染<br>路线图</h1><p class="lead">让人从光影中看出夹爪离台面有多远，让策略从同一时刻读到可信的深度和物体身份。</p><p>从 Phymeo 已保存的运动出发，先做单桌、双相机，再扩到八个世界。</p><a class="jump" href="#milestones">查看开发顺序 ↓</a><a href="README.md">工程计划</a></div>
+<figure><img src="roadmap-quality-target.jpg" alt="画质意向，白色机械臂与夹指、红色哑光方块、拉丝铝柱和黑色橡胶垫"><figcaption><b class="accent">画质目标 · AI 意向图</b>　看夹指与方块之间的空隙、铝柱上的高光和台面接触阴影。实际后端首图将在 R0 产生。</figcaption></figure>
+</section>
+<section id="evidence" class="baseline"><figure><img src="roadmap-eight-world-replay.jpg" alt="Phymeo 已保存的八世界操作回放，使用简单几何着色"><figcaption>Phymeo 已有画面 · 八个不同构型的 CUDA 状态，由原 MuJoCo 离屏脚本回放。与上图采用不同场景。</figcaption></figure>
+<div><h2>从运动回放到可信相机</h2><p>现在已经能把真实关节与物体姿态画出来。Panda 随包资产移除了外观网格和纹理；要看清夹指橡胶、外壳和铝材，第一步是把有来源的外观网格准确装回每一根连杆。</p><p>要看“同一个物体，换渲染管线究竟差在哪”，直接打开上游的实渲对照。</p><div class="sources"><a href="https://sapien-sim.github.io/docs/user_guide/rendering/raytracing_renderer.html#reflection-and-refraction">SAPIEN 材质与倒影 ↗</a><a href="https://robosuite.ai/docs/modules/renderers.html#isaac-rendering">robosuite 三档画质 ↗</a></div></div></section>
+<section id="pipeline"><h2>一次发布，两种成像</h2><p>Phymeo 只推进一次物理；两条成像路径读同一批物体、同一时刻的位姿和同一份相机标定。</p>
+<div class="svgbg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 226" role="img" aria-labelledby="flow-title"><title id="flow-title">外观资产与已接受的物理帧汇入渲染场景，分别输出训练传感帧和高质量光追图</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a4e5c5"/></marker></defs>
+<g fill="none" stroke="#a4e5c5" stroke-width="2" marker-end="url(#arr)"><path d="M234 55H270V100H310"/><path d="M234 171H270V127H310"/><path d="M582 99H632V55H680"/><path d="M582 128H632V171H680"/></g>
+<g stroke="#55716a" stroke-width="1.5" fill="#223731"><rect x="8" y="15" width="226" height="80" rx="7"/><rect x="8" y="131" width="226" height="80" rx="7"/><rect x="310" y="67" width="272" height="93" rx="7" stroke="#a4e5c5"/><rect x="680" y="15" width="270" height="80" rx="7"/><rect x="680" y="131" width="270" height="80" rx="7" stroke="#dfbd86"/></g>
+<g font-family="Segoe UI,Microsoft YaHei,sans-serif" text-anchor="middle" fill="#f3f3e8" font-weight="bold" font-size="22"><text x="121" y="49">已接受的物理帧</text><text x="121" y="165">外观与相机资产</text><text x="446" y="108">只读渲染场景</text><text x="815" y="49">训练 · 快速 PBR</text><text x="815" y="165">展示 · 路径追踪</text></g>
+<g font-family="Segoe UI,Microsoft YaHei,sans-serif" text-anchor="middle" fill="#c2d3ca" font-size="14"><text x="121" y="75">世界、时刻、连杆位姿</text><text x="121" y="191">网格、材质、光源、标定</text><text x="446" y="135">SAPIEN 3 / Vulkan 候选</text><text x="815" y="75">RGB、米制深度、实例 ID</text><text x="815" y="191">高采样参考图与回放视频</text></g></svg></div>
+<div class="mobile-flow">已接受的物理帧 ＋ 外观与相机资产<br>↓ SAPIEN / Vulkan 只读场景<br>→ 快速 PBR，输出训练相机观测<br>→ 单场景路径追踪，输出参考图与视频</div>
+<div class="cards"><article><h3>材质要能辨认</h3><p>同一主光下，铝材映出周围亮面，塑料高光更宽，橡胶指垫仍然看得见轮廓。</p></article><article><h3>位置要能测量</h3><p>外部相机与腕部相机各有标定。深度以米输出，分割保留整数身份，图像与姿态共享帧号。</p></article><article><h3>动态要能回放</h3><p>抬起物体后，投影与台面分离；腕部转动后，遮挡按几何变化。重置时清掉旧画面历史。</p></article></div></section>
+<section id="milestones"><h2>开发顺序与验收画面</h2><p>本页为调研交付。下表各阶段均待实施，速度和精度数字均为拟定目标。</p>
+<ol class="steps"><li><strong>R0</strong><div><h3>本机标定桌</h3><small>中 · 首批</small></div><p>在 RTX 4060 Laptop 上离屏输出三材质、已知间距的光栅与光追图，另存深度和 ID。分别核对实际使用的设备、模式和读回。</p></li>
+<li><strong>R1</strong><div><h3>接入真实外观与姿态</h3><small>高 · 依赖 R0</small></div><p>用同一段 Panda 回放展示两种姿态。切换外观和碰撞线框，检查基座、手腕和两指上的锚点是否对齐。</p></li>
+<li><strong>R2</strong><div><h3>实时图与光追参考</h3><small>中高 · 依赖 R1</small></div><p>固定机位、曝光与光源，比较快速档、高采样参考与 10 秒回放。查看金属反射、接触阴影、夹指运动时的拖影。720p 快速档以 p95 ≤33.3 ms 为目标。</p></li>
+<li><strong>R3</strong><div><h3>双相机观测</h3><small>高 · 可与 R2 并行</small></div><p>外部与腕部同时出 RGB、深度和实例分割。标定目标是重投影误差 ≤1 px，同几何平面内部的米制深度误差 ≤2 mm。</p></li>
+<li><strong>R4</strong><div><h3>八世界可复用模块</h3><small>高 · 汇合 R2 与 R3</small></div><p>八个世界各两台相机，与独立单世界逐一对照。报告带复制的吞吐、p95 和显存，确认局部 reset 不影响其他世界。</p></li></ol></section>
+<section id="sources"><h2>调研依据</h2><div class="sources"><a href="https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/envs/env_wrapper.py">LIBERO 离屏双相机</a><a href="https://pypi.org/project/sapien/3.0.3/#files">SAPIEN 3.0.3 发行文件</a><a href="https://maniskill.readthedocs.io/en/latest/user_guide/concepts/sensors.html">ManiSkill 相机与通道</a><a href="https://www.khronos.org/gltf/pbr">glTF 物理材质</a><a href="https://docs.isaacsim.omniverse.nvidia.com/6.2.0/reference_material/rendering_modes.html">Isaac Sim RTX 模式</a></div></section>
+</main><footer>Phymeo · codex/rendering · 从 codex/exp 的 761eb304 分出。上游实渲对照链接需联网；本页的两幅图片和管线图已内嵌。</footer>
+</body></html>

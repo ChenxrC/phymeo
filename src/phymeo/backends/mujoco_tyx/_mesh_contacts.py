@@ -15,6 +15,7 @@ import numpy as np
 import tyx as tx
 
 from . import _mesh_contact_kernels as k
+from ._contact_material import compile_materials
 from ._mesh_catalog import MeshQueryCatalog
 from ._normal_extended_geometry import extended_contacts
 
@@ -48,6 +49,8 @@ class MeshContactWorkspace:
         "geometry",
         "point_low",
         "frame",
+        "frame_low",
+        "contact_axis",
         "jac",
         "aref",
         "D",
@@ -56,6 +59,7 @@ class MeshContactWorkspace:
         "mu",
         "eligible",
         "law",
+        "law_low",
         "status",
     )
     MOTION = ("com", "body_jac", "qvel")
@@ -118,9 +122,13 @@ class MeshContactWorkspace:
                 model.geom_friction,
                 model.body_invweight0[model.geom_bodyid, 0],
             )
-        ).astype(np.float32)
+        ).astype(np.float64)
         if not np.isfinite(params).all() or np.any(params[:, 0] < 0) or np.any(params[:, 11] < 0):
             raise ValueError("invalid static contact parameters")
+        material_ids, materials = compile_materials(
+            kinds, params, self.h, self.impratio, self.constants, memory_limit_bytes
+        )
+        self.material_count = int(round(materials.shape[0] ** 0.5))
         box_map = np.flatnonzero(model.geom_type == 6).astype(np.int32)
         box_index = {int(g): INT for INT, g in enumerate(box_map)}
         box_pairs = [
@@ -142,7 +150,8 @@ class MeshContactWorkspace:
         box_law[:, 10] = mj.mjMINVAL
         static = dict(
             kinds=kinds,
-            params=params,
+            material_ids=material_ids,
+            materials=materials,
             box_map=box_map if self.nb else np.zeros(1, np.int32),
             box_ids=box_ids,
             box_data=box_data,
@@ -160,6 +169,8 @@ class MeshContactWorkspace:
                 "geometry": ((c, 7), F),
                 "point_low": ((c, 3), F),
                 "frame": ((c, 3, 3), F),
+                "frame_low": ((c, 3, 3), F),
+                "contact_axis": ((c, 3, 2), F),
                 "jac": ((c, 3, n), F),
                 "aref": ((c, 3), F),
                 "D": ((c, 3), F),
@@ -168,6 +179,7 @@ class MeshContactWorkspace:
                 "mu": ((c,), F),
                 "eligible": ((c,), INT),
                 "law": ((c, 10), F),
+                "law_low": ((c, 10), F),
                 "status": ((w,), INT),
                 "com": ((w, self.nbody, 3), F),
                 "com_low": ((w, self.nbody, 3), F),
@@ -299,6 +311,8 @@ class MeshContactWorkspace:
                     q["pairs"],
                     q["gap"],
                     q["normal"],
+                    q["feature_corrected"],
+                    q["feature_axis"],
                     q["surface"],
                     q["surface_low"],
                     *args(
@@ -307,6 +321,7 @@ class MeshContactWorkspace:
                         "pairs",
                         "geometry",
                         "point_low",
+                        "contact_axis",
                         "counts",
                         "status",
                     ),
@@ -331,7 +346,11 @@ class MeshContactWorkspace:
                     *args(
                         "counts",
                         "kinds",
-                        "params",
+                        "material_ids",
+                        "materials",
+                    ),
+                    self.material_count,
+                    *args(
                         "pairs",
                         "geometry",
                         "point_low",
@@ -341,6 +360,8 @@ class MeshContactWorkspace:
                         "body_jac_low",
                         "qvel",
                         "frame",
+                        "frame_low",
+                        "contact_axis",
                         "jac",
                         "aref",
                         "D",
@@ -349,6 +370,7 @@ class MeshContactWorkspace:
                         "mu",
                         "eligible",
                         "law",
+                        "law_low",
                         "status",
                     ),
                     mode=self.mode,

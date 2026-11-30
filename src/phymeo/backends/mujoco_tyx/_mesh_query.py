@@ -467,7 +467,14 @@ class MeshQueryWorkspace:
             )
             raw = {
                 name: self._download(name)[indices]
-                for name in ("pairs", "feature_corrected", "witness_receipt", "surface_low", *WIRE)
+                for name in (
+                    "pairs",
+                    "feature_corrected",
+                    "feature_axis",
+                    "witness_receipt",
+                    "surface_low",
+                    *WIRE,
+                )
             }
             raw["world"] = raw["pairs"][:, 0] // self.catalog.ngeom
             raw["geom_ids"] = self.catalog.geom_ids[raw["pairs"] % self.catalog.ngeom]
@@ -514,6 +521,8 @@ class MeshQueryWorkspace:
                                     "counts",
                                     "pairs",
                                     "surface_low",
+                                    "feature_corrected",
+                                    "feature_axis",
                                     *WIRE,
                                 )
                             },

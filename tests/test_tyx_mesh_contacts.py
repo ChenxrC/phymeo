@@ -29,6 +29,8 @@ def scene(mesh=False, variation=0):
     elif variation == 4:
         model.geom_solmix[:] = 0
         model.geom_solimp[:, 4] = 1
+    elif variation >= 5:
+        model.geom_solimp[:, 4] = [2.5, 16, 20][variation - 5]
     d = mj.MjData(model)
     d.qvel[:] = np.linspace(-0.03, 0.04, model.nv)
     mj.mj_forward(model, d)
@@ -44,7 +46,7 @@ def scene(mesh=False, variation=0):
 
 
 @pytest.mark.tyx
-@pytest.mark.parametrize("variation", range(5))
+@pytest.mark.parametrize("variation", range(8))
 def test_native_box_manifold_and_rows(tyx_mode, tmp_path, variation):
     m, d, motion = scene(variation=variation)
     cat = compile_mesh_query_catalog(mj, m)

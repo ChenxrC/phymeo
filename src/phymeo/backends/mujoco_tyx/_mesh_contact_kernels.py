@@ -5,7 +5,7 @@
 import tyx as tx
 
 from ._mesh_query_kernels import sum_error
-from ._two_lane import add_hi, add_lo, mul_hi, mul_lo
+from ._two_lane import add_hi, add_lo, div_hi, div_lo, mul_hi, mul_lo, sqrt_hi, sqrt_lo
 
 
 @tx.kernel
@@ -47,6 +47,8 @@ def compact_contacts(
     qpairs: tx.ndarray(tx.i32, 2),
     gap: tx.ndarray(tx.f32, 2),
     normal: tx.ndarray(tx.f32, 2),
+    corrected: tx.ndarray(tx.i32, 1),
+    feature_axis: tx.ndarray(tx.f32, 3),
     surface: tx.ndarray(tx.f32, 3),
     surface_low: tx.ndarray(tx.f32, 3),
     box_slot_pairs: tx.ndarray(tx.i32, 2),
@@ -54,6 +56,7 @@ def compact_contacts(
     pairs: tx.ndarray(tx.i32, 2),
     geometry: tx.ndarray(tx.f32, 2),
     point_low: tx.ndarray(tx.f32, 2),
+    contact_axis: tx.ndarray(tx.f32, 3),
     counts: tx.ndarray(tx.i32, 1),
     status: tx.ndarray(tx.i32, 1),
 ):
@@ -80,6 +83,11 @@ def compact_contacts(
                         geometry[dst, 1 + k] = hi
                         point_low[dst, k] = sum_error(total, low, hi)
                         geometry[dst, 4 + k] = normal[src, k]
+                        contact_axis[dst, k, 0] = normal[src, k]
+                        contact_axis[dst, k, 1] = 0.0
+                        if corrected[src] == 2:
+                            contact_axis[dst, k, 0] = feature_axis[src, k, 0]
+                            contact_axis[dst, k, 1] = feature_axis[src, k, 1]
                 n = n + 1
         for i in range(boxslots):
             if raw_boxes[w, i, 0] == 1.0 and raw_boxes[w, i, 1] < 0.0:
@@ -91,6 +99,8 @@ def compact_contacts(
                         geometry[dst, k] = raw_boxes[w, i, 1 + k]
                     for k in range(3):
                         point_low[dst, k] = 0.0
+                        contact_axis[dst, k, 0] = raw_boxes[w, i, 5 + k]
+                        contact_axis[dst, k, 1] = 0.0
                 n = n + 1
         counts[w] = tx.min(n, cap)
         if n > cap:
@@ -142,7 +152,9 @@ def assemble_contacts(
     minmu: tx.f32,
     counts: tx.ndarray(tx.i32, 1),
     kinds: tx.ndarray(tx.i32, 2),
-    params: tx.ndarray(tx.f32, 2),
+    material_ids: tx.ndarray(tx.i32, 1),
+    materials: tx.ndarray(tx.f32, 3),
+    material_count: tx.i32,
     pairs: tx.ndarray(tx.i32, 2),
     geometry: tx.ndarray(tx.f32, 2),
     point_low: tx.ndarray(tx.f32, 2),
@@ -152,6 +164,8 @@ def assemble_contacts(
     bj_low: tx.ndarray(tx.f32, 4),
     qvel: tx.ndarray(tx.f32, 2),
     frame: tx.ndarray(tx.f32, 3),
+    frame_low: tx.ndarray(tx.f32, 3),
+    contact_axis: tx.ndarray(tx.f32, 3),
     jac: tx.ndarray(tx.f32, 3),
     aref: tx.ndarray(tx.f32, 2),
     D: tx.ndarray(tx.f32, 2),
@@ -160,6 +174,7 @@ def assemble_contacts(
     mu: tx.ndarray(tx.f32, 1),
     eligible: tx.ndarray(tx.i32, 1),
     law: tx.ndarray(tx.f32, 2),
+    law_low: tx.ndarray(tx.f32, 2),
     status: tx.ndarray(tx.i32, 1),
 ):
     for r in tx.range(total):
@@ -170,96 +185,162 @@ def assemble_contacts(
             ba = kinds[a, 2]
             bb = kinds[b, 2]
             length = 0.0
+            length_low = 0.0
             for k in range(3):
-                length = length + geometry[r, 4 + k] * geometry[r, 4 + k]
-            length = tx.sqrt(length)
+                ah = contact_axis[r, k, 0]
+                al = contact_axis[r, k, 1]
+                ph = mul_hi(ah, al, ah, al)
+                pl = mul_lo(ah, al, ah, al)
+                nh = add_hi(length, length_low, ph, pl)
+                length_low = add_lo(length, length_low, ph, pl)
+                length = nh
+            lh = sqrt_hi(length, length_low)
+            ll = sqrt_lo(length, length_low)
             for k in range(3):
-                frame[r, 0, k] = geometry[r, 4 + k] / tx.max(minimum, length)
+                frame[r, 0, k] = div_hi(contact_axis[r, k, 0], contact_axis[r, k, 1], lh, ll)
+                frame_low[r, 0, k] = div_lo(contact_axis[r, k, 0], contact_axis[r, k, 1], lh, ll)
             axis = 2
-            if frame[r, 0, 1] > -0.5 and frame[r, 0, 1] < 0.5:
+            if (
+                frame[r, 0, 1] > -0.5 or (frame[r, 0, 1] == -0.5 and frame_low[r, 0, 1] > 0.0)
+            ) and (frame[r, 0, 1] < 0.5 or (frame[r, 0, 1] == 0.5 and frame_low[r, 0, 1] < 0.0)):
                 axis = 1
             length = 0.0
+            length_low = 0.0
             for k in range(3):
                 seed = 0.0
                 if k == axis:
                     seed = 1.0
-                val = seed - frame[r, 0, k] * frame[r, 0, axis]
-                frame[r, 1, k] = val
-                length = length + val * val
-            length = tx.sqrt(length)
+                ph = mul_hi(
+                    frame[r, 0, k], frame_low[r, 0, k], frame[r, 0, axis], frame_low[r, 0, axis]
+                )
+                pl = mul_lo(
+                    frame[r, 0, k], frame_low[r, 0, k], frame[r, 0, axis], frame_low[r, 0, axis]
+                )
+                vh = add_hi(seed, 0.0, -ph, -pl)
+                vl = add_lo(seed, 0.0, -ph, -pl)
+                frame[r, 1, k] = vh
+                frame_low[r, 1, k] = vl
+                ph = mul_hi(vh, vl, vh, vl)
+                pl = mul_lo(vh, vl, vh, vl)
+                nh = add_hi(length, length_low, ph, pl)
+                length_low = add_lo(length, length_low, ph, pl)
+                length = nh
+            lh = sqrt_hi(length, length_low)
+            ll = sqrt_lo(length, length_low)
             for k in range(3):
-                frame[r, 1, k] = frame[r, 1, k] / tx.max(minimum, length)
+                nh = div_hi(frame[r, 1, k], frame_low[r, 1, k], lh, ll)
+                nl = div_lo(frame[r, 1, k], frame_low[r, 1, k], lh, ll)
+                frame[r, 1, k] = nh
+                frame_low[r, 1, k] = nl
             for k in range(3):
                 j = (k + 1) % 3
                 axis2 = (k + 2) % 3
-                frame[r, 2, k] = (
-                    frame[r, 0, j] * frame[r, 1, axis2] - frame[r, 0, axis2] * frame[r, 1, j]
+                ph = mul_hi(
+                    frame[r, 0, j], frame_low[r, 0, j], frame[r, 1, axis2], frame_low[r, 1, axis2]
                 )
-            s1 = params[a, 0]
-            s2 = params[b, 0]
-            mix = 0.5
-            if s1 >= minimum or s2 >= minimum:
-                mix = s1 / tx.max(minimum, s1 + s2)
-                if s1 < minimum:
-                    mix = 0.0
-                elif s2 < minimum:
-                    mix = 1.0
-            priority = kinds[a, 1] - kinds[b, 1]
-            if priority > 0:
-                mix = 1.0
-            elif priority < 0:
-                mix = 0.0
+                pl = mul_lo(
+                    frame[r, 0, j], frame_low[r, 0, j], frame[r, 1, axis2], frame_low[r, 1, axis2]
+                )
+                qh = mul_hi(
+                    frame[r, 0, axis2], frame_low[r, 0, axis2], frame[r, 1, j], frame_low[r, 1, j]
+                )
+                ql = mul_lo(
+                    frame[r, 0, axis2], frame_low[r, 0, axis2], frame[r, 1, j], frame_low[r, 1, j]
+                )
+                frame[r, 2, k] = add_hi(ph, pl, -qh, -ql)
+                frame_low[r, 2, k] = add_lo(ph, pl, -qh, -ql)
+            mat = material_ids[a] * material_count + material_ids[b]
             for j in range(7):
-                value = mix * params[a, 1 + j] + (1.0 - mix) * params[b, 1 + j]
-                if j < 2 and priority == 0 and (params[a, 1] <= 0.0 or params[b, 1] <= 0.0):
-                    value = tx.min(params[a, 1 + j], params[b, 1 + j])
-                law[r, j] = value
-            tc = law[r, 0]
-            dr = law[r, 1]
-            if (tc > 0.0 and dr <= 0.0) or (tc <= 0.0 and dr > 0.0):
-                tc = 0.02
-                dr = 1.0
-            if tc > 0.0:
-                tc = tx.max(tc, 2.0 * h)
-            lo = tx.min(maximp, tx.max(minimp, law[r, 2]))
-            hi = tx.min(maximp, tx.max(minimp, law[r, 3]))
-            width = tx.max(0.0, law[r, 4])
-            mid = tx.min(maximp, tx.max(minimp, law[r, 5]))
-            power = tx.max(1.0, law[r, 6])
-            imp = 0.5 * (lo + hi)
-            if lo != hi and width > minimum:
-                x = tx.abs(geometry[r, 0] / width)
+                law[r, j] = materials[mat, j, 0]
+                law_low[r, j] = materials[mat, j, 1]
+            lo = materials[mat, 7, 0]
+            lol = materials[mat, 7, 1]
+            hi = materials[mat, 8, 0]
+            hil = materials[mat, 8, 1]
+            width = materials[mat, 9, 0]
+            widthl = materials[mat, 9, 1]
+            mid = materials[mat, 10, 0]
+            midl = materials[mat, 10, 1]
+            power = materials[mat, 11, 0]
+            imp = mul_hi(0.5, 0.0, add_hi(lo, lol, hi, hil), add_lo(lo, lol, hi, hil))
+            impl = mul_lo(0.5, 0.0, add_hi(lo, lol, hi, hil), add_lo(lo, lol, hi, hil))
+            if (lo != hi or lol != hil) and width > minimum:
+                x = div_hi(tx.abs(geometry[r, 0]), 0.0, width, widthl)
+                xl = div_lo(tx.abs(geometry[r, 0]), 0.0, width, widthl)
                 y = x
-                if x >= 1.0:
+                yl = xl
+                if x > 1.0 or (x == 1.0 and xl >= 0.0):
                     y = 1.0
-                elif x <= 0.0:
+                    yl = 0.0
+                elif x < 0.0 or (x == 0.0 and xl <= 0.0):
                     y = 0.0
-                elif power != 1.0:
-                    if x <= mid:
-                        y = tx.pow(x, power) / tx.pow(mid, power - 1.0)
-                    else:
-                        y = 1.0 - tx.pow(1.0 - x, power) / tx.pow(1.0 - mid, power - 1.0)
-                imp = lo + y * (hi - lo)
-            K = -tc / tx.max(minimum, hi * hi)
-            B = -dr / tx.max(minimum, hi)
-            if tc > 0.0:
-                K = 1.0 / tx.max(minimum, hi * hi * tc * tc * dr * dr)
-            if dr > 0.0:
-                B = 2.0 / tx.max(minimum, hi * tc)
-            fri = tx.max(params[a, 8], params[b, 8])
-            if priority > 0:
-                fri = params[a, 8]
-            elif priority < 0:
-                fri = params[b, 8]
-            fri = tx.max(minmu, fri)
+                    yl = 0.0
+                elif power != 1.0 or materials[mat, 11, 1] != 0.0:
+                    left = x < mid or (x == mid and xl <= midl)
+                    numer = x
+                    numerl = xl
+                    denom = mid
+                    denoml = midl
+                    if not left:
+                        numer = add_hi(1.0, 0.0, -x, -xl)
+                        numerl = add_lo(1.0, 0.0, -x, -xl)
+                        denom = add_hi(1.0, 0.0, -mid, -midl)
+                        denoml = add_lo(1.0, 0.0, -mid, -midl)
+                    z = div_hi(numer, numerl, denom, denoml)
+                    zl = div_lo(numer, numerl, denom, denoml)
+                    ph = tx.pow(z, power)
+                    pl = 0.0
+                    # Preserve precision for integer impedance exponents 1..16.
+                    # Other powers retain the existing FP32 transcendental path.
+                    if power <= 16.0 and power == tx.ceil(power) and materials[mat, 11, 1] == 0.0:
+                        ph = 1.0
+                        for exponent in range(16):
+                            if exponent < power:
+                                nh = mul_hi(ph, pl, z, zl)
+                                pl = mul_lo(ph, pl, z, zl)
+                                ph = nh
+                    y = mul_hi(denom, denoml, ph, pl)
+                    yl = mul_lo(denom, denoml, ph, pl)
+                    if not left:
+                        nh = add_hi(1.0, 0.0, -y, -yl)
+                        yl = add_lo(1.0, 0.0, -y, -yl)
+                        y = nh
+                dh = add_hi(hi, hil, -lo, -lol)
+                dl = add_lo(hi, hil, -lo, -lol)
+                ph = mul_hi(y, yl, dh, dl)
+                pl = mul_lo(y, yl, dh, dl)
+                imp = add_hi(lo, lol, ph, pl)
+                impl = add_lo(lo, lol, ph, pl)
+            K = materials[mat, 12, 0]
+            Kl = materials[mat, 12, 1]
+            B = materials[mat, 13, 0]
+            Bl = materials[mat, 13, 1]
+            fri = materials[mat, 14, 0]
+            fril = materials[mat, 14, 1]
             friction[r, 0] = fri
             friction[r, 1] = fri
-            r0 = tx.max(minimum, (1.0 - imp) * (params[a, 11] + params[b, 11]) / imp)
-            rt = r0 / tx.max(minimum, impratio)
-            mu[r] = fri * tx.sqrt(rt / r0)
+            dh = add_hi(1.0, 0.0, -imp, -impl)
+            dl = add_lo(1.0, 0.0, -imp, -impl)
+            ph = mul_hi(dh, dl, materials[mat, 15, 0], materials[mat, 15, 1])
+            pl = mul_lo(dh, dl, materials[mat, 15, 0], materials[mat, 15, 1])
+            r0 = div_hi(ph, pl, imp, impl)
+            r0l = div_lo(ph, pl, imp, impl)
+            if r0 < materials[mat, 17, 0] or (
+                r0 == materials[mat, 17, 0] and r0l < materials[mat, 17, 1]
+            ):
+                r0 = materials[mat, 17, 0]
+                r0l = materials[mat, 17, 1]
+            rt = div_hi(r0, r0l, materials[mat, 16, 0], materials[mat, 16, 1])
+            rtl = div_lo(r0, r0l, materials[mat, 16, 0], materials[mat, 16, 1])
+            ratio = div_hi(rt, rtl, r0, r0l)
+            ratiol = div_lo(rt, rtl, r0, r0l)
+            mu[r] = mul_hi(fri, fril, sqrt_hi(ratio, ratiol), sqrt_lo(ratio, ratiol))
             law[r, 7] = imp
+            law_low[r, 7] = impl
             law[r, 8] = K
+            law_low[r, 8] = Kl
             law[r, 9] = B
+            law_low[r, 9] = Bl
             for row in range(3):
                 vel = 0.0
                 vel_low = 0.0
@@ -320,8 +401,8 @@ def assemble_contacts(
                             )
                             relative = nh
                             relative_low = nl
-                        ph = mul_hi(frame[r, row, k], 0.0, relative, relative_low)
-                        pl = mul_lo(frame[r, row, k], 0.0, relative, relative_low)
+                        ph = mul_hi(frame[r, row, k], frame_low[r, row, k], relative, relative_low)
+                        pl = mul_lo(frame[r, row, k], frame_low[r, row, k], relative, relative_low)
                         nh = add_hi(value, value_low, ph, pl)
                         nl = add_lo(value, value_low, ph, pl)
                         value = nh
@@ -336,12 +417,19 @@ def assemble_contacts(
                     vel = nh
                     vel_low = nl
                 rr = rt
-                ref = mul_hi(-B, 0.0, vel, vel_low)
+                rrl = rtl
+                ref = mul_hi(-B, -Bl, vel, vel_low)
+                refl = mul_lo(-B, -Bl, vel, vel_low)
                 if row == 0:
                     rr = r0
-                    ref = ref - K * imp * geometry[r, 0]
+                    rrl = r0l
+                    ph = mul_hi(K, Kl, imp, impl)
+                    pl = mul_lo(K, Kl, imp, impl)
+                    qh = mul_hi(ph, pl, geometry[r, 0], 0.0)
+                    ql = mul_lo(ph, pl, geometry[r, 0], 0.0)
+                    ref = add_hi(ref, refl, -qh, -ql)
                 R[r, row] = rr
-                D[r, row] = 1.0 / rr
+                D[r, row] = div_hi(1.0, 0.0, rr, rrl)
                 aref[r, row] = ref
                 if not tx.isfinite(ref) or not tx.isfinite(D[r, row]):
                     tx.atomic_add(status[w], 2)

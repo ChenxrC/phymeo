@@ -9,6 +9,7 @@ import pytest
 import tyx as tx
 
 from phymeo.backends.mujoco_tyx import _mesh_contact_kernels as kernels
+from phymeo.backends.mujoco_tyx._contact_material import compile_materials
 from phymeo.backends.mujoco_tyx._mesh_catalog import MeshQueryCatalog, compile_mesh_query_catalog
 from phymeo.backends.mujoco_tyx._mesh_contacts import MeshContactWorkspace
 from phymeo.backends.mujoco_tyx._mesh_query import MeshQueryWorkspace
@@ -63,10 +64,19 @@ def test_signed_feature_can_disprove_rounded_overlap(tyx_mode, tmp_path, variant
 def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index):
     case = json.loads((FIXTURES / "m16_contact_motion_precision.json").read_text())[index]
     n = len(case["qvel"])
+    ids, materials = compile_materials(
+        np.asarray(case["kinds"]),
+        np.asarray(case["params"]),
+        case["h"],
+        case["impratio"],
+        (mj.mjMINVAL, mj.mjMINIMP, mj.mjMAXIMP, mj.mjMINMU),
+        2**26,
+    )
     host = dict(
         counts=np.ones(1, np.int32),
         kinds=np.asarray(case["kinds"], np.int32),
-        params=np.asarray(case["params"], np.float32),
+        material_ids=ids,
+        materials=materials,
         pairs=np.array([[0, 1]], np.int32),
         geometry=np.asarray([case["geometry"]], np.float32),
         point_low=np.asarray([case["point_low"]], np.float32),
@@ -76,6 +86,10 @@ def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index)
         bj_low=np.zeros((1, 3, 6, n), np.float32),
         qvel=np.asarray([case["qvel"]], np.float32),
         frame=np.zeros((1, 3, 3), np.float32),
+        frame_low=np.zeros((1, 3, 3), np.float32),
+        contact_axis=np.stack(
+            (np.asarray([case["geometry"][4:]], np.float32), np.zeros((1, 3), np.float32)), axis=-1
+        ),
         jac=np.zeros((1, 3, n), np.float32),
         aref=np.zeros((1, 3), np.float32),
         D=np.zeros((1, 3), np.float32),
@@ -84,6 +98,7 @@ def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index)
         mu=np.zeros(1, np.float32),
         eligible=np.zeros(1, np.int32),
         law=np.zeros((1, 10), np.float32),
+        law_low=np.zeros((1, 10), np.float32),
         status=np.zeros(1, np.int32),
     )
     for name, source in [
@@ -93,6 +108,22 @@ def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index)
         ("bj_low", "body_jac_low"),
     ]:
         host[name][0, 1:] = case[source]
+    # The old fixture expected_jac used a rounded, nonorthogonal frame. Rebuild
+    # the independent lever oracle in the now-normalized frame, preserving the
+    # same strict low-lane accuracy requirement and the original fixture.
+    normal = np.asarray(case["geometry"][4:], dtype=float)
+    normal /= np.linalg.norm(normal)
+    seed = np.eye(3)[1 if abs(normal[1]) < 0.5 else 2]
+    tangent = seed - normal * np.dot(seed, normal)
+    tangent /= np.linalg.norm(tangent)
+    expected_frame = np.array([normal, tangent, np.cross(normal, tangent)])
+    point = np.asarray(case["geometry"][1:4]) + np.asarray(case["point_low"])
+    relative = np.zeros((3, n))
+    for body, sign in ((1, -1), (2, 1)):
+        com = host["com"][0, body].astype(float) + host["com_low"][0, body]
+        jac = host["bj"][0, body].astype(float) + host["bj_low"][0, body]
+        relative += sign * (jac[:3] + np.cross(jac[3:].T, point - com).T)
+    expected_jac = (expected_frame @ relative).astype(np.float32)
     runtime = tx.Runtime(backend="cuda" if tyx_mode == "cuda" else "cpu", cache_root=tmp_path)
     with runtime.activate():
         device = {k: tx.cuda.array(v) if tyx_mode == "cuda" else v for k, v in host.items()}
@@ -110,12 +141,14 @@ def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index)
                     mj.mjMINIMP,
                     mj.mjMAXIMP,
                     mj.mjMINMU,
-                    *device.values(),
+                    *list(device.values())[:4],
+                    int(round(len(materials) ** 0.5)),
+                    *list(device.values())[4:],
                     mode=tyx_mode,
                 )
                 runtime.sync()
                 jac = device["jac"].to_numpy() if tyx_mode == "cuda" else device["jac"].copy()
-                errors.append(float(np.max(abs(jac[0] - np.asarray(case["expected_jac"])))))
+                errors.append(float(np.max(abs(jac[0] - expected_jac))))
             assert errors[1] < 1e-9
             assert errors[0] > 10 * errors[1]
         finally:

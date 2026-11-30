@@ -44,6 +44,18 @@ def account(job_total, identities):
     )
 
 
+def valid_bounds(timeout, ceiling, processes, memory):
+    return (
+        type(timeout) in (int, float)
+        and type(ceiling) is int
+        and 0 < timeout <= ceiling <= 600
+        and type(processes) is int
+        and 1 <= processes <= 32
+        and type(memory) is int
+        and 0 < memory <= 2 << 30
+    )
+
+
 def supervise_observed(
     tree,
     command,
@@ -55,8 +67,9 @@ def supervise_observed(
     timeout=30,
     max_processes=4,
     memory_limit=2 << 30,
+    timeout_ceiling=180,
 ):
-    if not 1 <= max_processes <= 32 or not 0 < timeout <= 180 or not 0 < memory_limit <= 2 << 30:
+    if not valid_bounds(timeout, timeout_ceiling, max_processes, memory_limit):
         raise ValueError("Bounded diagnostic tree required")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)

@@ -1,0 +1,9 @@
+# Complete scalar diagnostic
+
+`scalar_complete.py` is an opt-in diagnostic adapter, never part of the training hot path. It binds eight exact generated sources/cubins and the original two-solve scalar test (814 ordered launches), with 47 allocations/608 bytes and 10,000 driver calls as hard limits. It cannot invoke a compiler or resume an old campaign. `ReusedOwners` reuses a weak token only for the same living object and descriptor; released owners are refused and the original 4,096-entry cap remains.
+
+The process observer retains its default 180-second ceiling. An explicit ceiling may be at most 600 seconds for this complete diagnostic; the target deadline, process/private-memory bounds, first-fault capture and close behavior remain enforced. This does not change physics or numerical tolerances.
+
+On 2026-11-30 the isolated original scalar case completed in 66.906 seconds: 814 kernel submissions, 3,099 bracketed driver calls, 47 explicit frees, eight module unloads, normal process-tree closure, and no observed native fault. Status was 1; acceleration maximum absolute error was 6.244296119062298e-8 against the unchanged 2e-6 absolute oracle. Borrowed solve/close refusal and old-result expiration passed. All 16 inputs matched the parent byte for byte. The independent audit validated both journals, 8,168 default-heap probes, and the consumed-state identities. Seventeen new CPU checks passed.
+
+Evidence: `D:/cxr/alphanist-online-20261026/phymeo_scalar_complete_20261130/`. The execution claim is spent. Do not run that worker again. This qualifies one scalar case, not the 16 remaining GPU checks, saved-state coupled dynamics, integration or policy training. It does not reproduce the historical process workload or prove the access-violation root cause fixed; default-heap checks do not cover all native/GPU memory. The primary CUDA context was left to process teardown after explicit workspace/module/allocation cleanup.

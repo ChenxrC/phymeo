@@ -6,7 +6,7 @@
 
 import tyx as tx
 
-from ._elliptic_dynamics_kernels import scalar_force
+from ._elliptic_precision import scalar_force_precise
 from ._two_lane import add_hi, add_lo, div_hi, div_lo, mul_hi, mul_lo, sqrt_hi, sqrt_lo
 
 
@@ -98,7 +98,7 @@ def coupled_force(
                         nl = add_lo(rh, rl, mh, ml)
                         rh = nh
                         rl = nl
-                    sf = scalar_force(rh + rl, sd[w, c], sl[w, c], sk[w, c])
+                    sf = scalar_force_precise(rh, rl, sd[w, c], sl[w, c], sk[w, c])
                     mh = mul_hi(sj[w, c, i], 0.0, sf, 0.0)
                     ml = mul_lo(sj[w, c, i], 0.0, sf, 0.0)
                     nh = add_hi(ah, al, mh, ml)

@@ -135,6 +135,7 @@ class EllipticDynamicsWorkspace:
             "response_state": ((c,), INT),
             "response_status": ((c,), INT),
             "residual": ((c, 3), F),
+            "residual_low": ((c, 3), F),
             "matrix": ((w, n, n), F),
             "factor": ((w, n, n), F),
             "gradient": ((w, n), F),
@@ -143,6 +144,7 @@ class EllipticDynamicsWorkspace:
             "trial": ((w, n), F),
             "trial_low": ((w, n), F),
             "trial_residual": ((c, 3), F),
+            "trial_residual_low": ((c, 3), F),
             "objective": ((w,), F),
             "balance": ((w,), F),
             "iterations": ((w,), INT),
@@ -154,7 +156,9 @@ class EllipticDynamicsWorkspace:
                 "correction_low": ((w, n), F),
                 "zero": ((w, n), F),
                 "centered_aref": ((c, 3), F),
+                "centered_aref_low": ((c, 3), F),
                 "centered_sa": ((w, s), F),
+                "centered_sa_low": ((w, s), F),
                 "base": ((w, n), F),
                 "result_counts": ((w,), INT),
             }
@@ -271,7 +275,9 @@ class EllipticDynamicsWorkspace:
                         "sj",
                         "sa",
                         "centered_aref",
+                        "centered_aref_low",
                         "centered_sa",
+                        "centered_sa_low",
                         "correction",
                         "correction_low",
                         "status",
@@ -285,16 +291,29 @@ class EllipticDynamicsWorkspace:
                 b["acc_low"] = b["correction_low"]
                 b["aref"] = b["centered_aref"]
                 b["sa"] = b["centered_sa"]
+                b["aref_low"] = b["centered_aref_low"]
+                b["sa_low"] = b["centered_sa_low"]
                 for iteration in range(self.iterations + 1):
                     k.residuals(
                         w,
                         n,
                         c,
-                        *args("counts", "jac", "aref", "acc", "acc_low", "residual"),
+                        *args(
+                            "counts",
+                            "jac",
+                            "aref",
+                            "aref_low",
+                            "acc",
+                            "acc_low",
+                            "residual",
+                            "residual_low",
+                        ),
                         mode=self.mode,
                     )
                     evaluate(
                         w * c,
+                        1,
+                        b["residual_low"],
                         *args(
                             "residual",
                             "D",
@@ -326,6 +345,7 @@ class EllipticDynamicsWorkspace:
                             "response_status",
                             "sj",
                             "sa",
+                            "sa_low",
                             "sd",
                             "sl",
                             "sk",
@@ -352,11 +372,13 @@ class EllipticDynamicsWorkspace:
                                 "smooth",
                                 "jac",
                                 "aref",
+                                "aref_low",
                                 "D",
                                 "friction",
                                 "mu",
                                 "sj",
                                 "sa",
+                                "sa_low",
                                 "sd",
                                 "sl",
                                 "sk",
@@ -372,6 +394,7 @@ class EllipticDynamicsWorkspace:
                                 "trial",
                                 "trial_low",
                                 "trial_residual",
+                                "trial_residual_low",
                                 "iterations",
                                 "status",
                             ),

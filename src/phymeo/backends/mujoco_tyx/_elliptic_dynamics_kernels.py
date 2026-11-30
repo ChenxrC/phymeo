@@ -9,6 +9,9 @@ algorithm, not a claim of reproducing native iteration order or stopping rules.
 
 import tyx as tx
 
+from ._elliptic_precision import scalar_force_precise, scalar_saturated, tangent_force
+from ._two_lane import add_hi, add_lo, div_hi, div_lo, mul_hi, mul_lo, sqrt_hi, sqrt_lo
+
 
 @tx.kernel
 def center(
@@ -25,7 +28,9 @@ def center(
     sj: tx.ndarray(tx.f32, 3),
     sa: tx.ndarray(tx.f32, 2),
     centered_aref: tx.ndarray(tx.f32, 2),
+    centered_aref_low: tx.ndarray(tx.f32, 2),
     centered_sa: tx.ndarray(tx.f32, 2),
+    centered_sa_low: tx.ndarray(tx.f32, 2),
     acc: tx.ndarray(tx.f32, 2),
     acc_low: tx.ndarray(tx.f32, 2),
     status: tx.ndarray(tx.i32, 1),
@@ -52,7 +57,8 @@ def center(
                         z = total - hi
                         lo = lo + ((hi - (total - z)) + (p - z)) + pe
                         hi = total
-                    centered_aref[row, k] = hi + lo
+                    centered_aref[row, k] = add_hi(hi, lo, 0.0, 0.0)
+                    centered_aref_low[row, k] = add_lo(hi, lo, 0.0, 0.0)
             for c in range(scalar_counts[w]):
                 hi = sa[w, c]
                 lo = 0.0
@@ -63,7 +69,8 @@ def center(
                     z = total - hi
                     lo = lo + ((hi - (total - z)) + (p - z)) + pe
                     hi = total
-                centered_sa[w, c] = hi + lo
+                centered_sa[w, c] = add_hi(hi, lo, 0.0, 0.0)
+                centered_sa_low[w, c] = add_lo(hi, lo, 0.0, 0.0)
 
 
 @tx.kernel
@@ -220,6 +227,31 @@ def scalar_cost(r: tx.f32, d: tx.f32, loss: tx.f32, kind: tx.i32) -> tx.f32:
 
 
 @tx.func
+def scalar_hessian_precise(r: tx.f32, rl: tx.f32, d: tx.f32, loss: tx.f32, kind: tx.i32) -> tx.f32:
+    return (
+        0.0
+        if (
+            (kind == 1 and scalar_saturated(r, rl, d, loss) == 1)
+            or ((kind == 3 or kind == 4) and (r > 0.0 or (r == 0.0 and rl >= 0.0)))
+        )
+        else d
+    )
+
+
+@tx.func
+def scalar_cost_precise(r: tx.f32, rl: tx.f32, d: tx.f32, loss: tx.f32, kind: tx.i32) -> tx.f32:
+    return (
+        (mul_hi(loss, 0.0, tx.abs(r), rl if r >= 0.0 else -rl) - 0.5 * loss * loss / d)
+        if kind == 1 and scalar_saturated(r, rl, d, loss) == 1
+        else (
+            0.0
+            if (kind == 3 or kind == 4) and (r > 0.0 or (r == 0.0 and rl >= 0.0))
+            else mul_hi(0.5 * d, 0.0, mul_hi(r, rl, r, rl), mul_lo(r, rl, r, rl))
+        )
+    )
+
+
+@tx.func
 def cone_cost(n: tx.f32, t: tx.f32, mu: tx.f32, d0: tx.f32, quadratic: tx.f32) -> tx.f32:
     return (
         0.0
@@ -305,16 +337,18 @@ def residuals(
     counts: tx.ndarray(tx.i32, 1),
     jac: tx.ndarray(tx.f32, 3),
     aref: tx.ndarray(tx.f32, 2),
+    aref_low: tx.ndarray(tx.f32, 2),
     acc: tx.ndarray(tx.f32, 2),
     acc_low: tx.ndarray(tx.f32, 2),
     residual: tx.ndarray(tx.f32, 2),
+    residual_low: tx.ndarray(tx.f32, 2),
 ):
     for row in tx.range(worlds * capacity):
         w = row // capacity
         if counts[w] >= 0 and counts[w] <= capacity and row % capacity < counts[w]:
             for k in tx.static_range(3):
                 value = -aref[row, k]
-                low = 0.0
+                low = -aref_low[row, k]
                 for i in range(nv):
                     p = tx.mul_rn(jac[row, k, i], acc[w, i])
                     pe = tx.fma(jac[row, k, i], acc[w, i], -p) + jac[row, k, i] * acc_low[w, i]
@@ -322,7 +356,8 @@ def residuals(
                     z = total - value
                     low = low + (value - (total - z)) + (p - z) + pe
                     value = total
-                residual[row, k] = value + low
+                residual[row, k] = add_hi(value, low, 0.0, 0.0)
+                residual_low[row, k] = add_lo(value, low, 0.0, 0.0)
 
 
 @tx.kernel
@@ -342,6 +377,7 @@ def assemble(
     response_status: tx.ndarray(tx.i32, 1),
     sj: tx.ndarray(tx.f32, 3),
     sa: tx.ndarray(tx.f32, 2),
+    sa_low: tx.ndarray(tx.f32, 2),
     sd: tx.ndarray(tx.f32, 2),
     sl: tx.ndarray(tx.f32, 2),
     sk: tx.ndarray(tx.i32, 2),
@@ -397,7 +433,7 @@ def assemble(
                         matrix[w, i, j] = matrix[w, i, j] + h
                 for c in range(scalar_counts[w]):
                     r = -sa[w, c]
-                    low = 0.0
+                    low = -sa_low[w, c]
                     for j in range(nv):
                         p = tx.mul_rn(sj[w, c, j], acc[w, j])
                         pe = tx.fma(sj[w, c, j], acc[w, j], -p) + sj[w, c, j] * acc_low[w, j]
@@ -405,9 +441,10 @@ def assemble(
                         z = total - r
                         low = low + (r - (total - z)) + (p - z) + pe
                         r = total
-                    r = r + low
-                    sf = scalar_force(r, sd[w, c], sl[w, c], sk[w, c])
-                    sh = scalar_hessian(r, sd[w, c], sl[w, c], sk[w, c])
+                    rh = add_hi(r, low, 0.0, 0.0)
+                    rl = add_lo(r, low, 0.0, 0.0)
+                    sf = scalar_force_precise(rh, rl, sd[w, c], sl[w, c], sk[w, c])
+                    sh = scalar_hessian_precise(rh, rl, sd[w, c], sl[w, c], sk[w, c])
                     term = tx.mul_rn(-sj[w, c, i], sf)
                     total = g + term
                     z = total - g
@@ -423,9 +460,14 @@ def assemble(
                 value = value + cost[w * capacity + c]
             for c in range(scalar_counts[w]):
                 r = -sa[w, c]
+                low = -sa_low[w, c]
                 for j in range(nv):
-                    r = r + sj[w, c, j] * acc[w, j] + sj[w, c, j] * acc_low[w, j]
-                sc = scalar_cost(r, sd[w, c], sl[w, c], sk[w, c])
+                    ph = mul_hi(sj[w, c, j], 0.0, acc[w, j], acc_low[w, j])
+                    pl = mul_lo(sj[w, c, j], 0.0, acc[w, j], acc_low[w, j])
+                    nh = add_hi(r, low, ph, pl)
+                    low = add_lo(r, low, ph, pl)
+                    r = nh
+                sc = scalar_cost_precise(r, low, sd[w, c], sl[w, c], sk[w, c])
                 value = value + sc
             objective[w] = value
             balance[w] = max_balance
@@ -445,11 +487,13 @@ def newton(
     smooth: tx.ndarray(tx.f32, 2),
     jac: tx.ndarray(tx.f32, 3),
     aref: tx.ndarray(tx.f32, 2),
+    aref_low: tx.ndarray(tx.f32, 2),
     d: tx.ndarray(tx.f32, 2),
     friction: tx.ndarray(tx.f32, 2),
     mu: tx.ndarray(tx.f32, 1),
     sj: tx.ndarray(tx.f32, 3),
     sa: tx.ndarray(tx.f32, 2),
+    sa_low: tx.ndarray(tx.f32, 2),
     sd: tx.ndarray(tx.f32, 2),
     sl: tx.ndarray(tx.f32, 2),
     sk: tx.ndarray(tx.i32, 2),
@@ -465,6 +509,7 @@ def newton(
     trial: tx.ndarray(tx.f32, 2),
     trial_low: tx.ndarray(tx.f32, 2),
     trial_residual: tx.ndarray(tx.f32, 2),
+    trial_residual_low: tx.ndarray(tx.f32, 2),
     iterations: tx.ndarray(tx.i32, 1),
     status: tx.ndarray(tx.i32, 1),
 ):
@@ -522,20 +567,23 @@ def newton(
                                     (acc[w, i] - (trial[w, i] - z)) + (p - z) + acc_low[w, i] + pe
                                 )
                             value = 0.0
+                            value_low = 0.0
                             for i in range(nv):
                                 for j in range(nv):
-                                    value = (
-                                        value
-                                        + direction[w, i]
-                                        * mass[w, i, j]
-                                        * (trial[w, j] - smooth[w, j])
-                                        + direction[w, i] * mass[w, i, j] * trial_low[w, j]
-                                    )
+                                    dh = add_hi(trial[w, j], trial_low[w, j], -smooth[w, j], 0.0)
+                                    dl = add_lo(trial[w, j], trial_low[w, j], -smooth[w, j], 0.0)
+                                    ph = mul_hi(direction[w, i], 0.0, mass[w, i, j], 0.0)
+                                    pl = mul_lo(direction[w, i], 0.0, mass[w, i, j], 0.0)
+                                    qh = mul_hi(ph, pl, dh, dl)
+                                    ql = mul_lo(ph, pl, dh, dl)
+                                    nh = add_hi(value, value_low, qh, ql)
+                                    value_low = add_lo(value, value_low, qh, ql)
+                                    value = nh
                             for c in range(counts[w]):
                                 row = w * capacity + c
                                 for axis in tx.static_range(3):
                                     r = -aref[row, axis]
-                                    low = 0.0
+                                    low = -aref_low[row, axis]
                                     for i in range(nv):
                                         p = tx.mul_rn(jac[row, axis, i], trial[w, i])
                                         pe = (
@@ -546,35 +594,94 @@ def newton(
                                         z = total - r
                                         low = low + (r - (total - z)) + (p - z) + pe
                                         r = total
-                                    trial_residual[row, axis] = r + low
-                                r0 = trial_residual[row, 0]
-                                r1 = trial_residual[row, 1]
-                                r2 = trial_residual[row, 2]
-                                p0 = 0.0
-                                p1 = 0.0
-                                p2 = 0.0
-                                for i in range(nv):
-                                    p0 = p0 + jac[row, 0, i] * direction[w, i]
-                                    p1 = p1 + jac[row, 1, i] * direction[w, i]
-                                    p2 = p2 + jac[row, 2, i] * direction[w, i]
-                                value = value + elliptic_derivative(
-                                    r0,
-                                    r1,
-                                    r2,
-                                    p0,
-                                    p1,
-                                    p2,
-                                    d[row, 0],
-                                    d[row, 1],
-                                    d[row, 2],
-                                    friction[row, 0],
-                                    friction[row, 1],
-                                    mu[row],
-                                )
+                                    trial_residual[row, axis] = add_hi(r, low, 0.0, 0.0)
+                                    trial_residual_low[row, axis] = add_lo(r, low, 0.0, 0.0)
+                                cf_r0 = trial_residual[row, 0]
+                                cf_r1 = trial_residual[row, 1]
+                                cf_r2 = trial_residual[row, 2]
+                                cf_l0 = trial_residual_low[row, 0]
+                                cf_l1 = trial_residual_low[row, 1]
+                                cf_l2 = trial_residual_low[row, 2]
+
+                                cf_u1 = mul_hi(cf_r1, cf_l1, friction[row, 0], 0.0)
+                                cf_ul1 = mul_lo(cf_r1, cf_l1, friction[row, 0], 0.0)
+                                cf_u2 = mul_hi(cf_r2, cf_l2, friction[row, 1], 0.0)
+                                cf_ul2 = mul_lo(cf_r2, cf_l2, friction[row, 1], 0.0)
+                                cf_s1 = mul_hi(cf_u1, cf_ul1, cf_u1, cf_ul1)
+                                cf_sl1 = mul_lo(cf_u1, cf_ul1, cf_u1, cf_ul1)
+                                cf_s2 = mul_hi(cf_u2, cf_ul2, cf_u2, cf_ul2)
+                                cf_sl2 = mul_lo(cf_u2, cf_ul2, cf_u2, cf_ul2)
+                                cf_sq = add_hi(cf_s1, cf_sl1, cf_s2, cf_sl2)
+                                cf_sql = add_lo(cf_s1, cf_sl1, cf_s2, cf_sl2)
+                                cf_t = 0.0
+                                cf_tl = 0.0
+                                if cf_sq > 0.0:
+                                    cf_t = sqrt_hi(cf_sq, cf_sql)
+                                    cf_tl = sqrt_lo(cf_sq, cf_sql)
+                                cf_delta = add_hi(cf_r0, cf_l0, -cf_t, -cf_tl)
+                                cf_dl = add_lo(cf_r0, cf_l0, -cf_t, -cf_tl)
+                                cf_m2 = mul_hi(mu[row], 0.0, mu[row], 0.0)
+                                cf_m2l = mul_lo(mu[row], 0.0, mu[row], 0.0)
+                                cf_ph = mul_hi(cf_m2, cf_m2l, cf_r0, cf_l0)
+                                cf_pl = mul_lo(cf_m2, cf_m2l, cf_r0, cf_l0)
+                                cf_bottom = add_hi(cf_ph, cf_pl, cf_t, cf_tl)
+                                cf_bl = add_lo(cf_ph, cf_pl, cf_t, cf_tl)
+                                cf_region = 4
+                                if cf_delta > 0.0 or (cf_delta == 0.0 and cf_dl >= 0.0):
+                                    cf_region = 0
+                                elif cf_bottom < 0.0 or (cf_bottom == 0.0 and cf_bl <= 0.0):
+                                    cf_region = 1
+                                cf_den = add_hi(1.0, 0.0, cf_m2, cf_m2l)
+                                cf_denl = add_lo(1.0, 0.0, cf_m2, cf_m2l)
+                                cf_alpha = div_hi(d[row, 0], 0.0, cf_den, cf_denl)
+                                cf_al = div_lo(d[row, 0], 0.0, cf_den, cf_denl)
+                                cf_f0 = 0.0
+                                cf_f0l = 0.0
+                                cf_f1 = 0.0
+                                cf_f2 = 0.0
+                                if cf_region == 1:
+                                    cf_f0 = mul_hi(-d[row, 0], 0.0, cf_r0, cf_l0)
+                                    cf_f1 = mul_hi(-d[row, 1], 0.0, cf_r1, cf_l1)
+                                    cf_f2 = mul_hi(-d[row, 2], 0.0, cf_r2, cf_l2)
+                                elif cf_region == 4:
+                                    cf_f0 = mul_hi(-cf_alpha, -cf_al, cf_delta, cf_dl)
+                                    cf_f0l = mul_lo(-cf_alpha, -cf_al, cf_delta, cf_dl)
+                                    cf_f1 = tangent_force(
+                                        cf_f0, cf_f0l, cf_u1, cf_ul1, cf_t, cf_tl, friction[row, 0]
+                                    )
+                                    cf_f2 = tangent_force(
+                                        cf_f0, cf_f0l, cf_u2, cf_ul2, cf_t, cf_tl, friction[row, 1]
+                                    )
+
+                                deriv = 0.0
+                                deriv_low = 0.0
+                                for axis in tx.static_range(3):
+                                    dp = 0.0
+                                    dpl = 0.0
+                                    for i in range(nv):
+                                        ph = mul_hi(jac[row, axis, i], 0.0, direction[w, i], 0.0)
+                                        pl = mul_lo(jac[row, axis, i], 0.0, direction[w, i], 0.0)
+                                        nh = add_hi(dp, dpl, ph, pl)
+                                        dpl = add_lo(dp, dpl, ph, pl)
+                                        dp = nh
+                                    cf_f = cf_f0
+                                    if axis == 1:
+                                        cf_f = cf_f1
+                                    elif axis == 2:
+                                        cf_f = cf_f2
+                                    ph = mul_hi(-cf_f, 0.0, dp, dpl)
+                                    pl = mul_lo(-cf_f, 0.0, dp, dpl)
+                                    nh = add_hi(deriv, deriv_low, ph, pl)
+                                    deriv_low = add_lo(deriv, deriv_low, ph, pl)
+                                    deriv = nh
+                                nh = add_hi(value, value_low, deriv, deriv_low)
+                                value_low = add_lo(value, value_low, deriv, deriv_low)
+                                value = nh
                             for c in range(scalar_counts[w]):
                                 r = -sa[w, c]
                                 p = 0.0
-                                low = 0.0
+                                p_low = 0.0
+                                low = -sa_low[w, c]
                                 for j in range(nv):
                                     product = tx.mul_rn(sj[w, c, j], trial[w, j])
                                     pe = (
@@ -585,9 +692,19 @@ def newton(
                                     z = total - r
                                     low = low + (r - (total - z)) + (product - z) + pe
                                     r = total
-                                    p = p + sj[w, c, j] * direction[w, j]
-                                r = r + low
-                                value = value - scalar_force(r, sd[w, c], sl[w, c], sk[w, c]) * p
+                                    ph = mul_hi(sj[w, c, j], 0.0, direction[w, j], 0.0)
+                                    pl = mul_lo(sj[w, c, j], 0.0, direction[w, j], 0.0)
+                                    nh = add_hi(p, p_low, ph, pl)
+                                    p_low = add_lo(p, p_low, ph, pl)
+                                    p = nh
+                                rh = add_hi(r, low, 0.0, 0.0)
+                                rl = add_lo(r, low, 0.0, 0.0)
+                                sf = scalar_force_precise(rh, rl, sd[w, c], sl[w, c], sk[w, c])
+                                ph = mul_hi(-sf, 0.0, p, p_low)
+                                pl = mul_lo(-sf, 0.0, p, p_low)
+                                nh = add_hi(value, value_low, ph, pl)
+                                value_low = add_lo(value, value_low, ph, pl)
+                                value = nh
                             if not tx.isfinite(value):
                                 status[w] = 6
                             else:

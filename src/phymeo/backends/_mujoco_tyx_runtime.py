@@ -194,8 +194,42 @@ class MuJoCoTyxStepReceipt:
     constraints: tuple = ()
 
 
+def _require_musa_plan(plan, model, mj):
+    from .mujoco_tyx import MuJoCoTyxIssue
+    from .mujoco_tyx._constraint_model import TyxConstraintModel
+    from .mujoco_tyx._model import TyxModel
+    from .mujoco_tyx._tree_model import TyxTreeModel
+
+    if type(plan) is TyxModel and plan.kind == 0 and not np.any(model.jnt_limited):
+        # compile_model has already checked the all-prismatic layout, fixed
+        # mass matrix, and at most one plane/sphere normal pair.
+        return
+    if (
+        type(plan) is TyxConstraintModel
+        and type(plan.base) is TyxTreeModel
+        and plan.base.kind == 2
+        and np.all(np.isin(model.jnt_type, (mj.mjtJoint.mjJNT_SLIDE, mj.mjtJoint.mjJNT_HINGE)))
+        and not (plan.extended_contacts or plan.nlimit or plan.nfriction)
+        and plan.npair
+        and np.all(np.isin(plan.pair_condim[: plan.npair], (1, 3)))
+    ):
+        return
+    raise MuJoCoTyxUnsupported(
+        (
+            MuJoCoTyxIssue(
+                "musa-domain",
+                "MUSA admits the unrestricted prismatic solver or a fixed-base scalar-joint "
+                "tree with basic primitive pyramidal contacts (condim 1/3), without joint rows",
+            ),
+        )
+    )
+
+
 class MuJoCoTyxRuntime(MuJoCoRuntime):
-    """Own TYX interpret/CUDA execution and atomic publication for sparse worlds.
+    """Own TYX interpret, CUDA or MUSA execution and atomic publication for sparse worlds.
+
+    MUSA executes the unrestricted prismatic route and the fixed-base scalar
+    tree's basic primitive contact route with native pyramidal condim 1/3.
 
     Floating domain: one native free root and 0..29 hinge/slide joints, full
     root/joint coupling, origin world linear and local angular velocities.
@@ -239,8 +273,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         self._resource_budget = resource_budget
         if implementation not in (None, "tyx"):
             raise ValueError("MuJoCoTyxRuntime requires implementation='tyx'")
-        if mode not in ("interpret", "cuda"):
-            raise ValueError("MuJoCo TYX mode must be interpret or cuda")
+        if mode not in ("interpret", "cuda", "musa"):
+            raise ValueError("MuJoCo TYX mode must be interpret, cuda or musa")
         self._contact_capacity = _capacity(contact_capacity, "contact_capacity")
         self._constraint_capacity = _capacity(constraint_capacity, "constraint_capacity")
         self._mode, self._cache_root = mode, cache_root
@@ -255,6 +289,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         if resource_budget is not None:
             self._lock = resource_budget._lock
         self._plan = compile_model(self._mj, self._model)
+        if mode == "musa":
+            _require_musa_plan(self._plan, self._model, self._mj)
         if getattr(self._plan, "constraint_contact", False):
             if self._contact_capacity > 128 or self._constraint_capacity > 512:
                 raise ValueError("T4 contact/constraint capacities cannot exceed 128/512")
@@ -290,7 +326,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             backend=f"mujoco-tyx-{mode}",
             mode=mode,
             implementation="tyx",
-            gpu=mode == "cuda",
+            gpu=mode in ("cuda", "musa"),
             native_model=False,
             contact_law=LAW,
             domain=(
@@ -337,6 +373,25 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             device_control_host_audit="exact-channels-on-submission",
             g1_supported=False,
         )
+        if mode == "musa" and not getattr(self._plan, "constraint_contact", False):
+            has_contact_pair = self._plan.pair is not None
+            family = "single-slide" if self._plan.nv == 1 else "prismatic"
+            info.update(
+                domain=(
+                    f"{family}-plane-sphere-normal-v1"
+                    if has_contact_pair
+                    else f"{family}-no-contact-v1"
+                ),
+                contact_law=LAW if has_contact_pair else "none",
+                contact_dimensions=(1,) if has_contact_pair else (),
+                numerical_solver=(
+                    "single-normal-direct-qp" if has_contact_pair else "constant-mass-damped-euler"
+                ),
+                friction="none",
+                limits="unsupported",
+                device_controls=False,
+                device_control_host_audit=None,
+            )
         if getattr(self._plan, "normal_contact", False):
             info.update(
                 normal_candidate_slots=len(self._plan.slot_ids),
@@ -377,6 +432,15 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 # Compatibility alias: model-domain support, not a trajectory claim.
                 g1_supported=self._plan.kind == 3,
             )
+            if mode == "musa":
+                dimensions = self._plan.pair_condim[: self._plan.npair]
+                info.update(
+                    contact_dimensions=tuple(sorted(set(map(int, dimensions)))),
+                    limits="unsupported",
+                    friction="pyramidal-condim1-3-only",
+                    device_controls=False,
+                    device_control_host_audit=None,
+                )
             self._capabilities = MappingProxyType(info)
 
         if hasattr(self._plan, "activation"):
@@ -519,7 +583,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         return MappingProxyType({**self._device.counts, **self._extra_counts})
 
     def resource_snapshot(self):
-        """CUDA array payload only; native contexts and HOST peaks remain unknown."""
+        """Solver-bank array payload only; native contexts and HOST peaks remain unknown."""
         with self._lock:
             device = getattr(self, "_device", None)
             return MappingProxyType(
@@ -533,9 +597,23 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                     if self._resource_budget is None
                     else self._resource_budget.snapshot(),
                     retained_owner_count=len(self._checkpoint_retired),
-                    completeness="Solver-bank CUDA payload only; HOST/native/context/JIT/external controls/workspaces unknown",
+                    completeness=(
+                        "Solver-bank MUSA payload only; HOST/native/context/JIT/external controls/workspaces unknown"
+                        if self._mode == "musa"
+                        else "Solver-bank CUDA payload only; HOST/native/context/JIT/external controls/workspaces unknown"
+                    ),
                 )
             )
+
+    def musa_device_report(self):
+        """Return detached driver and launch counters for the active MUSA bank owner."""
+        with self._lock:
+            self._check_open()
+            if self._mode != "musa":
+                raise ValueError("musa_device_report requires mode='musa'")
+            report = copy.deepcopy(dict(self._device.runtime.report()))
+            report.update(active_bank=self._device.active, revision=self._checkpoint_revision)
+            return report
 
     def _initial_data(self, packet):
         # Preserve the original FP64 declaration checks and native initial
@@ -738,6 +816,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         with self._lock:
             self._check_open()
             try:
+                if self._mode == "musa":
+                    raise ValueError("MUSA accepts host MuJoCoControl inputs; device control import is unavailable")
                 return submit(
                     self, (ctrl, qfrc_applied, xfrc_applied), expected_revision, producer_stream
                 )
@@ -924,11 +1004,11 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 from .mujoco_tyx._entry_storage import prepare_entry
 
                 prepare_entry(self._device)
-                with self._device.tx.use_runtime(self._device.runtime):
+                with self._device.runtime_scope():
                     self._device.runtime.sync()
                     self._device.counts["synchronizations"] += 1
                 result = self._device.download()
-                with self._device.tx.use_runtime(self._device.runtime):
+                with self._device.runtime_scope():
                     result["entry_meta"] = self._device._get(
                         self._device.entry["entry_meta"][1 - self._device.active]
                     )
@@ -1066,7 +1146,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         raw_contact_fields=raw_fields,
                         source_solver=self._plan.source_solver,
                         numerical_solver=(
-                            "pyramidal-box-active-set-v1"
+                            self._capabilities["numerical_solver"]
+                            if self._mode == "musa"
+                            else "pyramidal-box-active-set-v1"
                             if getattr(self._plan, "constraint_contact", False)
                             else "normal-dual-active-set-v1"
                             if getattr(self._plan, "normal_contact", False)
@@ -1430,6 +1512,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
         with self._lock:
             self._check_open()
+            if self._mode == "musa":
+                raise ValueError("MUSA does not support resident task workspaces")
             return MuJoCoTyxTaskWorkspace(self, spec, cache_root=cache_root)
 
     def _refresh_task_workspace(self, workspace, expected_revision):
@@ -1462,7 +1546,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             ).payload_bytes
             admission = (
                 self._resource_budget.admit(2 * size)
-                if self._resource_budget is not None and self._mode == "cuda"
+                if self._resource_budget is not None and self._mode in ("cuda", "musa")
                 else nullcontext()
             )
             with admission:

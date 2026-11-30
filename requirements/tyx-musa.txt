@@ -1,0 +1,2 @@
+# Optional Linux MUSA profile. This revision supplies tyx.hip.prepare_kernel_source.
+tyx-compute @ git+ssh://git@github.com/ChenxrC/tyx.git@a181827ac8e76e347f9323058e1d4cbce91c0b1c

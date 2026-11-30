@@ -54,7 +54,7 @@ class TyxConstraintDevice(TyxDevice):
                 self.extended_contacts = _normal_extended_geometry.extended_contacts
             self.ngeom, self.npair, self.nslot = plan.ngeom, plan.npair, plan.nslot
             self.width = max(8, plan.nv)
-            with self.tx.use_runtime(self.runtime):
+            with self.runtime_scope():
                 # The complete final-route manifest was reserved by the base.
                 # Only this extension's remaining allocations are materialized.
                 for entry in self.allocation_manifest.entries:
@@ -67,14 +67,15 @@ class TyxConstraintDevice(TyxDevice):
 
     def advance(self, controls, applied, body_force):
         old, new = self.active, 1 - self.active
-        with self.tx.use_runtime(self.runtime):
+        with self.runtime_scope():
             self._put(self.controls, controls)
             self._put(self.applied_input, applied)
             self._put(self.body_force, body_force)
             geometry_args = [self.nworld, self.nbody, self.plan.nv]
             if self.plan.base.kind == 3:
                 geometry_args.append(len(self.plan.joint_ids))
-            self.geometry[old](
+            self.launch_kernel(
+                self.geometry[old],
                 *geometry_args,
                 self.parents,
                 self.ranges,
@@ -91,10 +92,10 @@ class TyxConstraintDevice(TyxDevice):
                 self.work,
                 self.work_rotation,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
-            self.mechanics[old](
+            self.launch_kernel(
+                self.mechanics[old],
                 self.nworld,
                 self.nbody,
                 self.plan.nv,
@@ -129,12 +130,12 @@ class TyxConstraintDevice(TyxDevice):
                 self.actuator,
                 self.work,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
             _actuator_device.advance(self, old, new)
             if self.extended_contacts is not None:
-                self.extended_contacts(
+                self.launch_kernel(
+                    self.extended_contacts,
                     self.nworld,
                     self.ngeom,
                     self.npair,
@@ -149,10 +150,10 @@ class TyxConstraintDevice(TyxDevice):
                     self.raw_contacts,
                     self.extended_work,
                     self.status,
-                    mode=self.mode,
                 )
                 self.counts["completed_kernels"] += 1
-            self.contacts[old](
+            self.launch_kernel(
+                self.contacts[old],
                 self.nworld,
                 self.plan.nv,
                 self.ngeom,
@@ -175,10 +176,10 @@ class TyxConstraintDevice(TyxDevice):
                 self.raw_contacts,
                 self.geometry_diagnostics,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
-            self.assemble[old](
+            self.launch_kernel(
+                self.assemble[old],
                 self.nworld,
                 self.plan.nv,
                 self.nslot,
@@ -208,10 +209,10 @@ class TyxConstraintDevice(TyxDevice):
                 self.contact_jacobian,
                 self.constraint_counts,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
-            self.constraint_solve(
+            self.launch_kernel(
+                self.constraint_solve,
                 self.nworld,
                 self.plan.nv,
                 self.capacities[1],
@@ -242,10 +243,10 @@ class TyxConstraintDevice(TyxDevice):
                 self.physical_acc,
                 self.solver_diagnostics,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
-            self.decode(
+            self.launch_kernel(
+                self.decode,
                 self.nworld,
                 self.plan.nv,
                 *self.capacities,
@@ -257,7 +258,6 @@ class TyxConstraintDevice(TyxDevice):
                 self.efc_data,
                 self.contact_wrench,
                 self.status,
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
             # Existing solve computes M^-1(total RHS), then (M+hD)^-1(total RHS),
@@ -269,7 +269,8 @@ class TyxConstraintDevice(TyxDevice):
             solve_args.append(self.h)
             if self.plan.base.kind == 2:
                 solve_args.append(self.joints)
-            self.solve[old](
+            self.launch_kernel(
+                self.solve[old],
                 *solve_args,
                 self.vectors,
                 self.mass,
@@ -299,7 +300,6 @@ class TyxConstraintDevice(TyxDevice):
                     if self.plan.base.kind == 3
                     else ()
                 ),
-                mode=self.mode,
             )
             self.counts["completed_kernels"] += 1
             self.runtime.sync()
@@ -307,7 +307,7 @@ class TyxConstraintDevice(TyxDevice):
 
     def download(self):
         result = self._base_type.download(self)
-        with self.tx.use_runtime(self.runtime):
+        with self.runtime_scope():
             for name, buffer in (
                 ("normal_rows", self.normal_rows),
                 ("normal_jacobian", self.normal_jacobian),

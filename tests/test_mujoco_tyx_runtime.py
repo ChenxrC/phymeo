@@ -243,10 +243,28 @@ def test_late_download_failure_is_not_a_partial_publication(mode, monkeypatch):
         assert runtime.step(0.001) == {2: True, 19: True}
 
 
+def test_direct_ball_motor_advances_with_native_state():
+    mj = deps("interpret")
+    compilation = compile_source(SLIDER.replace('type="slide"', 'type="ball"'))
+    model = compilation.mj_model
+    reference = mj.MjData(model)
+    reference.ctrl[:] = 1.0
+    with MuJoCoTyxRuntime(compilation, mode="interpret") as runtime:
+        runtime.set_controls({0: MuJoCoControl([1.0])})
+        for _ in range(4):
+            mj.mj_step(model, reference)
+            assert runtime.step(0.001) == {0: True}
+            compare_native(mj, model, reference, runtime.snapshot()[0])
+    assert reference.qvel[0] > 0.0
+
+
 @pytest.mark.parametrize(
     "change,code",
     [
-        (lambda x: x.replace('type="slide"', 'type="ball"'), "joint-domain"),
+        (
+            lambda x: x.replace('type="slide"', 'type="ball"').replace("<motor ", "<position "),
+            "ball-actuator-domain",
+        ),
         (lambda x: x.replace("<option ", '<option iterations="0" '), "solver-options"),
         (
             lambda x: x.replace(

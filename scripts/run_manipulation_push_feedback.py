@@ -8,7 +8,6 @@ import math
 import sys
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.control.manipulation_diagnostic import NativeJointPD
@@ -19,8 +18,6 @@ from phymeo.control.manipulation_wrench import measure_object_contact_wrench
 from phymeo.training.manipulation_tasks import H
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_manipulation_control import plain, reference, run  # noqa: E402
-from run_manipulation_push import SOURCE_SHA, model_digest, restore_query  # noqa: E402
 
 
 def hold_plan(scene, model):
@@ -46,6 +43,8 @@ class PushFeedbackDriver:
     """One sequential owner, one Env episode, bounded native HOST proposals."""
 
     def __init__(self, scene, model, output, saved):
+        from run_manipulation_push import model_digest, restore_query
+
         if model_digest(model) != saved["summary"]["model_sha256"]:
             raise ValueError("feedback native model differs from candidate input")
         self.scene, self.model, self.output = scene, model, output
@@ -80,6 +79,8 @@ class PushFeedbackDriver:
         self.hold = model.qpos0[self.qa].copy()
 
     def pose(self, q):
+        import mujoco as mj
+
         scratch = mj.MjData(self.model)
         scratch.qpos[:] = q
         mj.mj_kinematics(self.model, scratch)
@@ -112,6 +113,8 @@ class PushFeedbackDriver:
             raise ValueError("feedback reference is not its accepted endpoint")
         if tick < 200:
             return self.hold.copy(), np.zeros_like(self.hold), "settle", dict(segment=0)
+        from run_manipulation_control import plain, reference
+
         if self.active is None and not self.stopped:
             pos, rot, pusher = self.pose(q)
             tilt = math.acos(float(np.clip(rot[2, 2], -1, 1)))
@@ -262,6 +265,9 @@ class PushFeedbackDriver:
 
 
 def main():
+    from run_manipulation_control import run
+    from run_manipulation_push import SOURCE_SHA
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

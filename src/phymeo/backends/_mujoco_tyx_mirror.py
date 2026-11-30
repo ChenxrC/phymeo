@@ -6,6 +6,7 @@ size obtained through mj_stateSize. No native arena, pointer or solver is stored
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from math import isfinite
 from types import MappingProxyType
 
 import numpy as np
@@ -43,7 +44,12 @@ def _require(condition, message):
         raise ValueError("MuJoCo TYX mirror: " + message)
 
 
-def _owned(value):
+_CHANGEABLE_FIELDS = frozenset((*MIRROR_FIELDS, "time"))
+
+
+def owned_f64(value):
+    """Detach previously validated native values into immutable, disjoint storage."""
+    value = np.asarray(value, dtype=np.float64)
     return np.frombuffer(value.tobytes(order="C"), dtype=np.float64).reshape(value.shape)
 
 
@@ -73,18 +79,31 @@ class NativeMirror:
 
     def changed(self, **updates):
         """Prepare owned new data; never mutate an accepted record."""
-        _require(set(updates) <= set(MIRROR_FIELDS) | {"time"}, "unknown changed field")
+        layout = self._layout
+        if not updates.keys() <= _CHANGEABLE_FIELDS:
+            raise ValueError("MuJoCo TYX mirror: unknown changed field")
         cpu = self.cpu_state.copy()
         values = dict(self._values)
         for name, value in updates.items():
-            shape = () if name == "time" else self._layout.mirror_shapes[name]
+            shape = () if name == "time" else layout.mirror_shapes[name]
             value = np.asarray(value, dtype=np.float64)
-            _require(value.shape == shape and np.isfinite(value).all(), "changed field: " + name)
-            if name in self._layout.slices:
-                cpu[self._layout.slices[name]] = value.reshape(-1)
-            if name != "time":
+            if value.shape != shape or not (
+                isfinite(value.item()) if value.size == 1 else np.isfinite(value).all()
+            ):
+                raise ValueError("MuJoCo TYX mirror: changed field: " + name)
+            if name in layout.slices:
+                cpu[layout.slices[name]] = value.reshape(-1)
+            else:
                 values[name] = value
-        return self._layout.from_parts(cpu, values)
+        # The source mirror is already validated and immutable. Rebind native
+        # fields to the new packet; equality flags and untouched fields survive.
+        owned_cpu = owned_f64(cpu)
+        for name in MIRROR_FIELDS:
+            if name in layout.slices:
+                values[name] = owned_cpu[layout.slices[name]].reshape(layout.mirror_shapes[name])
+            else:
+                values[name] = owned_f64(values[name])
+        return layout._mirror(owned_cpu, values)
 
 
 class NativeStateLayout:
@@ -135,7 +154,7 @@ class NativeStateLayout:
             "CPU integration-state dimensions/finite",
         )
         _require(isinstance(values, Mapping) and set(values) == set(MIRROR_FIELDS), "mirror schema")
-        cpu = _owned(cpu_state)
+        cpu = owned_f64(cpu_state)
         eq = cpu[self.slices["eq_active"]]
         _require(np.all((eq == 0) | (eq == 1)), "native equality activation encoding")
         prepared = {}
@@ -153,7 +172,10 @@ class NativeStateLayout:
                 _require(state.tobytes() == value.tobytes(), "CPU state/mirror binding: " + name)
                 prepared[name] = state
             else:
-                prepared[name] = _owned(value)
+                prepared[name] = owned_f64(value)
+        return self._mirror(cpu, prepared)
+
+    def _mirror(self, cpu, prepared):
         result = object.__new__(NativeMirror)
         object.__setattr__(result, "_layout", self)
         object.__setattr__(result, "cpu_state", cpu)

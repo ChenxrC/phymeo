@@ -20,7 +20,7 @@ from types import MappingProxyType
 import numpy as np
 
 from ..training.resident_stepper import PhysicsStepFailure
-from ._mujoco_tyx_mirror import MIRROR_FIELDS, NativeStateLayout
+from ._mujoco_tyx_mirror import MIRROR_FIELDS, NativeStateLayout, owned_f64
 from .mujoco_runtime import (
     MuJoCoControl,
     MuJoCoInitialState,
@@ -31,6 +31,21 @@ from .mujoco_runtime import (
 )
 from .mujoco_tyx import MuJoCoTyxUnsupported as MuJoCoTyxUnsupported
 from .mujoco_tyx._model import compile_model, fp32
+
+
+def _fp32_control_columns(packets, label=None):
+    """Convert each dense control channel across the batch in one pass."""
+    names = ("ctrl", "qfrc_applied", "xfrc_applied")
+    try:
+        return tuple(fp32([getattr(p, name) for p in packets], label or name) for name in names)
+    except MuJoCoTyxUnsupported:
+        if label is None:
+            # When several restored controls are invalid, report the first world and channel.
+            for packet in packets:
+                for name in names:
+                    fp32(getattr(packet, name), name)
+        raise
+
 
 LAW = "mujoco-soft-normal-constraint-v1"
 MIXED_LAW = "mujoco-pyramidal-joint-constraint-v1"
@@ -746,9 +761,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             try:
                 self._exact_mapping(mapping, "controls")
                 prepared = {key: self._validated_control(mapping[key]) for key in self._world_keys}
-                for packet in prepared.values():
-                    for value in (packet.ctrl, packet.qfrc_applied, packet.xfrc_applied):
-                        fp32(value, "held native control")
+                _fp32_control_columns(prepared.values(), "held native control")
                 from .mujoco_device_controls import retirement_list
 
                 retired = retirement_list(self)
@@ -817,7 +830,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._check_open()
             try:
                 if self._mode == "musa":
-                    raise ValueError("MUSA accepts host MuJoCoControl inputs; device control import is unavailable")
+                    raise ValueError(
+                        "MUSA accepts host MuJoCoControl inputs; device control import is unavailable"
+                    )
                 return submit(
                     self, (ctrl, qfrc_applied, xfrc_applied), expected_revision, producer_stream
                 )
@@ -834,20 +849,19 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
     def _pack_controls(self):
         if self._control_packet is not None:
             return self._control_packet.inputs(self)
-        ctrl = np.zeros((len(self._world_keys), max(self._plan.nu, 1)), np.float32)
-        applied = np.zeros((len(self._world_keys), max(8, self._plan.nv)), np.float32)
-        body_force = np.zeros((len(self._world_keys), self._model.nbody, 6), np.float32)
-        stored = {}
-        for index, key in enumerate(self._world_keys):
-            packet = self._controls[key]
-            ctrl[index, : self._plan.nu] = fp32(packet.ctrl, "ctrl")
-            applied[index, : self._plan.nv] = fp32(packet.qfrc_applied, "qfrc_applied")
-            body_force[index] = fp32(packet.xfrc_applied, "xfrc_applied")
-            stored[key] = MuJoCoControl(
-                ctrl[index, : self._plan.nu],
-                qfrc_applied=applied[index, : self._plan.nv],
-                xfrc_applied=body_force[index],
-            )
+        nu, nv = self._plan.nu, self._plan.nv
+        packets = [self._controls[key] for key in self._world_keys]
+        raw_ctrl, raw_applied, body_force = _fp32_control_columns(packets)
+        ctrl = raw_ctrl if nu else np.zeros((len(packets), 1), np.float32)
+        if nv < 8:
+            applied = np.zeros((len(packets), 8), np.float32)
+            applied[:, :nv] = raw_applied
+        else:
+            applied = raw_applied
+        stored = {
+            key: MuJoCoControl(raw_ctrl[i], qfrc_applied=raw_applied[i], xfrc_applied=body_force[i])
+            for i, key in enumerate(self._world_keys)
+        }
         return ctrl, applied, body_force, stored
 
     def _contacts_from_row(self, row):
@@ -1028,6 +1042,31 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         if code
                     )
                     raise RuntimeError(f"MuJoCo TYX candidate rejected: {codes}")
+                # A single check for each dense channel replaces one NumPy
+                # reduction per world and channel. Invalid input follows the
+                # original row order so the first rejected world stays the same.
+                freeze_dynamics = _frozen
+                if self._plan.kind in (2, 3) and len(self._world_keys) > 1:
+                    channels = (
+                        "body_position",
+                        "body_rotation",
+                        "body_com",
+                        "jacobian_com",
+                        "mass_matrix",
+                        "bias",
+                        "passive",
+                        "applied",
+                        "smooth_acceleration",
+                        "input_q",
+                        "input_v",
+                    )
+                    if all(
+                        isinstance(column := result.get(name), np.ndarray)
+                        and column.dtype == np.float32
+                        and np.isfinite(column).all()
+                        for name in channels
+                    ):
+                        freeze_dynamics = owned_f64
                 data, receipts, ticks = {}, {}, {}
                 for index, key in enumerate(self._world_keys):
                     original = self._data[key]
@@ -1078,17 +1117,19 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                     if self._plan.kind in (2, 3):
                         n = self._plan.nv
                         dynamics = MuJoCoTyxDynamics(
-                            body_position=_frozen(result["body_position"][index]),
-                            body_rotation=_frozen(result["body_rotation"][index]),
-                            body_com=_frozen(result["body_com"][index]),
-                            jacobian_com=_frozen(result["jacobian_com"][index, :, :, :n]),
-                            mass_matrix=_frozen(result["mass_matrix"][index, :n, :n]),
-                            bias=_frozen(result["bias"][index, :n]),
-                            passive=_frozen(result["passive"][index, :n]),
-                            applied=_frozen(result["applied"][index, :n]),
-                            smooth_acceleration=_frozen(result["smooth_acceleration"][index, :n]),
-                            input_q=_frozen(result["input_q"][index, : self._plan.nq]),
-                            input_v=_frozen(result["input_v"][index, :n]),
+                            body_position=freeze_dynamics(result["body_position"][index]),
+                            body_rotation=freeze_dynamics(result["body_rotation"][index]),
+                            body_com=freeze_dynamics(result["body_com"][index]),
+                            jacobian_com=freeze_dynamics(result["jacobian_com"][index, :, :, :n]),
+                            mass_matrix=freeze_dynamics(result["mass_matrix"][index, :n, :n]),
+                            bias=freeze_dynamics(result["bias"][index, :n]),
+                            passive=freeze_dynamics(result["passive"][index, :n]),
+                            applied=freeze_dynamics(result["applied"][index, :n]),
+                            smooth_acceleration=freeze_dynamics(
+                                result["smooth_acceleration"][index, :n]
+                            ),
+                            input_q=freeze_dynamics(result["input_q"][index, : self._plan.nq]),
+                            input_v=freeze_dynamics(result["input_v"][index, :n]),
                             time=float(old_clock[0]) - float(old_clock[1]),
                         )
                     constraints = ()
@@ -1135,14 +1176,14 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         control=self._controls[key],
                         stored_control=stored[key],
                         contacts=contacts,
-                        input_q=_frozen(original.qpos),
-                        input_v=_frozen(original.qvel),
-                        qacc=_frozen(candidate.qacc),
+                        input_q=owned_f64(original.qpos),
+                        input_v=owned_f64(original.qvel),
+                        qacc=owned_f64(candidate.qacc),
                         integration_acceleration=_frozen(
                             result["integration_acc"][index, : self._plan.nv]
                         ),
-                        qfrc_actuator=_frozen(candidate.qfrc_actuator),
-                        qfrc_constraint=_frozen(candidate.qfrc_constraint),
+                        qfrc_actuator=owned_f64(candidate.qfrc_actuator),
+                        qfrc_constraint=owned_f64(candidate.qfrc_constraint),
                         raw_contact_fields=raw_fields,
                         source_solver=self._plan.source_solver,
                         numerical_solver=(

@@ -337,6 +337,35 @@ def test_late_world_failure_preserves_all_accepted_records(mode, fault, monkeypa
         engine.close()
 
 
+@pytest.mark.parametrize("early_input_fault", (False, True))
+def test_draft_checks_nonfinite_dynamics_in_world_order(early_input_fault, monkeypatch):
+    _, _, _, _, engine = fixture("fixed-tree", "interpret")
+    with engine:
+        assert all(engine.step(engine.timestep).values())
+        before = engine.checkpoint().to_bytes()
+        download = engine._device.download
+
+        def corrupt():
+            result = download()
+            result["body_rotation"][-1].flat[0] = np.nan
+            if early_input_fault:
+                result["input_q"][0, 0] += np.float32(1)
+            return result
+
+        with monkeypatch.context() as injected:
+            injected.setattr(engine._device, "download", corrupt)
+            with pytest.raises(PhysicsStepFailure) as failure:
+                engine.step(engine.timestep)
+            expected = (
+                "input state does not match its accepted world"
+                if early_input_fault
+                else "MuJoCo values must be finite"
+            )
+            assert expected in str(failure.value.__cause__)
+        assert engine.checkpoint().to_bytes() == before
+        assert all(engine.step(engine.timestep).values())
+
+
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("operation", ("snapshot", "restore"))
 def test_last_observer_failure_is_detached_and_retryable(mode, operation, monkeypatch):

@@ -1,6 +1,7 @@
 """Public immutable device actuation evidence for admitted native domains."""
 
 from dataclasses import dataclass
+from math import isfinite
 
 import numpy as np
 
@@ -9,7 +10,9 @@ from ._mujoco_tyx_runtime import MuJoCoTyxStepReceipt
 
 def _freeze(value, dtype):
     array = np.ascontiguousarray(value, dtype=dtype)
-    if not np.isfinite(array).all():
+    if array.dtype.kind == "f" and not (
+        isfinite(array.item()) if array.size == 1 else np.isfinite(array).all()
+    ):
         raise ValueError("nonfinite actuation publication")
     return np.frombuffer(array.tobytes(), dtype=array.dtype).reshape(array.shape)
 

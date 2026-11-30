@@ -402,6 +402,34 @@ def test_fp32_control_overflow_rejects_whole_control_change(mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
+def test_batched_controls_preserve_world_order_and_fp32_receipt_bytes(mode):
+    deps(mode)
+    keys = (77, 5)
+    with MuJoCoTyxRuntime(compile_source(SLIDER), mode=mode, world_keys=keys) as runtime:
+        packets = {
+            key: MuJoCoControl(
+                [scale / 3], qfrc_applied=[-0.0], xfrc_applied=np.full((2, 6), scale / 7)
+            )
+            for key, scale in ((5, -1), (77, 2))
+        }
+        runtime.set_controls(packets)
+        runtime.step(runtime.timestep)
+        for key, state in runtime.snapshot().items():
+            for name in ("ctrl", "qfrc_applied", "xfrc_applied"):
+                expected = getattr(packets[key], name)
+                held = getattr(state.held_control, name)
+                stored = getattr(state.last_step.stored_control, name)
+                assert held.tobytes() == expected.tobytes()
+                assert stored.tobytes() == expected.astype(np.float32).astype(np.float64).tobytes()
+                assert not stored.flags.writeable
+
+        before = runtime.checkpoint().to_bytes()
+        with pytest.raises(MuJoCoTyxUnsupported, match="fp32-range"):
+            runtime.set_controls({77: packets[77], 5: MuJoCoControl([0], qfrc_applied=[1e-45])})
+        assert runtime.checkpoint().to_bytes() == before
+
+
+@pytest.mark.parametrize("mode", MODES)
 def test_finite_joint_limit_crossing_uses_native_soft_constraints(mode, tmp_path):
     import test_mujoco_tyx_constraints as mixed
 

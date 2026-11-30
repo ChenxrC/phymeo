@@ -112,7 +112,7 @@ def problem_world(key, kind, filtering=None):
             a: ph.CollisionMotion([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]),
             b: ph.CollisionMotion([[40, 0, 0], [41, 0, 0], [40, 1, 0]]),
         }
-    elif kind == "unknown":
+    elif kind == "clear-turn":
         sa = ph.CollisionShape(a, "cylinder", (47,), curved=ph.CurvedSolid("cylinder", (0.5, 0.25)))
         sb = ph.CollisionShape(b, "sphere", (91,), 0.0625)
         paths = {
@@ -120,6 +120,13 @@ def problem_world(key, kind, filtering=None):
                 [[-2, 0, 0]], turn=ph.RigidTurn((0, 0, 0), (0, 0, 0), (0, 0, 1), np.pi)
             ),
             b: ph.CollisionMotion([[0, 0, 0]]),
+        }
+    elif kind == "skinned-triangle":
+        sa = ph.CollisionShape(a, "cylinder", (47,), curved=ph.CurvedSolid("cylinder", (0.5, 0.25)))
+        sb = ph.CollisionShape(b, "triangle", (1, 2, 3), radius=1 / 16)
+        paths = {
+            a: ph.CollisionMotion([[0, 0, 0.25]]),
+            b: ph.CollisionMotion([[-2, -1, 0], [2, -1, 0], [0, 2, 0]]),
         }
     else:
         raise ValueError(kind)
@@ -137,7 +144,8 @@ def test_invalid_far_geometry_and_original_filter_priority(backend, tmp_path):
     specs = {
         21: ("folded", None),
         18: ("flat", "exclude"),
-        26: ("unknown", None),
+        26: ("clear-turn", None),
+        27: ("skinned-triangle", None),
         5: ("flat", None),
         32: ("folded", "mask"),
         9: ("folded", "exclude"),
@@ -158,10 +166,17 @@ def test_invalid_far_geometry_and_original_filter_priority(backend, tmp_path):
             assert current[k] == m.compact_contacts(before[k]) and current[k].contacts == ()
             if filtering:
                 assert before[k].pairs[0].status == "filtered" and current[k].diagnostics == ()
+            elif kind == "clear-turn":
+                # The cylinder orbits the sphere at radius 2 throughout the half turn.
+                (row,) = before[k].pairs
+                assert row.status == "separated" and row.candidate
+                assert row.witness.gap_m == pytest.approx(2 - 0.5 - 0.0625)
+                assert current[k].required_candidates == 1 and current[k].diagnostics == ()
             else:
                 (d,) = current[k].diagnostics
-                if kind == "unknown":
-                    assert d.status == "unsupported" and d.candidate and d.sweep is None
+                if kind == "skinned-triangle":
+                    assert d.status == "unsupported" and d.reason == "material_triangle_thickness"
+                    assert d.candidate and d.sweep is None
                 else:
                     assert (
                         d.status == "invalid_geometry"

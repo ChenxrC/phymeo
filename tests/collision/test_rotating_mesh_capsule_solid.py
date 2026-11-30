@@ -158,14 +158,31 @@ def test_oblique_capsule_endcap_on_a_separately_translating_mesh_pivot():
     assert event.pose.witness.gap_m <= 0
 
 
-def test_rotating_mesh_with_separately_rotating_capsule_remains_unavailable():
+def test_rotating_bar_and_separately_rotating_capsule_bracket_shaft_entry():
+    from dual_turn_mesh_round_cases import mesh_distance_reference
+    from test_dual_turn_mesh_round import check_materials
+
     asset = box((1, -0.125, -0.25), (2, 0.125, 0.25))
-    model, paths, _, cap, _ = scene(asset, [(0, 1.5, -1), (0, 1.5, 1)], 0.125, pi)
+    model, paths, mesh, cap, _ = scene(asset, [(0, 1.5, -1), (0, 1.5, 1)], 0.125, pi)
     paths[cap.key] = ph.CollisionMotion(
         paths[cap.key].start, turn=ph.RigidTurn((0, 0, 0), (0, 0, 0), (1, 0, 0), 0.125)
     )
     row = detect(model, paths)
-    assert row.status == "unsupported" and row.sweep is None
+    assert row.status == "hit" and row.candidate
+    trace = row.mesh_round
+    assert trace.start.relation == trace.end.relation == "separated"
+    event = trace.first_contact
+    low, high = event.interval
+    # Up to 7/16 the shaft lies beyond the bar's positive local y face
+    # even after adding the capsule radius. At t=0.45 the finite shaft overlaps.
+    assert 7 / 16 < low <= event.witness_time <= high < 0.45
+    assert high - low <= 2**-27 and row.sweep.first_t == event.interval
+    # Independent segment-to-triangle enumeration, using each body's own turn.
+    for t in (0, low, 1):
+        assert mesh_distance_reference(mesh, cap, paths, t)[0][0] >= cap.radius**2
+    for t in (event.witness_time, 0.45):
+        assert mesh_distance_reference(mesh, cap, paths, t)[0][0] <= cap.radius**2
+    check_materials(row, event.pose, mesh, cap, paths, event.witness_time)
 
 
 def test_isolated_shaft_corner_tangency_cannot_be_reported_clear():

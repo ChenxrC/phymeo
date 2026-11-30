@@ -276,7 +276,7 @@ def test_aabb_rejection_still_validates_entire_closed_topology(monkeypatch):
         assert row.reason == "mesh_open_or_misoriented_edge" and row.mesh_round is None
 
 
-def test_double_turn_uses_existing_full_path_without_this_static_selector(monkeypatch):
+def test_default_dual_turn_uses_all_facets_without_a_bvh_query(monkeypatch):
     from dual_turn_mesh_round_cases import B01, public_case
 
     model, paths, _, _ = public_case(B01)
@@ -284,15 +284,15 @@ def test_double_turn_uses_existing_full_path_without_this_static_selector(monkey
         ph.CollisionWorkspace(model) as full,
         ph.CollisionWorkspace(model, mesh_midphase="bvh") as work,
     ):
-        expected = ph.detect(model, paths, ph.CollisionPolicy(), full)
-
         def forbidden(*args):
-            raise AssertionError("dual-turn path entered static face selector")
+            raise AssertionError("default all-facets path entered the BVH selector")
 
-        monkeypatch.setattr(work._trees, "facets", forbidden)
+        monkeypatch.setattr(full._trees, "facets", forbidden)
+        expected = ph.detect(model, paths, ph.CollisionPolicy(), full)
         actual = ph.detect(model, paths, ph.CollisionPolicy(), work)
         assert actual == expected and actual.pairs[0].status == "hit"
-        assert work.stats()["mesh_bvh_refits"] == 0
+        assert full.stats()["mesh_bvh_refits"] == 0
+        assert work.stats()["mesh_bvh_refits"] > 0
 
 
 @pytest.mark.parametrize("delta", (0.0, -(2**-26), 2**-26))

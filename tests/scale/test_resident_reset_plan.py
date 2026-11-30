@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from test_resident_field_read import world
 from test_resident_publication import cache
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.backends._resident_cleanup import RetryableReleaseError
 from phymeo.backends.tyx_world_batch import FreeSphere, SpherePlaneWorld, TyxWorldBatch
@@ -17,7 +18,7 @@ def assert_geometry(actual, expected):
         np.testing.assert_array_equal(getattr(actual, name), getattr(expected, name))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("kind", ["sphere", "plane", "slider", "rotor", "tree"])
 def test_initial_and_masked_reset_preserve_all_accepted_data(
@@ -103,6 +104,8 @@ def test_initial_and_masked_reset_preserve_all_accepted_data(
 
 
 @pytest.mark.parametrize("failure", ["kernel", "sync", "control"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_failed_reset_keeps_accepted_bank_and_retry_is_initial(failure, tmp_path, monkeypatch):
     spec, command = world("tree")
     with TyxWorldBatch(
@@ -153,6 +156,7 @@ def test_failed_reset_keeps_accepted_bank_and_retry_is_initial(failure, tmp_path
 
 
 @pytest.mark.parametrize("bad", ["dtype", "shape", "stride", "alias"])
+@pytest.mark.tyx
 def test_mask_precheck_is_atomic(bad, tmp_path):
     with TyxWorldBatch(
         [(i, FreeSphere(1, 0.125)) for i in range(2)], "interpret", cache_root=cache(tmp_path)
@@ -185,6 +189,8 @@ def test_empty_and_lifetime(tmp_path):
         plan.reset()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_close_failure_retains_plan_and_retries(tmp_path, monkeypatch):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], "cuda", cache_root=cache(tmp_path)) as batch:
         plan = batch.prepare_reset()
@@ -209,7 +215,7 @@ def test_cuda_close_failure_retains_plan_and_retries(tmp_path, monkeypatch):
         assert batch.step(1 / 1024, require_all=True) == {0: True}
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_reset_sources_cannot_be_overwritten_by_other_plans(mode, tmp_path):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], mode, cache_root=cache(tmp_path)) as batch:
         with (
@@ -236,7 +242,7 @@ def assert_diagnostic(actual, expected):
         np.testing.assert_array_equal(getattr(actual, field.name), getattr(expected, field.name))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_two_plans_preserve_current_diagnostics_and_status(mode, tmp_path, monkeypatch):
     spec, command = world("tree")
     with TyxWorldBatch([(0, spec), (1, spec)], mode, cache_root=cache(tmp_path)) as batch:
@@ -276,6 +282,7 @@ def test_two_plans_preserve_current_diagnostics_and_status(mode, tmp_path, monke
                     assert_diagnostic(value, after[key])
 
 
+@pytest.mark.tyx
 def test_control_restore_and_rollback_failure_locks_batch_but_allows_close(tmp_path, monkeypatch):
     with TyxWorldBatch(
         [(0, FreeSphere(1, 0.125))], "interpret", cache_root=cache(tmp_path)
@@ -301,6 +308,8 @@ def test_control_restore_and_rollback_failure_locks_batch_but_allows_close(tmp_p
         assert plan.stats()["closed"]
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_failed_prepare_retains_cleanup_owner(tmp_path, monkeypatch):
     from test_resident_cleanup import fail_free
 
@@ -336,7 +345,7 @@ def test_failed_prepare_retains_cleanup_owner(tmp_path, monkeypatch):
                 switch[0] = False
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_nonzero_initial_pose_velocity_and_tree_history_are_restored(mode, tmp_path):
     from test_resident_tree_step import _action, _program, _rr_model
 

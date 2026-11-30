@@ -6,11 +6,12 @@ import numpy as np
 import pytest
 from test_resident_field_read import world
 from test_resident_publication import cache
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.backends.tyx_world_batch import FreeSphere, TyxWorldBatch
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("kind", ["sphere", "slider", "rotor", "tree"])
 def test_prepared_controls_match_native_packets_and_reset(kind, count, mode, tmp_path, monkeypatch):
@@ -73,6 +74,7 @@ def test_prepared_controls_match_native_packets_and_reset(kind, count, mode, tmp
 
 
 @pytest.mark.parametrize("kind", ["slider", "rotor", "tree"])
+@pytest.mark.tyx
 def test_field_order_units_and_unwritten_columns(kind, tmp_path):
     import phymeo as ph
 
@@ -114,7 +116,7 @@ def test_field_order_units_and_unwritten_columns(kind, tmp_path):
             assert batch.snapshot([2])[2] == old[2]
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("bad", ["dtype", "shape", "stride", "nan", "inf", "subnormal", "alias"])
 def test_invalid_controls_are_atomic(mode, bad, tmp_path):
     with TyxWorldBatch(
@@ -145,6 +147,7 @@ def test_invalid_controls_are_atomic(mode, bad, tmp_path):
 
 
 @pytest.mark.parametrize("rollback_fails", [False, True])
+@pytest.mark.tyx
 def test_partial_write_failure_rollback_and_close(rollback_fails, tmp_path, monkeypatch):
     with TyxWorldBatch(
         [(0, FreeSphere(1, 0.125))], "interpret", cache_root=cache(tmp_path)
@@ -184,6 +187,7 @@ def test_partial_write_failure_rollback_and_close(rollback_fails, tmp_path, monk
             plan.write(np.ones((1, 3), np.float32))
 
 
+@pytest.mark.tyx
 def test_selection_and_layout_rejection_before_registration(tmp_path):
     slider, _ = world("slider")
     with TyxWorldBatch(
@@ -203,7 +207,7 @@ def test_selection_and_layout_rejection_before_registration(tmp_path):
         assert batch.stats()["control_plan_live_count"] == 0
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("kind", ["sphere", "tree"])
 def test_equal_commands_keep_upload_clean_and_readonly_input_is_accepted(kind, mode, tmp_path):
     spec, _ = world(kind)
@@ -225,6 +229,7 @@ def test_equal_commands_keep_upload_clean_and_readonly_input_is_accepted(kind, m
                 plan.read_into(values)
 
 
+@pytest.mark.tyx
 def test_floating_controls_and_foreign_owner_alias(tmp_path):
     from test_resident_floating_step import _p03_host
 

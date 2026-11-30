@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 from test_resident_publication import cache
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.backends.tyx_world_batch import (
     FixedRobotTree,
@@ -34,7 +35,7 @@ def world(kind):
     return FixedRobotTree(program, initial), lambda w: _action(program, ff=[(w + 1) / 64, 1 / 32])
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("kind", ["sphere", "slider", "rotor", "tree"])
 def test_fields_match_accepted_banks_and_local_reset(kind, count, mode, tmp_path, monkeypatch):
@@ -128,7 +129,7 @@ def test_fields_match_accepted_banks_and_local_reset(kind, count, mode, tmp_path
             )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("invalid", ["dtype", "shape", "stride", "readonly", "ticks", "alias"])
 def test_prevalidation_leaves_all_caller_outputs_untouched(mode, invalid, tmp_path):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], mode, cache_root=cache(tmp_path)) as batch:
@@ -156,6 +157,7 @@ def test_prevalidation_leaves_all_caller_outputs_untouched(mode, invalid, tmp_pa
             assert batch.stats() == before
 
 
+@pytest.mark.tyx
 def test_cpu_output_cannot_overwrite_authoritative_storage(tmp_path):
     with TyxWorldBatch(
         [(0, FreeSphere(1, 0.125))], "interpret", cache_root=cache(tmp_path)
@@ -168,7 +170,7 @@ def test_cpu_output_cannot_overwrite_authoritative_storage(tmp_path):
             assert batch.snapshot() == before
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_host_control_alias_rejected_after_reset_replaces_owner(mode, tmp_path):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], mode, cache_root=cache(tmp_path)) as batch:
         with batch.prepare_field_read(fields=("position",)) as plan:
@@ -193,6 +195,7 @@ def test_empty_and_rejected_layouts_allocate_no_device_storage():
                 batch.prepare_field_read(fields=fields)
 
 
+@pytest.mark.tyx
 def test_mixed_layout_rejected_and_closed_plan_is_stale(tmp_path):
     from test_resident_step import slider
 
@@ -214,6 +217,8 @@ def test_mixed_layout_rejected_and_closed_plan_is_stale(tmp_path):
             plan.read_into(np.empty(plan.layout["shape"], np.float32))
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_read_plan_cleanup_retries_without_releasing_batch(tmp_path, monkeypatch):
     from test_resident_cleanup import fail_free
 
@@ -235,6 +240,8 @@ def test_cuda_read_plan_cleanup_retries_without_releasing_batch(tmp_path, monkey
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_transfer_failure_reports_partial_output_without_changing_physics(tmp_path, monkeypatch):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], "cuda", cache_root=cache(tmp_path)) as batch:
         batch.step(1 / 1024, require_all=True)
@@ -261,7 +268,7 @@ def test_transfer_failure_reports_partial_output_without_changing_physics(tmp_pa
             assert ticks.tolist() == [1] and plan.stats()["reads"] == 1
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_unselected_floating_control_owner_is_protected(mode, tmp_path):
     from test_resident_floating_step import _p03_host
 

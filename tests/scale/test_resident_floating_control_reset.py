@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 from test_resident_floating_read import FIELDS, H, cache, specification
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 
@@ -24,7 +25,7 @@ def read(plan):
     return result
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("child", [False, True])
 def test_floating_controls_masked_reset(mode, count, child, tmp_path, monkeypatch):
@@ -102,6 +103,8 @@ def test_floating_controls_masked_reset(mode, count, child, tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("failure", ["kernel", "sync", "control"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_floating_reset_failure_preserves_owner_and_retry(failure, tmp_path, monkeypatch):
     with ph.TyxWorldBatch([(0, specification(True))], "cuda", cache_root=cache(tmp_path)) as batch:
         with (
@@ -152,6 +155,7 @@ def test_floating_reset_failure_preserves_owner_and_retry(failure, tmp_path, mon
             assert batch.snapshot() == initial
 
 
+@pytest.mark.tyx
 def test_floating_control_precheck_and_multi_owner_rollback(tmp_path, monkeypatch):
     with ph.TyxWorldBatch(
         [(0, specification(True))], "interpret", cache_root=cache(tmp_path)
@@ -183,7 +187,7 @@ def test_floating_control_precheck_and_multi_owner_rollback(tmp_path, monkeypatc
             np.testing.assert_array_equal(read(plan), values)
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_public_scene_floating_authored_control_reset(mode, tmp_path, monkeypatch):
     from phymeo.builders.scene_compiler import ArticulationWorld, SceneDeclaration, compile_scene
     from phymeo.dynamics.floating_robot import FloatingRobotState
@@ -238,6 +242,7 @@ def test_public_scene_floating_authored_control_reset(mode, tmp_path, monkeypatc
             np.testing.assert_array_equal(actual_control[1::2], values[1::2])
 
 
+@pytest.mark.tyx
 def test_mixed_control_allocation_failure_precedes_any_publication(tmp_path, monkeypatch):
     from dataclasses import replace
 
@@ -280,7 +285,7 @@ def test_mixed_control_allocation_failure_precedes_any_publication(tmp_path, mon
             np.testing.assert_array_equal(read(plan), [[0.5]])
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_mixed_reset_preserves_nonzero_delay_history(mode, tmp_path):
     from dataclasses import replace
 

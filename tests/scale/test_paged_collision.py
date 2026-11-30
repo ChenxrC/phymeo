@@ -6,6 +6,7 @@ from importlib import util
 import numpy as np
 import pytest
 from g4_geometry_cases import WORLD_IDS, check_geometry, copies, digest, frozen
+from tyx_test_parameters import TYX_CUDA
 
 import phymeo as ph
 
@@ -29,7 +30,7 @@ def four(w):
     return ph.CollisionModel(shapes), paths
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 @pytest.mark.parametrize(
     "name,expected,split", [("sparse65", 0, (195, 65)), ("sheet72", 4, (219, 73))]
 )
@@ -73,7 +74,7 @@ def cube_count(keys):
     return [(k, m) for k, (m, _) in groups.items()], {k: p for k, (_, p) in groups.items()}
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_128_overlaid_worlds_keep_local_ids_and_negative_control(backend, tmp_path):
     m = api()
     keys = tuple(1000 + 7 * i for i in range(128))
@@ -154,7 +155,7 @@ def test_shape_vertex_pair_and_publication_budgets_before_any_page_allocates(mon
         m.PagedWorldCollisionWorkspace([worlds[0], worlds[0]])
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 @pytest.mark.parametrize("by_bytes", [False, True])
 def test_streaming_page_eviction_preserves_accepted_worlds_and_early_validation(
     backend, by_bytes, tmp_path
@@ -220,6 +221,8 @@ def test_streaming_page_eviction_preserves_accepted_worlds_and_early_validation(
         )
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_real_cuda_fault_on_second_page_rolls_back_first_and_rebuilds(tmp_path, monkeypatch):
     m = api()
     keys = (7, 19, 5, 48)

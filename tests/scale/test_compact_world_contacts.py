@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from g4_geometry_cases import copies, frozen
 from test_mixed_world_queries import fixture_worlds
+from tyx_test_parameters import TYX_CUDA
 
 import phymeo as ph
 
@@ -20,7 +21,7 @@ def api():
     return compact_contacts
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 @pytest.mark.parametrize("name,n", [("sparse65", 0), ("dense34", 561)])
 def test_omits_provably_negative_pair_objects_and_keeps_dense_contacts(
     name, n, backend, tmp_path, monkeypatch
@@ -67,7 +68,7 @@ def test_omits_provably_negative_pair_objects_and_keeps_dense_contacts(
         assert compact.stats()["compact_selected_slots"] == n
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_rr_rd_dd_and_the_empty_world_match_the_full_records(backend, tmp_path):
     m = api()
     worlds, paths = fixture_worlds()
@@ -135,7 +136,7 @@ def problem_world(key, kind, filtering=None):
     return ph.CollisionModel((sa, sb), ((a, b),) if filtering == "exclude" else ()), paths
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_invalid_far_geometry_and_original_filter_priority(backend, tmp_path):
     import json
     from dataclasses import asdict
@@ -189,7 +190,7 @@ def test_invalid_far_geometry_and_original_filter_priority(backend, tmp_path):
         )
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_candidate_contact_and_issue_overflow_are_independent_and_transactional(backend, tmp_path):
     import json
     from dataclasses import asdict
@@ -256,6 +257,8 @@ def test_future_status_and_incomplete_positive_contact_remain_visible():
     assert compact.contacts == (partial,) and compact.diagnostics == (unknown, partial)
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_fault_does_not_commit_partial_compact_contacts(tmp_path, monkeypatch):
     m = api()
     worlds, paths = fixture_worlds()
@@ -298,7 +301,7 @@ def test_no_pair_registry_and_positive_gap_keep_their_distinct_meanings():
         )
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_noncontiguous_candidate_slots_across_mixed_worlds_keep_material_owners(backend, tmp_path):
     from compact_contact_cases import check_spheres, sphere_case
 

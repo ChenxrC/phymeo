@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from test_resident_publication import cache
 from test_resident_tree_step import ATOL, RTOL, _program, _rr_model
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 from phymeo.backends.tyx_world_batch import FixedRobotTree, FreeSphere, TyxWorldBatch
@@ -77,7 +78,7 @@ def expected_tree(m, q, v):
     )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("kind", ["sphere", "tree"])
 def test_endpoint_body_fields_reset_and_cost(kind, count, mode, tmp_path, monkeypatch):
@@ -169,7 +170,7 @@ def test_endpoint_body_fields_reset_and_cost(kind, count, mode, tmp_path, monkey
             )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("invalid", ["dtype", "shape", "stride", "readonly", "ticks", "alias"])
 def test_body_caller_prevalidation(mode, invalid, tmp_path):
     with TyxWorldBatch([(0, FreeSphere(1, 0.125))], mode, cache_root=cache(tmp_path)) as batch:
@@ -194,6 +195,7 @@ def test_body_caller_prevalidation(mode, invalid, tmp_path):
             np.testing.assert_array_equal(ticks, old_ticks)
 
 
+@pytest.mark.tyx
 def test_body_layout_rejection_empty_stale_and_alias(tmp_path):
     from test_resident_step import slider
 
@@ -224,6 +226,8 @@ def test_body_layout_rejection_empty_stale_and_alias(tmp_path):
 
 
 @pytest.mark.parametrize("failure", ["launch", "sync", "transfer", "close"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_body_plan_failure_preserves_physics_and_retries(failure, tmp_path, monkeypatch):
     from test_resident_cleanup import fail_free
 
@@ -272,6 +276,8 @@ def test_body_plan_failure_preserves_physics_and_retries(failure, tmp_path, monk
 
 
 @pytest.mark.parametrize("failure", ["allocation", "warmup"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_body_prepare_and_cleanup_failure_keeps_owner(failure, tmp_path, monkeypatch):
     from test_resident_cleanup import fail_free
 
@@ -314,6 +320,7 @@ def test_body_prepare_and_cleanup_failure_keeps_owner(failure, tmp_path, monkeyp
                 enabled[0] = False
 
 
+@pytest.mark.tyx
 def test_body_read_cannot_alias_accepted_geometry_or_unselected_control(tmp_path):
     from test_resident_floating_step import _p03_host
 

@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from test_resident_step import resident_api, slider
+from tyx_test_parameters import TYX_MODES
 
 
 def assert_frame(batch, keys):
@@ -26,7 +27,7 @@ def assert_frame(batch, keys):
     return frame
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_frame_selection_rejection_history_and_local_replay(mode, tmp_path):
     api = resident_api()
     delayed, state = slider(delay=1, kp=8.0, kd=2.0, cap=3.0)
@@ -72,7 +73,7 @@ def test_frame_selection_rejection_history_and_local_replay(mode, tmp_path):
         )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_invalid_keys_and_empty_selection_do_no_device_work(mode, tmp_path):
     api = resident_api()
     with api.TyxWorldBatch([(22, api.FreeSphere(2, 0.125))], mode, cache_root=tmp_path) as batch:
@@ -91,7 +92,7 @@ def test_invalid_keys_and_empty_selection_do_no_device_work(mode, tmp_path):
         assert batch.stats()["device_allocations"] == 0
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_read_failure_retains_accepted_state_and_detached_older_frames(mode, tmp_path, monkeypatch):
     api = resident_api()
     with api.TyxWorldBatch(
@@ -120,7 +121,7 @@ def test_read_failure_retains_accepted_state_and_detached_older_frames(mode, tmp
         assert assert_frame(batch, None).ticks[0] == 2 and prior.ticks[0] == 1
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_nonempty_selection_downloads_one_pair_of_existing_buffers(mode, tmp_path):
     api = resident_api()
     ball = api.FreeSphere(2, 0.125)

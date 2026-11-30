@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 
@@ -54,7 +55,7 @@ def test_alternating_directions_each_keep_their_binding(tyx_mode, tmp_path):
         assert batch.stats()["submitted_kernels"] == batch.stats()["synchronizations"] == 12
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_failed_download_retry_restore_and_new_workspace_keep_actual_rows(
     mode, tmp_path, monkeypatch
 ):

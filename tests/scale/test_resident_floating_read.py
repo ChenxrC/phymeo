@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 from phymeo.core.rigid import RigidBodyModel
@@ -70,7 +71,7 @@ def split(plan, values):
     }
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 @pytest.mark.parametrize("child", [False, True])
 def test_floating_prepared_fields_body_recoil_and_reset(mode, count, child, tmp_path, monkeypatch):
@@ -155,7 +156,7 @@ def test_floating_prepared_fields_body_recoil_and_reset(mode, count, child, tmp_
             print("FLOATING_READ_COST", mode, count, child, json.dumps(body.stats()))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_eccentric_root_origin_com_velocity_and_validation(mode, tmp_path):
     spec = specification(False, eccentric=True)
     with ph.TyxWorldBatch([(5, spec)], mode, cache_root=cache(tmp_path)) as batch:
@@ -210,7 +211,7 @@ def test_eccentric_root_origin_com_velocity_and_validation(mode, tmp_path):
                 empty.read_into(np.empty(empty.layout["shape"], np.float32))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_compiled_floating_scene_public_read_boundary(mode, tmp_path, monkeypatch):
     from phymeo.builders.scene_compiler import ArticulationWorld, SceneDeclaration, compile_scene
 
@@ -243,6 +244,8 @@ def test_compiled_floating_scene_public_read_boundary(mode, tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("failure", ["launch", "transfer", "close"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_floating_read_failure_keeps_physics_and_owner(failure, tmp_path, monkeypatch):
     from test_resident_cleanup import fail_free
 

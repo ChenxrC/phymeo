@@ -52,6 +52,8 @@ def fail_free(monkeypatch, buffer):
 
 
 @pytest.mark.parametrize("count", [1, 8, 64])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_batch_retains_allocations_and_runtime_until_retry(count, tmp_path, monkeypatch):
     batch = TyxWorldBatch(
         [(w, FreeSphere(1, 0.125)) for w in range(count)], "cuda", cache_root=cache(tmp_path)
@@ -86,6 +88,8 @@ def test_cuda_batch_retains_allocations_and_runtime_until_retry(count, tmp_path,
 
 
 @pytest.mark.parametrize("kind", ["readback", "convex", "contact", "bundle"])
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_dependent_failure_retains_parent_and_blocks_use(kind, tmp_path, monkeypatch):
     from test_resident_contact_bundle import _spec
     from test_resident_tree_contacts import H, _slider
@@ -146,6 +150,8 @@ def test_cuda_dependent_failure_retains_parent_and_blocks_use(kind, tmp_path, mo
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_failed_readback_construction_exposes_cleanup_owner(tmp_path, monkeypatch):
     from phymeo.backends._world_readback_plan import WorldReadbackPlan
 
@@ -181,6 +187,8 @@ def test_failed_readback_construction_exposes_cleanup_owner(tmp_path, monkeypatc
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_failed_recovery_requires_completion_before_free(tmp_path, monkeypatch):
     batch = TyxWorldBatch([(7, FreeSphere(1, 0.125))], "cuda", cache_root=cache(tmp_path))
     before = batch.stats()["device_owned_bytes"]
@@ -209,6 +217,8 @@ def test_failed_recovery_requires_completion_before_free(tmp_path, monkeypatch):
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_failed_nested_engine_construction_keeps_dependency(tmp_path, monkeypatch):
     from test_resident_collision import _bindings, _one_model
 
@@ -249,6 +259,8 @@ def test_failed_nested_engine_construction_keeps_dependency(tmp_path, monkeypatc
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_runtime_close_is_last_and_retry_does_not_replay_free(tmp_path, monkeypatch):
     import tyx as tx
 
@@ -284,6 +296,8 @@ def test_runtime_close_is_last_and_retry_does_not_replay_free(tmp_path, monkeypa
         batch.close()
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_standalone_collision_rejects_access_after_partial_close(tmp_path, monkeypatch):
     import numpy as np
 

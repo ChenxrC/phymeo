@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.backends._device_triangle_distance import DeviceTriangleDistanceBatch
 
@@ -181,6 +182,7 @@ def assert_packet(data, packet):
 
 
 @pytest.mark.parametrize("name", reference().NAMES)
+@pytest.mark.parametrize("mode", TYX_MODES, indirect=True)
 def test_fixed_finite_geometry(mode, name, tmp_path):
     data = reference().make_case(name)
     bvh_evidence = None

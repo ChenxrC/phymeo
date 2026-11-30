@@ -4,6 +4,7 @@ from importlib import util
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 
 def resident_api():
@@ -14,7 +15,7 @@ def resident_api():
     return tyx_world_batch
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_free_ball_semi_implicit_trajectory(mode, tmp_path):
     api = resident_api()
     ball = api.FreeSphere(
@@ -52,7 +53,7 @@ def slider(*, delay=0, mass=2.0, gravity=(0.0, 0.0, 0.0), kp=16.0, kd=1.0, cap=4
     return program, initial
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_slider_commands_reversed_with_true_host_reference(mode, tmp_path):
     from contextlib import ExitStack
 
@@ -86,7 +87,7 @@ def test_slider_commands_reversed_with_true_host_reference(mode, tmp_path):
                 np.testing.assert_allclose(observed[w].velocity, states[w].domains["robot"].v)
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_delayed_history_selected_restore_and_nonzero_replay(mode, tmp_path):
     from contextlib import ExitStack
 
@@ -146,7 +147,7 @@ def test_delayed_history_selected_restore_and_nonzero_replay(mode, tmp_path):
         assert reset[81].history == (0.0, 0.0, 0.0) and reset[5] == again[5]
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_mixed_free_motion_matches_single_rigid_solver_and_moves_failed_world_independently(
     mode, tmp_path
 ):
@@ -196,6 +197,8 @@ def test_mixed_free_motion_matches_single_rigid_solver_and_moves_failed_world_in
         assert state.velocity == (1 / 8, 0.0, 0.0)
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_warm_residency_timer_and_three_output_boundaries(tmp_path, monkeypatch):
     import json
 
@@ -266,7 +269,7 @@ def test_warm_residency_timer_and_three_output_boundaries(tmp_path, monkeypatch)
         )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_invalid_commands_restore_and_interrupted_publish_preserve_previous_state(
     mode, tmp_path, monkeypatch
 ):
@@ -303,7 +306,7 @@ def test_invalid_commands_restore_and_interrupted_publish_preserve_previous_stat
         assert result[4].position[0] == 0
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_tilted_prismatic_axis_uses_current_external_load_and_unsaturated_pd(mode, tmp_path):
     from dataclasses import replace
 
@@ -355,7 +358,7 @@ def test_empty_and_unsupported_topology_before_device_allocation(tmp_path):
         assert batch.stats()["device_allocations"] == 0
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_runtime_losing_synchronization_requires_explicit_checkpoint_rebuild(
     mode, tmp_path, monkeypatch
 ):

@@ -7,10 +7,11 @@ from dataclasses import asdict
 import numpy as np
 import pytest
 from mixed_physical_cases import WINDOW, H, HostReferences, MixedRun, population, signature
+from tyx_test_parameters import TYX_MODES
 
 
 @pytest.mark.parametrize("count", [4, 16, 32])
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_group_matches_all_original_laws_and_complete_separate_reports(count, mode, tmp_path):
     case = population(count)
     with ExitStack() as stack:
@@ -66,7 +67,7 @@ def test_group_matches_all_original_laws_and_complete_separate_reports(count, mo
         )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_capacity_rejection_preserves_only_that_world_and_selective_reset_replays(mode, tmp_path):
     case = population(16)
     with ExitStack() as stack:

@@ -8,6 +8,7 @@ from dataclasses import fields, is_dataclass
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.constraints.collision_shapes import (
     CollisionKey,
@@ -23,7 +24,7 @@ from phymeo.geometry._triangle_distance_dispatch import (
 from phymeo.geometry.collision_pipeline import CollisionWorkspace
 
 
-@pytest.fixture(params=("interpret", "cuda"))
+@pytest.fixture(params=TYX_MODES)
 def mode(request):
     return request.param
 

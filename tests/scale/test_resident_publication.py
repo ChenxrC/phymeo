@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 from phymeo.backends.tyx_world_batch import BatchStepRejected, SpherePlaneWorld, TyxWorldBatch
 
@@ -14,7 +15,7 @@ def cache(tmp_path):
     return Path(os.environ.get("PHYMEO_RESIDENT_CACHE", tmp_path))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 @pytest.mark.parametrize("count", [1, 8, 64])
 def test_all_world_rejection_keeps_accepted_state_and_support_impulse(
     mode, count, tmp_path, monkeypatch
@@ -83,7 +84,7 @@ def test_all_world_rejection_keeps_accepted_state_and_support_impulse(
         assert all(reset[w] == accepted[w] for w in range(count - 1))
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_default_partial_acceptance_is_unchanged(mode, tmp_path):
     sphere = SpherePlaneWorld(mass=1, radius=0.125)
     with TyxWorldBatch([(3, sphere), (7, sphere)], mode, cache_root=cache(tmp_path)) as batch:
@@ -102,7 +103,7 @@ def test_all_world_policy_is_explicit_even_for_empty_batch(value):
         assert batch.step(0.01, require_all=True) == {}
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_tree_contact_receipt_and_delayed_history_publish_together(mode, tmp_path):
     from test_resident_tree_contacts import H, _action, _json, _law, _r01_bound, _slider
 

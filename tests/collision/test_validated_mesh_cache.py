@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from closed_mesh_cases import authored
+from tyx_test_parameters import TYX_CUDA
 
 import phymeo as ph
 from phymeo.geometry import collision_pipeline as pipeline
@@ -17,7 +18,7 @@ def duplicate(paths):
     }
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_equal_material_bytes_are_prepared_once_but_consumers_are_fresh(
     backend, tmp_path, monkeypatch
 ):
@@ -76,7 +77,7 @@ def test_bad_fold_and_replacement_never_reuse_the_previous_mesh(tmp_path):
         assert work.stats()["validated_mesh_hits"] == 0
 
 
-@pytest.mark.parametrize("backend", ["host", "cuda"])
+@pytest.mark.parametrize("backend", ("host", TYX_CUDA))
 def test_capacity_and_world_boundaries_keep_publication_and_validation_separate(backend, tmp_path):
     from dataclasses import replace
 
@@ -188,6 +189,8 @@ def test_solver_failure_is_retried_and_never_used_as_validated_geometry(tmp_path
     assert len(work._validated_meshes) == 0
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_cuda_fault_clears_closed_workspace_certificate_before_rebuilding(tmp_path, monkeypatch):
     model, paths, _ = authored("base", world=7)
     policies = {7: ph.CollisionPolicy()}

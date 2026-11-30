@@ -5,11 +5,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from test_resident_floating_read import H, cache, specification
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_floating_quaternion_all_diagonals_and_endpoint(mode, tmp_path):
     spec = specification(True, eccentric=True)
     rotations = np.array(
@@ -55,7 +56,7 @@ def test_floating_quaternion_all_diagonals_and_endpoint(mode, tmp_path):
                 np.testing.assert_allclose(matrices, expected, atol=1e-6, rtol=1e-5)
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_sphere_and_fixed_quaternion_read(mode, tmp_path):
     from test_resident_body_read import model
     from test_resident_tree_step import _program

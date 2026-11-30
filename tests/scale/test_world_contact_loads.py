@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from tyx_test_parameters import TYX_MODES
 
 import phymeo as ph
 from phymeo.constraints.cloth_material import ClothMaterial
@@ -90,7 +91,7 @@ def fixture(*, lift=0.0, reverse=False, shifted=False, rotate=False, moving=Fals
     return program, state, loads
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_grouped_force_uses_actual_material_and_two_transposes(mode, tmp_path):
     mod = api()
     first, clear = fixture(), fixture(lift=0.5)
@@ -131,7 +132,7 @@ def match_state(point, ref, *, atol=8e-7):
     )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_two_newtons_drive_both_sides_through_the_midpoint_window(mode, tmp_path):
     mod = api()
     program, initial, loads = fixture()
@@ -178,7 +179,7 @@ def test_two_newtons_drive_both_sides_through_the_midpoint_window(mode, tmp_path
         )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_asymmetric_external_work_preserves_world_identity_and_reference(mode, tmp_path):
     from contextlib import ExitStack
 
@@ -268,7 +269,7 @@ def test_asymmetric_external_work_preserves_world_identity_and_reference(mode, t
         assert batch.stats()["completed_kernels"] == 18
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_local_capacity_retries_reset_and_checkpoint_replay(mode, tmp_path):
     mod = api()
     h = 1 / 256
@@ -313,6 +314,8 @@ def test_local_capacity_retries_reset_and_checkpoint_replay(mode, tmp_path):
         )
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 def test_real_batched_kernels_and_measured_transfer_at_w2_and_w4(tmp_path):
     import tyx
 
@@ -346,7 +349,7 @@ def test_real_batched_kernels_and_measured_transfer_at_w2_and_w4(tmp_path):
     )
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_unresolved_axis_crossing_rejects_only_that_world(mode, tmp_path):
     mod = api()
     pa, sa, la = fixture()
@@ -366,7 +369,7 @@ def test_unresolved_axis_crossing_rejects_only_that_world(mode, tmp_path):
         assert rows[2].accepted and batch.snapshot()[2].tick == 1
 
 
-@pytest.mark.parametrize("mode", ["interpret", "cuda"])
+@pytest.mark.parametrize("mode", TYX_MODES)
 def test_late_device_download_rolls_back_all_worlds_and_rebuilds(mode, tmp_path, monkeypatch):
     mod = api()
     sources = {13: fixture(), 2: fixture(lift=0.5)}

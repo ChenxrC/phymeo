@@ -140,12 +140,14 @@ uv run --no-sync python examples/compare_cuda_graph.py --steps 30
 
 ### CUDA 常驻姿态读取
 
-在 NVIDIA GPU 上使用 `read_into(values, ticks=...)` 直接写入调用方预分配的 NumPy 数组，需要 TYX 的公开接口 `CudaArray.copy_to_host`。历史基线 `99f6df7c` 只提供返回新数组的 `to_numpy()`。此路径已用独立环境中的 TYX `a181827a` 和 RTX 4060 验证。在已安装 Phymeo 及 pytest 的独立 CUDA 环境中运行：
+在 NVIDIA GPU 上，`read_into(values, ticks=...)` 通过 TYX 公开接口 `CudaArray.copy_to_host` 将结果写入调用方预分配的 NumPy 数组。复现历史实验时使用原先记录的 TYX 提交。基于旧版 `99f6df7c` 开发且需要直接读回时，在独立 CUDA 环境安装维护版提交。TYX 主线 `a181827a` 也已验证支持该接口。
 
 ```sh
-python -m pip install "tyx-compute[cuda] @ git+ssh://git@github.com/ChenxrC/tyx.git@a181827ac8e76e347f9323058e1d4cbce91c0b1c"
-python -m pytest -q --require-tyx tests/scale/test_resident_orientation_read.py
+python -m pip install "tyx-compute[cuda] @ git+ssh://git@github.com/ChenxrC/tyx.git@3c88f6388c83cadce257f1ccd801938f2821c373"
+python -m pytest -q --require-tyx tests/scale/test_resident_body_read.py tests/scale/test_resident_floating_read.py tests/scale/test_resident_orientation_read.py
 ```
+
+配对验证使用 Phymeo `9de69203` 与 TYX `3c88f638` 构建并安装的 wheel，环境为 Python 3.13.3、MuJoCo 3.3.7 和 RTX 4060 Laptop。上述 3 个测试文件共 55 项通过。另复跑含浮动控制重置在内的 4 个原始用例，旧包 1 项通过，维护版 4 项全部通过。
 
 ## 5. GitHub Actions 分阶段启用
 

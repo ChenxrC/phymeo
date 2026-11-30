@@ -59,6 +59,10 @@ def test_public_root_api_is_allowed_in_adapter():
     [
         ("backends/mujoco_task_workspace.py", "from tyx.torch import to_torch"),
         ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import to_torch"),
+        (
+            "backends/mujoco_heterogeneous_io.py",
+            "from tyx.torch import from_torch, stream_from_torch",
+        ),
         ("training/manipulation_env.py", "from tyx.torch import from_torch, stream_from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import from_torch, stream_from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import from_torch as borrow"),
@@ -80,7 +84,7 @@ def test_declared_public_interop_consumers_are_allowed(path, source):
     "path,source",
     [
         ("training/arbitrary.py", "from tyx.torch import from_torch"),
-        ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import from_torch"),
+        ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import stream_to_torch"),
         ("training/manipulation_env.py", "from tyx.torch import to_torch"),
         ("backends/arbitrary.py", "from tyx.torch import from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import to_torch"),

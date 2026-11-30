@@ -45,10 +45,10 @@ extern "C" const char* phymeo_musa_error(int code) {
 
 
 def _emit(kernel):
+    from tyx import ArrayType, ScalarType
     from tyx.backends.cuda_source import optimize_cuda_ir
     from tyx.backends.hip_source import analyze_hip_schedule, generate_hip
     from tyx.backends.kernel_abi import kernel_abi_slots
-    from tyx.types import ArrayType, ScalarType
 
     module = kernel.lower()
     if tuple(module.args) != tuple(kernel.signature):
@@ -183,8 +183,8 @@ class MusaKernel:
         self._error.restype = ctypes.c_char_p
 
     def launch(self, *args, stream_ptr: int, device: int) -> bool:
+        from tyx import ArrayType
         from tyx.backends.cuda_runtime import _infer_launch_size
-        from tyx.types import ArrayType
 
         argmap = dict(zip(self.module.args, args, strict=True))
         arrays = {

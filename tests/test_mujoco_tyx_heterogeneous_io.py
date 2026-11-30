@@ -410,6 +410,7 @@ def test_invalid_actions_rejected_before_any_publication(mode, bad):
         )
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_cuda_torch_owned_exports_and_consumer_action_stream(monkeypatch):
     import torch

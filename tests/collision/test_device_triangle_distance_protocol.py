@@ -300,6 +300,7 @@ def test_host_fake_release_retains_unknown_owner(phase, ownership, monkeypatch, 
     (tmp_path / "fake-release.json").write_text(json.dumps(record), encoding="utf-8")
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_cuda_post_free_error_is_sticky_and_does_not_publish(monkeypatch, tmp_path):
     from phymeo.backends.mujoco_tyx._resources import DeviceResources, quarantined_resources

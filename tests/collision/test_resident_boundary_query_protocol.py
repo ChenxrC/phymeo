@@ -603,6 +603,7 @@ def test_host_unknown_retains_real_plan_lease_and_batch(phase, first, monkeypatc
     (tmp_path / "M15-unknown.json").write_text(json.dumps(record), encoding="utf-8")
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_real_cuda_free_then_error_quarantines_shared_runtime(monkeypatch, tmp_path):
     from phymeo.backends.mujoco_tyx._resources import DeviceResources, quarantined_resources

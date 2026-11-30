@@ -21,6 +21,7 @@ from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 from phymeo.training.manipulation_tasks import H, manipulation_scenes
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_eight_manipulation_scenes_public_gpu_io_match_w1_for_32_steps(tmp_path, monkeypatch):
     import mujoco as mj

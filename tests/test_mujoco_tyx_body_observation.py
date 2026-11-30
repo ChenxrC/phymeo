@@ -375,6 +375,7 @@ def test_body_workspace_follows_partial_reset_restore_and_replay(mode, tmp_path,
         )
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_cuda_body_exports_are_torch_owned_copies(tmp_path):
     import torch

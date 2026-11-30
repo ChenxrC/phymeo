@@ -31,7 +31,7 @@ from phymeo.training.manipulation_env import HeterogeneousManipulationEnv, Manip
 from phymeo.training.manipulation_tasks import H, manipulation_scenes
 from phymeo.training.mujoco_tyx_env import MuJoCoTyxActionSpec, MuJoCoTyxEnvError
 
-pytestmark = pytest.mark.cuda
+pytestmark = [pytest.mark.tyx, pytest.mark.cuda]
 KEYS = (41, 7, 305, 11, 203, 59, 91, 2)
 PHYSICAL_FIELDS = ("q", "v", "act", "ctrl", "qfrc_applied", "xfrc_applied", "time", "tick")
 

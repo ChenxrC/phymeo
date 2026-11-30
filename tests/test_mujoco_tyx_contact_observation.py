@@ -636,6 +636,7 @@ def test_late_bucket_and_nonfinite_entry_rejection_keep_frame_then_retry(
             ws.readback(old)
 
 
+@pytest.mark.tyx
 @pytest.mark.cuda
 def test_cuda_public_contact_exports_are_independent_d2d_copies_after_close(tmp_path, monkeypatch):
     import torch

@@ -2,6 +2,7 @@
 
 from . import _actuator_device
 from ._device import TyxDevice
+from ._entry_storage import bind_fixed_tree_entry
 
 
 class TyxTreeDevice(TyxDevice):
@@ -103,6 +104,7 @@ class TyxTreeDevice(TyxDevice):
                 ):
                     setattr(self, name, self._allocate(name))
                 self._allocate_entry(entry_body_ids)
+                bind_fixed_tree_entry(self)
                 if not getattr(plan, "normal_contact", False) and not getattr(
                     plan, "constraint_contact", False
                 ):
@@ -205,6 +207,7 @@ class TyxTreeDevice(TyxDevice):
                 self.constraint,
                 self.rows,
                 self.status,
+                *self.fixed_tree_entry_args[old],
             )
             self.counts["completed_kernels"] += 1
             self.runtime.sync()

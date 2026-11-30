@@ -298,7 +298,7 @@ class TyxConstraintDevice(TyxDevice):
                         self.joints,
                     )
                     if self.plan.base.kind == 3
-                    else ()
+                    else self.fixed_tree_entry_args[old]
                 ),
             )
             self.counts["completed_kernels"] += 1

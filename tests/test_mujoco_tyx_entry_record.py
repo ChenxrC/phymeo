@@ -741,3 +741,65 @@ def test_success_then_failed_advance_and_final_publication_preserve_entry(
                 assert_entry(
                     owner, models[KINDS[owner.world_keys[0]]], subset, raw[index], record(owner)
                 )
+
+
+@pytest.mark.tyx
+@pytest.mark.parametrize("mode", MODES)
+def test_smooth_fixed_tree_entry_matches_standalone_and_rolls_back(mode):
+    keys = (17, 3)
+    source = activation.source("coupled")
+    with ExitStack() as stack:
+        runtimes = []
+        for _ in range(2):
+            _, model, _, _, runtime = activation.fixture(source, mode, keys)
+            runtimes.append(stack.enter_context(runtime))
+        fused, standalone = runtimes
+        # The independent standalone state kernel receives the same native bank
+        # inputs. Suppress the optional writes in its preceding solve.
+        reference = standalone._device
+        assert fused._device.solve_stages_entry and reference.solve_stages_entry
+        reference.solve_stages_entry = False
+        reference.fixed_tree_entry_args = tuple(
+            (-1, *args[1:]) for args in reference.fixed_tree_entry_args
+        )
+        for tick in range(3):
+            packet = {key: activation.control(model, tick, slot=i) for i, key in enumerate(keys)}
+            for runtime in runtimes:
+                runtime.set_controls(packet)
+                device = runtime._device
+                slot = device.entry_contact_data[1 - device.active]
+                with device.runtime_scope():
+                    # All-negative-zero padding passes checkpoint admission but
+                    # the next accepted step must replace it with positive zero.
+                    device._put(slot, np.full(slot.shape, -0.0, np.float32))
+                launches = runtime.counters["completed_kernels"]
+                assert runtime.step(H) == dict.fromkeys(keys, True)
+                expected = 4 if runtime is fused else 5
+                assert runtime.counters["completed_kernels"] - launches == expected
+                assert not np.signbit(record(runtime)["entry_contact_data"]).any()
+            assert fused.checkpoint().to_bytes() == standalone.checkpoint().to_bytes()
+
+        for runtime in runtimes:
+            device = runtime._device
+            accepted = runtime.checkpoint().to_bytes()
+            bank_index, revision = device.active, runtime.checkpoint_revision
+            meta = device.entry_meta[bank_index]
+            with device.runtime_scope():
+                original = device._get(meta)
+                bad = original.copy()
+                bad[0, 2] = np.iinfo(np.int32).max
+                device._put(meta, bad)
+            try:
+                with pytest.raises(PhysicsStepFailure) as caught:
+                    runtime.step(H)
+                assert "nonfinite_candidate" in str(caught.value.__cause__)
+                assert device.active == bank_index and runtime.checkpoint_revision == revision
+                assert caught.value.accepted_worlds == dict.fromkeys(keys, False)
+                with device.runtime_scope():
+                    np.testing.assert_array_equal(device._get(meta), bad)
+            finally:
+                with device.runtime_scope():
+                    device._put(meta, original)
+            assert runtime.checkpoint().to_bytes() == accepted
+            assert runtime.step(H) == dict.fromkeys(keys, True)
+        assert fused.checkpoint().to_bytes() == standalone.checkpoint().to_bytes()

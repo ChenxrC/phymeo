@@ -7,6 +7,17 @@ are copied in native producer order; six-dimensional T4 wrenches are preserved.
 import tyx as tx
 
 
+@tx.func
+def output_tick(tick: tx.i32) -> tx.i32:
+    # Check before adding: the accepted i32 clock must never wrap.
+    return tick + (1 if tick >= 0 and tick < 2147483647 else 0)
+
+
+@tx.func
+def finite_status(status: tx.i32, value: tx.f32) -> tx.i32:
+    return 2 if status == 0 and not tx.isfinite(value) else status
+
+
 def state(
     count: tx.i32,
     nq: tx.i32,
@@ -35,23 +46,19 @@ def state(
             meta[w, 5] = 1
         tick = old_meta[w, 2]
         meta[w, 1] = tick
-        meta[w, 2] = tick
-        if tick < 0 or tick >= 2147483647:
-            if status[w] == 0:
-                status[w] = 2
-        else:
-            # Add only after the bound check, so the i32 counter never wraps.
-            meta[w, 2] = tick + 1
+        after = output_tick(tick)
+        meta[w, 2] = after
+        entry_status = status[w]
+        if after == tick and entry_status == 0:
+            entry_status = 2
         for k in range(nq):
             value = q[w, k]
             entry_q[w, k] = value
-            if not tx.isfinite(value) and status[w] == 0:
-                status[w] = 2
+            entry_status = finite_status(entry_status, value)
         for k in range(nv):
             value = v[w, k]
             entry_v[w, k] = value
-            if not tx.isfinite(value) and status[w] == 0:
-                status[w] = 2
+            entry_status = finite_status(entry_status, value)
         activation_storage = na
         if activation_storage < 1:
             activation_storage = 1
@@ -60,23 +67,21 @@ def state(
             if k < na:
                 value = act[w, k]
             entry_act[w, k] = value
-            if not tx.isfinite(value) and status[w] == 0:
-                status[w] = 2
+            entry_status = finite_status(entry_status, value)
         for k in range(2):
             value = old_clock[w, k]
             entry_clock[w, k] = value
-            if not tx.isfinite(value) and status[w] == 0:
-                status[w] = 2
+            entry_status = finite_status(entry_status, value)
             value = new_clock[w, k]
             entry_clock[w, 2 + k] = value
-            if not tx.isfinite(value) and status[w] == 0:
-                status[w] = 2
+            entry_status = finite_status(entry_status, value)
         for c in range(contact_storage):
             for k in range(8):
                 ids[w, c, k] = 0
             for k in range(20):
                 data[w, c, k] = 0.0
-        if status[w] == 0:
+        status[w] = entry_status
+        if entry_status == 0:
             # An accepted smooth/no-contact step is a record, not missing data.
             meta[w, 0] = 1
 

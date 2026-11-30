@@ -8,6 +8,8 @@
 
 import tyx as tx
 
+from ._entry_kernels import finite_status, output_tick
+
 
 def geometry(
     count: tx.i32,
@@ -519,6 +521,17 @@ def solve(
     constraint: tx.ndarray(tx.f32, 2),
     rows: tx.ndarray(tx.f32, 2),
     status: tx.ndarray(tx.i32, 1),
+    entry_na: tx.i32,
+    act: tx.ndarray(tx.f32, 2),
+    old_meta: tx.ndarray(tx.i32, 2),
+    entry_q: tx.ndarray(tx.f32, 2),
+    entry_v: tx.ndarray(tx.f32, 2),
+    entry_act: tx.ndarray(tx.f32, 2),
+    entry_clock: tx.ndarray(tx.f32, 2),
+    entry_meta: tx.ndarray(tx.i32, 2),
+    contact_storage: tx.i32,
+    ids: tx.ndarray(tx.i32, 3),
+    data: tx.ndarray(tx.f32, 3),
 ):
     for w in tx.range(count):
         for i in range(8):
@@ -638,6 +651,45 @@ def solve(
         tnext[w, 1] = compensation
         if not tx.isfinite(total) or not tx.isfinite(compensation) or total <= clock[w, 0]:
             status[w] = 2
+
+        if entry_na >= 0:
+            # Smooth fixed trees publish exactly the same seven entry fields as
+            # the standalone state kernel. The host still validates before swap.
+            entry_status = status[w]
+            tick = old_meta[w, 2]
+            after = output_tick(tick)
+            if after == tick and entry_status == 0:
+                entry_status = 2
+            for i in range(8):
+                entry_q[w, i] = q[w, i]
+                entry_v[w, i] = v[w, i]
+                entry_status = finite_status(entry_status, q[w, i])
+                entry_status = finite_status(entry_status, v[w, i])
+            for i in range(8, nq):
+                entry_q[w, i] = q[w, i]
+                entry_status = finite_status(entry_status, q[w, i])
+            if entry_na == 0:
+                entry_act[w, 0] = 0.0
+            for i in range(entry_na):
+                entry_act[w, i] = act[w, i]
+                entry_status = finite_status(entry_status, act[w, i])
+            for i in range(2):
+                entry_clock[w, i] = clock[w, i]
+                entry_clock[w, i + 2] = tnext[w, i]
+                entry_status = finite_status(entry_status, clock[w, i])
+                entry_status = finite_status(entry_status, tnext[w, i])
+            for c in range(contact_storage):
+                for k in range(8):
+                    ids[w, c, k] = 0
+                for k in range(20):
+                    data[w, c, k] = 0.0
+            entry_meta[w, 0] = 1 if entry_status == 0 else 0
+            entry_meta[w, 1] = tick
+            entry_meta[w, 2] = after
+            entry_meta[w, 3] = 0
+            entry_meta[w, 4] = 0
+            entry_meta[w, 5] = 1 if status[w] == 1 else 0
+            status[w] = entry_status
 
 
 solve_other = tx.kernel(solve)

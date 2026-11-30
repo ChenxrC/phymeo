@@ -111,6 +111,30 @@ def allocate_entry(device, body_ids=None):
         setattr(device, name, device._allocate(name, value))
 
 
+def bind_fixed_tree_entry(device):
+    """Bind both solve directions. A negative activation width disables fused staging."""
+    device.solve_stages_entry = (
+        device.mode in ("interpret", "cuda") and _route(device.plan) == "none"
+    )
+    na = _na(device.plan)
+    device.fixed_tree_entry_args = tuple(
+        (
+            na if device.solve_stages_entry else -1,
+            device.act[old] if na else device.q[old],
+            device.entry_meta[old],
+            device.entry_q[1 - old],
+            device.entry_v[1 - old],
+            device.entry_act[1 - old],
+            device.entry_clock[1 - old],
+            device.entry_meta[1 - old],
+            max(1, device.capacities[0]),
+            device.entry_contact_ids[1 - old],
+            device.entry_contact_data[1 - old],
+        )
+        for old in (0, 1)
+    )
+
+
 def prepare_entry(device):
     """Stage accepted-input native state and this candidate's real contacts.
 
@@ -119,6 +143,9 @@ def prepare_entry(device):
     or publication occurs, and a prior solver error is never cleared. The caller
     seeds entry_meta[:, 2] when restoring historical state without an entry.
     """
+    if getattr(device, "solve_stages_entry", False):
+        return 1 - device.active
+
     from . import _entry_kernels as kernels
 
     old, new = device.active, 1 - device.active

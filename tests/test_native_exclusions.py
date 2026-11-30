@@ -121,6 +121,8 @@ def test_no_rules_identity_stale_and_forged_rules():
 
 
 def test_partial_multishape_body_rule_rejected(tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     path = tmp_path / "two.xml"
     path.write_text(
         '<mujoco><worldbody><body name="a"><joint/><geom name="a0" size=".1"/>'
@@ -148,6 +150,8 @@ def test_partial_multishape_body_rule_rejected(tmp_path):
 
 
 def test_owned_exact_spec_survives_public_mutation_and_resource_removal(tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     mesh = tmp_path / "tetra.obj"
     mesh.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n")
     path = tmp_path / "asset.xml"

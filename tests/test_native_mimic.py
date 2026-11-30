@@ -36,6 +36,8 @@ def asset(tmp_path, *, ratio=-2, offset=0.1):
 
 
 def compile_asset(value):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     return compile_native_template((value,), timestep=0.002, gravity=(0, 0, 0))
 
 
@@ -205,6 +207,8 @@ def test_panda_original_dynamics_and_mimic_preserved():
 
 
 def test_mimic_names_are_scoped_per_instance(tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     first = asset(tmp_path)
     result = compile_native_template(
         (first, replace(first, name="second")), timestep=0.002, gravity=(0, 0, 0)

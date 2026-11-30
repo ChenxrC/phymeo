@@ -525,7 +525,7 @@ def test_host_unknown_retains_real_plan_lease_and_batch(phase, first, monkeypatc
     import json
     import weakref
 
-    import tyx as tx
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from phymeo.backends.mujoco_tyx._resources import quarantined_resources
 

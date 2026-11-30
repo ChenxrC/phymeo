@@ -56,6 +56,8 @@ def first_difference(left, right, path=()):
 
 
 def declarations(keys=KEYS):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     sources = {
         "forest": forest.source("prp", contact=3),
         "two-free": forest.source("two-free", object_first=False),

@@ -30,8 +30,15 @@ def reference():
     return result
 
 
-@pytest.fixture(params=("interpret", "cuda"))
+@pytest.fixture(
+    params=(
+        pytest.param("interpret", marks=pytest.mark.tyx),
+        pytest.param("cuda", marks=(pytest.mark.tyx, pytest.mark.cuda)),
+    )
+)
 def mode(request):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     return request.param
 
 

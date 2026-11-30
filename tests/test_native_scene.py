@@ -118,6 +118,8 @@ def test_snapshot_identity_all_inputs_and_explicit_source_precision(source, tmp_
 
 
 def test_unchanged_root_with_changed_include_rejects_old_snapshot(tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     source = tmp_path / "scene.xml"
     dependency = tmp_path / "bodies.xml"
     source.write_text('<mujoco><include file="bodies.xml"/></mujoco>')

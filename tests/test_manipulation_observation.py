@@ -24,6 +24,8 @@ KEYS = (41, 7, 305, 11, 203, 59, 91, 2)
 
 
 def declarations(scenes, keys):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     specs = tuple(
         MuJoCoTyxModelSpec(s.key, compile_mujoco_xml(s.mjcf, require_asset=False)) for s in scenes
     )
@@ -55,7 +57,7 @@ def loads(scene, model, receipt):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_eight_scenes_consume_same_input_once_and_restore_cursor(mode, tmp_path):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
 
     scenes = manipulation_scenes()
     specs, worlds = declarations(scenes, KEYS)

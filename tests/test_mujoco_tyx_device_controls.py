@@ -568,6 +568,8 @@ def test_native_width_boundary_free_root_twenty_nine_actuators(mode):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_action_packets_borrow_live_runtime_and_reuse_compilation(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     from phymeo.backends.mujoco_device_controls import _DeviceControlPacket
     from phymeo.backends.mujoco_tyx._control_kernels import pack
 

@@ -342,7 +342,7 @@ def test_filters_use_validated_bodies_and_remain_complete(tyx_mode, tmp_path):
 @pytest.mark.parametrize("phase", ("before", "after"))
 def test_host_unknown_release_strongly_retains_scene_and_runtime(phase, tmp_path, monkeypatch):
     """Actual scene/plan/ledger graph, fake buffer free; no device geometry."""
-    import tyx as tx
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from phymeo.backends.mujoco_tyx._resources import quarantined_resources
 

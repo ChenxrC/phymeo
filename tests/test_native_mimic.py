@@ -3,7 +3,6 @@
 from dataclasses import replace
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -41,6 +40,8 @@ def compile_asset(value):
 
 
 def test_native_affine_constraint_and_independent_commands(tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     original = asset(tmp_path)
     result = compile_asset(original)
     model = result.compilation.fresh_native_model()
@@ -92,6 +93,8 @@ def test_initial_derived_target_overflow_is_rejected(tmp_path, field):
 
 
 def test_passive_follower_accepts_external_force_without_a_motor(tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     value = asset(tmp_path)
     compiled = compile_asset(
         replace(
@@ -105,6 +108,8 @@ def test_passive_follower_accepts_external_force_without_a_motor(tmp_path):
 
 
 def test_explicit_follower_servo_preserves_independent_command_contract(tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     value = asset(tmp_path)
     compiled = compile_asset(replace(value, joints=(*value.joints,
         NativeJointInput('follower', kp=7, kd=2, effort_limit=3))))
@@ -179,6 +184,8 @@ def test_revolute_limits_keep_radian_units(tmp_path):
 
 
 def test_panda_original_dynamics_and_mimic_preserved():
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     import phymeo.builders
 
     path = Path(phymeo.builders.__file__).parent / "panda_assets/panda.urdf"
@@ -210,6 +217,8 @@ def test_mimic_names_are_scoped_per_instance(tmp_path):
 
 
 def test_chain_and_rejection_boundaries(tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     from copy import deepcopy
     from xml.etree import ElementTree as ET
 

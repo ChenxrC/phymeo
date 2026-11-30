@@ -7,15 +7,20 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-import mujoco as mj
 import numpy as np
 import pytest
 
-SPEC = importlib.util.spec_from_file_location(
-    "measure_saved_wrenches", Path(__file__).parents[1] / "scripts/measure_manipulation_wrenches.py"
-)
-consumer = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(consumer)
+
+@pytest.fixture(scope="module")
+def consumer():
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    spec = importlib.util.spec_from_file_location(
+        "measure_saved_wrenches", Path(__file__).parents[1] / "scripts/measure_manipulation_wrenches.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 XML = """<mujoco><worldbody>
 <geom name="left-pad" type="sphere" size=".1" pos="-1 0 0"/>
@@ -27,6 +32,8 @@ XML = """<mujoco><worldbody>
 
 
 def fixture_records():
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     model = mj.MjModel.from_xml_string(XML)
     body, left, obj = model.body("object").id, model.geom("left-pad").id, model.geom("shape").id
     ids = [[[1, 1, left, obj, 0, body, 0, 1]]]
@@ -92,7 +99,9 @@ def forbid(*args, **kwargs):
     raise AssertionError("saved consumer must not run physics")
 
 
-def test_nonzero_rotated_com_and_published_pair(tmp_path):
+def test_nonzero_rotated_com_and_published_pair(consumer, tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     root = write_run(tmp_path, fixture_records())
     output = tmp_path / "output"
     with patch.object(mj, "mj_forward", forbid), patch.object(mj, "mj_step", forbid):
@@ -108,7 +117,7 @@ def test_nonzero_rotated_com_and_published_pair(tmp_path):
 
 @pytest.mark.parametrize("field", ["world", "body", "loads"])
 @pytest.mark.parametrize("bad", ["nan", "inf", "shape"])
-def test_nonfinite_and_broadcastable_published_arrays_rejected(tmp_path, field, bad):
+def test_nonfinite_and_broadcastable_published_arrays_rejected(consumer, tmp_path, field, bad):
     records = fixture_records()
     value = float(bad) if bad != "shape" else 0.0
     if field == "world":
@@ -130,7 +139,7 @@ def test_nonfinite_and_broadcastable_published_arrays_rejected(tmp_path, field, 
         consumer.measure_run(root, tmp_path / "rejected")
 
 
-def test_same_origin_other_body_cannot_borrow_task_orientation(tmp_path):
+def test_same_origin_other_body_cannot_borrow_task_orientation(consumer, tmp_path):
     root = write_run(tmp_path, fixture_records())
     with pytest.raises(ValueError, match="only binds the task object"):
         consumer.measure_run(root, tmp_path / "rejected", object_name="other")
@@ -144,7 +153,7 @@ def test_same_origin_other_body_cannot_borrow_task_orientation(tmp_path):
         ("tick", 1, "phase mismatch"),
     ],
 )
-def test_task_binding_and_phase_are_not_only_positions(tmp_path, field, value, reason):
+def test_task_binding_and_phase_are_not_only_positions(consumer, tmp_path, field, value, reason):
     records = fixture_records()
     records[0]["success_frames"]["0"][field] = value
     root = write_run(tmp_path, records)
@@ -183,7 +192,9 @@ def write_current_run(tmp_path, records):
     return root
 
 
-def test_current_entries_cover_last_step_and_arbitrary_group(tmp_path):
+def test_current_entries_cover_last_step_and_arbitrary_group(consumer, tmp_path):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     root = write_current_run(tmp_path, current_records())
     with patch.object(mj, "mj_forward", forbid), patch.object(mj, "mj_step", forbid):
         result = consumer.measure_run(root, tmp_path / "output", group_names=("left-pad",))
@@ -199,7 +210,7 @@ def test_current_entries_cover_last_step_and_arbitrary_group(tmp_path):
 
 
 @pytest.mark.parametrize("fault", ["missing", "stale", "wrench", "contact"])
-def test_current_entry_cannot_borrow_other_step(tmp_path, fault):
+def test_current_entry_cannot_borrow_other_step(consumer, tmp_path, fault):
     rows = current_records()
     if fault == "missing":
         rows[-1]["entry"] = None
@@ -214,7 +225,7 @@ def test_current_entry_cannot_borrow_other_step(tmp_path, fault):
         consumer.measure_run(root, tmp_path / "rejected")
 
 
-def test_current_entry_partial_recording_is_not_complete(tmp_path):
+def test_current_entry_partial_recording_is_not_complete(consumer, tmp_path):
     root = write_current_run(tmp_path, current_records())
     path = root / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))

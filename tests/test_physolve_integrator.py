@@ -1,6 +1,5 @@
 """Explicit implicitfast qualification; original Euler regressions are unchanged."""
 
-import mujoco
 import numpy as np
 import pytest
 from test_native_exclusions import connection_plan
@@ -41,6 +40,8 @@ def test_implicit_drive_matches_discrete_reference(payload, nworld):
 @pytest.mark.cuda
 @pytest.mark.parametrize("nworld", [1, 8, 64])
 def test_fanuc_explicit_implicitfast_step_forward_reset(payload, nworld):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     template = compile_native_template(
         (NativeAssetInstance("fanuc", str(robot_path("fanuc")), drive_mode="scalar_pd"),),
         timestep=.002, gravity=(0, 0, -9.81), integrator="implicitfast",

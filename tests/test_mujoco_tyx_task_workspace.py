@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import tyx as tx
 
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 from phymeo.backends.mujoco_task_workspace import (
@@ -93,6 +92,8 @@ def qv(engine):
 
 
 def output_arrays(stack, mode, count, width, *, sentinel=0):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     arrays = (
         np.full((count, width), sentinel, np.float32),
         np.full(count, sentinel, np.float32),
@@ -115,27 +116,12 @@ def host(values, mode, stream=None):
     return result
 
 
-def consume(
-    count: tx.i32,
-    width: tx.i32,
-    observation: tx.ndarray(tx.f32, 2),
-    reward: tx.ndarray(tx.f32, 1),
-    terminated: tx.ndarray(tx.i32, 1),
-    output: tx.ndarray(tx.f32, 1),
-):
-    for w in tx.range(count):
-        value = reward[w] + 100.0 * terminated[w]
-        for feature in range(width):
-            value = value + observation[w, feature] * (feature + 1)
-        output[w] = value
-
-
-consume = tx.kernel(consume)
-
-
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("case", ("fixed", "free", "mixed"))
 def test_device_outputs_and_real_consumer_without_host_observation(case, mode, monkeypatch):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+    from _mujoco_io_test_kernels import consume
+
     with engine_for(case, mode) as engine:
         engine.set_controls({key: MuJoCoControl([0.02]) for key in KEYS})
         for _ in range(3):
@@ -205,6 +191,8 @@ def test_device_outputs_and_real_consumer_without_host_observation(case, mode, m
 
 class _stream:
     def __enter__(self):
+        tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
         self.value = tx.CudaStream()
         return self.value
 
@@ -239,6 +227,8 @@ def test_same_and_other_consumer_stream_copies_are_independent(mode):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_all_copy_destinations_preflight_before_any_write(mode, monkeypatch):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     with (
         engine_for("fixed", mode) as engine,
         engine.prepare_task_workspace(task_spec(engine)) as ws,
@@ -276,6 +266,8 @@ def test_all_copy_destinations_preflight_before_any_write(mode, monkeypatch):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_physical_bank_alias_and_overlapping_caller_outputs_refused(mode):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     with engine_for("fixed", mode) as engine:
         spec = MuJoCoTyxTaskSpec((0,) * 8)
         with engine.prepare_task_workspace(spec) as ws, ExitStack() as stack:
@@ -451,6 +443,8 @@ def test_spec_is_immutable_and_bounded():
 
 @pytest.mark.parametrize("mode", MODES)
 def test_native_indices_reject_before_workspace_runtime_allocation(mode, monkeypatch):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     with engine_for("fixed", mode) as engine:
         physical = qv(engine)
         nq, nv = engine.capabilities["nq"], engine.capabilities["nv"]

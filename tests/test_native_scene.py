@@ -3,7 +3,6 @@
 from dataclasses import replace
 from hashlib import sha256
 
-import mujoco
 import numpy as np
 import pytest
 
@@ -26,6 +25,8 @@ def source(tmp_path):
 
 
 def test_complete_model_actuator_and_identity_preserved(source):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     template = compile_native_scene(source, name="task", capture_visuals=True)
     model = template.compilation.fresh_native_model()
     reference = mujoco.MjModel.from_xml_path(str(source))
@@ -59,6 +60,8 @@ def test_complete_model_actuator_and_identity_preserved(source):
 
 
 def test_snapshot_identity_all_inputs_and_explicit_source_precision(source, tmp_path):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     template = compile_native_scene(source, name="task")
     model = template.compilation.fresh_native_model()
     data = mujoco.MjData(model)

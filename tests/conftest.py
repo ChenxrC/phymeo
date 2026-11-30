@@ -16,10 +16,15 @@ def pytest_addoption(parser):
     )
 
 
+def pytest_configure(config):
+    if config.getoption("--require-tyx"):
+        if importlib.util.find_spec("tyx") is None:
+            raise pytest.UsageError("--require-tyx was requested, but tyx is not installed")
+        importlib.import_module("tyx")
+
+
 @pytest.fixture
 def tyx_mode(request):
     if importlib.util.find_spec("tyx") is None:
-        if request.config.getoption("--require-tyx"):
-            pytest.fail("--require-tyx was requested, but tyx is not installed")
         pytest.skip("optional tyx package is not installed")
     return request.config.getoption("--tyx-mode")

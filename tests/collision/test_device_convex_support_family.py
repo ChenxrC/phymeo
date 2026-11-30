@@ -12,14 +12,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 import test_device_convex_query as k0
-import tyx as tx
 
 import phymeo as ph
-from phymeo.backends._tyx_convex_support_family import (
-    curved_support_x,
-    curved_support_y,
-    curved_support_z,
-)
 
 
 @lru_cache(maxsize=1)
@@ -355,29 +349,13 @@ def test_independent_oblique_support_planes(family, tyx_mode, tmp_path):
             record["checks"] = check_result(result, data)
 
 
-def _support_samples(
-    count: tx.i32,
-    kind: tx.i32,
-    dims: tx.ndarray(tx.f32, 1),
-    directions: tx.ndarray(tx.f32, 2),
-    output: tx.ndarray(tx.f32, 2),
-):
-    for i in tx.range(count):
-        output[i, 0] = curved_support_x(
-            kind, directions[i, 0], directions[i, 1], directions[i, 2], dims[0], dims[1], dims[2]
-        )
-        output[i, 1] = curved_support_y(
-            kind, directions[i, 0], directions[i, 1], directions[i, 2], dims[0], dims[1], dims[2]
-        )
-        output[i, 2] = curved_support_z(
-            kind, directions[i, 0], directions[i, 1], directions[i, 2], dims[0], dims[1], dims[2]
-        )
-
-
 @pytest.mark.tyx
 @pytest.mark.parametrize("kind", ("Y", "N", "E"))
 @pytest.mark.parametrize("quaternion", ((0, 0, 0, 1), (0, 0.6, 0, 0.8)))
 def test_support_function_values_and_ties(kind, quaternion, tyx_mode, tmp_path):
+    import tyx as tx
+    from _convex_query_sample_kernels import _support_samples
+
     ref = reference()
     R = ref.rotation(quaternion)
     world_directions = np.asarray(ref.DIRECTIONS, float)

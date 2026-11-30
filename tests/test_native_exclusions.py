@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 
-import mujoco
 import numpy as np
 import pytest
 from test_physolve_models import robot_path
@@ -36,6 +35,8 @@ def connection_plan(template):
 
 def eligibility(model):
     # Native structural policy, independent of PHYMEO's lowering implementation.
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     a, b = np.triu_indices(model.ngeom, 1)
     ba, bb = model.geom_bodyid[a], model.geom_bodyid[b]
     wa, wb = model.body_weldid[ba], model.body_weldid[bb]
@@ -58,6 +59,8 @@ def eligibility(model):
 
 
 def test_fanuc_exact_rule_retains_geometry_parameters_and_obstacle_contacts():
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     template = fanuc_template(obstacle=True)
     plan = connection_plan(template)
     filtered = template.with_collision_exclusions(plan)

@@ -10,10 +10,8 @@ import numpy as np
 import pytest
 import test_device_convex_query as k0
 import test_device_convex_support_family as family
-import tyx as tx
 
 import phymeo as ph
-from phymeo.backends._tyx_convex_query_kernels import affine_simplex_coordinate
 
 # Each complete literal carries positive weights; no production output is an oracle.
 LITERALS = (
@@ -97,54 +95,12 @@ def inputs(frame):
     return records, vertices, weights, counts
 
 
-def _samples(
-    count: tx.i32,
-    sizes: tx.ndarray(tx.i32, 1),
-    points: tx.ndarray(tx.f32, 3),
-    raw_weights: tx.ndarray(tx.f32, 2),
-    poison: tx.ndarray(tx.f32, 1),
-    output: tx.ndarray(tx.f32, 2),
-    normalized: tx.ndarray(tx.f32, 2),
-):
-    for row in tx.range(count):
-        n = sizes[row]
-        total = raw_weights[row, 0]
-        if n > 1:
-            total = total + raw_weights[row, 1]
-        if n > 2:
-            total = total + raw_weights[row, 2]
-        if n > 3:
-            total = total + raw_weights[row, 3]
-        w1 = poison[row]
-        w2 = poison[row]
-        w3 = poison[row]
-        for k in tx.static_range(4):
-            normalized[row, k] = 0.0
-            if k < n:
-                normalized[row, k] = raw_weights[row, k] / total
-        if n > 1:
-            w1 = raw_weights[row, 1] / total
-        if n > 2:
-            w2 = raw_weights[row, 2] / total
-        if n > 3:
-            w3 = raw_weights[row, 3] / total
-        for axis in tx.static_range(3):
-            pivot = points[row, 0, axis]
-            e1 = poison[row]
-            e2 = poison[row]
-            e3 = poison[row]
-            if n > 1:
-                e1 = points[row, 1, axis] - pivot
-            if n > 2:
-                e2 = points[row, 2, axis] - pivot
-            if n > 3:
-                e3 = points[row, 3, axis] - pivot
-            output[row, axis] = affine_simplex_coordinate(n, pivot, e1, e2, e3, w1, w2, w3)
-
-
 @pytest.mark.tyx
 @pytest.mark.parametrize("frame", tuple(FRAMES))
 def test_four_dimensions_positive_weights_and_affine_planes(frame, tyx_mode, tmp_path):
+    import tyx as tx
+    from _convex_query_sample_kernels import _samples
+
     declarations, vertices, weights, counts = inputs(frame)
     expected = np.stack(
         [exact_convex_point(vertices[row, :n], weights[row, :n]) for row, n in enumerate(counts)]

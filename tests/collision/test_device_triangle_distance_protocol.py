@@ -4,7 +4,6 @@ import copy
 
 import numpy as np
 import pytest
-import tyx as tx
 from test_device_triangle_distance import assert_packet, new_batch, reference, saved
 from test_device_triangle_distance import mode as mode
 
@@ -184,6 +183,8 @@ def test_empty_candidate_packet_has_no_launch(mode):
 
 
 def test_borrowed_runtime_survives_batch_close(mode):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     data = reference().make_case("face_above")
     runtime = tx.Runtime(backend="cuda" if mode == "cuda" else "cpu")
     try:
@@ -218,6 +219,8 @@ class _FakeReleaseOwner:
 @pytest.mark.parametrize("phase", ("before", "after"))
 @pytest.mark.parametrize("ownership", ("owned", "borrowed"))
 def test_host_fake_release_retains_unknown_owner(phase, ownership, monkeypatch, tmp_path):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     import gc
     import json
     import weakref

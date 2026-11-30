@@ -3,7 +3,6 @@
 import struct
 import zlib
 
-import mujoco
 import numpy as np
 import pytest
 
@@ -46,6 +45,8 @@ def test_bad_ascii_stl_is_not_repaired(old, new):
 
 
 def test_ascii_stl_physics_and_visuals_frozen_without_source_mutation(tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     from phymeo.builders._native_stl import binary_stl
 
     source = _ascii_tetra()[0]
@@ -93,6 +94,8 @@ def _png(values):
 
 @pytest.mark.parametrize("strippath", [False, True])
 def test_hfield_directory_same_filename_owned_and_cube_faces_rejected(tmp_path, strippath):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     heights, images = tmp_path / "heights", tmp_path / "images"
     heights.mkdir()
     images.mkdir()
@@ -156,6 +159,8 @@ def test_hfield_directory_same_filename_owned_and_cube_faces_rejected(tmp_path, 
 
 
 def test_native_strippath_mesh_matches_compiler(tmp_path):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     folder = tmp_path / "meshes"
     folder.mkdir()
     (folder / "tetra.obj").write_text(

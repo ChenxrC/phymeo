@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -14,6 +13,8 @@ from phymeo.control.manipulation_push_planner import NativePushRoutePlanner, orb
 
 
 def model():
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     return mj.MjModel.from_xml_string("""<mujoco><compiler angle="radian"/>
     <worldbody><body name="tool" pos="0 0 1">
     <joint name="x" type="slide" axis="1 0 0" range="-1 1"/>
@@ -48,6 +49,8 @@ def planner(m, **kwargs):
 
 
 def test_native_complete_route_preserves_free_state_model_and_input(monkeypatch):
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     m = model()
     q = m.qpos0.copy()
     before = q.tobytes()

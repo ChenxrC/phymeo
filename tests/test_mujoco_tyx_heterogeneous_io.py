@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 import test_mujoco_tyx_activation as activation
 import test_mujoco_tyx_forest as forest
-import tyx as tx
 
 from phymeo import MuJoCoTyxHeterogeneousWorkspace
 from phymeo.backends.mujoco_heterogeneous import (
@@ -85,6 +84,8 @@ def declarations(keys=KEYS):
 
 
 def buffers(stack, mode, values):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     result = []
     for value in values:
         if value is None:

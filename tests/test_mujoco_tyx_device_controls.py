@@ -6,7 +6,6 @@ from dataclasses import fields, is_dataclass
 
 import numpy as np
 import pytest
-import tyx as tx
 
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 from phymeo.backends.mujoco_task_workspace import MuJoCoTyxTaskSpec
@@ -100,6 +99,8 @@ def channels(e):
 
 
 def device_values(stack, mode, values):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     result = []
     for value in values:
         if value is None:
@@ -136,33 +137,11 @@ def host_submit(e, values):
     )
 
 
-def policy(
-    count: tx.i32,
-    nu: tx.i32,
-    nv: tx.i32,
-    nbody: tx.i32,
-    observation: tx.ndarray(tx.f32, 2),
-    ctrl: tx.ndarray(tx.f32, 2),
-    force: tx.ndarray(tx.f32, 2),
-    wrench: tx.ndarray(tx.f32, 3),
-):
-    for w in tx.range(count):
-        for i in range(nu):
-            ctrl[w, i] = 0.02 + 0.1 * observation[w, 0]
-        for i in range(nv):
-            force[w, i] = 0.01 * (i + 1) * observation[w, 1]
-        for b in range(nbody):
-            for i in range(6):
-                wrench[w, b, i] = 0.0
-                if b == nbody - 1:
-                    wrench[w, b, i] = 0.002 * (i + 1) * observation[w, 0]
-
-
-policy = tx.kernel(policy)
-
-
 @pytest.mark.parametrize("mode", MODES)
 def test_real_task_policy_actions_and_complete_host_equivalence(mode):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+    from _mujoco_io_test_kernels import policy
+
     with engine("fixed", mode) as e, engine("fixed", mode) as ref, ExitStack() as stack:
         spec = MuJoCoTyxTaskSpec((0,), (1,), scale=[1.2, -0.7], bias=[0.1, 0.2])
         with e.prepare_task_workspace(spec) as ws:
@@ -348,6 +327,8 @@ def test_late_submission_failure_never_publishes(mode, stage, monkeypatch):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_stale_alias_wrong_owner_and_closed_inputs(mode, monkeypatch):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     with engine("fixed", mode) as e, engine("fixed", mode) as other, ExitStack() as stack:
         values = device_values(stack, mode, channels(e))
         submit(e, values)
@@ -386,6 +367,8 @@ def test_stale_alias_wrong_owner_and_closed_inputs(mode, monkeypatch):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_channel_overlap_refused(mode):
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+
     with engine("fixed", mode) as e, ExitStack() as stack:
         values = device_values(stack, mode, channels(e))
         if mode == "interpret":

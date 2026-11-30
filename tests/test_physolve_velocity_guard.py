@@ -1,15 +1,18 @@
 """The scalar guard uses native DOF offsets and preserves the exact threshold."""
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
-import tyx as tx
-
-from phymeo.backends._physolve_validation import PreparedValidation
+import pytest
 
 
+@pytest.mark.tyx
+@pytest.mark.cuda
 class VelocityGuard(unittest.TestCase):
     def test_guard_rejects_post_step_values_and_graph_reuses_flags(self):
+        tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
+        from phymeo.backends._physolve_validation import PreparedValidation
+
         limits = np.asarray([2., 4.], np.float32) * np.float32(1.05)
         value = np.asarray([[9., limits[0], -limits[1]],
                             [9., -limits[0], limits[1]]], np.float32)

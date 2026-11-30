@@ -1,6 +1,5 @@
 """Compiled texture snapshots retain bytes, roles and projection independently of files."""
 
-import mujoco
 import numpy as np
 import pytest
 
@@ -8,6 +7,8 @@ from phymeo.builders.native_visuals import export_model
 
 
 def test_compiled_textures_preserve_pixels_material_and_environment():
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     model = mujoco.MjModel.from_xml_string("""<mujoco><asset>
       <texture name="flat" type="2d" builtin="checker" width="4" height="4"/>
       <texture name="cube" type="cube" builtin="checker" width="4" height="4"/>
@@ -35,6 +36,8 @@ def test_compiled_textures_preserve_pixels_material_and_environment():
 
 
 def test_untextured_contract_unchanged():
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     model = mujoco.MjModel.from_xml_string(
         '<mujoco><worldbody><geom size="1"/></worldbody></mujoco>'
     )

@@ -15,10 +15,8 @@ import test_device_convex_patch_qualification as qualification
 import test_device_convex_query as k0
 import test_device_convex_query_trace as trace_protocol
 import test_device_convex_support_family as family
-import tyx as tx
 
 import phymeo as ph
-from phymeo.backends._tyx_convex_query_kernels import retained_candidate_fixed
 
 IDENTITIES = (
     "K0-Q01-CB-sep",
@@ -124,43 +122,11 @@ def predicate_inputs():
     return names, np.stack(integer_rows), np.stack(float_rows), np.asarray(expected, np.int32)
 
 
-def _predicate_samples(
-    count: tx.i32,
-    integers: tx.ndarray(tx.i32, 2),
-    floats: tx.ndarray(tx.f32, 2),
-    actual: tx.ndarray(tx.i32, 1),
-):
-    for row in tx.range(count):
-        actual[row] = retained_candidate_fixed(
-            integers[row, 0],
-            integers[row, 1],
-            integers[row, 2],
-            integers[row, 3],
-            floats[row, 0],
-            floats[row, 1],
-            floats[row, 2],
-            floats[row, 3],
-            floats[row, 4],
-            floats[row, 5],
-            floats[row, 6],
-            floats[row, 7],
-            floats[row, 8],
-            floats[row, 9],
-            floats[row, 10],
-            floats[row, 11],
-            floats[row, 12],
-            floats[row, 13],
-            floats[row, 14],
-            floats[row, 15],
-            integers[row, 4],
-            integers[row, 5],
-            integers[row, 6],
-            integers[row, 7],
-        )
-
-
 @pytest.mark.tyx
 def test_actual_shared_fixed_candidate_predicate(tyx_mode, tmp_path):
+    import tyx as tx
+    from _convex_query_sample_kernels import _predicate_samples
+
     names, integers, floats, expected = predicate_inputs()
     with family.saved(
         tmp_path,

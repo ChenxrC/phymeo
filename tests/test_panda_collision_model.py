@@ -3,8 +3,8 @@
 import xml.etree.ElementTree as ET
 from itertools import product
 
-import mujoco
 import numpy as np
+import pytest
 from test_native_exclusions import eligibility
 from test_physolve_models import robot_path
 
@@ -40,6 +40,8 @@ def panda_connection_plan(template):
 
 
 def test_panda_base_connection_overlap_is_authored_and_rotation_invariant():
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     document = ET.parse(robot_path("panda")).getroot()
     joint = document.find("./joint[@name='panda_joint1']")
     np.testing.assert_array_equal(np.fromstring(joint.find("origin").get("xyz"), sep=" "),
@@ -112,6 +114,8 @@ def test_existing_panda_asset_excludes_base_neighbor_but_not_fingers():
 
 
 def test_panda_explicit_rule_preserves_other_candidates_limits_and_obstacle():
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     original = panda_template(obstacle=True)
     plan = panda_connection_plan(original)
     filtered = original.with_collision_exclusions(plan)

@@ -8,7 +8,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import mujoco
 import numpy as np
 import pytest
 from test_native_exclusions import connection_plan, fanuc_template
@@ -17,6 +16,8 @@ from test_native_exclusions import connection_plan, fanuc_template
 @pytest.mark.cuda
 @pytest.mark.parametrize("nworld", [1, 8, 64])
 def test_fanuc_finite_pose_convex_collision(nworld):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     import physolve_tyx
     from physolve_tyx._src.collision_driver import collision
     from tyx.compat import warp as wp

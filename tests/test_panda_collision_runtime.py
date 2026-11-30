@@ -2,7 +2,6 @@
 
 import json
 
-import mujoco
 import numpy as np
 import pytest
 from test_native_exclusions import eligibility
@@ -14,6 +13,8 @@ pytest_plugins = ["test_physolve_runtime"]
 @pytest.mark.cuda
 @pytest.mark.parametrize("nworld", [1, 8, 64])
 def test_panda_explicit_connection_native_step_forward_reset(payload, nworld):
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+
     original = panda_template()
     plan = panda_connection_plan(original)
     template = original.with_collision_exclusions(plan)

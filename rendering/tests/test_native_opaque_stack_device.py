@@ -257,7 +257,9 @@ class OpaqueStackDevice(unittest.TestCase):
             ("touch", (-1,) * 3, (1,) * 3, Pose((0, 0, -4))),
             ("rotated-out", (-0.5,) * 3, (0.5,) * 3, Pose((3, 0, -5), (0, 0, half, half))),
             ("rotated-in", (-1,) * 3, (1,) * 3, Pose((0, 0, -5), (0, 0, half, half))),
-            ("unknown", (tiny, -1, -1), (1, 1, 1), Pose((0, 0, -2))),
+            # The closed mesh must pass dielectric geometry validation. A subnormal
+            # world translation reaches the helper's unsupported-input branch.
+            ("unknown", (-1,) * 3, (1,) * 3, Pose((tiny, 0, -2))),
         ]
         for index, (name, low, high, pose) in enumerate(cases):
             mesh = fixture.box(self.root, name, low, high)
@@ -276,8 +278,10 @@ class OpaqueStackDevice(unittest.TestCase):
 
         board_bounds = exact_world_box((-0.2, -0.2, -5), (0.2, 0.2, -5), world_matrix(Pose()))
         expected = []
-        for _, low, high, pose in cases:
+        for name, low, high, pose in cases:
             bounds = exact_world_box(low, high, world_matrix(pose))
+            if name == "unknown":
+                self.assertIsNone(bounds)
             expected.append((int(exact_possible(board_bounds, bounds)), int(bounds is not None), 1))
         np.testing.assert_array_equal(rgb[0, :, :3], np.array(expected))
 

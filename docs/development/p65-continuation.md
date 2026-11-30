@@ -1,132 +1,123 @@
 # Phymeo 当前续作入口
 
-> 2026-11-15 用户调整：先跑通真实训练，暂不要求操作成功率。当前已验证产品截点 d7c8195e；合入现有远程 codex/dev，不纳入三份 untracked device-convex-patch 实验。下一开发批是8原CUDA环境的真实状态/目标编码、共享masked策略/PPO更新及恢复，T1b接触切换和抓放效果不再前置。独立接触预研首批为面积缩放、偏心压力、软球压平面；见[小案例与训练计划](../superpowers/plans/2026-11-15-area-pressure-contact-visual-cases.md)、[总计划第21节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。本轮只合并与规划，无新的训练、压力接触数值结果或安装。下方第十二批及以前是既有验收历史。
+更新于 2026-11-22，当前实验分支为 codex/exp。先查实时Git/WIP和agents，再按本页前进；不恢复旧heartbeat、07:10已结束任务或旧运行会话。
 
+## 本轮进展
 
-> 2026-11-15 第十二批：目标位姿评分、有限换点/撤离/绕行与进度monitor已接入同一连续CUDA episode，产品32aae3ab。96个新HOST节点（91+3+2）通过；三窗25700步/2573保存帧审计通过。RR/RRR完成各6段，12秒内归一代价下降30.065%/16.201%；PPPR首段下降42.341%，随后撤离路径碰到转动T横梁，1700步明确停止。原完整PushT目标仍0/3，不能把综合代价下降当朝向或IoU成功。见[本批报告](p65-manipulation-push-feedback-report-20261115.md)、[计划第20节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)、[公共用法](p65-manipulation-env-usage-20261114.md)。下一步T1b-2d先做当前几何退出/保持接触与有界模型修正；不是延长固定动作或放宽深度。全部执行与作者槽释放；语义编码/共享训练、完整放置仍未完成，无新截止/视频/安装/push/旧窗重跑。下方旧批次仅保留历史。
+RR PushT 的两推规划已在 6.950 s 的同一入态检验候选 15、16 的全部三种推距。六条首推均通过 IK 和采样路径检查，六组换面组合通过完整参考路径检查，三组的预测位置和偏航同时优于原单推预测。优先实测 16 号推 10 mm、换 3 号推 20 mm。两推完整参考 3,250 步，原回合在此仅剩 1,499 步。6.950 s 的公共检查点已逐步核对全部 250 个撤离步，并在两个新建的 CUDA 场景中分别恢复。下一批从该点等时长对照原策略与 16 号首推，第一推后按实测状态复核第二推。[候选图、对照表与验证范围](rr-pusht-two-push-planning-report-20261122.md)
 
+RR PushT 已在同一条物理轨迹上完成卸载、重新选点和再次推动。6.950 s 解除推杆接触后，普通规划器选择 5 号；8.449 s 原预算耗尽。位置误差 110.100 mm（目标 15 mm），偏航误差 0.011592 rad（目标 0.12 rad）。前三个朝目标的候选预接触点超出臂展 34.856 至 68.216 mm；其余两点的多步规划结果见上段。[受力、可达性、轨迹图与复现](rr-pusht-loaded-replan-report-20261122.md)
 
-> 2026-11-15 第十一批：PushT完整接近与真实CUDA短推已接通，产品580b9d3a/5cfb0afc。54新排序＋20 consumer（新6/兼容14）HOST通过；RR/RRR/PPPR各2000步，6000 CURRENT entry及603端点帧审计通过。沿推向实际位移5.926/12.338/17.231mm，原完整PushT目标0/3。RR转向违背目标、PPPR出现偏航；下一步是T1b-2c有界换点与目标位姿闭环，不能只延长固定法向。见[本批报告](p65-manipulation-push-route-report-20261115.md)、[计划第19节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。原两作者及root执行槽释放，未派下一任务；语义编码/共享训练仍未开始，无新视频/安装/push/期限。下方旧批次只保留历史。
+RR PushT 4 号路线已从 5.836 s 原失败检查点按相同控制续跑到 6.700 s，整条路线 2,250 步均有完整反馈记录。首个恢复步的积分点、双方力、质心力矩和出步速度经过独立参考核对。峰值载荷 1.128 N；推动段参考推杆进给 19.51 mm，实际 19.81 mm，物块沿推动方向进给 13.75 mm。末态位置误差 115.084 mm、偏航误差 0.140626 rad，仍高于原门槛。[曲线、跟踪对照与复现](rr-pusht-local-publication-report-20261122.md)
 
-> 2026-11-14 第十批：公共contact force/COM moment测量、保存读取器与有限PushT外边界已集成（64a6b206/16f6c9ea/b1a521f6），新增82 HOST通过。world1/3共4798条旧entry消费通过；14个native同状态比较中world1第1900步0.0181N差保留未归因。原RR/RRR/PPPR各24候选、22几何usable，两端点单seed IK收敛10/10/14，尚非整机路径/真实推行成功。见[本批报告](p65-manipulation-wrench-push-report-20261114.md)、[计划第18节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。下一步优先PushT完整接近路径与真实短推，同时以实际pad覆盖/相对姿态证据设计6R持握改进；语义编码和共享训练仍未开始。无新CUDA窗口/视频/安装/push；父和原两作者释放。下方第九批及以前保留历史。
+RR PushT 的规划材料准入和压力积分已使用同一套 T 块有限侧面。匹配入态的八个 CUDA 单步确认 4 号新增面传力、13 号原侧面承载一致。4 号路线独立读回 1,386 步，其中 137 步受载，峰值 0.304 N。末态位置误差 117.551 mm，偏航误差 0.312343 rad。5.836 s 的下一步因世界坐标舍入导致接触三角形超出原压力一致性门槛，已从检查点复现并验证回滚。精确顶点先减物体原点再舍入时，同一失败片通过原门槛。原任务尚未达成。[实测、图和单步诊断](rr-pusht-lateral-report-20261122.md)
 
+RR PushT 的独立朝向 B 已从 1.584 s 的真实失败点续跑至 2.200 s，整条路线累计 2,200 步。最终面积载荷和原生约束行在原门槛内共同发布。末态位置误差 113.90 mm，偏航误差 0.13382 rad，原目标仍未达成。A 组的 4 号推动走完 2,250 步却没有传力，诊断发现候选点距登记受力面 45 mm。可选的有限材料面检查已接入规划入口，在原位姿筛去 4 号，选回有真实载荷的 13 号。[实测与后续](rr-pusht-pose-followthrough-report-20261121.md)
 
-> 2026-11-14 第九批：完整姿态IK与C1采样路径检查已集成，产品316df74f，新46个HOST首次通过。world1/3四条参考路径各2402样本合格，各一次2400步CUDA及全部4800步/482帧保存核对通过。盒最高离台26.98mm但原grasp未过；6R胶囊实际抬升38.66mm，仍转动/下滑且原place未过，不称完整放置。见[报告](p65-manipulation-route-report-20261114.md)、[计划第17节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。下一批先用已存轨迹补接触位置/COM力矩/相对姿态支撑诊断，再登记有依据的持握改进；原PushT边界路线可隔离纯编码并行。root/两作者执行完成后释放；无新截止/安装/push/训练，不重跑这两窗。下文第八批及以前为历史。
+RR PushT 已执行两种初始朝向的真实重规划。A 完成 4.200–5.950 s 的 1,750 步，位置误差改善 11.00 mm，绝对偏航误差增大 0.02360 rad。B 的 1,584 个有效步使两项分别改善 1.09 mm、0.05327 rad；下一步原生接触行方程残差越界，已回滚并单步复现。两组均未达到原目标。[实测轨迹、接触点与复现](rr-pusht-pose-replan-report-20261121.md)
 
+RR Push‑T 在原 3.719 s 检查点用同一动作重试，面积接触与桌面约束在 20 次评估内同时达到原载荷、速度门槛。半载荷补偿的余下 481 步已连续运行、审计并在 4.200 s 完成路线。推动段 T 块实际进给 10.76 mm，末态距目标 117.64 mm、偏航误差 0.313 rad；原任务尚未达标。[单步修复、全路线对照与复现](rr-pusht-coupled-step-report-20261121.md)
 
+RR Push‑T 从同一 2.014 s 检查点对比两种控制。共同推动段内，半载荷补偿使 T 块实际进给从 0.71 mm 增至 3.98 mm，峰值载荷从 0.903 N 增至 1.104 N，偏航误差略增。补偿组在 3.719 s 的下一步发布前停止。独立 CUDA 单步重放定位到 25 次外层评估结束时响应速度变化仍高于门槛。有效对照共 1,705 步，原任务目标尚未达到。[轨迹图、力学对照与失败单步](rr-pusht-load-compensation-report-20261121.md)
 
-> 2026-11-14 第八批：通用姿态审计、公共接触点滑速测量与有界双指反馈已集成，产品02f44795，新增88个HOST通过。固定11候选中4个镜像seed的TCP虽到位却pad穿台，明确需要夹爪方向与全路径约束。world0一次CUDA反馈对照在第2038步通过原短窗抓球Goal（entry约2.037s、离台48.38mm、连续低速保持.2s）；完整保存因果审计通过，原模型/物理/目标保持。仍有缓慢滑移，其他7任务本批未新增操作成功，尚无语言/共享策略训练。见[报告](p65-manipulation-pose-feedback-report-20261114.md)与[计划第16节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。下一批为方向受限接触姿态/全路径、边界PushT、完整放置与迁移。root和两作者已释放，无新截止/安装/push；下文旧0/8是历史基线。
+第二次 RR Push‑T 路线已从 2.014 s 原状态连续运行到 4.200 s。实测 3.204 s 再次受载，峰值 0.983 N。参考要求推动约 20 mm，推动段推杆实走 4.53 mm，T 块沿该方向约走 2.88 mm。末态位置误差 125.66 mm，偏航误差 0.291 rad，任务仍在目标外。已保存终点场景检查点和控制历史，并修复跨场景恢复后立即转存的版本问题。[轨迹图、两侧冲量与复现](rr-pusht-active-route-report-20261121.md)
 
-> 2026-11-14 第七批：T1a通用PD/有界IK、真实CUDA诊断采集及八画面视频完成，产品5a281455、渲染3bed01fd。12个新HOST通过；原8世界2200步/2.2秒，17600 world-step和221保存帧已核，**任务成功0/8**。world0夹起后滑落，world7推约17mm未到目标，其余6条点IK路线未收敛并保持原参考。见[报告及视频](p65-manipulation-control-report-20261114.md)。没有共享策略、语言模型或optimizer，视频明确标诊断控制。下一批按[计划第15节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)补接触姿态/有限seed、持握与可达推行；当前root和两作者均释放，无新截止/安装/push。下文第六批及以前保留历史。
+RR Push‑T 已从上一条闭环轨迹的 1.700 s 真实入态续行至 2.014 s。1.754 s 步末推杆卸载且材料面严格分离，1.950 s 从实际端点接回普通规划并执行 64 步。新段仍在接近，末次目标观察距离误差为 128.48 mm。[卸载曲线、原始收据与复现](rr-pusht-controlled-unloading-report-20261121.md)
 
-> 2026-11-14 第六批：B3异构操作Env已完成源码资格，产品 `135752e4`。24项checkpoint边界与10项CUDA生命周期节点通过；原八场景W8/W1、32步支撑、选择性reset/换目标、final observation和配对恢复已验。见[本批报告](p65-manipulation-env-report-20261114.md)与[公共用法](p65-manipulation-env-usage-20261114.md)。下一批按[计划第14节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)从T1a真实抓/放/PushT控制可达性开始，随后扩八构型并接真实语义编码与共享策略。当前尚无操作成功率或训练结果，success评价仍有HOST读取。当前无执行owner，无新截止/安装/push；下文第五批及更早结果保留为历史。
-> 2026-11-14 第五批：M2-B2c/d 公共GPU接触观察与同入步SuccessFrame已完成源码资格，产品 `3ceb77cb`。新增19项（interpret9/CUDA10）和受影响回归52项全部通过；世界力/真实力偶、双侧body-origin力矩、Torch副本、同字节tick0重置与配对恢复已验。见[本批报告](p65-contact-observation-report-20261114.md)和[公共用法](p65-heterogeneous-manipulation-io-usage-20261114.md)。`include_contacts=True` 现在可用，默认仍关闭。下一批按[计划第13节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)完成B3异构Env的动作掩码、目标/episode/history、终止帧和组合checkpoint，再推进T1真实抓放/PushT及语义共享策略。当前无执行owner，无新截止、安装、push或训练结果。下文第四批及更早结果保留为历史。
+RR Push‑T 的公开 CUDA 步进已接入原反馈控制器。从同一 0.200 s 入态，原命令重放与实时反馈各提交 1,500 步，经历接近、首次受载和持续推动。通过同入态复现修正了压力与原生载荷交替振荡的更新，物理门限及 24 次更新预算保持原值。1.700 s 的第二次规划因已有 1.448 mm 重叠超过原撤离路径 1 mm 界限被拒，长窗到此止步。独立较浅入态的撤离短窗有 69 步完整记录。[闭环对照、曲线与剩余问题](rr-pusht-public-feedback-report-20261121.md)
 
-> 2026-11-14 第四批：M2-B2 持久入步记录、全接触路由归一和 reset/clone/checkpoint 存储已完成源码资格，产品 `994b0842`。19个新节点（interpret7/CUDA7/HOST codec5）与95项受影响回归通过；原首力偶fixture失败及基于接触点运动学的修正均保留。见[本批报告](p65-entry-record-report-20261114.md)。下一批按[计划第12节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)完成公共GPU entry/body/world-wrench观察与SuccessFrame，再接B3 Env；公共contact_tokens仍关闭，不能混用B1端点与入步载荷。当前无执行owner，无新截止、push、安装或训练结果。下文第三批及更早结果保留为历史。
+八自由度 RR Push‑T 的公开 `Scene.step` 已在 CUDA 上同时发布关节与自由物体的运动、推杆面积力和桌面支撑。五个原始姿态各验证两步并从检查点重演。另从 1.699 s 一次初始化，连续执行 69 条原始控制；1.743 s 推杆卸载，1.744 s 有限推动侧面上的正面积交区消失，桌面持续承载。根据已接受位姿独立重建几何，直到 1.768 s 的最后 25 个采样状态都存在严格正间隙。受载世界单独超出容量时，两世界都保留上一帧并能重试。[载荷、轨迹、整批恢复与复现](rr-pusht-public-mixed-scene-report-20261121.md)
 
+八自由度 RR Push‑T 的五个原始姿态已各在 CUDA 上积分 1 ms。推杆面积力、桌面原生支撑和两关节力矩使用同一入步，撤离时面积点归零且保留 32 条原生行。设备出步速度与原始模型双精度解的最大分量差为 2.07 × 10⁻⁸。该实验入口的面积积分和载荷迭代在主机上完成。[五姿态、两份独立对照及复现](rr-pusht-resident-native-trials-report-20261121.md)
 
-> 2026-11-14 第三批：M2-B1 公共 GPU 端点 body 观察已完成源码资格（`f1c3d9a0`）。`prepare_device_workspace(include_bodies=True)` 从 accepted q/v 导出 body origin 世界位置/线角速度及 body→world 矩阵，与 native 状态共同发布。新增解释6/CUDA8及受影响兼容58项通过，见[本批报告](p65-body-observation-report-20261114.md)和[公共用法](p65-heterogeneous-manipulation-io-usage-20261114.md)。下一批按[计划第11节](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)实现 B2 accepted-entry 接触持久双 bank、同相位状态/载荷与 reset/checkpoint，再接 B3 Env 生命周期。接触 token、真实操作可控性、语言编码及共享策略训练仍未完成；无新截止、当前执行槽已释放。
+正式 CUDA 面积摩擦步进已按模型声明的约束容量分配设备缓冲。自动场景的 216 点接触与同一物理面的 6 点解析对照一致；侧面 243 个面积点与 4 条地面行共同求解时，法向力为 9.397 N、切向力为 4.697 N、地面支撑为 34.478 N。容量少一行时保留上一帧并可重试。原始 RR 的 237 点受载姿态和零点撤离姿态已通过正式 CUDA 打包入口。[接触面积、力与容量验证](live-area-point-capacity-report-20261121.md)
 
-> 2026-11-14 第二批历史：M2-A公共异构GPU状态/动作/reset接口已完成源码资格（2de488b9）；八份真实操作场景静态24项通过，并在同GPU各32步/256环境步与独立CUDA W1逐字节一致、全部出现物体支撑接触。见[本批报告](p65-heterogeneous-manipulation-io-report-20261114.md)及[公共用法](p65-heterogeneous-manipulation-io-usage-20261114.md)。合计143个不同验证节点通过。下一批M2-B是端点对象/接触特征与Env目标生命周期；M0可达性、实际抓放/PushT、语义编码及共享策略训练仍未完成。该批执行已结束。
+原始 RR Push‑T 已在 8 自由度实验入口完成一次连续推动和撤离。从首次受载姿态出发，两台电机沿用原记录的命令，随后只用新算出的位姿和速度。1,018 步内推杆法向力在 1.192 s 达到 0.931 N，1.746 s 归零，1.747 s 起与 T 块分离，桌面继续承载。当前方案使用 CPU 装配和 TYX CUDA 原生行工作集，最大几何重叠为 4.44 mm。[推力曲线、双精度对照、积分精度与复现](rr-pusht-entry-working-set-report-20261120.md)
 
-> 2026-11-14 新应用主线：单GPU上8个异构机器人环境、抓取/放置/PushT共用一个自然语言条件策略。参见[研究与实施计划](../superpowers/plans/2026-11-14-language-conditioned-gpu-manipulation.md)。首批M1共享多树动力学已完成源码资格：产品0c217310，新增28项多树测试和95项受影响兼容节点通过，见[M1报告](p65-mujoco-tyx-forest-report-20261114.md)。固定臂与独立完整FREE物体已可共同进行CUDA接触/运动；下一批是公共异构GPU训练接口及8任务场景。预训练语义编码、共享策略训练、完整抓放/PushT成功率与新安装交付仍待完成。下文原验收保留。
+两个原生地面支撑已与侧面面积摩擦在同一 TYX CUDA 步共同求解。32 ms 内经历左侧先触地、两侧共同承载、左侧卸载并离地。右侧成为唯一接触时保留自己的几何身份、反力与铰轴力矩；从双承载处重演十步逐值一致。无外部驱动力对照的左、右与侧板法向力为 3.38、1.54、0.89 N。相关验证 57 项通过。[逐步载荷、计时、适用范围与复现](damped-coupled-two-supports-report-20261120.md)
 
+两个有阻尼的关节已能在地面支撑和侧板面积摩擦同时承载时分别进入、退出软限位。38 ms 的连续双滑块轨迹中，18 ms 时两处限位反力为 10.04 N、17.27 N；28 ms 时远端限位行已退出，近端仍承载 12.14 N。从共同承载状态恢复后重演 10 步逐值一致。滑台加铰链另核对了同时作用的力与力矩。相关验证 49 项通过。[轨迹、容量边界与复现](damped-coupled-two-limits-report-20261120.md)
 
-更新：2026-11-13；**G2b-A共享CUDA数组预算与32构型展示已完成限定源码/安装验收**。产品e1401fbf，源码64项通过、新包536成员同字节；包外interpret12步、CUDA256步（8,192worldsteps）均STRICT_PASS。257帧实际CUDA轨迹的视频已生成，见[报告与证据](p65-g2ba-resource-gallery-report-20261113.md)和[公共用法](p65-g2ba-resource-gallery-usage-20261113.md)。原两作者及父执行槽均释放。BALL-S、M-B2/M-B1、G2-R0与R3-A原有限验收复用。
-D5-A、R3-N/P、G2a、D6-A 已获各自有限源码/安装资格；D4 原稳态功能仍 FAIL。
-D6-A 的 FUNCTIONAL_PASS 与旧弹性 STRICT_FAIL_RECORDED 同时保留，不能合并成严格通过。
-整个 P6.5 / Newton 功能对齐未完成。旧07:30计划、M-B2、BALL-S与G2b-A均已收口。下一资源模块是G2b-B完整HOST/native/context/JIT等观察与外部owner计量，再另冻更大规模及公平性能格；不继承旧截止或session，不重跑已绿组。
+双关节混合 CUDA 求解已接入单个软行程限位。两条 20 ms 滑块轨迹均在第 4 步开始承载、第 7 步反向卸载、第 9 步退出限位行；地面和侧面保持承载。第 6 步上、下限反力分别为 18.36 N 和 18.47 N。[行程、力与同一步运动的验证](damped-coupled-ground-area-limit-report-20261120.md)
 
-## 从这里继续
+两个有阻尼关节已在同一 TYX CUDA 步求解原生地面反力与分布面积摩擦。双滑块首步只改变近端侧面摩擦，远端地面承载由 51.88 N 变为 43.71 N；滑台加偏心铰链另核对了随姿态变化的质量矩阵、偏置力与两关节力矩。双滑块恢复重演逐值一致，最终 43 项通过。[双关节基准、边界与复现](damped-coupled-native-area-report-20261120.md)
 
-0. [G2b-A验收报告](p65-g2ba-resource-gallery-report-20261113.md)、[公共用法](p65-g2ba-resource-gallery-usage-20261113.md)：六solver-bank数组manifest/预算及32无接触异构构型；不是总显存预算、融合kernel或跨world接触。[BALL-S](p65-ball-scalar-constraints-report-20261113.md)原混合约束资格复用，BALL角限位仍未实现。
-1. [M-B2验收报告](p65-articulated-deformable-report-20261113.md)及[公共用法](p65-articulated-deformable-usage-20261113.md)：非根连杆、完整J/M投影与共同发布已验；[实施合同](p65-articulated-deformable-implementation-20261113.md)已关闭。[上一批计划](../superpowers/plans/2026-11-13-feature-completion-until-0730.md)仅作历史。
-2. [功能验收矩阵](p65-feature-acceptance-matrix-20261113.md)：源码、后端、安装、应用和性能分列；不估整体完成百分比。
-3. [当前连接架构](p65-feature-architecture-draft-20261113.md)、[统一编译架构](../architecture/unified-scene-compilation.md)：声明、设备来源、查询、载荷与共同发布。
-   [离线架构总览图](p65-functional-architecture-20261113.html)保留G2a时点的8/16容量标记，当前32及预算以本页/新版文字架构为准；图中未连接的域仍明确分开。
-4. [八方向差异全景](phymeo-newton-panorama-2026-11-12.md)与[新版离线全景图](phymeo-newton-panorama-2026-11-13.html)：下一通用模块与未完成范围；本轮详细事实以验收矩阵及原收据为准。
-5. [D6用法](p65-distance-dissipation-usage.md)、[D6设计](../superpowers/specs/2026-11-13-distance-dissipation-design.md)、[D6-B应用协议](p65-damped-normal-load-application-20261113.md)。
-6. [Batch C](p65-three-track-batch-c-20261112.md)、[Batch B](p65-three-track-batch-b-20261112.md)、[旧历史入口](p65-continuation-history-through-20261112-0035.md)仅按需引用，不恢复旧周期任务或重做旧审计。
+有阻尼铰链与斜向滑动关节已在同一 TYX CUDA 步内求解地面原生支撑、侧面面积压力和切向摩擦。无驱动铰链在 4 ms 时转向，侧面摩擦随之换向；另一条轨迹在 18 ms 时完全离开侧面，地面仍承载 61.38 N。新增 16 项 CUDA 用例，另有 17 项回归。极端强驱动的拒绝边界见[本批报告与复现](damped-scalar-mixed-area-friction-report-20261120.md)。
 
-当前G2b-A证据：`artifacts/p65-g2ba-resource-gallery-20261113-01`，产品e1401fbf、536成员同源，22正式CUDA及25/29视频已经结束；完整压缩轨迹/状态/视频保留，不重跑或解压补副本。原BALL-S证据 `artifacts/p65-ball-scalar-constraints-20261113-01`、d7105a9d、534成员资格复用，不重启原已结束组。
-M-B2原证据 `artifacts/p65-articulated-deformable-20261113-01`、快照 `6b4a639c` 与验收 `cdccbe44` 复用；旧D6-B仍以143结束收据覆盖历史pending状态。
-本页是续作导航，不替代原完整输入、输出、原始失败、source snapshots 与保存收据。
+有阻尼铰链上的地面原生摩擦和另一处面积法向压力已在同一 TYX 步求解。CUDA 中面积压力 9.784 N，地面支撑相对空面积对照从 58.12 N 变为 73.76 N。独立标量解核对了速度和两处力矩；从当前姿态自动生成接触面后连续三步推进，恢复点后的两步逐值重现。[铰链对照与适用范围](damped-hinge-native-area-report-20261119.md)
 
-## 已验公共功能与边界
+已在原 RR 电机驱动 CUDA 轨迹上对齐触物、推动、撤离及五个姿态的静态面积压力。首推沿指令方向移动 6.092 mm；峰值原生法向载荷 0.927 N，撤离净距 2.493 mm。峰值标定出的单一静态梯度无法同时复现首次载荷和推段末载荷。原模型有两对推杆–T 几何、九对保留原生候选，混合阻尼编译门已实测。[数值、范围与下一项共同求解验证](rr-pusht-area-reference-report-20261119.md)
 
-| 功能 | 当前资格 | 仍然不能声称 |
-| --- | --- | --- |
-| G2b-A共享数组预算与异构32 | 六solver-bank实际manifest、跨owner/边界峰值、UNKNOWN计费；64源码项；包外W32/B32解释12步与CUDA256步STRICT_PASS，真实视频 | 完整进程资源峰值、融合kernel、跨world接触、更大W、全部约束组合或Newton性能胜出 |
-| BALL-S 球树混合约束 | fixed/FREE BALL/R/P中scalar软限位、DOF dry与NONE/FILTEREXACT、无接触/原condim1/3共同求解；源码132＋恢复兼容8、包外各448worldsteps通过 | BALL角限位、G1长舞、BALL刚柔、更大异构规模；下方R3各行限制是其原首片历史范围 |
-| D5-A 公共刚柔声明 | `ParticipantSceneDeclaration(contact_response="deformable_normal")`＋`ParticipantDeformable` 自动装配唯一 D3 owner，资产球/程序胶囊短窗及生命周期源码、安装通过 | 任意关节机器人或持续稳态支撑；多独立单体见M-B1 |
-| R3-N 浮根球树法向接触 | FREE＋BALL/R/P、NONE JOINT motor、primitive condim1；完整同入步与连续参考及安装通过 | 人形长舞、limits/dry 等全部组合；activation见R3-A |
-| R3-P 浮根球树摩擦接触 | 同一约束/CSR路径的 primitive condim3 正控、安装通过；mixed1/3仅编译路由资格 | condim4/6、elliptic、FREE＋BALL limits/dry 已放行 |
-| R3-A 浮根球树有状态执行器 | FREE＋BALL/R/P的NONE/FILTEREXACT JOINT，no-contact/normal/pyramidal；源码117＋兼容6及安装两后端各352worldsteps通过 | limits/dry、多FREE根、任意机器人/刚柔组合 |
-| G2a 原容量内异构规模 | W1、W8/B3、W16/B3、W16/B8 源码格及晚失败/retry通过；W16两个格各有两后端安装资格 | W1/W8额外包外资格、单异构kernel、跨桶碰撞或W32以上 |
-| D6-A 可选轴向耗散 | 保存 elastic reconstructed velocity 后一次 ordered 速度pass；D1/D3/D5有限源码通过，D1/D3安装 FUNCTIONAL_PASS | 精确守恒、旧elastic短门通过、全网络BE、全局drag、所有膜振型衰减 |
+原始八种操作机器人已在同一语言条件策略中完成两次 CUDA PPO 更新，第二次从新进程恢复。每个世界接受 64 个物理步，八种物体均出现桌面承载，机械臂触物力和任务奖励为零。本轮使用原生接触，正常训练回合为 1000–1007 ms，另用短回合逐世界验证重置。[逐世界结果、接触路径及复现](native-manipulation-catalog-ppo-report-20261119.md)
 
-原 S1–S3 resident 多参与者查询、M1/M1-A 资产来源、D1设备节点、D2有限球/胶囊–triangle 与 D3共同发布资格继续复用。
-D3/D5经M-B1扩展为每world一个节点模型＋多个ordinary单body动态球/胶囊；M-B2另支持每world一个ordinary R/P浮根关节树，子连杆球/胶囊真实受载、完整B×6与J/M共同发布。两类world可混batch。总participants≤8、worlds≤8、每world bodies≤33；入步采样、逐facet NormalLayer、零摩擦，存在HOST载荷/诊断往返。
-原几何 CONDITIONING 不得丢弃后继续施力；查询不自动授予响应、CCD、实体内外或面积压力。
-Resident 刚柔与 MuJoCo-TYX 机器人是分别准入的路径，不能把支持表相乘成任意联合求解。
+语言条件面积摩擦 PPO 已支持在完整更新后保存、退出进程，并在新进程恢复训练。两台拨板续采的 24 条样本与连续运行逐张量一致，包括三次超时及重置前终端估值；第 2 次更新的策略、价值网络和 Adam 状态也精确一致。实测限于本机双世界、固定依赖的训练路径。[断点续训对照与复现命令](area-friction-goal-resume-report-20261119.md)
 
-详细范围：[D5](p65-deformable-scene-report.md)、[R3-N](p65-free-ball-normal-report.md)、[R3-P](p65-free-ball-pyramidal-report.md)、[G2a](p65-heterogeneous-scale-protocol.md)、[D6-A](p65-distance-dissipation-report.md)。
+面积摩擦共享 PPO 已接入中英文指令和全部可见目标区的位姿。两台相同拨板从相同初态分别接受近处蓝区、远处橙区指令，24 条 CUDA 样本完成一次共享更新。已逐行核对重置前后的改写、打乱后的训练输入和两张网络的参数变化。原始任务奖励为零。[语言与目标位姿实测、空接触回归及复现](area-friction-goal-language-report-20261119.md)
 
-## 安装产品与保留失败
+平移双爪和单铰链拨板已在同一 CUDA 批次分别执行夹取、桌面推移的采样，共同完成一次 PPO 更新。两模型的位置、速度和动作宽度不同，两次独立超时的终端帧及接触身份均已验证。第 12 步拨板推力为 1.544 N，桌面承载为 3.289 N。[双模型实测、材料适用范围与复现](area-friction-mixed-tools-ppo-report-20261119.md)
 
-- 首包 `113629b3`：530成员同源；R3-N 75/76、G2a W16/B3 77/78 与 W16/B8 79/80已验，按原证据复用。
-- 第二包产品 `ec0e2997`：run127核532成员 source/wheel/installed 同字节；不是全部历史套件重跑。
-- 第二包 D6 128/129各44 worldsteps，均 FUNCTIONAL_PASS，同时每后端20项旧弹性精度记录、`strict_elastic_precision=FAIL_RECORDED`。
-- 第二包 R3-P 130/131各112 worldsteps，D5 132/133各57 worldsteps，均有限安装通过。
-- D6专用安装消费D1/D3；带耗散D5声明有源码资格，不能借普通D5安装消费者声称另一个带耗散D5包外矩阵。
+面积摩擦 v2 的物体侧接触力已进入一次真实的 CUDA 共享 PPO 更新。两个相同构型、不同载荷和有效动作的夹爪世界共产生 48 条样本，超时世界按重置前终端估值记账。策略与价值网络的主干和输出层均更新；原始任务奖励均为零。[共享更新实测、复现入口与验收范围](area-friction-shared-ppo-report-20261119.md)
 
-**原D4无阻尼N1：** run50 interpret、run69 CUDA各完整3072步/3秒，入层、释放、重入等事件发生，但两预定稳态窗支撑力均值与速度RMS不合格，均保留 FAIL / DIAGNOSTIC_ONLY。
-这不是仅精度问题；另有run46第301步旧短速度门失败，原其余三格未执行。生成载荷subnormal窄修前后的两轨迹不冒称同一产品快照。
-**D6-A：** run104原总动量严格失败、run112旧elastic重构速度严格失败及安装strict记录保留；完整算术余项解释不修改状态、请求冲量或原阈值。
-固定反力包含外/接触、elastic及damping冲量；requested与实际速度冲量、理想功与有符号舍入差均分别保存，不使用能量补贴。
+面积摩擦 v2 的物体侧法向与切向力已送入异构训练环境的 CUDA 策略输入。两个不同载荷的世界用同一反馈网络连续推进 35 步，分别核对了指间受力、第 19 步单独重置前后的输入，以及张开后的零接触。[策略字段、实测数据与验证命令入口](area-friction-policy-input-report-20261119.md)
 
-## D6-B 实际结果与下一步
+同一步内可以复用双方输入完全一致的单侧网格。两个世界的可动双爪完整观察步由 445.89 ms 降到 290.46 ms，32 个世界做相同运动由 3198.17 ms 降到 1000.68 ms。四个各自运动的世界没有命中；五个工况逐步比对了独立构建时的接触面、力、运动状态及设备观察。[五组对照与支持范围](area-friction-mesh-reuse-report-20261119.md)
 
-新案例统一四径向边 `c=4096 N·s/m`，来自事先静力/线性化量纲选择；原四格几何、质量、初态、3秒时序、h、物理门全部保持。
-这是独立的新材料应用，不覆盖原D4 FAIL；接触阻尼单位仍s/m，不能与材料系数混淆。
-新短合同 run140 interpret14通过，run141 CUDA单返回故障1通过；**这些不是长窗资格**。
-包外首launch142因辅助目录不在search path而0step失败；原记录保留，未发生物理推进。
-run143仅补明确的源码外helper路径，已完成3072步/3秒，returned=checked=3072、control3、close1，453.315秒；状态 **FAIL / DIAGNOSTIC_ONLY**。
-两窗支撑均值21.46127079/19.36648514 N、刚体RMS .30439415/.21362712、中心RMS .16520125/.11754240，均未达到原稳态门。
+已分解 Scene.step 的实际墙钟时间。1/4/32 个同模型世界和双爪两世界中，主机当前网格构建与复核占 67%–71%。32 世界每批普通完整观察步约 3.13 s，双爪约 426 ms。四个工况均核对了普通运行与分段运行的逐步完整收据、几何和设备数组。[测量范围、实测表和下一批验收](area-friction-step-cost-report-20261119.md)
 
-1. 143入层/卸载/再接触、逐步phase/力/算术/连续长参考完成；peak约51.95 N、gap约−.03037 m、原侧约+.09463 m通过原门。7项旧elastic短精度失败仍记录。
-2. 按预登记停止这一系数的应用扩展：不启动该格CUDA或其余固定格，不扫描c，不修改质量/h/时间窗/验收门。
-3. 新D6-B失败与原D4失败分别保存；完整运行和可解释耗散不是稳态成功，不能把未运行格或新模型外推成已验。
-4. R3-A已完成117源码＋6兼容、第三包532成员parity和164/165两后端各352worldsteps；详[正式报告](p65-free-ball-activation-report.md)。M-B1已完成多独立单body与同片的地址/反作用/共同发布；新增28源码节点及S8/M3容量4节点通过，两后端安装各68worldsteps/132participantsteps，见[正式报告](p65-multibody-deformable-report-20261113.md)与[用法](p65-multibody-deformable-usage-20261113.md)。
-5. 异构扩容先补完整生命周期内存预算；live/peak无真实observer则UNKNOWN，Newton公平性能比较另立阶段。
+双侧独立电机驱动的可动夹爪已在 CUDA 上连续夹紧、承载和释放一个 0.30 kg 自由物体。相同的 0.22 N 向下载荷施加 32 ms，有摩擦组下滑 0.0139 mm，光滑对照下滑 0.4224 mm。松爪后两组恢复按外载自由加速。[工况、可运行入口与误差实测](area-friction-moving-jaws-report-20261119.md)
 
-## 执行与保护边界
+同一串联连杆上的两个面积接触区已通过 CUDA 验证。两块支座的力矩可同向叠加或等大反向；连续卸载中，第 4 步左侧反力归零，第 5 步左侧接触面消失，右侧继续承载。公开的刚体力与力矩查询已支持按摩擦面积观测 v2 的模型绑定解码，可按支座名称分组核对。[双支座的力矩、载荷转移与验证范围](area-friction-dual-hinge-report-20261118.md)
 
-父集成：`C:/Users/38347/.codex/worktrees/p65-parallel-integration/phymeo`，分支 `codex/p65-parallel-modules`。
-父/root独占旧共享接缝、合入及唯一串行项目执行；原三作者仅在既有隔离worktree按allowlist并行作者工作。
-继续前先核实时agents/Git/WIP和当前grant；已释放任务不重派，同源已绿不重跑，同hash证据不重审。
-所有import/collection/数值/probe/pytest/lint/formatter/compile/build/install/profile必须由父fresh entrypoint-aware guard后串行执行。
-旧06:15冻结/07:30收口已经结束。新一批按用户继续指令与M-B2合同执行，没有新的时间截止；仍不授权伪造通过或自动扩大模型域。
-不建周期任务，不poll/rerun/dispatch远程CI，不push/mainmerge/发包，不改pin或盲跑寿命stress。
-三份无关未跟踪稿、证据Junction及其canonical归档、用户Torch和当前venv/pins全部保留，不跟随Junction删除或全解压补副本。
-观察器在物理返回后失败不能称物理回滚；UNKNOWN_RELEASE保owner/lease，不能重复free或伪报零live。
+串联滑块与铰链已在同一 CUDA 步内联合求解面积接触、原生关节干摩擦和角度限位。相同平板推力下，转轴偏移 ±30 mm 的两组出现等大反向力矩和角速度；居中对照的角速度接近零。已用面积积分、独立关节动力学、设备连杆状态和恢复重演核验。[偏心平板力矩与角速度实测](area-friction-eccentric-hinge-report-20261118.md)
 
-旧G1长舞46.29s XY门/131.48s完整动作、J/R学习、R03两项净加速度、B-point touch-SE仍开放。
-通用摩擦/换面历史、CCD、更多刚柔机器人组合、传感、可微物理、密集布/体软体、杆缆与MPM/流体仍是后继；本轮不因安装绿而关闭。
+面积接触已与滑动关节的软行程限位在同一 CUDA 步内求解。上限、下限和带干摩擦上限三个世界各连续运行 14 步，覆盖首次受载、驱动反向和卸载。另以三步轨迹验证反力归零后滑块回到行程内，下一步移除限位行。同轴限位与干摩擦通过独立解析核对。[实际反力、关节越界与验证范围](area-friction-slide-limit-report-20261118.md)
 
-第三包R3-A产品08d7a1b6、全部164/165返回和压缩trace已保留canonical installed-closed-archive-01/wheel-03；不重跑同源已绿矩阵。M-B2现有独立实施合同，BALL limits/dry与G2b仍为后继提案。
+两个滑动关节已在同一 CUDA 世界联合求解面积接触与一条原生干摩擦行。三个工况只让近端接触平板，从设备直接观测到远端世界加速度随导轨位置和摩擦上限改变。首步、连续第二步、恢复重演与错误约束行拒绝均已核验。[两节滑块的接触载荷传递与实测表](area-friction-coupled-guide-report-20261118.md)
 
-## 本轮后段接受与下一交付
+同一 CUDA 世界已联合求解面积摩擦与一条原生滑动关节干摩擦约束。1 kg 滑块在 2 N、0.25 N 两种导轨摩擦上限下的步末速度、面积推力和导轨反力均符合预先固定的解析基准。分离、容量、恢复与原有路径回归已验证。[首步实测值与支持范围](area-friction-guide-report-20261118.md)
 
-- 第四包产品23757ae6：534成员同字节，191/192 M-B1各44worldsteps/88participantsteps；201/202 S8/M3各24/44。S8=4world/8participants，不外推8world满配。
-- G2-R0：178预期RED，185源码12GREEN、193包外12GREEN；实际恢复晚失败保原发布、原异常与cleanup，确切候选强owner及真实关闭。UNKNOWN未被重试，资源完整预算仍未实现。
-- 新canonical `artifacts/p65-feature-until-0730-20261113-01/installed-closed-archive-04/wheel-04`：33文件，原件保留，禁止重复归档/全解压。没有新项目执行owner；已绿同源不重跑。
-- M-B2已验后，下一两条独立功能线：BALL树标量limits/DOF dry与完整mixed checker；G2b真实allocation manifest/生命周期预算。两者仍为提案，先冻结各自多案例与接口，再由原作者隔离编码、父共享接缝及唯一串行验证。
-- D4/D6-B只按[可否证的短试样后继](p65-sustained-support-next-experiments-20261113.md)另冻实验；不选第二个c盲跑。本轮沒有新增该实验或BALL limits产品执行。
+CUDA 面积摩擦支持每个模型 1 至 8 个速度自由度，新增可动平板与 6/7/8 自由度混合批次已通过验证。原中心跌落案例的全部 150 个步末已按有限板覆盖范围测量，最大压入量为 1.96249 mm（32 ms）。[新增测试、深度数据与下一项混合约束的解析基准](area-friction-wide-report-20261118.md)。
 
-## M-B2 本次交付
+## 此前完成的三批
 
-- 产品/测试快照6b4a639c：新解释15＋CUDA10，受影响旧路径兼容39项通过；没有功能测试失败或数值修复。
-- 新包534产品成员与源码/安装同字节，包外解释/CUDA各40worldsteps、147完整事件，三个owner均一次关闭成功。完整原始结果、格式首错与source snapshots保留，新安装归档9文件/3,959,181 bytes；原件保留，不重归档或重跑。
-- 实际覆盖R–P串联与非对称R/P分支、两world、真实非零入速/控制变化、完整body来源与力学、晚失败/retry、restore/partial reset。多关节机器人同world、MuJoCo BALL刚柔、摩擦/CCD/持续支撑及新关节D6组合仍未获本批资格。
-- 现无项目执行owner；下一批从上述两条提案选独立节点，不恢复已关闭M-B2任务。
+用户要求的三批B1 live摩擦、B2双侧/观察/恢复/故障、B3连续案例与整步成本已完成。父为唯一项目执行owner；两个原agent已完成独立author/read并交接，没有新的agent任务。
+
+主报告：[面积摩擦B1/B2/B3](area-friction-live-report-20261118.md)。计划：[三批计划](../superpowers/plans/2026-11-18-area-friction-production-integration.md)。[真实轨迹查看器](assets/area-friction-live-20261118.html)默认当前最终冲击轨迹；蓝法向/橙摩擦/绿色实际裁剪面，历史失败单列。旧[07:10架构图](assets/area-pressure-architecture-20261118.html)是历史快照，当前增量见[架构说明](area-pressure-connected-architecture-20261118.md)。
+
+## 最终验证
+
+- run23：29 passed /25.80s。当前Scene自动几何→resident M/J→共同Fn/Ft→原生q/clock尾段→状态/力原子发布；v2真实混合观察、双方响应、分桶/材料身份、检查点/selected reset/重演及晚失败。
+- run16：双接触区40步，1 passed /6.20s。之后只排版，AST等价，不重跑。
+- run25：4 passed /62.22s。冲击与偏心支撑各150步、同桶滑动/释放各20步、1/4/32world各3步完整数值输出一致。事件按实际记录，未观察到的明确保留NOT_OBSERVED。
+- run26：原接口兼容五文件20 passed /16.34s。这54项只代表相关新增和兼容范围，不是全仓库通过。
+- run30/31：36个Python文件Ruff/format通过。run21证明34个raw AST同、2个仅导入排序；run38补scale/viewer最后排版，scale仅导入排序、viewer raw AST同。后续viewer schema修复以run40和浏览器验证为准。
+- run40：读取10个完整payload，生成14个world/尝试视图、979286B HTML，无物理重跑。1280×1000/390×844无横向溢出，播放/暂停/拖动/放大、失败前缀与成功切换已验；临时检查服务已关闭。
+
+原始evidence：artifacts/area-friction-b1-live-20261118-01。所有raw失败、源证明、完整gzip、成本和查看器截图保留。run11/12速度不一致及run14矩不一致导致采用共享原生尾段直接消费v*；原残差/实际速度/力/矩误差门未放宽。run39为查看器schema读取错误，run40修正；guard拦截没有RAW_EXIT，不能算测试失败或通过。
+
+## 成本与边界
+
+1/4/32world后两步的完整观察吞吐约6.85/9.03/9.76 world-step/s；第一步和初始化另列。仅两后续步、保留已有JIT缓存，不能叫稳定benchmark/训练效率或快于Newton。本轮的普通路径与分段路径对照另见上方整步耗时报告。
+
+可选final_normal_smooth_v1，CUDA 单独面积接触，每桶1..32world、每模型1..8DOF、完整点≤128（三点三角积分≤126）、pair≤16、body/geom≤128。保完整dA/双方J/物理M与A=M+hD；Fn/Ft共同解，原生坐标和时钟只推进一次。
+
+旧normal-only/native-only可在别桶同场景存在。混合面积摩擦现支持固定根一至两个无黏性阻尼的 SLIDE 或 HINGE，其中一个关节可声明行程范围，一条可选干摩擦行可位于同轴或另一轴。无阻尼加干摩擦的组合仍限一个受限关节。有阻尼的两自由度球–平面支撑路径已支持两处独立限位。BALL/activation、equality/tendon 的混合面积路径仍待验证。旧资产v1的friction=none保持原义，旧reader拒绝新v2。g>0仍是模型域，p>0/g=0不加epsilon、不删面。
+
+几何仍为HOST或设备拓扑加HOST精确复核。不是全设备碰撞/面积CCD/29关节摩擦机器人/任意有限边缘/精确静摩擦。FFT/Kamino和通用自动算法选择保持独立；面积摩擦策略特征与 PPO 已在双爪和单铰链拨板混合批次上完成一次共享更新，一般变形体散射仍待接入。
+
+## 后续优先级
+
+查看器在本批 run04 和 run05 通过 Ruff 与格式复检，历史生成与浏览器记录仍见上一批 run40。
+
+1. 从同一 6.950 s 完整场景和控制历史独立比较单推策略与 16 号首推 10 mm 的策略，使用等长的新物理窗口，逐步记录位置、偏航、力与换面。第一推的实测末态须重新核查卸载、材料和第二次接近路径，再决定 3 号能否推 20 mm。以原目标和实测位姿比较两支。[两推可达性与首选实测组合](rr-pusht-two-push-planning-report-20261122.md)
+2. 多世界运动分开以后继续按实测成本选择几何优化。新磁盘 law 封套、一般有限边缘和变形体扩展各自独立验收。
+
+新 wheel 和 dev 合并仍待单独验证。
+
+## 操作约束
+
+保留三个原未跟踪凸patch文件及原agents WIP。所有项目import/pytest/数值/static/build严格串行；明确唯一owner和fresh entrypoint-aware guard，外来实际执行自然结束，不kill。每条命令显式workdir，父写/Git/执行require_escalated。不以sandbox不可见推断仓库坏。
+
+不重跑同源已绿组/同hash审计，不重开旧会话；失败候选不发布，物理提交后观察失败只重试观察。原Temp证据可能为Junction，只用canonical archive，不遍历删除或全解压。本轮不改dev/main、push、发包、pin、周期任务或清理环境。
+
+长期历史按需读[历史入口](p65-continuation-history-through-20261118-i3o.md)。不以模块数/测试数给P6.5完成比例。

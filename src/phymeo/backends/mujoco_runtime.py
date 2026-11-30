@@ -249,7 +249,7 @@ class MuJoCoRuntime:
 
     def __new__(cls, compilation, *, mode="cpu", implementation=None, **options):
         if cls is MuJoCoRuntime:
-            if mode in {"cuda", "interpret"}:
+            if mode in {"cuda", "interpret", "musa"}:
                 selected = "tyx" if implementation is None else implementation
                 if selected == "tyx":
                     from ._mujoco_tyx_runtime import MuJoCoTyxRuntime
@@ -383,6 +383,10 @@ class MuJoCoRuntime:
     def compilation(self):
         """Borrowed source/coordinate record, never the runtime's owned model."""
         return self._compilation
+
+    def musa_resident(self):
+        """Transfer a TYX MUSA runtime into an exclusive resident training session."""
+        raise ValueError("musa_resident requires a TYX runtime opened with mode='musa'")
 
     def _check_open(self):
         if self._closed:

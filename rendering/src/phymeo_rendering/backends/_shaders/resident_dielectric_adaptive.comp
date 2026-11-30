@@ -1,0 +1,63 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#define PR_ADAPTIVE_COMPUTE 1
+#define PR_ADAPTIVE_BINDING 4
+layout(local_size_x=8,local_size_y=8) in;
+layout(constant_id=85) const uint PR_DIELECTRIC_ADAPTIVE_MEAN_ABI=1u;
+layout(set=0,binding=0,rgba32f) readonly uniform image2D currentLinear;
+layout(set=0,binding=1,rgba32f) uniform image2D meanLinear;
+layout(set=0,binding=2,rgba8) writeonly uniform image2D displayColor;
+layout(set=0,binding=3,std430) buffer Status {uint invalid;} status;
+layout(push_constant) uniform Push {uint width,height,batch,mode;float exposure;} p;
+#include "resident_display.glsl"
+#include "resident_dielectric_adaptive.glsl"
+void invalidSample(){atomicOr(status.invalid,2u);atomicOr(dielectricSampling.counters.y,2u);}
+void main(){
+    ivec2 pixel=ivec2(gl_GlobalInvocationID.xy);
+    if(pixel.x>=p.width||pixel.y>=p.height)return;
+    uint index=uint(pixel.x)+p.width*uint(pixel.y);
+    bool pilot=dielectricSampling.dispatch.w==1u;
+    DielectricSamplingRecord s;
+    if(pilot&&p.batch==0u){s.counts=uvec4(0u);s.moments=vec4(0.0);}
+    else s=dielectricSampling.pixels[index];
+    bool samplePixel=pilot||dielectricAdaptiveSchedule(s,p.batch);
+    vec4 current=imageLoad(currentLinear,pixel);
+    if(PR_DIELECTRIC_ADAPTIVE_MEAN_ABI!=1u||PR_DIELECTRIC_ADAPTIVE_ABI!=1u||
+       current.a!=(samplePixel?1.0:0.0)){invalidSample();return;}
+    vec3 mean;
+    if(samplePixel){
+        if(any(isnan(current.rgb))||any(isinf(current.rgb))||any(lessThan(current.rgb,vec3(0.0)))){invalidSample();return;}
+        float luminance=dot(current.rgb,vec3(.2126,.7152,.0722));
+        if(pilot){
+            uint n=++s.counts.z;float delta=luminance-s.moments.x;
+            s.moments.x+=delta/float(n);s.moments.y+=delta*(luminance-s.moments.x);
+            mean=current.rgb; // Scratch only: pilot never enters production mean.
+            if(n==dielectricSampling.budgets.w){
+                float variance=max(0.0,s.moments.y/float(n-1u));
+                float tolerance=max(dielectricSampling.errors.x,dielectricSampling.errors.y*max(abs(s.moments.x),dielectricSampling.errors.z));
+                if(isnan(tolerance)||isinf(tolerance)||tolerance<=0.0){invalidSample();return;}
+                float ratio=sqrt(variance)/tolerance;
+                if(isnan(ratio)||tolerance<=0.0){invalidSample();return;}
+                uint target=ratio>=sqrt(float(dielectricSampling.budgets.z))?dielectricSampling.budgets.z:uint(ceil(ratio*ratio));
+                s.counts.y=clamp(target,dielectricSampling.budgets.y,dielectricSampling.budgets.z);
+                s.counts.x=0u;s.moments.zw=vec2(0.0);
+            }
+        }else{
+            uint previous=s.counts.x;uint n=previous+1u;
+            vec3 old=previous==0u?vec3(0.0):imageLoad(meanLinear,pixel).rgb;
+            mean=previous==0u?current.rgb:old+(current.rgb-old)/float(n);
+            float delta=luminance-s.moments.z;
+            s.moments.z+=delta/float(n);s.moments.w+=delta*(luminance-s.moments.z);s.counts.x=n;
+        }
+        atomicAdd(dielectricSampling.counters.x,1u);
+    }else{
+        if(s.counts.x==0u||any(notEqual(current,vec4(0.0)))){invalidSample();return;}
+        mean=imageLoad(meanLinear,pixel).rgb;
+    }
+    if(any(isnan(s.moments))||any(isinf(s.moments))||any(isnan(mean))||any(isinf(mean))){invalidSample();return;}
+    s.counts.w=samplePixel?1u:0u;dielectricSampling.pixels[index]=s;
+    imageStore(meanLinear,pixel,vec4(mean,1.0));
+    vec3 color=clamp(residentDisplayLinear(mean*p.exposure,float(p.mode)),0.0,1.0);
+    color=mix(12.92*color,1.055*pow(color,vec3(1.0/2.4))-.055,greaterThan(color,vec3(.0031308)));
+    imageStore(displayColor,pixel,vec4(color,1.0));
+}

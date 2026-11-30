@@ -1,0 +1,5 @@
+*.json binary
+*.png binary
+*.mp4 binary
+*.zip binary
+compare.html text eol=crlf

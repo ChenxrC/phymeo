@@ -1,0 +1,46 @@
+{
+  "schema": "phymeo-b3a-helper-invocation-safety-addendum-v1",
+  "status": "reviewed implementation plan; no implementation/GPU acceptance inferred",
+  "physical_protocol_sha256": "19339789d43f64cfec6aa7bc5ba2c0cea27ffe4d3a3cd8aeedda2a616481cf1c",
+  "execution_addendum_sha256": "2c51ca2e93bf8bdba521ec2232ad91dbd816c4e37302293a623861f5da99559d",
+  "observations": {
+    "C9_unit8": "8/8 passed,16 actual normal closes,572alloc=572free; simple rough slab does not certify full-normal pressure",
+    "C9_pressure": "cache disabled,batch0 attempt1,tile16 planned9/completed3,failed tile3=[0,16,16,16];timestamp VkResult1 and close -4;0 completed capture/NPZ",
+    "timing_scope": "4 successful intervals include setup+tiles0..2,sum3.004701984s/max2.330243840s; individual phase and failed-tile time unknown",
+    "failure_reads": "raw/mean/raw-guides/mean-guides actually rejected before close;poison1;resources0 is not clean close",
+    "cache_causality": "not supported: failing owner requested0/created0/seed0"
+  },
+  "source_risk": {
+    "camera_module_sha256": "7c3751d8d99cd8cd35b55c28aed2d237bba44f4055666131ee7d3351db869921",
+    "actual_SPIRV": "fragment main reaches161 functions;no explicit derivatives,implicitLOD,quad operations or CAS;EarlyFragmentTests exists;no helper guard",
+    "atomic_rule": "helper atomics have no storage effect and return poison/undefined;helper stores cannot establish private scratch ownership",
+    "DSP_chain": "atomicAdd word18->request/scratch base;helper shadowHits stores suppressed,subsequent sorting/identity reads may consume uninitialized or unrelated data;slot/primitive later index asset buffers without independent scratch identity validation",
+    "inference_limit": "a concrete helper-safety risk, not proof this run generated helpers or reached DSP;not a proved device-loss root cause",
+    "references": ["https://docs.vulkan.org/spec/latest/chapters/shaders.html#shaders-helper-invocations","https://docs.vulkan.org/glsl/latest/chapters/builtins.html"]
+  },
+  "minimal_shader_change": {
+    "file": "rendering/src/phymeo_rendering/backends/_shaders/resident.frag",
+    "scope": "PR_DIELECTRIC_CAMERA_PASS main only,before marker/atomic/transport access",
+    "guard": "if(gl_HelperInvocation){initialize all four outputs to zero;return;}",
+    "nonhelper_contract": "remove only the new guard and recover exact original source/AST;do not change any physical function/formula/RNG/order or ordinary raster main",
+    "dependency_proof": "actual camera SPV has no derivative/implicitLOD/quad dependency requiring helper participation;verify all changed camera modules likewise",
+    "noncamera_products": "all non-camera SPVs must remain byte-identical to C9",
+    "native_CPP_change": false
+  },
+  "diagnostic_metadata_fix": {
+    "scope": "actual device query/Resident.info only:rejected or poisoned draw and no accepted RGB/status readback must not report counters_valid=True solely because initial/stale fatal_flags=0",
+    "accepted_contract": "successful actual RGB five valid physical dictionaries retain every existing key/value;no successful-golden schema or optical-count change",
+    "closed_and_sensor": "normal close retains last accepted diagnostic validity;sensor-only retains existing accepted RGB history;expected strict numerical rejection remains invalid",
+    "pure_ABI_decoder": "retain raw lanes for ABI audit;never reinterpret early-failure zero host placeholders as measured optical work"
+  },
+  "validation_order": [
+    "CPU source inverse/dominance/dependency proofs,real builds with original shipping CMake and actual flags;pin source/runtime/old failures",
+    "focused original eighth rough-slab method at35x33/8batches,monolithic0 versus16,all packets/counts/sensors and actual close guard;not a substitute for the full unit",
+    "unchanged full-normal pressure at35x33/C16F8E32/field16/tile16,4 fresh owners x8;historical disabled8 hashes/full dictionaries and new-owner actual bytes,32 complete retained NPZ,actual clean close required;2warm API mean<=50%empty unchanged",
+    "fresh full original81 plus full unit8/physical evidence on latest final product,then32 full-resolution8-batch pilot and6 short windows",
+    "all original static/motion/film quality gates and storage union before publication"
+  ],
+  "failure_policy": "no same-parameter automatic retry,no TDR/driver changes;new rejection stops GPU queue and preserves original evidence. Further phase/pixel isolation is diagnostic-only and cannot be reported as formal acceptance",
+  "unchanged": {"primary_draws":17984,"primary_owners":306,"retention_bytes":805306368,"free_reserve_bytes":104857600,"resolution_samples_ROIs_seeds_quality_thresholds":true},
+  "publication": "no cache,performance,overall realism or new-video pass until actual gates succeed"
+}

@@ -4,7 +4,7 @@ No dynamics or state writes: all FK/IK/collision work uses scratch native data.
 Each returned phase is sampled; neither proposal nor route is a CCD certificate.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from math import atan2, ceil, cos, pi, sin
 
 import numpy as np
@@ -17,6 +17,8 @@ from .manipulation_diagnostic import (
     solve_native_point_ik,
 )
 from .manipulation_path import audit_native_joint_path
+from .manipulation_push_material import NativePushMaterialFaces
+from .manipulation_push_objective import complete_saved_push_proposal
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,18 @@ class NativePushRoute:
     ik_calls: int
     path_calls: int
     initial_reference_projection: tuple
+
+
+def complete_saved_push_route(record):
+    """Keep the entire saved route, adding only legacy proposal policy defaults."""
+    _require(
+        type(record) is dict and set(record) == {field.name for field in fields(NativePushRoute)},
+        "saved push route fields",
+    )
+    result = dict(record)
+    if record["proposal"] is not None:
+        result["proposal"] = complete_saved_push_proposal(record["proposal"])
+    return result
 
 
 def orbit_waypoints(center_xy, start_xy, end_xy, radius_m, clockwise):
@@ -68,9 +82,12 @@ class NativePushRoutePlanner:
         max_ik_per_segment=64,
         max_ik=512,
         max_paths=128,
+        allow_loaded_withdrawal=False,
     ):
         import mujoco as mj
 
+        _require(type(allow_loaded_withdrawal) is bool, "loaded withdrawal opt-in must be a bool")
+        self.allow_loaded_withdrawal = allow_loaded_withdrawal
         self.model = model
         self.names, _, self.qa, _, self.lower, self.upper = _joints(mj, model, joint_names)
         self.object_names = tuple(object_geom_names)
@@ -103,9 +120,15 @@ class NativePushRoutePlanner:
         )
         self.ik_calls = self.path_calls = 0
 
-    def plan(self, q, proposals, *, previous_direction=None):
+    def plan(self, q, proposals, *, previous_direction=None, material_faces=None):
         import mujoco as mj
 
+        if material_faces is not None:
+            _require(
+                isinstance(material_faces, NativePushMaterialFaces),
+                "frozen material face constraint",
+            )
+            material_faces.validate_source(q)
         source = _configuration(mj, self.model, q)
         _require(type(proposals) is tuple and 1 <= len(proposals) <= 384, "bounded proposal tuple")
         qa = list(self.qa)
@@ -188,6 +211,65 @@ class NativePushRoutePlanner:
                 elapsed += part[-1][0]
             return tuple(nodes)
 
+        policies = {getattr(p, "selection_policy", "pose-cost") for p in proposals}
+        _require(
+            len(policies) == 1
+            and policies <= {"pose-cost", "joint-pose-descent", "joint-pose-balanced"},
+            "route proposals must share one supported selection policy",
+        )
+        policy = next(iter(policies))
+        joint_selection = policy != "pose-cost"
+        balanced = policy == "joint-pose-balanced"
+        material_allowed = None
+        if material_faces is not None:
+            material_record = material_faces.audit(proposals)
+            attempts.append(material_record)
+            material_allowed = {
+                (p["index"], p["distance_ordinal"])
+                for p in material_record["proposals"]
+                if p["eligible"]
+            }
+            if not any(
+                (p.index, p.distance_ordinal) in material_allowed
+                and p.reference_usable
+                and p.predicted_improvement > 0
+                and (not joint_selection or p.selection_eligible)
+                for p in proposals
+            ):
+                return finish("no_material_qualified_proposal")
+        if joint_selection:
+            _require(
+                all(
+                    p.status == "PROPOSAL_ONLY"
+                    and type(p.selection_eligible) is bool
+                    and type(p.selection_reason) is str
+                    and p.selection_reason
+                    for p in proposals
+                ),
+                "joint pose selection evidence",
+            )
+            if not any(
+                p.selection_eligible and p.reference_usable and p.predicted_improvement > 0
+                for p in proposals
+            ):
+                attempts.append(
+                    {
+                        "kind": "selection",
+                        "policy": policy,
+                        "reason": "no_jointly_improving_proposal",
+                        "rejected_proposals": tuple(
+                            {
+                                "index": p.index,
+                                "distance_ordinal": p.distance_ordinal,
+                                "input_binding": p.input_binding,
+                                "reason": p.selection_reason,
+                            }
+                            for p in proposals
+                        ),
+                    }
+                )
+                return finish("no_jointly_improving_proposal")
+
         scratch = mj.MjData(self.model)
         scratch.qpos[:] = start
         mj.mj_kinematics(self.model, scratch)
@@ -205,6 +287,50 @@ class NativePushRoutePlanner:
                 withdrawal = phase((start, freed), "withdraw", 0.001, release)
                 if withdrawal is None:
                     release["reason"] = "withdraw_path"
+                    if self.allow_loaded_withdrawal:
+                        declared = {
+                            tuple(sorted((self.pusher, int(self.model.geom(name).id))))
+                            for name in self.object_names
+                        }
+                        ordinary = release["paths"][-1][1]
+                        initial_violation = any(
+                            not contact.sampled_clear
+                            and tuple(sorted(contact.geometry_ids)) in declared
+                            for contact in ordinary.samples[0].contacts
+                        )
+                        if not initial_violation:
+                            release["release_reason"] = "no_initial_declared_violation"
+                        elif any(value != 0 for value in projection):
+                            # A projected reference is not the actual loaded
+                            # input. Do not waive a collision by moving its start.
+                            release["release_reason"] = "projected_start_not_actual"
+                        else:
+                            if self.path_calls >= self.max_paths:
+                                raise RuntimeError("path_budget")
+                            self.path_calls += 1
+                            from .manipulation_push_release import audit_native_push_release
+
+                            audit = audit_native_push_release(
+                                self.model,
+                                (0.0, 0.25),
+                                (start, freed),
+                                self.names,
+                                pusher_geom_name=self.pusher_name,
+                                object_geom_names=self.object_names,
+                            )
+                            release["release_audit"] = audit
+                            release["release_reason"] = audit.reason
+                            if audit.sampled_release:
+                                # Return only the checked release. A caller must
+                                # observe actual unloading before planning any
+                                # subsequent approach with the ordinary gates.
+                                return finish(
+                                    "sampled_release_ready",
+                                    nodes=(
+                                        (0.0, "withdraw", _readonly(start[qa])),
+                                        (0.25, "withdraw", _readonly(freed[qa])),
+                                    ),
+                                )
                     return finish("withdraw_rejected")
                 base_parts.append(withdrawal)
                 approach_start = freed
@@ -212,10 +338,55 @@ class NativePushRoutePlanner:
                 mj.mj_kinematics(self.model, scratch)
                 center = scratch.geom_xpos[self.pusher].copy()
             groups = {}
-            for p in proposals:
+            if balanced:
+                _require(
+                    all(
+                        len(p.sort_key) == 5
+                        and all(np.isfinite(x) for x in p.sort_key)
+                        and p.sort_key[0] == (0 if p.selection_eligible else 1)
+                        and -1 <= p.sort_key[1] <= 0
+                        and p.sort_key[2] >= 0
+                        and tuple(p.sort_key[3:]) == (p.index, p.distance_ordinal)
+                        for p in proposals
+                    ),
+                    "balanced proposal ordering witness",
+                )
+                ordered = sorted(proposals, key=lambda p: p.sort_key)
+            else:
+                ordered = proposals
+            for p in ordered:
                 _require(p.status == "PROPOSAL_ONLY", "proposal status")
-                if p.reference_usable and p.predicted_improvement > 0:
+                if (
+                    p.reference_usable
+                    and p.predicted_improvement > 0
+                    and (not joint_selection or p.selection_eligible)
+                    and (
+                        material_allowed is None
+                        or (p.index, p.distance_ordinal) in material_allowed
+                    )
+                ):
                     groups.setdefault(p.index, []).append(p)
+            if balanced:
+                # Rank contact groups by their best proposal; reuse its approach
+                # branch and path audits while trying this group's ranked lengths.
+                # This bounded group search is not a global best-feasible claim.
+                attempts.append(
+                    dict(
+                        kind="selection",
+                        policy=policy,
+                        ordering="best-balanced-contact-group; ranked-lengths-with-shared-approach",
+                        available_groups=len(groups),
+                        candidate_limit=self.max_candidates,
+                        ordered_groups=tuple(
+                            dict(
+                                index=index,
+                                best_sort_key=choices[0].sort_key,
+                                length_order=tuple(p.distance_ordinal for p in choices),
+                            )
+                            for index, choices in groups.items()
+                        ),
+                    )
+                )
             for index, choices in list(groups.items())[: self.max_candidates]:
                 candidate = {
                     "kind": "candidate",
@@ -305,6 +476,15 @@ class NativePushRoutePlanner:
                         proposal,
                         combine((*base_parts, approach, entry, pushing)),
                     )
+            if balanced and len(groups) > self.max_candidates:
+                attempts.append(
+                    dict(
+                        kind="budget",
+                        reason="candidate_budget",
+                        unchecked_groups=tuple(list(groups)[self.max_candidates :]),
+                    )
+                )
+                return finish("candidate_budget")
             return finish("no_qualified_route")
         except RuntimeError as error:
             if str(error) not in ("ik_budget", "path_budget"):

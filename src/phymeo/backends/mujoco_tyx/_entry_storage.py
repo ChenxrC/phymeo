@@ -42,7 +42,7 @@ def entry_layout(plan, nworld, capacities):
         raise ValueError("entry storage requires two nonnegative builtin capacities")
     cap = max(1, capacities[0])
     f32, i32 = np.dtype("float32"), np.dtype("int32")
-    return {
+    layout = {
         "entry_q": ((nworld, max(8, int(plan.nq))), f32),
         "entry_v": ((nworld, max(8, int(plan.nv))), f32),
         "entry_act": ((nworld, max(1, _na(plan))), f32),
@@ -51,6 +51,10 @@ def entry_layout(plan, nworld, capacities):
         "entry_contact_ids": ((nworld, cap, 8), i32),
         "entry_contact_data": ((nworld, cap, 20), f32),
     }
+    from ..mujoco_area_pressure_device import area_layout
+
+    layout.update(area_layout(plan, nworld, capacities))
+    return layout
 
 
 def entry_static_layout(plan):
@@ -124,8 +128,9 @@ def prepare_entry(device):
     old, new = device.active, 1 - device.active
     plan, cap = device.plan, device.capacities[0]
     na = _na(plan)
-    with device.tx.use_runtime(device.runtime):
-        kernels.state(
+    with device.runtime_scope():
+        device.launch_kernel(
+            kernels.state,
             device.nworld,
             max(8, int(plan.nq)),
             max(8, int(plan.nv)),
@@ -139,9 +144,39 @@ def prepare_entry(device):
             device.entry_meta[old],
             *(getattr(device, name)[new] for name in ENTRY_FIELDS),
             device.status,
-            mode=device.mode,
         )
         device.counts["completed_kernels"] += 1
+        if getattr(plan, "area_friction_laws", ()):
+            from ._area_friction_device import stage_entry
+
+            if getattr(plan, "damped_contact_dofs", 0) or getattr(
+                plan, "resident_native_contacts", False
+            ):
+                # Preserve native geometry in its existing seven-field ABI.
+                # Area staging follows in the same inactive bank and does not
+                # synthesize or clear these native contact records.
+                device.launch_kernel(
+                    kernels.constraint,
+                    device.nworld,
+                    int(plan.nslot),
+                    int(plan.ngeom),
+                    int(plan.npair),
+                    cap,
+                    device.slot_ids,
+                    device.geom_ids,
+                    device.pair_condim,
+                    device.normal_rows,
+                    device.constraint_counts,
+                    device.contact_map,
+                    device.contact_wrench,
+                    device.entry_meta[new],
+                    device.entry_contact_ids[new],
+                    device.entry_contact_data[new],
+                    device.status,
+                )
+                device.counts["completed_kernels"] += 1
+            stage_entry(device, new)
+            return new
         route = _route(plan)
         outputs = (
             device.entry_meta[new],
@@ -150,7 +185,8 @@ def prepare_entry(device):
             device.status,
         )
         if route == "legacy":
-            kernels.legacy(
+            device.launch_kernel(
+                kernels.legacy,
                 device.nworld,
                 cap,
                 device.rows,
@@ -158,10 +194,10 @@ def prepare_entry(device):
                 device.entry_legacy_ids,
                 device.entry_legacy_frame,
                 *outputs,
-                mode=device.mode,
             )
         elif route == "normal":
-            kernels.normal(
+            device.launch_kernel(
+                kernels.normal,
                 device.nworld,
                 len(plan.slot_ids),
                 len(plan.geom_ids),
@@ -170,10 +206,10 @@ def prepare_entry(device):
                 device.geom_ids,
                 device.normal_rows,
                 *outputs,
-                mode=device.mode,
             )
         elif route == "constraint":
-            kernels.constraint(
+            device.launch_kernel(
+                kernels.constraint,
                 device.nworld,
                 int(plan.nslot),
                 int(plan.ngeom),
@@ -187,8 +223,31 @@ def prepare_entry(device):
                 device.contact_map,
                 device.contact_wrench,
                 *outputs,
-                mode=device.mode,
             )
         if route != "none":
+            device.counts["completed_kernels"] += 1
+        if hasattr(plan, "area_pair_names"):
+            from ._area_entry_kernels import stage
+
+            device.launch_kernel(
+                stage,
+                device.nworld,
+                max(1, device.capacities[1]),
+                len(plan.area_pair_names),
+                device.area_sizes,
+                device.area_pair_index,
+                device.area_body_ids,
+                device.area_input,
+                device.area_measure_input,
+                device.constraint_counts,
+                device.efc_ids,
+                device.efc_data,
+                device.entry_meta[new],
+                device.area_meta[new],
+                device.area_ids[new],
+                device.area_data[new],
+                device.area_measure_words[new],
+                device.status,
+            )
             device.counts["completed_kernels"] += 1
     return new

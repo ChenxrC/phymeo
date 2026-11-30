@@ -5,13 +5,16 @@ banks are distinct from entry-phase geometry/contact scratch. Physics and
 control audits remain those of the resident runtimes.
 """
 
+from contextlib import ExitStack
 from dataclasses import dataclass
+from itertools import accumulate
 from threading import RLock
 from types import MappingProxyType, SimpleNamespace
 from uuid import uuid4
 
 import numpy as np
 
+from .area_friction_law import law_binding
 from .mujoco_device_controls import _arrays, _overlap, _require
 from .mujoco_runtime import _frozen, _world_keys
 
@@ -23,6 +26,25 @@ class MuJoCoTyxHeterogeneousFrame:
     epoch: int
     ticks: tuple
     world_boundaries: tuple = ()
+    area_catalogs: object = None
+
+
+@dataclass(frozen=True, eq=False)
+class MuJoCoTyxBodyPoseSnapshot:
+    """Owned contiguous FP32 [body, 3, 4] rows of body-to-world [R | p in metres].
+
+    For world row w and native body id b, use transforms[body_offsets[w] + b].
+    Each interval contains exactly that world's bodies including its world body.
+    The frame carries the source revision, observation epoch, ticks and boundaries.
+    """
+
+    frame: MuJoCoTyxHeterogeneousFrame
+    body_offsets: tuple[int, ...]
+    transforms: object
+
+    @property
+    def world_keys(self):
+        return self.frame.binding["world_keys"]
 
 
 @dataclass(frozen=True)
@@ -88,18 +110,30 @@ class MuJoCoTyxHeterogeneousWorkspace:
     FREE q is world translation + WXYZ, FREE v world linear + local angular.
     """
 
-    def __init__(self, batch, *, cache_root=None, include_bodies=False, include_contacts=False):
+    def __init__(
+        self,
+        batch,
+        *,
+        cache_root=None,
+        include_bodies=False,
+        include_contacts=False,
+        include_area_pressure=False,
+    ):
         from .mujoco_tyx._heterogeneous_kernels import scatter
         from .mujoco_tyx._resources import DeviceResources
 
         _require(type(include_bodies) is bool, "include_bodies must be bool")
         _require(type(include_contacts) is bool, "include_contacts must be bool")
+        _require(type(include_area_pressure) is bool, "include_area_pressure must be bool")
+        include_contacts = include_contacts or include_area_pressure
+        self._area_observer = None
         self._entry_observer = None
         self._body_observer = None
         self._batch, self._lock, self._closed = batch, RLock(), False
         self._storage = []
         self._resources, self._dependencies = DeviceResources(), DeviceResources()
         self._frame, self._active, self._epoch = None, 0, 0
+        self._refresh_failed = False
         self._counts = dict(
             refreshes=0,
             failed_refreshes=0,
@@ -107,6 +141,8 @@ class MuJoCoTyxHeterogeneousWorkspace:
             status_downloaded_bytes=0,
             explicit_readback_bytes=0,
             output_d2d_bytes=0,
+            body_pose_snapshots=0,
+            body_pose_layout_upload_bytes=0,
             allocated_payload_bytes=0,
         )
         with batch._transaction():
@@ -135,6 +171,48 @@ class MuJoCoTyxHeterogeneousWorkspace:
                     clock="FP32 high-minus-compensation",
                     padding="zero-with-int32-valid-mask",
                     contact_tokens=include_contacts,
+                    area_pressure=include_area_pressure,
+                    area_pair_names=MappingProxyType(
+                        {spec.key: spec.area_pressure_pairs for spec in batch._models}
+                    )
+                    if include_area_pressure
+                    else None,
+                    area_capacity=max(
+                        [
+                            1,
+                            *(
+                                o._constraint_capacity
+                                for o in batch._buckets
+                                if o._area_pressure_pairs
+                            ),
+                        ]
+                    )
+                    if include_area_pressure
+                    else 0,
+                    area_schema=(
+                        "mujoco-tyx-area-device-entry-v2"
+                        if any(s.area_friction_laws for s in batch._models)
+                        else "mujoco-tyx-area-device-entry-v1"
+                    )
+                    if include_area_pressure
+                    else None,
+                    **(
+                        {
+                            "area_laws": MappingProxyType(
+                                {s.key: law_binding(s.area_friction_laws) for s in batch._models}
+                            )
+                        }
+                        if include_area_pressure
+                        and any(s.area_friction_laws for s in batch._models)
+                        else {}
+                    ),
+                    area_force="on-compliant-A; B opposite" if include_area_pressure else None,
+                    area_moment="common-world-origin; area_ids[...,5] validity"
+                    if include_area_pressure
+                    else None,
+                    area_measure="little-endian binary64 low32,high32 in i32 words"
+                    if include_area_pressure
+                    else None,
                     entry_phase="accepted-step-input" if include_contacts else None,
                     entry_body_kinematics=include_contacts,
                     contact_frame="rows-of-contact-axes-in-world",
@@ -224,10 +302,21 @@ class MuJoCoTyxHeterogeneousWorkspace:
                     from .mujoco_tyx._body_observation import BodyObserver
 
                     self._body_observer = BodyObserver(self)
+                    counts = (batch.layout[k].nbody for k in batch.world_keys)
+                    self._pose_offsets = tuple(accumulate(counts, initial=0))
+                    _require(self._pose_offsets[-1] <= np.iinfo(np.int32).max, "body index overflow")
+                    offsets = np.asarray(self._pose_offsets, dtype=np.int32)
+                    self._pose_rows = self._buffer(offsets)
+                    if self._mode == "cuda":
+                        self._counts["body_pose_layout_upload_bytes"] = offsets.nbytes
                 if include_contacts:
                     from .mujoco_tyx._entry_observation import EntryObserver
 
                     self._entry_observer = EntryObserver(self)
+                if include_area_pressure:
+                    from .mujoco_tyx._area_observation import AreaObserver
+
+                    self._area_observer = AreaObserver(self)
             except BaseException as primary:
                 try:
                     self.close()
@@ -319,6 +408,8 @@ class MuJoCoTyxHeterogeneousWorkspace:
                         self._body_observer.refresh_bucket(i, owner, destination, options)
                     if self._entry_observer is not None:
                         self._entry_observer.refresh_bucket(i, owner, destination, options)
+                    if self._area_observer is not None:
+                        self._area_observer.refresh_bucket(i, owner, destination, options)
                 frame = MuJoCoTyxHeterogeneousFrame(
                     self.binding,
                     batch._revision,
@@ -327,15 +418,18 @@ class MuJoCoTyxHeterogeneousWorkspace:
                         batch._buckets[batch.layout[k].bucket]._ticks[k] for k in batch.world_keys
                     ),
                     tuple(batch._world_boundaries[k] for k in batch.world_keys),
+                    self._area_observer.catalogs() if self._area_observer is not None else None,
                 )
             except BaseException:
                 self._counts["failed_refreshes"] += 1
+                self._refresh_failed = True
                 raise
+            self._refresh_failed = False
             self._active, self._epoch, self._frame = destination, frame.epoch, frame
             self._counts["refreshes"] += 1
             return frame
 
-    def _values(self, frame):
+    def _check_current(self, frame):
         self._open()
         self._batch._check()
         _require(
@@ -343,6 +437,17 @@ class MuJoCoTyxHeterogeneousWorkspace:
             "foreign or superseded heterogeneous frame",
         )
         _require(frame.revision == self._batch._revision, "stale heterogeneous frame")
+
+    def accepted_frame_time(self, frame, world_key):
+        """Read the already committed host clock, rejecting stale or foreign observations."""
+        with self._batch._lock, self._lock:
+            self._check_current(frame)
+            _require(not self._refresh_failed, "new exposure requires a successful observation refresh")
+            owner = self._batch._buckets[self._batch.layout[world_key].bucket]
+            return float(owner._data[world_key].time)
+
+    def _values(self, frame):
+        self._check_current(frame)
         return {**self._banks[self._active], **self._masks}
 
     def readback(self, frame):
@@ -382,6 +487,50 @@ class MuJoCoTyxHeterogeneousWorkspace:
                     consumer.synchronize()
             self._counts["output_d2d_bytes"] += sum(v.nbytes for v in values.values())
             return MappingProxyType(result)
+
+    def body_pose_snapshot(self, frame):
+        """Pack only valid body transforms from a published include_bodies frame.
+
+        CUDA writes directly into independent Torch CUDA storage on the caller's
+        current stream and waits before releasing the source bank. Interpret mode
+        returns an independent NumPy array. Both survive refresh, reset and close.
+        """
+        from .mujoco_tyx._body_observation_kernels import pack_body_transforms
+
+        with self._batch._lock, self._lock:
+            values = self._values(frame)
+            _require(self._body_observer is not None, "body poses require include_bodies=True")
+            args = (
+                len(self._batch.world_keys),
+                self._pose_rows,
+                values["body_position"],
+                values["body_rotation"],
+            )
+            shape = (self._pose_offsets[-1], 3, 4)
+            with self._tx.use_runtime(self._runtime):
+                if self._mode == "interpret":
+                    transforms = np.empty(shape, np.float32)
+                    pack_body_transforms(*args, transforms, mode="interpret")
+                else:
+                    import torch
+                    from tyx.torch import from_torch, stream_from_torch
+
+                    if not torch.cuda.is_available():
+                        raise RuntimeError("CUDA Torch is required for a CUDA body pose snapshot")
+                    with torch.cuda.device(self._ordinal), ExitStack() as resources:
+                        transforms = torch.empty(shape, dtype=torch.float32, device=f"cuda:{self._ordinal}")
+                        view = from_torch(transforms, backend="cuda")
+                        resources.callback(view.free)
+                        stream = stream_from_torch(transforms, backend="cuda")
+                        resources.callback(stream.close)
+                        try:
+                            pack_body_transforms(*args, view, mode="cuda", stream=stream)
+                        finally:
+                            stream.synchronize()
+                    self._counts["output_d2d_bytes"] += transforms.numel() * transforms.element_size()
+            self._counts["kernels"] += 1
+            self._counts["body_pose_snapshots"] += 1
+            return MuJoCoTyxBodyPoseSnapshot(frame, self._pose_offsets, transforms)
 
     def close(self):
         with self._batch._lock, self._lock:

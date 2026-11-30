@@ -12,7 +12,7 @@ import copy
 import hashlib
 import json
 from collections.abc import Mapping
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from numbers import Integral
 from types import MappingProxyType
@@ -148,7 +148,10 @@ class MuJoCoTyxDynamics:
     """Same input-step device fields; linear/angular Jacobian rows in world axes.
 
     applied includes actuator effort, qfrc_applied and the COM world wrench
-    projection. passive is separate; M @ smooth_acceleration = applied + passive - bias.
+    projection. passive is separate. For native constraints, M @ smooth_acceleration
+    = applied + passive - bias. The opt-in area-pressure route uses M+hD on the
+    left instead, where D is the actual joint damping matrix; this is the free
+    acceleration response used by its backward-Euler velocity solve.
     """
 
     body_position: np.ndarray
@@ -194,13 +197,105 @@ class MuJoCoTyxStepReceipt:
     constraints: tuple = ()
 
 
+def _musa_t4_pairs_supported(plan, model, mj):
+    # The T4 compiler orders every pair by native geometry type, then by ID.
+    # Check all eligible pairs before allocating, including initially separated ones.
+    shapes = model.geom_type[plan.pair_ids[: plan.npair, :2]]
+    dims = plan.pair_condim[: plan.npair]
+    plane, sphere = mj.mjtGeom.mjGEOM_PLANE, mj.mjtGeom.mjGEOM_SPHERE
+    capsule, box = mj.mjtGeom.mjGEOM_CAPSULE, mj.mjtGeom.mjGEOM_BOX
+    basic = np.isin(shapes[:, 0], (plane, sphere)) & np.isin(dims, (1, 3))
+    round_pairs = np.all(np.isin(shapes, (plane, sphere, capsule)), axis=1)
+    capsule_box = (shapes[:, 0] == capsule) & (shapes[:, 1] == box) & np.isin(dims, (1, 3))
+    # Box manifolds use the same extended_contacts kernel and T4 rows on MUSA
+    # as on CUDA: no CPU narrow phase or alternative point-force solver. Keep
+    # torsional/rolling box contacts outside the admitted domain.
+    box_box = np.all(shapes == box, axis=1) & np.isin(dims, (1, 3))
+    return bool(np.all(basic | capsule_box | box_box | (round_pairs & np.isin(dims, (1, 3, 6)))))
+
+
+def _constraint_friction_label(dry_rows, dimensions):
+    if not dimensions:
+        return "native-dof-loss" if dry_rows else "none"
+    # Keep the existing condim 1/3 family name for that established domain.
+    family = "-".join(map(str, dimensions)) if 6 in dimensions else "1-3"
+    if dry_rows:
+        return f"native-dof-loss-and-pyramidal-condim{family}"
+    return f"pyramidal-condim{family}-only"
+
+
+def _require_musa_plan(plan, model, mj):
+    from .mujoco_tyx import MuJoCoTyxIssue
+    from .mujoco_tyx._constraint_model import TyxConstraintModel
+    from .mujoco_tyx._floating_model import TyxFloatingModel
+    from .mujoco_tyx._model import TyxModel
+    from .mujoco_tyx._tree_model import TyxTreeModel
+
+    if type(plan) is TyxModel and plan.kind == 0 and not np.any(model.jnt_limited):
+        # compile_model has already checked the all-prismatic layout, fixed
+        # mass matrix, and at most one plane/sphere normal pair.
+        return
+    base = plan.base if type(plan) is TyxConstraintModel else plan
+    scalar = np.isin(model.jnt_type, (mj.mjtJoint.mjJNT_SLIDE, mj.mjtJoint.mjJNT_HINGE))
+    fixed = type(base) is TyxTreeModel and base.kind == 2 and np.all(scalar)
+    wide_fixed = (
+        type(base) is TyxFloatingModel and base.kind == 3 and not base.free_root_bodies
+        and 8 < model.nv <= 35 and model.nq == model.nv and np.all(scalar) and not model.na
+    )
+    single_free = (
+        type(base) is TyxFloatingModel
+        and base.kind == 3
+        and len(base.free_root_bodies) == 1
+        and np.all(scalar | (model.jnt_type == mj.mjtJoint.mjJNT_FREE))
+    )
+    joint_roots = model.body_rootid[model.jnt_bodyid]
+    floating = single_free and np.all(joint_roots == base.free_root_bodies[0])
+    # A free payload has exactly one joint in its tree. The existing native
+    # joint-address forest evaluates the fixed-base arms in the same solve.
+    payload_with_arms = (
+        single_free
+        and type(plan) is TyxConstraintModel
+        and plan.npair > 0
+        and 2 <= len(np.unique(joint_roots)) <= 3
+        and np.count_nonzero(joint_roots == base.free_root_bodies[0]) == 1
+    )
+    if floating and plan is base:
+        return
+    if (
+        type(plan) is TyxConstraintModel
+        and (fixed or wide_fixed or floating or payload_with_arms)
+        and (plan.npair or plan.nlimit or plan.nfriction)
+        and _musa_t4_pairs_supported(plan, model, mj)
+    ):
+        return
+    raise MuJoCoTyxUnsupported(
+        (
+            MuJoCoTyxIssue(
+                "musa-domain",
+                "MUSA admits the unrestricted prismatic solver, a single free-root scalar "
+                "tree without contact, or T4 contact between a free rigid payload and up to "
+                "two fixed-base scalar trees, or fixed/single-free-root scalar trees with T4 "
+                "hinge/slide limits, DOF dry friction, basic, capsule/box or box/box condim 1/3 contacts, or "
+                "plane/sphere/capsule pairs with condim 1/3/6",
+            ),
+        )
+    )
+
+
 class MuJoCoTyxRuntime(MuJoCoRuntime):
-    """Own TYX interpret/CUDA execution and atomic publication for sparse worlds.
+    """Own TYX interpret, CUDA or MUSA execution and atomic publication for sparse worlds.
+
+    MUSA executes the unrestricted prismatic route, a single unconstrained
+    floating tree, and the fixed/single-floating tree T4 solve for scalar
+    joint limits, DOF dry friction, basic primitive, capsule/box and box/box condim 1/3 contacts and
+    plane/sphere/capsule pairs with condim 1/3/6.
 
     Floating domain: one native free root and 0..29 hinge/slide joints, full
     root/joint coupling, origin world linear and local angular velocities.
-    Rotational domain: fixed-root 1..8 hinge/slide DOFs, complete live M/J/bias,
-    welded bodies and off-center world wrenches. Both tree domains admit the
+    Rotational domain: fixed-root 1..8 hinge/slide DOFs, plus 9..35 fixed-root
+    scalar DOFs for the stateless mixed-constraint solver. The native-address
+    kernels build the latter's complete live M/J/bias from its joint forest.
+    Both tree domains admit the
     bounded primitive condim=1 manifold with coupled normal forces.
     Ball extension: fixed-root ball/hinge/slide with at most 8 velocity and 10
     position coordinates, complete SO(3) integration and full M/J/bias. This
@@ -231,7 +326,20 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         constraint_capacity=256,
         cache_root=None,
         resource_budget=None,
+        area_pressure_pairs=(),
+        area_friction_laws=(),
     ):
+        if not isinstance(area_pressure_pairs, tuple):
+            raise ValueError("area_pressure_pairs must be a tuple")
+        if mode == "musa" and (area_pressure_pairs or area_friction_laws):
+            raise ValueError("MUSA does not support area-pressure or area-friction declarations")
+        from .area_friction_law import capture_pair_laws
+
+        self._area_friction_laws = capture_pair_laws(area_pressure_pairs, area_friction_laws)
+        if self._area_friction_laws and mode != "cuda":
+            raise ValueError("live area friction currently requires CUDA")
+        self._area_pressure_pairs = area_pressure_pairs
+        self._area_packet = None
         from .mujoco_resource_budget import MuJoCoTyxResourceBudget
 
         if resource_budget is not None and type(resource_budget) is not MuJoCoTyxResourceBudget:
@@ -239,8 +347,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         self._resource_budget = resource_budget
         if implementation not in (None, "tyx"):
             raise ValueError("MuJoCoTyxRuntime requires implementation='tyx'")
-        if mode not in ("interpret", "cuda"):
-            raise ValueError("MuJoCo TYX mode must be interpret or cuda")
+        if mode not in ("interpret", "cuda", "musa"):
+            raise ValueError("MuJoCo TYX mode must be interpret, cuda or musa")
         self._contact_capacity = _capacity(contact_capacity, "contact_capacity")
         self._constraint_capacity = _capacity(constraint_capacity, "constraint_capacity")
         self._mode, self._cache_root = mode, cache_root
@@ -254,7 +362,16 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         # This prevents public admit() -> owner vs owner -> admit() lock inversion.
         if resource_budget is not None:
             self._lock = resource_budget._lock
-        self._plan = compile_model(self._mj, self._model)
+        if area_pressure_pairs:
+            from .mujoco_area_pressure import compile_area_plan
+
+            self._plan = compile_area_plan(
+                self._mj, self._model, area_pressure_pairs, self._area_friction_laws
+            )
+        else:
+            self._plan = compile_model(self._mj, self._model)
+        if mode == "musa":
+            _require_musa_plan(self._plan, self._model, self._mj)
         if getattr(self._plan, "constraint_contact", False):
             if self._contact_capacity > 128 or self._constraint_capacity > 512:
                 raise ValueError("T4 contact/constraint capacities cannot exceed 128/512")
@@ -271,6 +388,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         self._control_packet, self._control_retired = None, []
         self._control_epoch, self._control_cleanup_errors = 0, ()
         self._extra_counts = dict(
+            area_copy_bytes=0,
+            area_copies=0,
             completed_steps=0,
             accepted_world_steps=0,
             failed_batches=0,
@@ -290,7 +409,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             backend=f"mujoco-tyx-{mode}",
             mode=mode,
             implementation="tyx",
-            gpu=mode == "cuda",
+            gpu=mode in ("cuda", "musa"),
             native_model=False,
             contact_law=LAW,
             domain=(
@@ -337,6 +456,43 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             device_control_host_audit="exact-channels-on-submission",
             g1_supported=False,
         )
+        if mode == "musa":
+            info.update(
+                device_controls=False,
+                device_control_host_audit=None,
+                resident_motor_training=("exclusive-musa-qv-ctrl-v1" if self._model.nu and not self._model.na else False),
+            )
+        if mode == "musa" and self._plan.kind == 0:
+            has_contact_pair = self._plan.pair is not None
+            family = "single-slide" if self._plan.nv == 1 else "prismatic"
+            info.update(
+                domain=(
+                    f"{family}-plane-sphere-normal-v1"
+                    if has_contact_pair
+                    else f"{family}-no-contact-v1"
+                ),
+                contact_law=LAW if has_contact_pair else "none",
+                contact_dimensions=(1,) if has_contact_pair else (),
+                numerical_solver=(
+                    "single-normal-direct-qp" if has_contact_pair else "constant-mass-damped-euler"
+                ),
+                friction="none",
+                limits="unsupported",
+            )
+        if (
+            mode == "musa"
+            and self._plan.kind == 3
+            and not getattr(self._plan, "constraint_contact", False)
+        ):
+            info.update(
+                contact_law="none",
+                contact_dimensions=(),
+                friction="none",
+                limits="none",
+                joint_limits_supported=False,
+                scalar_joint_limits_supported=False,
+                dry_friction_supported=False,
+            )
         if getattr(self._plan, "normal_contact", False):
             info.update(
                 normal_candidate_slots=len(self._plan.slot_ids),
@@ -375,8 +531,21 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 mixed_articulated_constraints_supported=self._plan.kind in (2, 3),
                 floating_mixed_constraints_supported=self._plan.kind == 3,
                 # Compatibility alias: model-domain support, not a trajectory claim.
-                g1_supported=self._plan.kind == 3,
+                g1_supported=self._plan.kind == 3 and mode != "musa",
             )
+            if mode == "musa":
+                dimensions = tuple(
+                    sorted(set(map(int, self._plan.pair_condim[: self._plan.npair])))
+                )
+                info.update(
+                    contact_dimensions=dimensions,
+                    contact_law=MIXED_LAW if self._plan.npair else "none",
+                    limits="none",
+                    joint_limits_supported=False,
+                    scalar_joint_limits_supported=False,
+                    dry_friction_supported=False,
+                    friction=_constraint_friction_label(self._plan.nfriction, dimensions),
+                )
             self._capabilities = MappingProxyType(info)
 
         if hasattr(self._plan, "activation"):
@@ -453,37 +622,28 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._capabilities = MappingProxyType(info)
 
         if (
-            np.any(self._model.jnt_type == self._mj.mjtJoint.mjJNT_BALL)
+            (mode == "musa" or np.any(self._model.jnt_type == self._mj.mjtJoint.mjJNT_BALL))
             and getattr(self._plan, "constraint_contact", False)
             and (self._plan.nfriction or self._plan.nlimit)
         ):
             # A T4 wrapper also represents joint-only models. Report its actual
             # declared row families without borrowing the contact-only labels.
-            family = "free" if self._plan.kind == 3 else "fixed"
+            family = "free" if getattr(self._plan, "free_root_bodies", ()) else "fixed"
+            joints = "scalar" if mode == "musa" else "ball"
             rows = "mixed-contact-joint-constraints" if self._plan.npair else "joint-constraints"
             activation = "-filterexact" if hasattr(self._plan, "activation") else ""
             dimensions = tuple(sorted(set(map(int, self._plan.pair_condim[: self._plan.npair]))))
-            contact_rows = sum(
-                1 if int(self._plan.pair_condim[int(slot[0])]) == 1 else 4
-                for slot in self._plan.slot_ids[: self._plan.nslot]
-            )
+            slot_dims = self._plan.pair_condim[self._plan.slot_ids[: self._plan.nslot, 0]]
+            contact_rows = int(np.maximum(1, 2 * (slot_dims - 1)).sum())
             info.update(
-                domain=f"{family}-ball-{rows}{activation}-v1",
+                domain=f"{family}-{joints}-{rows}{activation}-v1",
                 contact_dimensions=dimensions,
                 limits="native-scalar-soft-constraints" if self._plan.nlimit else "none",
                 joint_limits_supported=bool(self._plan.nlimit),
                 scalar_joint_limits_supported=bool(self._plan.nlimit),
                 ball_angular_limits_supported=False,
                 dry_friction_supported=bool(self._plan.nfriction),
-                friction=(
-                    "native-dof-loss-and-pyramidal-condim1-3"
-                    if self._plan.nfriction and self._plan.npair
-                    else "native-dof-loss"
-                    if self._plan.nfriction
-                    else "pyramidal-condim1-3-only"
-                    if self._plan.npair
-                    else "none"
-                ),
+                friction=_constraint_friction_label(self._plan.nfriction, dimensions),
                 native_dry_dof_ids=tuple(map(int, self._plan.friction_ids[: self._plan.nfriction])),
                 native_scalar_limit_joint_ids=tuple(
                     map(int, self._plan.limit_ids[: self._plan.nlimit, 0])
@@ -507,11 +667,100 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 articulation_root_body_ids=tree_roots,
                 free_root_body_ids=self._plan.free_root_bodies,
                 max_generalized_velocities=35,
-                max_generalized_positions=45,
+                max_generalized_positions=36 if mode == "musa" else 45,
             )
+            if not self._plan.free_root_bodies:
+                info.update(
+                    articulation_root_scope="fixed-scalar-forest",
+                    floating_mixed_constraints_supported=False,
+                    max_generalized_positions=35,
+                    g1_supported=False,
+                )
+            elif mode == "musa":
+                info["articulation_root_scope"] = (
+                    "single-free-root" if len(tree_roots) == 1 else "free-payload-with-fixed-arms"
+                )
             if len(tree_roots) > 1:
                 info["domain"] = info["domain"].replace("free-root-", "forest-")
                 info["g1_supported"] = False
+            self._capabilities = MappingProxyType(info)
+
+        if self._area_pressure_pairs:
+            info.update(
+                area_pressure_pairs=self._plan.area_pair_names,
+                area_pressure_law="frozen-surface-elastic-backward-euler-v1",
+                area_pressure_input="fresh-host-surface-per-world-and-pair",
+                area_pressure_publication="last_step.raw_contact_fields.area_pressure",
+                area_pressure_entry_abi="mujoco-tyx-area-device-entry-v1",
+                area_pressure_checkpoint=True,
+                area_pressure_observation="host-owned-accepted-receipt-v1",
+                area_pressure_friction=bool(self._area_friction_laws),
+                smooth_acceleration_operator="M"
+                if self._plan.damped_contact_dofs
+                else "M+h*joint_damping",
+            )
+            if self._area_friction_laws:
+                from .area_friction_law import LAW as FRICTION_LAW
+
+                info.update(
+                    contact_law=FRICTION_LAW,
+                    domain=(
+                        "area-friction-cuda-scalar-hinge-v1"
+                        if (self._plan.nfriction or self._plan.nlimit)
+                        and np.any(self._plan.joint_ids[:, 0] == 1)
+                        else "area-friction-cuda-slide-limit-v1"
+                        if self._plan.nlimit
+                        else "area-friction-cuda-coupled-slides-v1"
+                        if self._plan.nfriction and self._plan.nv == 2
+                        else "area-friction-cuda-dry-slide-v1"
+                        if self._plan.nfriction
+                        else "area-friction-cuda-six-dof-v1"
+                        if self._plan.nv <= 6
+                        else "area-friction-cuda-eight-dof-v1"
+                    ),
+                    numerical_solver="area-friction-newton-v1",
+                    area_pressure_law=FRICTION_LAW,
+                    area_pressure_publication="last_step.raw_contact_fields.area_friction",
+                    area_pressure_entry_abi="mujoco-tyx-area-device-entry-v2",
+                    area_pressure_integration="common-velocity-native-coordinate-tail-v1",
+                    smooth_acceleration_operator="M+h*joint_damping",
+                    native_guide_friction=bool(self._plan.nfriction),
+                    scalar_joint_limits_supported=bool(self._plan.nlimit),
+                    joint_limits_supported=bool(self._plan.nlimit),
+                    limits="native-scalar-soft-constraints" if self._plan.nlimit else "none",
+                    native_scalar_limit_joint_ids=tuple(
+                        map(int, self._plan.limit_ids[: self._plan.nlimit, 0])
+                    ),
+                    native_dry_dof_ids=tuple(
+                        map(int, self._plan.friction_ids[: self._plan.nfriction])
+                    ),
+                    area_pressure_observation="host-owned-friction-receipt-v1",
+                    mixed_articulated_constraints_supported=False,
+                    g1_supported=False,
+                )
+                if self._plan.damped_contact_dofs:
+                    info.update(
+                        domain=(
+                            f"area-friction-cuda-damped-coupled-support-{self._plan.coupled_contact_variant}"
+                            if self._plan.coupled_damped_contacts
+                            else "area-friction-cuda-damped-scalar-support-v1"
+                        ),
+                        native_contact_operator="M",
+                        native_contact_scope="two-condim3-plane-sphere"
+                        if self._plan.npair == 2
+                        else "single-condim3-plane-sphere",
+                    )
+            if getattr(self._plan, "resident_native_contacts", False):
+                from .area_friction_law import numerical_solver
+
+                info.update(
+                    domain="area-friction-cuda-resident-native-free-scalar-v1",
+                    numerical_solver=numerical_solver(self._plan),
+                    native_contact_operator="M",
+                    native_contact_scope="source-condim3-plane-primitives-with-separated-other-candidates",
+                    area_pressure_integration="native-damped-euler-coordinate-tail-v1",
+                    mixed_articulated_constraints_supported=True,
+                )
             self._capabilities = MappingProxyType(info)
 
     @property
@@ -519,7 +768,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         return MappingProxyType({**self._device.counts, **self._extra_counts})
 
     def resource_snapshot(self):
-        """CUDA array payload only; native contexts and HOST peaks remain unknown."""
+        """Solver-bank array payload only; native contexts and HOST peaks remain unknown."""
         with self._lock:
             device = getattr(self, "_device", None)
             return MappingProxyType(
@@ -533,9 +782,23 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                     if self._resource_budget is None
                     else self._resource_budget.snapshot(),
                     retained_owner_count=len(self._checkpoint_retired),
-                    completeness="Solver-bank CUDA payload only; HOST/native/context/JIT/external controls/workspaces unknown",
+                    completeness=(
+                        "Solver-bank MUSA payload only; HOST/native/context/JIT/external controls/workspaces unknown"
+                        if self._mode == "musa"
+                        else "Solver-bank CUDA payload only; HOST/native/context/JIT/external controls/workspaces unknown"
+                    ),
                 )
             )
+
+    def musa_device_report(self):
+        """Return detached driver and launch counters for the active MUSA bank owner."""
+        with self._lock:
+            self._check_open()
+            if self._mode != "musa":
+                raise ValueError("musa_device_report requires mode='musa'")
+            report = copy.deepcopy(dict(self._device.runtime.report()))
+            report.update(active_bank=self._device.active, revision=self._checkpoint_revision)
+            return report
 
     def _initial_data(self, packet):
         # Preserve the original FP64 declaration checks and native initial
@@ -654,12 +917,39 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
     def _check_open(self):
         super()._check_open()
+        if getattr(self, "_musa_resident_owner", None) is not None:
+            raise RuntimeError("runtime is exclusively owned by its MUSA resident session")
         if (
             getattr(self, "_preparing_batch", False)
             or getattr(self, "_prepared_step", None) is not None
             or getattr(self, "_prepared_controls", None) is not None
         ):
             raise RuntimeError("runtime is reserved by an unpublished batch transaction")
+
+    @contextmanager
+    def musa_resident(self):
+        """Take exclusive ownership of a MUSA solver for batched motor training.
+
+        The session starts at the current accepted state, with zero control and
+        zero external loads. The device state then becomes authoritative. On
+        leaving the context the runtime closes, including its device buffers.
+        Use the regular step/snapshot API on a separate owner for full receipts.
+        """
+        from .mujoco_musa_resident import MusaResidentSession
+
+        with self._lock:
+            self._check_open()
+            if self._mode != "musa" or self._model.na or self._model.nu < 1:
+                raise ValueError("resident motor training requires an actuated MUSA model without activation state")
+            session = MusaResidentSession(self)
+            self._musa_resident_owner = session
+        try:
+            session._start()
+            yield session
+        finally:
+            with self._lock:
+                self._musa_resident_owner = None
+                self.close()
 
     def _prepare_controls_locked(self, mapping):
         with self._lock:
@@ -738,6 +1028,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         with self._lock:
             self._check_open()
             try:
+                if self._mode == "musa":
+                    raise ValueError("MUSA accepts host MuJoCoControl inputs; device control import is unavailable")
                 return submit(
                     self, (ctrl, qfrc_applied, xfrc_applied), expected_revision, producer_stream
                 )
@@ -900,6 +1192,25 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             }
         )
 
+    def area_pressure_configuration_id(self, key):
+        """Bind supplied surface geometry to this exact accepted entry."""
+        from .mujoco_area_pressure import configuration_id
+
+        with self._lock:
+            return configuration_id(self, key)
+
+    def step_area_pressure(self, h, mapping, *, expected_revision):
+        """Consume one fresh surface batch and use the existing atomic step."""
+        from .mujoco_area_pressure import pack
+
+        with self._lock:
+            self._check_open()
+            self._area_packet = pack(self, mapping, expected_revision)
+            try:
+                return self.step(h)
+            finally:
+                self._area_packet = None
+
     def step(self, h):
         with self._lock:
             draft = self._prepare_step_locked(h)
@@ -916,22 +1227,34 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._check_open()
             if not np.isfinite(h) or float(h) != self._timestep:
                 raise ValueError("step h must equal the original compiled MuJoCo timestep")
+            if self._area_pressure_pairs and self._area_packet is None:
+                raise ValueError("area route requires fresh step_area_pressure surfaces")
             accepted = dict.fromkeys(self._world_keys, False)
             self._preparing_batch = True
             try:
                 ctrl, applied, body_force, stored = self._pack_controls()
+                if self._area_pressure_pairs:
+                    self._device.area_packet = self._area_packet
                 self._device.advance(ctrl, applied, body_force)
                 from .mujoco_tyx._entry_storage import prepare_entry
 
                 prepare_entry(self._device)
-                with self._device.tx.use_runtime(self._device.runtime):
+                with self._device.runtime_scope():
                     self._device.runtime.sync()
                     self._device.counts["synchronizations"] += 1
                 result = self._device.download()
-                with self._device.tx.use_runtime(self._device.runtime):
+                with self._device.runtime_scope():
                     result["entry_meta"] = self._device._get(
                         self._device.entry["entry_meta"][1 - self._device.active]
                     )
+                if self._area_pressure_pairs:
+                    from .mujoco_area_pressure_device import AREA_FIELDS
+
+                    with self._device.runtime_scope():
+                        for name in AREA_FIELDS:
+                            result[name] = self._device._get(
+                                self._device.entry[name][1 - self._device.active]
+                            )
                 if np.any(result["status"]):
                     reasons = {
                         1: "contact_or_constraint_capacity",
@@ -941,6 +1264,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         5: "normal_solver_not_converged",
                         6: "nonpositive_normal_matrix",
                         7: "constraint_solver_budget",
+                        8: "area_friction_solver_or_publication",
                     }
                     codes = tuple(
                         reasons.get(int(code), "invalid_status")
@@ -1012,7 +1336,11 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                             time=float(old_clock[0]) - float(old_clock[1]),
                         )
                     constraints = ()
-                    if getattr(self._plan, "constraint_contact", False):
+                    if self._area_friction_laws:
+                        from .mujoco_area_friction_live import publish
+
+                        contacts, constraints, raw_fields = publish(self, result, index)
+                    elif getattr(self._plan, "constraint_contact", False):
                         from .mujoco_tyx._constraint_publication import publish
 
                         contacts, constraints, raw_fields = publish(self, result, index)
@@ -1066,7 +1394,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         raw_contact_fields=raw_fields,
                         source_solver=self._plan.source_solver,
                         numerical_solver=(
-                            "pyramidal-box-active-set-v1"
+                            self._capabilities["numerical_solver"]
+                            if self._area_friction_laws or self._mode == "musa"
+                            else "pyramidal-box-active-set-v1"
                             if getattr(self._plan, "constraint_contact", False)
                             else "normal-dual-active-set-v1"
                             if getattr(self._plan, "normal_contact", False)
@@ -1081,6 +1411,14 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         backend=f"mujoco-tyx-{self._mode}",
                         **receipt_extra,
                     )
+                    if self._area_pressure_pairs:
+                        from .mujoco_area_pressure_device import validate_row
+
+                        validate_row(result, index, receipts[key])
+                        if self._area_friction_laws:
+                            from .mujoco_area_friction_state import validate_friction_receipt
+
+                            validate_friction_receipt(self, key, receipts[key], candidate)
                     expected_entry = (
                         1,
                         self._ticks[key],
@@ -1394,6 +1732,26 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._check_open()
             return self._checkpoint_revision
 
+    @property
+    def area_pressure_device_layout(self):
+        from .mujoco_area_pressure_device import copy_layout
+
+        with self._lock:
+            self._check_open()
+            return copy_layout(self)
+
+    def copy_area_pressure(self, outputs, *, expected_revision):
+        """Copy accepted device area history and endpoints to caller-owned arrays."""
+        from .mujoco_area_pressure_device import copy_accepted
+
+        return copy_accepted(self, outputs, expected_revision)
+
+    def area_pressure_snapshot(self, keys=None):
+        """Owned HOST history, with input force phase separate from endpoint state."""
+        from .mujoco_area_pressure_state import observe
+
+        return observe(self, keys)
+
     def checkpoint(self):
         """Capture the whole accepted TYX batch, including exact clock bits.
 
@@ -1430,6 +1788,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
         with self._lock:
             self._check_open()
+            if self._mode == "musa":
+                raise ValueError("MUSA does not support resident task workspaces")
             return MuJoCoTyxTaskWorkspace(self, spec, cache_root=cache_root)
 
     def _refresh_task_workspace(self, workspace, expected_revision):
@@ -1451,6 +1811,11 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
     def clone(self, world_keys=None):
         with self._lock:
             self._check_open()
+            if self._area_pressure_pairs:
+                from .mujoco_area_pressure_state import validate_area_receipt
+
+                for key in self._world_keys:
+                    validate_area_receipt(self, key, self._receipts[key], self._data[key])
             selected = self._select(world_keys)
             from .mujoco_tyx._allocation_manifest import allocation_manifest
 
@@ -1462,7 +1827,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             ).payload_bytes
             admission = (
                 self._resource_budget.admit(2 * size)
-                if self._resource_budget is not None and self._mode == "cuda"
+                if self._resource_budget is not None and self._mode in ("cuda", "musa")
                 else nullcontext()
             )
             with admission:
@@ -1484,6 +1849,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 constraint_capacity=self._constraint_capacity,
                 cache_root=self._cache_root,
                 resource_budget=self._resource_budget,
+                area_pressure_pairs=self._area_pressure_pairs,
+                area_friction_laws=self._area_friction_laws,
             )
             try:
                 proposed = {}
@@ -1532,6 +1899,8 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
     def close(self):
         with self._lock:
+            if getattr(self, "_musa_resident_owner", None) is not None:
+                raise RuntimeError("leave the exclusive MUSA resident session before closing")
             if (
                 getattr(self, "_preparing_batch", False)
                 or getattr(self, "_prepared_step", None) is not None

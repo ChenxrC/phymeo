@@ -84,6 +84,7 @@ class TyxConstraintModel:
 
 def compile_constraint_model(mj, model, pairs, *, allow_activation=False):
     from ._floating_model import compile_floating_model
+    from ._model import WIDTH
     from ._tree_model import compile_tree_model
 
     issues = []
@@ -166,18 +167,13 @@ def compile_constraint_model(mj, model, pairs, *, allow_activation=False):
             )
     if issues:
         raise MuJoCoTyxUnsupported(issues)
-    compile_base = (
-        compile_floating_model
-        if np.any(model.jnt_type == mj.mjtJoint.mjJNT_FREE)
-        else compile_tree_model
-    )
-    base = compile_base(
-        mj,
-        model,
-        allow_normal_contacts=True,
-        allow_constraints=True,
-        allow_activation=allow_activation,
-    )
+    options = dict(allow_normal_contacts=True, allow_constraints=True, allow_activation=allow_activation)
+    wide_fixed = (not allow_activation and WIDTH < model.nv <= 35
+                  and np.all(np.isin(model.jnt_type, (mj.mjtJoint.mjJNT_HINGE, mj.mjtJoint.mjJNT_SLIDE))))
+    if wide_fixed or np.any(model.jnt_type == mj.mjtJoint.mjJNT_FREE):
+        base = compile_floating_model(mj, model, **options, wide_fixed_constraints=wide_fixed)
+    else:
+        base = compile_tree_model(mj, model, **options)
     geom_data = np.zeros((max(1, model.ngeom), 15))
     geom_ids = np.zeros((max(1, model.ngeom), 2), dtype=np.int32)
     for geom in range(model.ngeom):

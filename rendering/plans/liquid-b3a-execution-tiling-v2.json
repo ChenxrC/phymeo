@@ -1,0 +1,57 @@
+{
+  "schema": "phymeo-b3a-execution-tiling-addendum-v2",
+  "status": "implementation plan, not acceptance",
+  "physical_protocol_sha256": "19339789d43f64cfec6aa7bc5ba2c0cea27ffe4d3a3cd8aeedda2a616481cf1c",
+  "basis": "pc8/gpu-admission-v2 failed on application-empty attempt3 after two successful draws; cause unknown. No same-parameter automatic retry.",
+  "native_extension": {
+    "explicit_tile_size": 16,
+    "default_tile_size_unchanged": 64,
+    "existing_sizes_unchanged": [0,32,64,128,256],
+    "work_schedule_info_ABI": 1,
+    "work_schedule_info_bytes": 96,
+    "new_optional_capability_export": "pr_resident_work_schedule_min_tile_size returns16; requesting16 from an older DLL without this export must reject before device creation",
+    "shaders_changed": false,
+    "sampling_RNG_viewport_exposure_budget_changed": false
+  },
+  "unit_gate": {
+    "preserve_original_methods": 7,
+    "new_method": "test_sixteen_pixel_tiles_preserve_all_packets_counts_and_sensor_history",
+    "required_methods": 8,
+    "expected_actual_closed_owners": 16,
+    "close_observation": "observe actual original close returns/errors for every owner, including errors swallowed by nested fixture cleanup; logical resources0 alone is insufficient. Expected strict rejection cases retain their original poison/fatal semantics but must close normally without device loss or close error",
+    "new_method_comparison": "monolithic versus tile16 at35x33; every plane, raw and mean HDR, raw and mean GUIDE64, complete valid optical/shadow/main/microfacet/footprint dictionaries; sensor-only preserves history/schedule",
+    "failure_or_skip_is_failure": true
+  },
+  "cache_admission_new_experiment": {
+    "fixture_unchanged": "controlled_film_scene+demo_exposure at35x33, original HDR/studio, actual bound normal map",
+    "tile_size": 16,
+    "tiles_per_draw": 9,
+    "submissions_and_timestamp_intervals_per_draw": 11,
+    "maximum_tile_pixel_area": 256,
+    "old_single_tile_pixel_area": 1155,
+    "phase_scope": "only fullscreen camera tile draws are subdivided; setup still covers original full viewport and finish still accumulates/copies the full image. Measure all submitted phases, never claim every GPU chunk covers<=256 pixels",
+    "execution_time_bound_claim": null,
+    "owners": ["disabled-reference","application-empty","application-seeded-1","application-seeded-2"],
+    "batches_per_owner": 8,
+    "samples": {"camera":16,"fresnel":8,"events":32,"field":16},
+    "historical_control": "each new disabled-reference batch hashes and complete valid count packet must match the actual old disabled8 record in pc8/gpu-admission-v2/gpu/receipt.json",
+    "current_owner_comparison": "actual complete bytes and all valid count dictionaries equal across four fresh owners",
+    "record_each_attempt": "persist batch success data/hashes/count/cache/work state immediately; preserve partial successes, failures and actual close errors",
+    "failure_reads": "attempt raw/mean/raw-guide/mean-guide reads before closing after a rejected capture; retain actual returned-or-rejected results without inventing checks",
+    "clean_close": "all four positive cache owners require actual normal close return, no captured close error, poisoned0, Vulkan0/0, all current bytes/resources0 and alloc/free balanced",
+    "performance_gate_unchanged": "two seeded native base+camera creation API host-time mean <=50% application-empty; seed bytes are not a hit; no rendering-FPS claim"
+  },
+  "formal_candidate_after_admission": {
+    "explicit_tile_size": 32,
+    "full_resolution": [960,540],
+    "tiles_per_draw": 510,
+    "submissions_and_timestamp_intervals_per_draw": 512,
+    "prerequisites": ["fresh unit8","cache admission if cache is requested","full frame0 off/on eight-batch pilot","six original short windows"],
+    "new_schedule_auditor": "strict v2 for registered32 and unit8; retain old v1 unchanged and preserve all primary physical/quality thresholds",
+    "primary_draws_unchanged": 17984,
+    "primary_owners_unchanged": 306,
+    "retention_maximum_bytes": 805306368,
+    "free_reserve_bytes": 104857600
+  },
+  "promotion": "root review only after CPU/provenance and actual GPU gates. Old C7/C8 evidence remains historical; new runtime needs fresh81 plus unit8 and physical/quality verification. No new demo is available."
+}

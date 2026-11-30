@@ -4,6 +4,8 @@ All writable scratch belongs to the public workspace. Static device fields and
 accepted q/v are borrowed only for the duration of a locked refresh.
 """
 
+from contextlib import ExitStack
+
 import numpy as np
 
 from ..mujoco_device_controls import _require
@@ -11,6 +13,28 @@ from ._model import fp32
 from ._tree_model import native_frames
 
 BODY_FIELDS = ("body_position", "body_rotation", "body_linear_velocity", "body_angular_velocity")
+
+
+def pack_cuda_body_transforms(device, shape, args):
+    """Pack into Torch-owned storage on the consumer stream before releasing the source."""
+    import torch
+    from tyx.torch import from_torch, stream_from_torch
+
+    from ._body_observation_kernels import pack_body_transforms
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA Torch is required for a CUDA body pose snapshot")
+    with torch.cuda.device(device), ExitStack() as resources:
+        transforms = torch.empty(shape, dtype=torch.float32, device=f"cuda:{device}")
+        view = from_torch(transforms, backend="cuda")
+        resources.callback(view.free)
+        stream = stream_from_torch(transforms, backend="cuda")
+        resources.callback(stream.close)
+        try:
+            pack_body_transforms(*args, view, mode="cuda", stream=stream)
+        finally:
+            stream.synchronize()
+    return transforms
 
 
 class BodyObserver:

@@ -16,7 +16,7 @@ spec.loader.exec_module(guard)
 
 
 def test_root_exports_do_not_eagerly_load_optional_engines():
-    source = '''
+    source = """
 import importlib.abc
 import sys
 class BlockOptional(importlib.abc.MetaPathFinder):
@@ -31,7 +31,7 @@ assert len(phymeo.__all__) == len(set(phymeo.__all__))
 assert all(hasattr(phymeo, name) for name in phymeo.__all__)
 assert {'PhySolveRuntime', 'PhySolvePayload', 'PhySolveInputError',
         'ResidentSceneBatch', 'MuJoCoTyxHeterogeneousBatch'} <= set(phymeo.__all__)
-'''
+"""
     subprocess.run([sys.executable, "-c", source], check=True)
 
 
@@ -59,6 +59,10 @@ def test_public_root_api_is_allowed_in_adapter():
     [
         ("backends/mujoco_task_workspace.py", "from tyx.torch import to_torch"),
         ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import to_torch"),
+        (
+            "backends/mujoco_tyx/_body_observation.py",
+            "from tyx.torch import from_torch, stream_from_torch",
+        ),
         ("training/manipulation_env.py", "from tyx.torch import from_torch, stream_from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import from_torch, stream_from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import from_torch as borrow"),
@@ -83,6 +87,7 @@ def test_declared_public_interop_consumers_are_allowed(path, source):
         ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import from_torch"),
         ("training/manipulation_env.py", "from tyx.torch import to_torch"),
         ("backends/arbitrary.py", "from tyx.torch import from_torch"),
+        ("backends/mujoco_tyx/_body_observation.py", "from tyx.torch import to_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import to_torch"),
         ("backends/mujoco_task_workspace.py", "from tyx.torch import from_torch"),
         ("training/mujoco_tyx_env.py", "from tyx.torch import *"),

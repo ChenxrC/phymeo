@@ -6,6 +6,7 @@ from pathlib import Path
 # These are existing public interop consumers, not permission for arbitrary
 # training modules or TYX internal submodules.
 TORCH_ADAPTER_IMPORTS = {
+    "backends/mujoco_tyx/_body_observation.py": frozenset({"from_torch", "stream_from_torch"}),
     "backends/mujoco_task_workspace.py": frozenset({"to_torch"}),
     "backends/mujoco_heterogeneous_io.py": frozenset({"to_torch"}),
     "training/mujoco_tyx_env.py": frozenset({"from_torch", "stream_from_torch"}),

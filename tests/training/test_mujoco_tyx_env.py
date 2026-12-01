@@ -353,3 +353,75 @@ def test_training_state_previous_action_and_episode_reset_ownership(api):
         restored = env.capture_training_state()
         assert torch.equal(restored["previous_action"], expected)
         assert restored["length"][1] == 0 and restored["episode_id"][1] == 1
+
+
+@pytest.mark.parametrize("case,supported", (("hinge-slide", True), ("support-slide", False)))
+def test_resident_policy_tensors_match_full_across_timeout(case, supported, api, monkeypatch):
+    torch = api.require_cuda()
+    horizons = (3, 5, 7, 9, 11, 13, 15, 17)
+    with (
+        api.make_environment(case, horizons=horizons) as full,
+        api.make_environment(case, horizons=horizons, observation_mode="resident") as resident,
+    ):
+        assert resident.runtime.supports_resident_step is supported
+
+        def forbidden(*args, **kwargs):
+            pytest.fail("resident policy observation requested full host diagnostics")
+
+        for tick in range(4):
+            action = zeros(api, full) + (tick + 1) * 0.0625
+            expected = full.step(
+                action, world_keys=full.world_keys, expected_frame=full.current_frame
+            )
+            with monkeypatch.context() as mp:
+                if tick < 2:
+                    mp.setattr(resident.runtime, "snapshot", forbidden)
+                    mp.setattr(resident.runtime, "integration_snapshot", forbidden)
+                    if supported:
+                        mp.setattr(resident.runtime._device, "download", forbidden)
+                transition = resident.step(
+                    action, world_keys=resident.world_keys, expected_frame=resident.current_frame
+                )
+            assert transition.states is None
+            for name in ("observation", "reward", "terminated", "time_outs", "final_observation"):
+                actual = getattr(transition, name)
+                assert actual.is_cuda and torch.equal(actual, getattr(expected, name)), name
+            assert transition.output_frame.ticks == expected.output_frame.ticks
+            assert transition.output_frame.times == expected.output_frame.times
+            if tick == 0 and supported:
+                assert resident.runtime.counters["control_audit_downloaded_bytes"] == 0
+            if tick == 2:
+                assert transition.time_outs.cpu().tolist() == [True] + [False] * 7
+        api.load_n1().assert_exact(
+            resident.runtime.integration_snapshot(), full.runtime.integration_snapshot()
+        )
+
+
+def test_resident_explicit_control_window_keeps_substep_evidence(api, monkeypatch):
+    from phymeo.training.mujoco_tyx_control_window import MuJoCoTyxControlWindowSpec
+    from phymeo.training.mujoco_tyx_env import MuJoCoTyxVectorEnv
+
+    with api.make_environment("hinge-slide") as original, original.runtime.clone() as runtime:
+        with MuJoCoTyxVectorEnv(
+            runtime,
+            original.task_spec,
+            original.action_spec,
+            h=original.h,
+            horizons=tuple(int(x) for x in original.horizons),
+            observation_mode="resident",
+            control_window=MuJoCoTyxControlWindowSpec(2),
+        ) as env:
+
+            def forbidden(*args, **kwargs):
+                pytest.fail("an explicit diagnostic window should use the detailed step")
+
+            monkeypatch.setattr(runtime, "step_resident", forbidden)
+            result = env.step(
+                zeros(api, env), world_keys=env.world_keys, expected_frame=env.current_frame
+            )
+            assert result.states is not None
+            assert [s.states[env.world_keys[0]].tick for s in result.control_window.substeps] == [
+                1,
+                2,
+            ]
+            assert all(s.diagnostics_complete for s in result.control_window.substeps)

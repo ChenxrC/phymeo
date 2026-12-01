@@ -34,8 +34,8 @@ class RslMuJoCoTyxVecEnv(VecEnv):
             "physical_dt_s": env.h,
             "decimation": env.decimation,
             "policy_observations": "device-task-copy-owned-CUDA",
-            "actions": "device-native-CAS-with-complete-HOST-bit-audit",
-            "physics_diagnostics": "complete-HOST-validation-retained",
+            "actions": env.binding.get("actions", "device-native-CAS-with-complete-HOST-bit-audit"),
+            "physics_diagnostics": env.binding["physics_diagnostics"],
             "timeout_bootstrap": "RSL5.5.2-entry-act-values",
         }
         if env.control_window is not None:

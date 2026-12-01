@@ -149,6 +149,13 @@ class MuJoCoTyxVectorEnv:
     later step/reset. Caller mutation of its tensor does not mutate physics.
     HOST lengths and done-mask readback are explicit. A full reset is a fresh
     episode boundary, not learner checkpoint restoration.
+
+    With observation_mode="resident", the policy consumes the task workspace's
+    device observation, reward and termination tensors. A normal transition
+    has states=None. Call runtime.snapshot() for the currently accepted state;
+    final_observation always holds the pre-reset policy observation. Explicit
+    control windows still retain an owned integration snapshot for every step.
+    The physical runtime may use its detailed step on unsupported model types.
     """
 
     def __init__(
@@ -167,8 +174,8 @@ class MuJoCoTyxVectorEnv:
 
         from phymeo.backends.mujoco_task_workspace import MuJoCoTyxTaskSpec
 
-        if observation_mode not in ("full", "integration"):
-            raise ValueError("observation_mode must be full or integration")
+        if observation_mode not in ("full", "integration", "resident"):
+            raise ValueError("observation_mode must be full, integration or resident")
         if observation_mode == "integration" and not callable(
             getattr(runtime, "integration_snapshot", None)
         ):
@@ -194,6 +201,11 @@ class MuJoCoTyxVectorEnv:
                 raise TypeError("control window requires immutable MuJoCoTyxControlWindowSpec")
             control_window.binding(self.h)
         self._control_window = control_window
+        self._resident_step = (
+            observation_mode == "resident"
+            and control_window is None
+            and getattr(runtime, "supports_resident_step", False)
+        )
         self._window_busy = False
         if reset_plan is not None:
             from .mujoco_tyx_reset import MuJoCoTyxResetPlan
@@ -249,8 +261,17 @@ class MuJoCoTyxVectorEnv:
                     "horizons": tuple(values),
                     "decimation": self.decimation,
                     "runtime_ownership": "borrowed-exclusive-mutation",
-                    "physics_diagnostics": "complete-HOST-validation-retained",
+                    "physics_diagnostics": (
+                        "on-demand-current-state"
+                        if self._resident_step
+                        else "complete-HOST-validation-retained"
+                    ),
                     "state_observation": self.observation_mode,
+                    **(
+                        {"actions": "device-native-CAS-with-device-bit-audit"}
+                        if self._resident_step
+                        else {}
+                    ),
                     "episode_bookkeeping": "HOST-lengths-and-done-mask",
                     "restore": "explicit-N3-update-boundary-composition",
                     **(
@@ -428,6 +449,7 @@ class MuJoCoTyxVectorEnv:
                     xfrc_applied=views[2],
                     producer_stream=producer,
                     expected_revision=revision,
+                    **({"defer_host_copy": True} if self._resident_step else {}),
                 )
             return receipt
         except BaseException as error:
@@ -505,7 +527,10 @@ class MuJoCoTyxVectorEnv:
                             )
                         )
                         failed_substep = ordinal
-                    result = self.runtime.step(self.h)
+                    if self._resident_step:
+                        result = self.runtime.step_resident(self.h)
+                    else:
+                        result = self.runtime.step(self.h)
                     accepted = dict(result)
                     whole_batch = accepted == dict.fromkeys(self.world_keys, True)
                     state_accepted = state_accepted or any(accepted.values())
@@ -524,11 +549,12 @@ class MuJoCoTyxVectorEnv:
                     if not whole_batch:
                         raise RuntimeError("physical batch did not accept every declared world")
                     phase = "physical-diagnostics"
-                    states = (
-                        self.runtime.snapshot()
-                        if self.observation_mode == "full"
-                        else self.runtime.integration_snapshot()
-                    )
+                    if self.observation_mode == "resident" and window_record is None:
+                        states = None
+                    elif self.observation_mode == "full":
+                        states = self.runtime.snapshot()
+                    else:
+                        states = self.runtime.integration_snapshot()
                     if window_record is not None:
                         substeps[-1] = MuJoCoTyxSubstepRecord(
                             ordinal,

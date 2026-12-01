@@ -35,7 +35,7 @@ def require_cuda():
 
 
 @contextmanager
-def make_environment(case, *, count=8, horizons=HORIZONS, task_spec=None):
+def make_environment(case, *, count=8, horizons=HORIZONS, task_spec=None, observation_mode="full"):
     from phymeo.backends.mujoco_runtime import MuJoCoRuntime
     from phymeo.training.mujoco_tyx_env import MuJoCoTyxActionSpec, MuJoCoTyxVectorEnv
 
@@ -70,6 +70,7 @@ def make_environment(case, *, count=8, horizons=HORIZONS, task_spec=None):
                 action_spec,
                 h=n1.H[case],
                 horizons=horizons,
+                observation_mode=observation_mode,
             )
         )
         yield env
@@ -148,7 +149,7 @@ def _configuration(case, seed, env, algorithm, recurrent):
         "critic": str(algorithm.critic),
         "initial_parameters": parameter_snapshot(algorithm)[1],
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "scope": "short-PPO-protocol-not-task-learning; physical-HOST-audit-retained",
+        "scope": "short-PPO-protocol-not-task-learning",
         "runtime_caps": env.runtime.capabilities,
     }
 
@@ -182,7 +183,7 @@ def _failure(log, n1, phase, error, env):
     n1.append(log, data)
 
 
-def train_case(case, output):
+def train_case(case, output, *, observation_mode="full"):
     """Original upstream PPO loop, fixed four updates; save complete transitions."""
     from phymeo.training.rsl_mujoco_tyx import (
         RslMuJoCoTyxVecEnv,
@@ -201,7 +202,7 @@ def train_case(case, output):
     phase = "construction"
     with output.open("x", encoding="utf-8") as log:
         try:
-            with make_environment(case) as env:
+            with make_environment(case, observation_mode=observation_mode) as env:
                 adapter = RslMuJoCoTyxVecEnv(env)
                 algorithm = make_ppo(adapter, steps=STEPS)
                 algorithm.train_mode()
@@ -309,7 +310,7 @@ def train_case(case, output):
             raise
 
 
-def train_recurrent(output):
+def train_recurrent(output, *, observation_mode="full"):
     """One short upstream GRU rollout/update with independently checked masks."""
     from phymeo.training.rsl_mujoco_tyx import (
         RslMuJoCoTyxVecEnv,
@@ -324,7 +325,7 @@ def train_recurrent(output):
     env, phase = None, "construction"
     with output.open("x", encoding="utf-8") as log:
         try:
-            with make_environment("hinge-slide") as env:
+            with make_environment("hinge-slide", observation_mode=observation_mode) as env:
                 adapter = RslMuJoCoTyxVecEnv(env)
                 algorithm = make_ppo(adapter, steps=8, recurrent=True)
                 algorithm.train_mode()
@@ -407,9 +408,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=tuple(SEEDS) + ("gru",), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--observation-mode",
+        choices=("resident", "integration", "full"),
+        default="resident",
+        help="Use resident for policy tensors, integration/full for per-world transition states.",
+    )
     args = parser.parse_args()
     result = (
-        train_recurrent(args.output) if args.case == "gru" else train_case(args.case, args.output)
+        train_recurrent(args.output, observation_mode=args.observation_mode)
+        if args.case == "gru"
+        else train_case(args.case, args.output, observation_mode=args.observation_mode)
     )
     print(json.dumps({key: result[key] for key in ("status", "transitions")}, sort_keys=True))
 

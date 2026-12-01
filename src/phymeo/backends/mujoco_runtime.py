@@ -624,7 +624,7 @@ class MuJoCoRuntime:
             self._closed = True
             self._data.clear()
             self._initial.clear()
-            self._controls.clear()
+            self._controls = {}
             self._receipts.clear()
             self._model = None
             self._compilation = None

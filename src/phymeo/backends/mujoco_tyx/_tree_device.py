@@ -1,8 +1,58 @@
 """Resident T1 scratch/state banks; same original atomic publication boundary."""
 
+from operator import index
+
+import numpy as np
+
 from . import _actuator_device
 from ._device import TyxDevice
 from ._entry_storage import bind_fixed_tree_entry
+
+
+def _row_reader(device, rows):
+    """Read complete contiguous world rows; never expose a borrowed device view."""
+    if rows is None:
+        return device._get
+    rows = tuple(index(row) for row in rows)
+    if any(row < 0 or row >= device.nworld for row in rows):
+        raise IndexError("world row outside fixed-tree device")
+    if len(rows) == device.nworld and all(i == row for i, row in enumerate(rows)):
+        return device._get
+    # Group contiguous rows once for all receipt fields, preserving selection order.
+    spans = []
+    for row in rows:
+        if spans and spans[-1][1] == row:
+            spans[-1] = (spans[-1][0], row + 1)
+        else:
+            spans.append((row, row + 1))
+
+    def read(buffer):
+        out = np.empty((len(rows), *buffer.shape[1:]), dtype=buffer.dtype)
+        offset = 0
+        for first, end in spans:
+            count = end - first
+            dest = out[offset : offset + count]
+            if device.mode == "interpret":
+                dest[:] = buffer[first:end]
+            else:
+                # Every allocation in this route has a contiguous leading world axis.
+                # The caller holds the runtime lock until the synchronous copy finishes.
+                view = device.tx.CudaArray.from_external(
+                    int(buffer.device_ptr) + first * (buffer.nbytes // device.nworld),
+                    dest.shape,
+                    buffer.host_dtype,
+                    owner=buffer,
+                    device=buffer.device_ordinal,
+                )
+                try:
+                    view.copy_to_host(dest)
+                    device.counts["downloaded_bytes"] += dest.nbytes
+                finally:
+                    view.free()
+            offset += count
+        return out
+
+    return read
 
 
 class TyxTreeDevice(TyxDevice):
@@ -33,6 +83,7 @@ class TyxTreeDevice(TyxDevice):
         self.tx, self.mode, self.plan = tx, mode, plan
         self.nbody, self.nworld, self.h = nbody, len(q), float(h)
         self.active = 0
+        self._status_contains_ticks = False
         self.capacities = tuple(map(int, capacities))
         self.counts = dict(
             completed_kernels=0,
@@ -114,7 +165,25 @@ class TyxTreeDevice(TyxDevice):
             raise
 
     def advance(self, controls, applied, body_force):
+        self._advance(controls, applied, body_force, replay=False)
+
+    def replay_accepted(self, controls, applied, body_force):
+        """Regenerate lost last-step scratch without writing an accepted array."""
+        if not self.solve_stages_entry:
+            raise RuntimeError("resident replay requires a smooth fixed tree")
+        self._advance(controls, applied, body_force, replay=True)
+
+    def _advance(self, controls, applied, body_force, *, replay):
         old, new = self.active, 1 - self.active
+        self._status_contains_ticks = False
+        # The accepted entry stores the exact inputs to its own step. Replay
+        # writes only scratch and the inactive physical bank, even if it fails.
+        q = self.entry_q[old] if replay else self.q[old]
+        v = self.entry_v[old] if replay else self.v[old]
+        clock = self.entry_clock[old] if replay else self.time[old]
+        entry_args = self.fixed_tree_entry_args[old]
+        if replay:
+            entry_args = (-1, *entry_args[1:])
         with self.runtime_scope():
             self._put(self.controls, controls)
             self._put(self.applied_input, applied)
@@ -130,8 +199,8 @@ class TyxTreeDevice(TyxDevice):
                 self.joints,
                 self.joint_data,
                 self.vectors,
-                self.q[old],
-                self.v[old],
+                q,
+                v,
                 self.motion,
                 self.rotation,
                 self.axes,
@@ -162,8 +231,8 @@ class TyxTreeDevice(TyxDevice):
                 self.controls,
                 self.applied_input,
                 self.body_force,
-                self.q[old],
-                self.v[old],
+                q,
+                v,
                 self.motion,
                 self.rotation,
                 self.axes,
@@ -179,7 +248,7 @@ class TyxTreeDevice(TyxDevice):
                 self.status,
             )
             self.counts["completed_kernels"] += 1
-            _actuator_device.advance(self, old, new)
+            _actuator_device.advance(self, old, new, replay=replay)
             self.launch_kernel(
                 self.solve[old],
                 self.nworld,
@@ -193,9 +262,9 @@ class TyxTreeDevice(TyxDevice):
                 self.bias,
                 self.passive,
                 self.applied,
-                self.q[old],
-                self.v[old],
-                self.time[old],
+                q,
+                v,
+                clock,
                 self.q[new],
                 self.v[new],
                 self.time[new],
@@ -207,18 +276,127 @@ class TyxTreeDevice(TyxDevice):
                 self.constraint,
                 self.rows,
                 self.status,
-                *self.fixed_tree_entry_args[old],
+                *entry_args,
             )
             self.counts["completed_kernels"] += 1
             self.runtime.sync()
             self.counts["synchronizations"] += 1
 
-    def download(self):
-        old, target = self.active, 1 - self.active
+    @property
+    def supports_resident_step(self):
+        return self.solve_stages_entry
+
+    def validate_resident_candidate(self, accepted_ticks=None):
+        """Validate on device, downloading only one status word per world."""
+        if not self.solve_stages_entry:
+            raise RuntimeError("resident validation requires a smooth fixed tree")
+        from ._tree_validation import validate_candidate
+
+        old, new = self.active, 1 - self.active
+        na = self.plan.activation.na if self.activation_enabled else 0
+        act = self.act if self.activation_enabled else self.q
         with self.runtime_scope():
-            motion = self._get(self.motion)
+            self.launch_kernel(
+                validate_candidate,
+                self.nworld,
+                self.plan.nq,
+                self.plan.nv,
+                na,
+                self.plan.nu,
+                self.nbody,
+                int(self.transmission_enabled),
+                self.h,
+                self.q[old],
+                self.v[old],
+                act[old],
+                self.time[old],
+                self.q[new],
+                self.v[new],
+                act[new],
+                self.time[new],
+                self.entry_meta[old],
+                self.entry_meta[new],
+                self.entry_q[new],
+                self.entry_v[new],
+                self.entry_act[new],
+                self.entry_clock[new],
+                self.acceleration,
+                self.integration_acc,
+                self.actuator,
+                self.constraint,
+                self.bias,
+                self.passive,
+                self.applied,
+                self.mass,
+                self.motion,
+                self.rotation,
+                self.jacobian,
+                self.rows,
+                getattr(self, "activation_derivative", self.acceleration),
+                getattr(self, "integration_derivative", self.acceleration),
+                getattr(self, "actuator_fields", self.body_force),
+                self.transmission_fields,
+                self.status,
+            )
+            self.counts["completed_kernels"] += 1
+            self.runtime.sync()
+            self.counts["synchronizations"] += 1
+            codes = self._get(self.status)
+        if np.any(codes <= 0):
+            reasons = {
+                1: "contact_or_constraint_capacity",
+                2: "nonfinite_candidate",
+                3: "joint_limit_domain",
+                4: "nonpositive_mass_matrix",
+            }
+            solver_errors = tuple(
+                reasons.get(-100 - int(code), "invalid_status") for code in codes if code <= -100
+            )
+            if solver_errors:
+                raise RuntimeError(f"MuJoCo TYX candidate rejected: {solver_errors}")
+            ties = codes <= -10
+            if ties.any():
+                with self.runtime_scope():
+                    start = self._get(self.time[old]).astype(np.float64)
+                    end = self._get(self.time[new]).astype(np.float64)
+                    increasing = end[:, 0] - end[:, 1] > start[:, 0] - start[:, 1]
+                    resolved = np.where(increasing[ties], codes[ties] + 10, -2)
+                    meta = self._get(self.entry_meta[new])
+                    codes[ties] = np.where(resolved == 0, meta[ties, 2], resolved)
+        if accepted_ticks is not None:
+            expected = np.fromiter(accepted_ticks, dtype=np.int64, count=self.nworld) + 1
+            codes[(codes > 0) & (codes != expected)] = -4
+        if np.any(codes <= 0):
+            code = next(int(code) for code in codes if code <= 0)
+            raise RuntimeError(
+                {
+                    -1: "TYX input state does not match its accepted world",
+                    -2: "TYX clock did not perform one compensated device timestep",
+                    -3: "MuJoCo TYX candidate contains nonfinite publication data",
+                    -4: "TYX accepted entry metadata mismatch",
+                    -5: "joint activation same-attempt field differs",
+                }[code]
+            )
+        self._status_contains_ticks = True
+
+    def download(self):
+        # T3/T4 dispatch here through their fixed-tree base implementation.
+        return TyxTreeDevice._download(self, accepted=False)
+
+    def download_accepted(self, rows=None):
+        """Read accepted outputs and entry inputs after preserving/restoring scratch."""
+        if not self.solve_stages_entry:
+            raise RuntimeError("resident receipt requires a smooth fixed tree")
+        return self._download(accepted=True, rows=rows)
+
+    def _download(self, *, accepted, rows=None):
+        old = self.active
+        target = old if accepted else 1 - old
+        with self.runtime_scope():
+            get = _row_reader(self, rows)
+            motion = get(self.motion)
             result = {
-                name: self._get(buffer)
+                name: get(buffer)
                 for name, buffer in (
                     ("q", self.q[target]),
                     ("v", self.v[target]),
@@ -235,14 +413,21 @@ class TyxTreeDevice(TyxDevice):
                     ("bias", self.bias),
                     ("passive", self.passive),
                     ("applied", self.applied),
-                    ("input_q", self.q[old]),
-                    ("input_v", self.v[old]),
-                    ("input_time", self.time[old]),
+                    ("input_q", self.entry_q[old] if accepted else self.q[old]),
+                    ("input_v", self.entry_v[old] if accepted else self.v[old]),
+                    ("input_time", self.entry_clock[old] if accepted else self.time[old]),
                 )
             }
-            _actuator_device.download(self, result, old, target)
+            if self._status_contains_ticks:
+                # Compact validation already checked every producer status. The
+                # eager result schema exposes zero for each accepted world.
+                result["status"].fill(0)
+            if accepted:
+                result["input_time"] = result["input_time"][:, :2]
+                result["entry_meta"] = get(self.entry_meta[old])
+            _actuator_device.download(self, result, old, target, accepted=accepted, read=get)
             if self.transmission_enabled:
-                result["joint_transmission_fields"] = self._get(self.transmission_fields)
+                result["joint_transmission_fields"] = get(self.transmission_fields)
             result["body_position"] = motion[:, :, 0, :]
             result["body_com"] = motion[:, :, 5, :]
             result["smooth_acceleration"] = result["qacc"]

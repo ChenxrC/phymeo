@@ -4,8 +4,10 @@ No policy scaling, actuator clipping, physics or implicit partial-world writes.
 CUDA subnormal rejection reads the original copied bits before FP32 arithmetic.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from threading import Lock
 from types import MappingProxyType
 
 import numpy as np
@@ -98,6 +100,81 @@ def _preflight(engine, values, stream):
             not any(_overlap(value, old, mode) for old in supplied[:i]),
             "supplied control channels overlap",
         )
+
+
+class _DeferredControls(Mapping):
+    """Immutable action rows that outlive both the submitted packet and the runtime."""
+
+    def __init__(self, packet):
+        import torch
+        from tyx.torch import to_torch
+
+        self._worlds = packet.engine.world_keys
+        self._nu, self._nv = packet.plan.nu, packet.plan.nv
+        self._indices = None
+        self._rows = {}
+        self._lock = Lock()
+        with torch.no_grad(), torch.cuda.device(packet.ordinal):
+            # Concatenation gives the receipt one owned allocation, independent of
+            # the producer, mutable device buffers, stream and packet retirement.
+            native = [
+                to_torch(x, stream=packet.stream).reshape(packet.count, -1) for x in packet.native
+            ]
+            self._values = torch.cat(native, dim=1)
+            # Inspect integer bit patterns, including subnormals the FPU can flush.
+            magnitude = self._values.view(torch.int32) & 0x7FFFFFFF
+            subnormal = (magnitude != 0) & (magnitude < 0x00800000)
+            codes = torch.where(magnitude >= 0x7F800000, 2, subnormal.int())
+            widths = [x.shape[1] for x in native]
+            flags = torch.stack([part.amax() for part in codes.split(widths, dim=1)]).cpu()
+            packet.counts["control_audit_status_downloaded_bytes"] = (
+                flags.numel() * flags.element_size()
+            )
+            packet.counts["control_receipt_snapshot_d2d_bytes"] = (
+                self._values.numel() * self._values.element_size()
+            )
+            for flag in flags.tolist():
+                _require(flag != 2, "device action must be finite")
+                _require(flag != 1, "device action must be normal-or-zero FP32")
+
+    def __len__(self):
+        return len(self._worlds)
+
+    def __iter__(self):
+        return iter(self._worlds)
+
+    def prefetch(self, keys):
+        """Copy only missing worlds, coalescing adjacent device rows into one read."""
+        with self._lock:
+            if self._indices is None:
+                self._indices = {world: i for i, world in enumerate(self._worlds)}
+            indices = sorted({self._indices[k] for k in keys if k not in self._rows})
+            force = max(1, self._nu)
+            body = force + self._nv
+            start = 0
+            while start < len(indices):
+                end = start + 1
+                while end < len(indices) and indices[end] == indices[end - 1] + 1:
+                    end += 1
+                first, last = indices[start], indices[end - 1] + 1
+                values = self._values[first:last].cpu().numpy()
+                for index, row in enumerate(values, first):
+                    self._rows[self._worlds[index]] = MuJoCoControl(
+                        row[: self._nu],
+                        qfrc_applied=row[force:body],
+                        xfrc_applied=row[body:].reshape(-1, 6),
+                    )
+                start = end
+            if len(self._rows) == len(self):
+                self._values = None
+
+    def __getitem__(self, key):
+        self.prefetch((key,))
+        return self._rows[key]
+
+    def copy(self):
+        self.prefetch(self._worlds)
+        return dict(self)
 
 
 class _DeviceControlPacket:
@@ -217,7 +294,7 @@ class _DeviceControlPacket:
             # Other resources may still need a retry after this stream closed.
             self.stream = None
 
-    def prepare(self, values, producer_stream, source_rows=None):
+    def prepare(self, values, producer_stream, source_rows=None, *, defer_host_copy=False):
         # Compilation belongs to the live physical owner. Packets retain their
         # own buffers/stream, but must never close this borrowed Runtime.
         self.runtime = self.device_owner.runtime
@@ -265,14 +342,19 @@ class _DeviceControlPacket:
                     )
             if self.stream is not None:
                 self.stream.synchronize()
-            audit = self._audit()
+            if defer_host_copy:
+                self.controls = _DeferredControls(self)
+            else:
+                audit = self._audit()
+                self.controls = {
+                    key: MuJoCoControl(
+                        audit[0][i, : self.plan.nu],
+                        qfrc_applied=audit[1][i],
+                        xfrc_applied=audit[2][i],
+                    )
+                    for i, key in enumerate(self.engine.world_keys)
+                }
             self._pack()
-        self.controls = {
-            key: MuJoCoControl(
-                audit[0][i, : self.plan.nu], qfrc_applied=audit[1][i], xfrc_applied=audit[2][i]
-            )
-            for i, key in enumerate(self.engine.world_keys)
-        }
 
     def inputs(self, engine):
         _require(
@@ -356,7 +438,9 @@ class _PreparedDeviceControls:
     consumed: bool = False
 
 
-def prepare(engine, values, expected_revision, producer_stream, *, source_rows=None):
+def prepare(
+    engine, values, expected_revision, producer_stream, *, source_rows=None, defer_host_copy=False
+):
     """Stage the existing native packet without publishing any control."""
     _require(
         type(expected_revision) is int and expected_revision == engine._checkpoint_revision,
@@ -367,13 +451,17 @@ def prepare(engine, values, expected_revision, producer_stream, *, source_rows=N
     packet = _DeviceControlPacket(engine)
     failed_retirement = [*engine._control_retired, packet]
     try:
-        packet.prepare(values, producer_stream, source_rows)
+        if defer_host_copy:
+            _require(engine._mode == "cuda", "deferred action receipts require CUDA")
+            packet.prepare(values, producer_stream, source_rows, defer_host_copy=True)
+        else:
+            packet.prepare(values, producer_stream, source_rows)
         receipt = MuJoCoTyxDeviceControlReceipt(
             packet.binding,
             expected_revision,
             expected_revision + 1,
             packet.epoch,
-            MappingProxyType(dict(packet.controls)),
+            MappingProxyType(packet.controls if defer_host_copy else dict(packet.controls)),
         )
         counts = dict(engine._extra_counts)
         for name, value in packet.counts.items():
@@ -430,8 +518,10 @@ def discard(engine, draft):
     _cleanup_retired(engine)
 
 
-def submit(engine, values, expected_revision, producer_stream):
-    draft = prepare(engine, values, expected_revision, producer_stream)
+def submit(engine, values, expected_revision, producer_stream, *, defer_host_copy=False):
+    draft = prepare(
+        engine, values, expected_revision, producer_stream, defer_host_copy=defer_host_copy
+    )
     try:
         validate(engine, draft)
     except BaseException:

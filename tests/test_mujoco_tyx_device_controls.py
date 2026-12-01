@@ -833,3 +833,41 @@ def test_buffer_cleanup_retry_after_stream_closed_keeps_physical_runtime(mode):
         e.step(H)
         reference.step(H)
         assert state(e) == state(reference)
+
+
+@pytest.mark.cuda
+def test_deferred_cuda_action_is_validated_now_and_readable_after_retirement():
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("requires CUDA Torch")
+    with engine("fixed", "cuda") as e, ExitStack() as stack:
+        values = channels(e)
+        values[0][1, 0] = np.float32(-0.0)
+        external = device_values(stack, "cuda", values)
+        receipt = submit(e, external, defer_host_copy=True)
+        # Neither submission nor retirement may construct all host control records.
+        assert e.counters["control_audit_downloaded_bytes"] == 0
+        assert e.counters["control_audit_status_downloaded_bytes"] == 12
+        revision = e.checkpoint_revision
+        invalid = values[1].copy()
+        invalid[0, 0] = np.nextafter(np.float32(0), np.float32(-1))
+        external[1].copy_from(invalid)
+        with pytest.raises(ValueError, match="normal-or-zero"):
+            submit(e, external, defer_host_copy=True)
+        assert e.checkpoint_revision == revision
+        invalid[0, 0] = np.nan
+        external[1].copy_from(invalid)
+        with pytest.raises(ValueError, match="finite"):
+            submit(e, external, defer_host_copy=True)
+        assert e.checkpoint_revision == revision
+        external[1].copy_from(values[1])
+        submit(e, external, defer_host_copy=True)
+    # Both the producer allocations and runtime have been closed.
+    assert tuple(receipt.controls) == KEYS
+    for i, key in enumerate(KEYS):
+        row = receipt.controls[key]
+        for expected, actual in zip(
+            values, (row.ctrl, row.qfrc_applied, row.xfrc_applied), strict=True
+        ):
+            assert actual.tobytes() == expected[i].astype(np.float64).tobytes()
+            assert not actual.flags.writeable

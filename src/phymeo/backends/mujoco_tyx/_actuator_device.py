@@ -41,7 +41,7 @@ def allocate(device, activation):
         setattr(device, name, device._allocate(name))
 
 
-def advance(device, old, new):
+def advance(device, old, new, *, replay=False):
     """After original mechanics(nu=0), before original constraints/solve."""
     if not device.activation_enabled:
         return
@@ -53,10 +53,10 @@ def advance(device, old, new):
         device.h,
         device.activation_ids,
         device.activation_values,
-        device.q[old],
-        device.v[old],
+        device.entry_q[old] if replay else device.q[old],
+        device.entry_v[old] if replay else device.v[old],
         device.controls,
-        device.act[old],
+        device.entry_act[old] if replay else device.act[old],
         device.act[new],
         device.activation_derivative,
         device.integration_derivative,
@@ -74,15 +74,16 @@ def advance(device, old, new):
     device.counts["completed_kernels"] += 1
 
 
-def download(device, result, old, target):
+def download(device, result, old, target, *, accepted=False, read=None):
     """Return actual owned bytes; accepted publication stays in the runtime."""
     if device.activation_enabled:
+        get = device._get if read is None else read
         result.update(
             {
-                name: device._get(buffer)
+                name: get(buffer)
                 for name, buffer in (
                     ("act", device.act[target]),
-                    ("input_act", device.act[old]),
+                    ("input_act", device.entry_act[old] if accepted else device.act[old]),
                     ("activation_derivative", device.activation_derivative),
                     ("integration_derivative", device.integration_derivative),
                     ("actuator_fields", device.actuator_fields),

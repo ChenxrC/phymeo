@@ -13,7 +13,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Integral
 from types import MappingProxyType
 
@@ -67,6 +67,17 @@ class _PreparedStep:
     accepted_world_steps: int
     destination_revision: int
     destination_bank: int
+    resident: "_ResidentStep | None" = None
+
+
+@dataclass
+class _ResidentStep:
+    """Host ownership of the controls used for the last committed device step."""
+
+    controls: Mapping
+    stored: Mapping | None
+    materialized: set = field(default_factory=set)
+    scratch_valid: bool = True
 
 
 @dataclass(frozen=True, eq=False)
@@ -294,6 +305,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         self._constraint_capacity = _capacity(constraint_capacity, "constraint_capacity")
         self._mode, self._cache_root = mode, cache_root
         self._preparing_batch = False
+        self._resident_step = None
         self._prepared_step = self._prepared_controls = None
         self._mirror_layout, self._observer_data = None, None
         super().__init__(
@@ -816,13 +828,22 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._finish_controls_cleanup_locked()
 
     def set_controls_from_device(
-        self, ctrl, *, qfrc_applied=None, xfrc_applied=None, expected_revision, producer_stream=None
+        self,
+        ctrl,
+        *,
+        qfrc_applied=None,
+        xfrc_applied=None,
+        expected_revision,
+        producer_stream=None,
+        defer_host_copy=False,
     ):
         """Copy one ordered native action batch, then atomically publish held controls.
 
         Inputs use world_keys order; equal-shaped row permutations cannot be inferred.
         None forces are fresh zeros. After return callers may mutate/free their arrays.
         A later failed physics step retains this successfully submitted held action.
+        With defer_host_copy=True, CUDA Torch validates a device-owned snapshot. Reading
+        receipt.controls or host state on demand yields the same immutable control rows.
         """
         from .mujoco_device_controls import submit
 
@@ -834,7 +855,11 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                         "MUSA accepts host MuJoCoControl inputs; device control import is unavailable"
                     )
                 return submit(
-                    self, (ctrl, qfrc_applied, xfrc_applied), expected_revision, producer_stream
+                    self,
+                    (ctrl, qfrc_applied, xfrc_applied),
+                    expected_revision,
+                    producer_stream,
+                    defer_host_copy=defer_host_copy,
                 )
             except BaseException:
                 self._extra_counts["device_control_refusals"] += 1
@@ -846,11 +871,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         with self._lock:
             return self._control_cleanup_errors
 
-    def _pack_controls(self):
-        if self._control_packet is not None:
-            return self._control_packet.inputs(self)
+    def _pack_native_inputs(self, controls, keys=None):
         nu, nv = self._plan.nu, self._plan.nv
-        packets = [self._controls[key] for key in self._world_keys]
+        packets = [controls[key] for key in (self._world_keys if keys is None else keys)]
         raw_ctrl, raw_applied, body_force = _fp32_control_columns(packets)
         ctrl = raw_ctrl if nu else np.zeros((len(packets), 1), np.float32)
         if nv < 8:
@@ -858,11 +881,24 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             applied[:, :nv] = raw_applied
         else:
             applied = raw_applied
-        stored = {
-            key: MuJoCoControl(raw_ctrl[i], qfrc_applied=raw_applied[i], xfrc_applied=body_force[i])
-            for i, key in enumerate(self._world_keys)
+        return ctrl, applied, body_force
+
+    def _stored_controls(self, inputs, rows):
+        ctrl, applied, body_force = inputs
+        return {
+            key: MuJoCoControl(
+                ctrl[i, : self._plan.nu],
+                qfrc_applied=applied[i, : self._plan.nv],
+                xfrc_applied=body_force[i],
+            )
+            for i, key in rows
         }
-        return ctrl, applied, body_force, stored
+
+    def _pack_controls(self):
+        if self._control_packet is not None:
+            return self._control_packet.inputs(self)
+        inputs = self._pack_native_inputs(self._controls)
+        return (*inputs, self._stored_controls(inputs, enumerate(self._world_keys)))
 
     def _contacts_from_row(self, row):
         if int(row[0]) == 0:
@@ -994,16 +1030,129 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             }
         )
 
+    @property
+    def supports_resident_step(self):
+        """Whether this plan can validate a whole candidate on the device."""
+        return bool(getattr(self._device, "supports_resident_step", False))
+
+    def step_resident(self, h):
+        """Advance atomically, materializing Python diagnostics only when observed.
+
+        Plans without device publication validation retain the regular step path.
+        """
+        with self._lock:
+            self._check_open()
+            if not self.supports_resident_step:
+                return self.step(h)
+            if not np.isfinite(h) or float(h) != self._timestep:
+                raise ValueError("step h must equal the original compiled MuJoCo timestep")
+            device = self._device
+            self._preparing_batch = True
+            try:
+                if self._control_packet is None:
+                    inputs = self._pack_native_inputs(self._controls)
+                    stored = None
+                else:
+                    ctrl, force, wrench, stored = self._control_packet.inputs(self)
+                    inputs = (ctrl, force, wrench)
+                pending = _ResidentStep(self._controls, stored)
+                ticks = {key: value + 1 for key, value in self._ticks.items()}
+                draft = _PreparedStep(
+                    self,
+                    device,
+                    self._checkpoint_revision,
+                    device.active,
+                    self._data,
+                    self._controls,
+                    self._data,
+                    self._receipts,
+                    ticks,
+                    MappingProxyType(dict.fromkeys(self._world_keys, True)),
+                    self._extra_counts["completed_steps"] + 1,
+                    self._extra_counts["accepted_world_steps"] + len(self._world_keys),
+                    self._checkpoint_revision + 1,
+                    1 - device.active,
+                    pending,
+                )
+                if self._resident_step is not None:
+                    self._resident_step.scratch_valid = False
+                device.advance(*inputs)
+                device.validate_resident_candidate(self._ticks[key] for key in self._world_keys)
+            except Exception as error:
+                self._extra_counts["failed_batches"] += 1
+                raise PhysicsStepFailure(
+                    "MuJoCo TYX candidate batch failed before publication",
+                    accepted_worlds=dict.fromkeys(self._world_keys, False),
+                ) from error
+            finally:
+                self._preparing_batch = False
+            self._prepared_step = draft
+            return self._publish_step_locked(draft)
+
+    def _materialize_step_locked(self, selected=None):
+        pending = self._resident_step
+        if pending is None:
+            return
+        keys = set(self._world_keys if selected is None else selected) - pending.materialized
+        if not keys:
+            return
+        rows = [(i, key) for i, key in enumerate(self._world_keys) if key in keys]
+        device = self._device
+        if hasattr(pending.controls, "prefetch"):
+            pending.controls.prefetch(keys if pending.scratch_valid else self._world_keys)
+        inputs = None
+        if not pending.scratch_valid:
+            # A rejected later attempt may have reused the shared diagnostics.
+            # Replay the accepted inputs into scratch only; the accepted banks stay fixed.
+            inputs = self._pack_native_inputs(pending.controls)
+            device.replay_accepted(*inputs)
+            pending.scratch_valid = True
+        selected_keys = tuple(key for _, key in rows)
+        indices = None if len(rows) == len(self._world_keys) else tuple(i for i, _ in rows)
+        result = device.download_accepted(indices)
+        local_rows = tuple(enumerate(selected_keys))
+        stored = pending.stored
+        if stored is None:
+            if inputs is None:
+                inputs = self._pack_native_inputs(pending.controls, selected_keys)
+                stored = self._stored_controls(inputs, local_rows)
+            else:
+                stored = self._stored_controls(inputs, rows)
+        originals = {}
+        old_ticks = {}
+        for i, key in local_rows:
+            old_clock = result["input_time"][i]
+            updates = dict(
+                qpos=result["input_q"][i, : self._plan.nq],
+                qvel=result["input_v"][i, : self._plan.nv],
+                time=float(old_clock[0]) - float(old_clock[1]),
+            )
+            if hasattr(self._plan, "activation"):
+                updates["act"] = result["input_act"][i]
+            originals[key] = self._data[key].changed(**updates)
+            old_ticks[key] = self._ticks[key] - 1
+        data, receipts, _ = self._step_publications(
+            self._timestep, result, local_rows, originals, old_ticks, pending.controls, stored
+        )
+        self._data.update(data)
+        self._receipts.update(receipts)
+        pending.materialized.update(keys)
+        if len(pending.materialized) == len(self._world_keys):
+            self._resident_step = None
+
     def step(self, h):
         with self._lock:
             draft = self._prepare_step_locked(h)
-            try:
-                self._validate_step_draft_locked(draft)
-            except BaseException:
-                self._discard_step_draft_locked(draft)
-                raise
-            self._commit_step_draft_locked(draft)
-            return draft.accepted
+            return self._publish_step_locked(draft)
+
+    def _publish_step_locked(self, draft):
+        try:
+            self._validate_step_draft_locked(draft)
+        except BaseException:
+            self._discard_step_draft_locked(draft)
+            raise
+        self._commit_step_draft_locked(draft)
+        return draft.accepted
 
     def _prepare_step_locked(self, h):
         with self._lock:
@@ -1011,6 +1160,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             if not np.isfinite(h) or float(h) != self._timestep:
                 raise ValueError("step h must equal the original compiled MuJoCo timestep")
             accepted = dict.fromkeys(self._world_keys, False)
+            self._materialize_step_locked()
             self._preparing_batch = True
             try:
                 ctrl, applied, body_force, stored = self._pack_controls()
@@ -1026,195 +1176,15 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                     result["entry_meta"] = self._device._get(
                         self._device.entry["entry_meta"][1 - self._device.active]
                     )
-                if np.any(result["status"]):
-                    reasons = {
-                        1: "contact_or_constraint_capacity",
-                        2: "nonfinite_candidate",
-                        3: "joint_limit_domain",
-                        4: "nonpositive_mass_matrix",
-                        5: "normal_solver_not_converged",
-                        6: "nonpositive_normal_matrix",
-                        7: "constraint_solver_budget",
-                    }
-                    codes = tuple(
-                        reasons.get(int(code), "invalid_status")
-                        for code in result["status"]
-                        if code
-                    )
-                    raise RuntimeError(f"MuJoCo TYX candidate rejected: {codes}")
-                # A single check for each dense channel replaces one NumPy
-                # reduction per world and channel. Invalid input follows the
-                # original row order so the first rejected world stays the same.
-                freeze_dynamics = _frozen
-                if self._plan.kind in (2, 3) and len(self._world_keys) > 1:
-                    channels = (
-                        "body_position",
-                        "body_rotation",
-                        "body_com",
-                        "jacobian_com",
-                        "mass_matrix",
-                        "bias",
-                        "passive",
-                        "applied",
-                        "smooth_acceleration",
-                        "input_q",
-                        "input_v",
-                    )
-                    if all(
-                        isinstance(column := result.get(name), np.ndarray)
-                        and column.dtype == np.float32
-                        and np.isfinite(column).all()
-                        for name in channels
-                    ):
-                        freeze_dynamics = owned_f64
-                data, receipts, ticks = {}, {}, {}
-                for index, key in enumerate(self._world_keys):
-                    original = self._data[key]
-                    if self._plan.kind in (2, 3) and (
-                        not np.array_equal(result["input_q"][index, : self._plan.nq], original.qpos)
-                        or not np.array_equal(
-                            result["input_v"][index, : self._plan.nv], original.qvel
-                        )
-                    ):
-                        raise RuntimeError("TYX input state does not match its accepted world")
-                    if hasattr(self._plan, "activation") and not np.array_equal(
-                        result["input_act"][index], original.act
-                    ):
-                        raise RuntimeError("TYX input activation does not match its accepted world")
-                    old_clock = result["input_time"][index]
-                    new_clock = result["time"][index]
-                    updates = dict(
-                        qpos=result["q"][index, : self._plan.nq],
-                        qvel=result["v"][index, : self._plan.nv],
-                        qacc=result["qacc"][index, : self._plan.nv],
-                        ctrl=stored[key].ctrl,
-                        qfrc_applied=stored[key].qfrc_applied,
-                        xfrc_applied=stored[key].xfrc_applied,
-                        qfrc_actuator=result["actuator"][index, : self._plan.nv],
-                        qfrc_constraint=result["constraint"][index, : self._plan.nv],
-                        time=float(new_clock[0]) - float(new_clock[1]),
-                    )
-                    if hasattr(self._plan, "activation"):
-                        updates["act"] = result["act"][index]
-                    candidate = original.changed(**updates)
-                    self._finite_state(candidate)
-                    increment = np.float32(np.float32(self._timestep) - old_clock[1])
-                    total = np.float32(old_clock[0] + increment)
-                    compensation = np.float32(np.float32(total - old_clock[0]) - increment)
-                    if (
-                        float(old_clock[0]) - float(old_clock[1]) != original.time
-                        or not np.array_equal(new_clock, [total, compensation])
-                        or candidate.time <= original.time
-                    ):
-                        raise RuntimeError(
-                            "TYX clock did not perform one compensated device timestep"
-                        )
-                    ticks[key] = self._ticks[key] + 1
-                    if ticks[key] > np.iinfo(np.int32).max:
-                        raise RuntimeError("TYX logical tick exceeds i32 capacity")
-                    row = result["rows"][index]
-                    dynamics = None
-                    if self._plan.kind in (2, 3):
-                        n = self._plan.nv
-                        dynamics = MuJoCoTyxDynamics(
-                            body_position=freeze_dynamics(result["body_position"][index]),
-                            body_rotation=freeze_dynamics(result["body_rotation"][index]),
-                            body_com=freeze_dynamics(result["body_com"][index]),
-                            jacobian_com=freeze_dynamics(result["jacobian_com"][index, :, :, :n]),
-                            mass_matrix=freeze_dynamics(result["mass_matrix"][index, :n, :n]),
-                            bias=freeze_dynamics(result["bias"][index, :n]),
-                            passive=freeze_dynamics(result["passive"][index, :n]),
-                            applied=freeze_dynamics(result["applied"][index, :n]),
-                            smooth_acceleration=freeze_dynamics(
-                                result["smooth_acceleration"][index, :n]
-                            ),
-                            input_q=freeze_dynamics(result["input_q"][index, : self._plan.nq]),
-                            input_v=freeze_dynamics(result["input_v"][index, :n]),
-                            time=float(old_clock[0]) - float(old_clock[1]),
-                        )
-                    constraints = ()
-                    if getattr(self._plan, "constraint_contact", False):
-                        from .mujoco_tyx._constraint_publication import publish
-
-                        contacts, constraints, raw_fields = publish(self, result, index)
-                    elif getattr(self._plan, "normal_contact", False):
-                        contacts, raw_fields = self._normal_publication(result, index)
-                    else:
-                        contacts = self._contacts_from_row(row)
-                        raw_fields = MappingProxyType({"device_row": _frozen(row)})
-                    receipt_type = MuJoCoTyxStepReceipt
-                    receipt_extra = {}
-                    if hasattr(self._plan, "activation"):
-                        from .mujoco_actuation import (
-                            MuJoCoTyxActivationStepReceipt,
-                            publish_actuation,
-                        )
-
-                        receipt_type = MuJoCoTyxActivationStepReceipt
-                        receipt_extra = {"actuation": publish_actuation(self._plan, result, index)}
-                    if getattr(self._plan, "joint_transmission", None) is not None:
-                        from .mujoco_joint_transmission import (
-                            MuJoCoTyxJointActivationStepReceipt,
-                            MuJoCoTyxJointMotorStepReceipt,
-                            publish_joint_transmission,
-                        )
-
-                        receipt_type = (
-                            MuJoCoTyxJointActivationStepReceipt
-                            if hasattr(self._plan, "activation")
-                            else MuJoCoTyxJointMotorStepReceipt
-                        )
-                        receipt_extra["transmission"] = publish_joint_transmission(
-                            self._plan, result, index, self._controls[key].ctrl
-                        )
-                    receipts[key] = receipt_type(
-                        world=key,
-                        tick=ticks[key],
-                        input_time=float(original.time),
-                        output_time=float(candidate.time),
-                        h=self._timestep,
-                        control=self._controls[key],
-                        stored_control=stored[key],
-                        contacts=contacts,
-                        input_q=owned_f64(original.qpos),
-                        input_v=owned_f64(original.qvel),
-                        qacc=owned_f64(candidate.qacc),
-                        integration_acceleration=_frozen(
-                            result["integration_acc"][index, : self._plan.nv]
-                        ),
-                        qfrc_actuator=owned_f64(candidate.qfrc_actuator),
-                        qfrc_constraint=owned_f64(candidate.qfrc_constraint),
-                        raw_contact_fields=raw_fields,
-                        source_solver=self._plan.source_solver,
-                        numerical_solver=(
-                            self._capabilities["numerical_solver"]
-                            if self._mode == "musa"
-                            else "pyramidal-box-active-set-v1"
-                            if getattr(self._plan, "constraint_contact", False)
-                            else "normal-dual-active-set-v1"
-                            if getattr(self._plan, "normal_contact", False)
-                            else "tree-dense-cholesky"
-                            if self._plan.kind in (2, 3)
-                            else "single-normal-direct-qp"
-                        ),
-                        contact_time=float(original.time),
-                        dynamics=dynamics,
-                        constraints=constraints,
-                        contact_law=self._capabilities["contact_law"],
-                        backend=f"mujoco-tyx-{self._mode}",
-                        **receipt_extra,
-                    )
-                    expected_entry = (
-                        1,
-                        self._ticks[key],
-                        ticks[key],
-                        len(contacts),
-                        sum(int(c.active) for c in contacts),
-                        0,
-                    )
-                    if not np.array_equal(result["entry_meta"][index], expected_entry):
-                        raise RuntimeError("TYX accepted entry metadata mismatch")
-                    data[key] = candidate
+                data, receipts, ticks = self._step_publications(
+                    h,
+                    result,
+                    enumerate(self._world_keys),
+                    self._data,
+                    self._ticks,
+                    self._controls,
+                    stored,
+                )
             except Exception as error:
                 self._extra_counts["failed_batches"] += 1
                 raise PhysicsStepFailure(
@@ -1241,6 +1211,189 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._prepared_step = draft
             return draft
 
+    def _step_publications(self, h, result, rows, originals, old_ticks, controls, stored):
+        """Validate and detach exactly the requested rows from a completed step."""
+        if np.any(result["status"]):
+            reasons = {
+                1: "contact_or_constraint_capacity",
+                2: "nonfinite_candidate",
+                3: "joint_limit_domain",
+                4: "nonpositive_mass_matrix",
+                5: "normal_solver_not_converged",
+                6: "nonpositive_normal_matrix",
+                7: "constraint_solver_budget",
+            }
+            codes = tuple(
+                reasons.get(int(code), "invalid_status") for code in result["status"] if code
+            )
+            raise RuntimeError(f"MuJoCo TYX candidate rejected: {codes}")
+        # A single check for each dense channel replaces one NumPy
+        # reduction per world and channel. Invalid input follows the
+        # original row order so the first rejected world stays the same.
+        freeze_dynamics = _frozen
+        if self._plan.kind in (2, 3) and len(self._world_keys) > 1:
+            channels = (
+                "body_position",
+                "body_rotation",
+                "body_com",
+                "jacobian_com",
+                "mass_matrix",
+                "bias",
+                "passive",
+                "applied",
+                "smooth_acceleration",
+                "input_q",
+                "input_v",
+            )
+            if all(
+                isinstance(column := result.get(name), np.ndarray)
+                and column.dtype == np.float32
+                and np.isfinite(column).all()
+                for name in channels
+            ):
+                freeze_dynamics = owned_f64
+        data, receipts, ticks = {}, {}, {}
+        for index, key in rows:
+            original = originals[key]
+            if self._plan.kind in (2, 3) and (
+                not np.array_equal(result["input_q"][index, : self._plan.nq], original.qpos)
+                or not np.array_equal(result["input_v"][index, : self._plan.nv], original.qvel)
+            ):
+                raise RuntimeError("TYX input state does not match its accepted world")
+            if hasattr(self._plan, "activation") and not np.array_equal(
+                result["input_act"][index], original.act
+            ):
+                raise RuntimeError("TYX input activation does not match its accepted world")
+            old_clock = result["input_time"][index]
+            new_clock = result["time"][index]
+            updates = dict(
+                qpos=result["q"][index, : self._plan.nq],
+                qvel=result["v"][index, : self._plan.nv],
+                qacc=result["qacc"][index, : self._plan.nv],
+                ctrl=stored[key].ctrl,
+                qfrc_applied=stored[key].qfrc_applied,
+                xfrc_applied=stored[key].xfrc_applied,
+                qfrc_actuator=result["actuator"][index, : self._plan.nv],
+                qfrc_constraint=result["constraint"][index, : self._plan.nv],
+                time=float(new_clock[0]) - float(new_clock[1]),
+            )
+            if hasattr(self._plan, "activation"):
+                updates["act"] = result["act"][index]
+            candidate = original.changed(**updates)
+            self._finite_state(candidate)
+            increment = np.float32(np.float32(self._timestep) - old_clock[1])
+            total = np.float32(old_clock[0] + increment)
+            compensation = np.float32(np.float32(total - old_clock[0]) - increment)
+            if (
+                float(old_clock[0]) - float(old_clock[1]) != original.time
+                or not np.array_equal(new_clock, [total, compensation])
+                or candidate.time <= original.time
+            ):
+                raise RuntimeError("TYX clock did not perform one compensated device timestep")
+            ticks[key] = old_ticks[key] + 1
+            if ticks[key] > np.iinfo(np.int32).max:
+                raise RuntimeError("TYX logical tick exceeds i32 capacity")
+            row = result["rows"][index]
+            dynamics = None
+            if self._plan.kind in (2, 3):
+                n = self._plan.nv
+                dynamics = MuJoCoTyxDynamics(
+                    body_position=freeze_dynamics(result["body_position"][index]),
+                    body_rotation=freeze_dynamics(result["body_rotation"][index]),
+                    body_com=freeze_dynamics(result["body_com"][index]),
+                    jacobian_com=freeze_dynamics(result["jacobian_com"][index, :, :, :n]),
+                    mass_matrix=freeze_dynamics(result["mass_matrix"][index, :n, :n]),
+                    bias=freeze_dynamics(result["bias"][index, :n]),
+                    passive=freeze_dynamics(result["passive"][index, :n]),
+                    applied=freeze_dynamics(result["applied"][index, :n]),
+                    smooth_acceleration=freeze_dynamics(result["smooth_acceleration"][index, :n]),
+                    input_q=freeze_dynamics(result["input_q"][index, : self._plan.nq]),
+                    input_v=freeze_dynamics(result["input_v"][index, :n]),
+                    time=float(old_clock[0]) - float(old_clock[1]),
+                )
+            constraints = ()
+            if getattr(self._plan, "constraint_contact", False):
+                from .mujoco_tyx._constraint_publication import publish
+
+                contacts, constraints, raw_fields = publish(self, result, index)
+            elif getattr(self._plan, "normal_contact", False):
+                contacts, raw_fields = self._normal_publication(result, index)
+            else:
+                contacts = self._contacts_from_row(row)
+                raw_fields = MappingProxyType({"device_row": _frozen(row)})
+            receipt_type = MuJoCoTyxStepReceipt
+            receipt_extra = {}
+            if hasattr(self._plan, "activation"):
+                from .mujoco_actuation import (
+                    MuJoCoTyxActivationStepReceipt,
+                    publish_actuation,
+                )
+
+                receipt_type = MuJoCoTyxActivationStepReceipt
+                receipt_extra = {"actuation": publish_actuation(self._plan, result, index)}
+            if getattr(self._plan, "joint_transmission", None) is not None:
+                from .mujoco_joint_transmission import (
+                    MuJoCoTyxJointActivationStepReceipt,
+                    MuJoCoTyxJointMotorStepReceipt,
+                    publish_joint_transmission,
+                )
+
+                receipt_type = (
+                    MuJoCoTyxJointActivationStepReceipt
+                    if hasattr(self._plan, "activation")
+                    else MuJoCoTyxJointMotorStepReceipt
+                )
+                receipt_extra["transmission"] = publish_joint_transmission(
+                    self._plan, result, index, controls[key].ctrl
+                )
+            receipts[key] = receipt_type(
+                world=key,
+                tick=ticks[key],
+                input_time=float(original.time),
+                output_time=float(candidate.time),
+                h=self._timestep,
+                control=controls[key],
+                stored_control=stored[key],
+                contacts=contacts,
+                input_q=owned_f64(original.qpos),
+                input_v=owned_f64(original.qvel),
+                qacc=owned_f64(candidate.qacc),
+                integration_acceleration=_frozen(result["integration_acc"][index, : self._plan.nv]),
+                qfrc_actuator=owned_f64(candidate.qfrc_actuator),
+                qfrc_constraint=owned_f64(candidate.qfrc_constraint),
+                raw_contact_fields=raw_fields,
+                source_solver=self._plan.source_solver,
+                numerical_solver=(
+                    self._capabilities["numerical_solver"]
+                    if self._mode == "musa"
+                    else "pyramidal-box-active-set-v1"
+                    if getattr(self._plan, "constraint_contact", False)
+                    else "normal-dual-active-set-v1"
+                    if getattr(self._plan, "normal_contact", False)
+                    else "tree-dense-cholesky"
+                    if self._plan.kind in (2, 3)
+                    else "single-normal-direct-qp"
+                ),
+                contact_time=float(original.time),
+                dynamics=dynamics,
+                constraints=constraints,
+                contact_law=self._capabilities["contact_law"],
+                backend=f"mujoco-tyx-{self._mode}",
+                **receipt_extra,
+            )
+            expected_entry = (
+                1,
+                old_ticks[key],
+                ticks[key],
+                len(contacts),
+                sum(int(c.active) for c in contacts),
+                0,
+            )
+            if not np.array_equal(result["entry_meta"][index], expected_entry):
+                raise RuntimeError("TYX accepted entry metadata mismatch")
+            data[key] = candidate
+        return data, receipts, ticks
+
     def _validate_step_draft_locked(self, draft):
         MuJoCoRuntime._check_open(self)
         if (
@@ -1258,6 +1411,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
     def _commit_step_draft_locked(self, draft):
         # Device.publish() has exactly this bank assignment. Do not invoke a
         # callback between swaps of an already validated heterogeneous batch.
+        self._resident_step = draft.resident
         self._device.active = draft.destination_bank
         self._data, self._receipts, self._ticks = draft.data, draft.receipts, draft.ticks
         self._checkpoint_revision = draft.destination_revision
@@ -1280,7 +1434,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         with self._lock:
             self._check_open()
             result = {}
-            for key in self._select(keys):
+            selected = self._select(keys)
+            self._materialize_step_locked(selected)
+            for key in selected:
                 data = self._data[key]
                 result[key] = MuJoCoTyxIntegrationState(
                     world=key,
@@ -1301,7 +1457,9 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
         with self._lock:
             self._check_open()
             states = {}
-            for key in self._select(keys):
+            selected = self._select(keys)
+            self._materialize_step_locked(selected)
+            for key in selected:
                 committed = self._data[key]
                 endpoint = self._observe_native(committed)
                 states[key] = MuJoCoState(
@@ -1404,6 +1562,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 MappingProxyType({}),
                 _frozen(np.empty((0, 2)), dtype=np.float32),
             )
+        self._materialize_step_locked()
         proposed, controls = dict(self._data), dict(self._controls)
         ticks, receipts = dict(self._ticks), dict(self._receipts)
         for key in selected:
@@ -1527,6 +1686,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
         with self._lock:
             self._check_open()
+            self._materialize_step_locked()
             return capture(self)
 
     def restore(self, checkpoint, *, expected_revision):
@@ -1543,6 +1703,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._check_open()
             retired_controls = retirement_list(self)
             result = restore(self, checkpoint, expected_revision)
+            self._resident_step = None
             self._control_retired = retired_controls
             invalidate(self)
             return result
@@ -1566,11 +1727,18 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
                 raise ValueError("task workspace belongs to another runtime")
             if type(expected_revision) is not int or expected_revision != self._checkpoint_revision:
                 raise ValueError("task workspace source revision is stale")
+            if self._resident_step is None:
+                times = tuple(float(self._data[key].time) for key in self._world_keys)
+            else:
+                device = self._device
+                with device.runtime_scope():
+                    clocks = device._get(device.time[device.active]).astype(np.float64)
+                times = tuple(clocks[:, 0] - clocks[:, 1])
             return workspace._refresh_locked(
                 self._device,
                 self._checkpoint_revision,
                 tuple(self._ticks[key] for key in self._world_keys),
-                tuple(float(self._data[key].time) for key in self._world_keys),
+                times,
             )
 
     def clone(self, world_keys=None):
@@ -1599,6 +1767,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
 
         # Caller holds the source lock and the whole two-owner budget admission.
         with self._lock:
+            self._materialize_step_locked(selected)
             cloned = type(self)(
                 self._compilation,
                 world_keys=selected,
@@ -1686,6 +1855,7 @@ class MuJoCoTyxRuntime(MuJoCoRuntime):
             self._device = None
             self._observer_data = None
             super().close()
+            self._resident_step = None
             if errors:
                 raise BaseExceptionGroup(
                     "TYX cleanup failed; close() can retry retained owners", errors

@@ -45,8 +45,13 @@ def _row_reader(device, rows):
                     device=buffer.device_ordinal,
                 )
                 try:
-                    view.copy_to_host(dest)
-                    device.counts["downloaded_bytes"] += dest.nbytes
+                    copy_into = getattr(view, "copy_to_host", None)
+                    if copy_into is None:
+                        # The original TYX pin returns an owned NumPy row span.
+                        dest[:] = device._get(view)
+                    else:
+                        copy_into(dest)
+                        device.counts["downloaded_bytes"] += dest.nbytes
                 finally:
                     view.free()
             offset += count

@@ -114,8 +114,21 @@ def test_rejected_resident_candidate_keeps_last_accepted_physics(mode, monkeypat
         assert resident.checkpoint().to_bytes() == eager.checkpoint().to_bytes()
 
 
-@pytest.mark.parametrize("mode", fixture.MODES)
-def test_selected_diagnostics_transfer_only_unobserved_world_rows(mode, monkeypatch):
+@pytest.mark.parametrize(
+    ("mode", "use_legacy_readback"),
+    (
+        ("interpret", False),
+        pytest.param("cuda", False, marks=pytest.mark.cuda),
+        pytest.param("cuda", True, marks=pytest.mark.cuda),
+    ),
+    ids=("interpret", "cuda", "cuda-legacy-readback"),
+)
+def test_selected_diagnostics_transfer_only_unobserved_world_rows(
+    mode, use_legacy_readback, monkeypatch
+):
+    if use_legacy_readback:
+        tx = pytest.importorskip("tyx")
+        monkeypatch.delattr(tx.CudaArray, "copy_to_host", raising=False)
     keys = (61, 14, 99, 4)
     with ExitStack() as stack:
         engines = []

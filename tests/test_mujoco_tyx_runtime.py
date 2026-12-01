@@ -250,6 +250,12 @@ def test_late_download_failure_is_not_a_partial_publication(mode, monkeypatch):
             lambda x: x.replace('type="slide"', 'type="ball" stiffness="1"'),
             "ball-spring",
         ),
+        # A single ball is supported. Three nested balls exceed the tree's
+        # eight-velocity limit and must still report the joint-domain issue.
+        (lambda x: x.replace('type="slide"', 'type="ball"').replace(
+            "</body>", '<body><joint type="ball"/><geom size=".05"/>'
+            '<body><joint type="ball"/><geom size=".05"/></body></body></body>'
+        ), "joint-domain"),
         (lambda x: x.replace("<option ", '<option iterations="0" '), "solver-options"),
         (
             lambda x: x.replace(

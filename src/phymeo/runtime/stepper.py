@@ -6,6 +6,7 @@ from numbers import Real
 import numpy as np
 
 from ..core.capabilities import ProblemSignature, Solver, SolverCapabilities, SolverFailure
+from ..core.device_state import DeviceArticulationState
 from ..core.result import StepReport, StepResult
 from ..core.validation import finite_real
 from ..core.verification import CandidateVerifier, VerificationReport
@@ -19,6 +20,8 @@ class Stepper:
     quaternions and fixed-state invariants. A configured verifier independently
     checks physics; it is mandatory for any provider declared as learned.
     Hidden-state solvers are rejected until a snapshot/restore contract exists.
+    allow_unmeasured explicitly permits structural-only acceptance when a backend
+    supplies no normalized physical residual. The default remains strict.
     """
 
     def __init__(
@@ -30,6 +33,7 @@ class Stepper:
         gradient="unsupported",
         max_residual=1e-5,
         verifier: CandidateVerifier | None = None,
+        allow_unmeasured: bool = False,
     ):
         if (
             isinstance(max_residual, (bool, np.bool_))
@@ -43,6 +47,9 @@ class Stepper:
         self._gradient = gradient
         self._max_residual = float(max_residual)
         self._verifier = verifier
+        if not isinstance(allow_unmeasured, bool):
+            raise ValueError("allow_unmeasured must be bool")
+        self._allow_unmeasured = allow_unmeasured
         capabilities = primary.capabilities
         if not isinstance(capabilities, SolverCapabilities):
             raise TypeError("solver must declare SolverCapabilities")
@@ -80,9 +87,35 @@ class Stepper:
             if dtype is not None and dtype.name not in capabilities.dtypes:
                 raise ValueError("state dtype is not supported by every solver")
 
+    def step_device_frame(self, model, state_in, inputs, dt, *, substeps: int) -> StepResult:
+        """Advance resident state with constant inputs. The report describes the last
+        substep; device diagnostics count every attempted, accepted and rejected substep.
+        """
+        if not isinstance(state_in, DeviceArticulationState):
+            raise TypeError("frame submission requires a resident device state")
+        if isinstance(substeps, bool) or not isinstance(substeps, int) or substeps < 1:
+            raise ValueError("substeps must be a positive integer")
+        self._check_solvers(np.dtype(np.float32))
+        if len(self._solvers) != 1 or self._verifier is not None:
+            raise ValueError("device stepping requires a device-native fallback/verifier contract")
+        provider = self._solvers[0]
+        if state_in._execution.solver is not provider:
+            raise ValueError("device state belongs to a different solver")
+        state_in._execution.validate_binding(model, state_in, inputs, dt)
+        if not self._allow_unmeasured:
+            return StepResult(state_in, StepReport(
+                accepted=False, max_residual=None, max_constraint_error=None,
+                validation_scope="structural", reason="physical residual unavailable; explicit allow_unmeasured required",
+            ))
+        if substeps == 1:
+            return provider.step_device(model, state_in, inputs, dt)
+        return provider.step_device_frame(model, state_in, inputs, dt, substeps=substeps)
+
     def step(self, model, state_in, inputs, dt) -> StepResult:
+        if isinstance(state_in, DeviceArticulationState):
+            return self.step_device_frame(model, state_in, inputs, dt, substeps=1)
         snapshot, owned_inputs, h = self._contract.snapshot(model, state_in, inputs, dt)
-        self._check_solvers(snapshot.position.dtype)
+        self._check_solvers(self._contract.dtype(snapshot))
         primary_failure = None
         for index, solver in enumerate(self._solvers):
             candidate, report = self._attempt(solver, model, snapshot, owned_inputs, h)
@@ -95,7 +128,9 @@ class Stepper:
 
     def _attempt(self, solver, model, snapshot, inputs, dt):
         try:
-            result = solver.step(model, snapshot.copy(), inputs.copy(), dt)
+            result = solver.step(
+                model, self._contract._copy_state(snapshot), self._contract.copy_inputs(inputs), dt
+            )
         except SolverFailure as error:
             return self._reject(str(error) or "solver rejected the step")
         if not isinstance(result, StepResult) or not isinstance(result.report, StepReport):
@@ -113,7 +148,16 @@ class Stepper:
             or report.iterations < 0
         ):
             return self._reject("invalid iteration count")
+        if report.validation_scope not in ("residual", "structural", "independent"):
+            return self._reject("invalid validation scope")
+        unmeasured = report.max_residual is None or report.max_constraint_error is None
+        if unmeasured and report.validation_scope != "structural":
+            return self._reject("unmeasured errors require structural validation scope")
+        if unmeasured and not self._allow_unmeasured and self._verifier is None:
+            return self._reject("physical residual unavailable; explicit allow_unmeasured required")
         for value in (report.max_residual, report.max_constraint_error):
+            if value is None:
+                continue
             if (
                 isinstance(value, (bool, np.bool_))
                 or not isinstance(value, Real)
@@ -121,7 +165,7 @@ class Stepper:
                 or value < 0
             ):
                 return self._reject("invalid residual or geometric error")
-        if report.max_residual > self._max_residual:
+        if report.max_residual is not None and report.max_residual > self._max_residual:
             return None, replace(
                 report, accepted=False, reason="residual exceeds acceptance threshold"
             )
@@ -143,7 +187,8 @@ class Stepper:
 
         try:
             checked = self._verifier.verify(
-                model, snapshot.copy(), inputs.copy(), dt, candidate.copy()
+                model, self._contract._copy_state(snapshot), self._contract.copy_inputs(inputs), dt,
+                self._contract._copy_state(candidate)
             )
         except SolverFailure as error:
             return reject(str(error) or "verifier rejected the step")
@@ -162,8 +207,9 @@ class Stepper:
             return reject("negative verification residual or geometric error")
         combined = replace(
             report,
-            max_residual=max(float(report.max_residual), residual),
-            max_constraint_error=max(float(report.max_constraint_error), geometric),
+            max_residual=max(float(report.max_residual or 0), residual),
+            max_constraint_error=max(float(report.max_constraint_error or 0), geometric),
+            validation_scope="independent",
         )
         if combined.max_residual > self._max_residual:
             return None, replace(

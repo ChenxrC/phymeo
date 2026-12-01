@@ -4,6 +4,8 @@
 现有公共入口和支持范围见 [场景编译](unified-scene-compilation.md)，原生实验缺口见
 [PhySolve 运行时](../development/physolve-runtime.md)。P2PE 的 ABI/schema/handle 不进入本仓库。
 
+通过独立发行的 MuJoCo 3.8.0 求解器推进模型的入口见[外部 MuJoCo-TYX 后端](../development/external-mujoco-tyx.md)。
+
 ## 承接路线
 
 首个公共声明到原生输入的实现切片见 [原生场景编译](native-scene-lowering.md)，

@@ -39,6 +39,7 @@ from .backends._resident_revolute_binding import ResidentRevoluteBinding
 from .backends._resident_slider_binding import ResidentSliderBinding
 from .backends._resident_tree_binding import ResidentTreeBinding
 from .backends.deformable_dissipation import DistanceDissipation, DistanceDissipationStep
+from .backends.external_mujoco_tyx import MuJoCoTyxSolver
 from .backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,
     MuJoCoTyxHeterogeneousBoundaryReceipt,
@@ -168,9 +169,11 @@ from .control.bounded_pd import BoundedPDResult, solve_bounded_pd
 from .control.gripper_acquisition import AcquisitionProposal, GripperAcquisition
 from .control.point_ik import PointIKResult, solve_point_ik
 from .control.site_ik import MultiSiteIKResult, SiteIKResidual, SiteIKTarget, solve_multi_site_ik
+from .core.articulation import ArticulationInputs, ArticulationModel, ArticulationState
 from .core.capabilities import ProblemSignature, SolverCapabilities, SolverFailure
 from .core.coupled import CoupledInputs, CoupledState, CoupledStepReport, CoupledStepResult
 from .core.coupling import ImpulseExchangeResult, ImpulseLedger
+from .core.device_state import DeviceArticulationInputs, DeviceArticulationState, DeviceStepReport
 from .core.model import ParticleModel
 from .core.result import StepReport, StepResult
 from .core.rigid import RigidBodyInputs, RigidBodyModel, RigidBodyState
@@ -452,6 +455,13 @@ from .validation.terminal_impulse import TerminalImpulseLedger
 from .validation.thick_contact_mapping import ThickContactMappingLedger
 
 __all__ = [
+    "MuJoCoTyxSolver",
+    "ArticulationModel",
+    "ArticulationState",
+    "ArticulationInputs",
+    "DeviceArticulationState",
+    "DeviceArticulationInputs",
+    "DeviceStepReport",
     "DeformableBoundaryModel",
     "DeformableBoundarySurface",
     "DeformableAcceptedState",

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from ..external_mujoco_tyx import MuJoCoTyxSolver as MuJoCoTyxSolver
+
 
 @dataclass(frozen=True)
 class MuJoCoTyxIssue:

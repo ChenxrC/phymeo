@@ -25,14 +25,15 @@ def test_direct_and_resident_transactions():
     mj = pytest.importorskip("mujoco")
     if mj.__version__ != "3.8.0":
         pytest.skip("external solver profile requires MuJoCo 3.8.0")
-    pytest.importorskip("mujoco_tyx")
+    pytest.importorskip("tyx")
+    import mujoco_tyx
     model = mj.MjModel.from_xml_string("""
         <mujoco><option timestep=".002"/><worldbody><body>
           <joint name="axis" damping=".1"/><geom type="capsule" fromto="0 0 0 1 0 0" size=".03"/>
         </body></worldbody><actuator><motor joint="axis"/></actuator></mujoco>""")
     actions = np.array([[0.5], [-0.75]], dtype=np.float32)
     with MuJoCoTyxSolver(model, nworld=2, nconmax=8, njmax=32) as solver:
-        assert solver._mjw.__name__ == "mujoco_tyx"
+        assert solver._mjw is mujoco_tyx
         gate = Stepper(solver, allow_unmeasured=True)
         dt = solver.model.timestep
         host = solver.initial_state()

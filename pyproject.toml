@@ -46,6 +46,14 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
 
+[tool.ruff.lint.per-file-ignores]
+# Preserve the verified 24cpustep solver sources, including overloads and import order.
+"src/mujoco_tyx/**/*.py" = ["E402", "E731", "E741", "F541", "F811", "F841", "I001"]
+
 [tool.setuptools.package-data]
+"mujoco_tyx" = ["LICENSE", "AUTHORS", "NOTICE", "test_data/**/*"]
 "phymeo.backends.mujoco_tyx" = ["LICENSE", "NOTICE", "AUTHORS"]
 "phymeo.builders" = ["panda_assets/*.urdf", "panda_assets/LICENSE", "panda_assets/NOTICE", "panda_assets/SOURCES.md"]
+
+[tool.setuptools.data-files]
+"share/phymeo/requirements" = ["requirements/tyx-core-solver.txt"]

@@ -10,16 +10,25 @@ from zipfile import ZipFile
 
 
 def check_source_parity(wheel, root):
-    """Reject stale, missing, extra or duplicate packaged Python source files."""
+    """Check both Python packages and every bundled solver fixture and notice."""
     source = root / "src"
     expected = {
-        path.relative_to(source).as_posix(): path for path in (source / "phymeo").rglob("*.py")
+        path.relative_to(source).as_posix(): path
+        for path in (source / "phymeo").rglob("*.py")
     }
+    solver = source / "mujoco_tyx"
+    if not (solver / "_src" / "solver.py").is_file():
+        raise SystemExit("Missing tyx-core-solver source")
+    for path in solver.rglob("*"):
+        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
+            expected[path.relative_to(source).as_posix()] = path
     with ZipFile(wheel) as archive:
         names = [
             name
             for name in archive.namelist()
-            if name.startswith("phymeo/") and name.endswith(".py")
+            if not name.endswith("/") and (
+                name.startswith("mujoco_tyx/") or (name.startswith("phymeo/") and name.endswith(".py"))
+            )
         ]
         if len(names) != len(set(names)) or set(names) != set(expected):
             raise SystemExit(
@@ -44,7 +53,7 @@ def main():
     if len(wheels) != 1:
         raise SystemExit(f"Expected exactly one phymeo wheel, found {len(wheels)}")
     count = check_source_parity(wheels[0], root)
-    print(f"Wheel source parity passed: {count} Python files match the checkout.", flush=True)
+    print(f"Wheel parity passed: {count} source and solver asset files match the checkout.", flush=True)
     with tempfile.TemporaryDirectory(prefix="phymeo-wheel-") as temporary:
         outside = Path(temporary).resolve()
         if outside.is_relative_to(root):

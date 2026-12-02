@@ -1,0 +1,7 @@
+# Install with the team's tyx_compute 25cpuwhile wheel in the same pip invocation.
+mujoco==3.8.0
+tyx-compute[cuda]==0.2.0a1
+numpy>=2,<3
+scipy
+absl-py
+etils[epath]

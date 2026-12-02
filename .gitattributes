@@ -1,2 +1,7 @@
 * text=auto eol=lf
 *.png binary
+# Preserve the exact solver payload from the verified wheel on every platform.
+src/mujoco_tyx/** -text whitespace=cr-at-eol
+src/mujoco_tyx/AUTHORS whitespace=cr-at-eol,-blank-at-eof
+src/mujoco_tyx/test_data/aloha_pot/*.mtl whitespace=cr-at-eol,-blank-at-eof
+src/mujoco_tyx/test_data/hfield/hfield.xml whitespace=cr-at-eol,-blank-at-eol

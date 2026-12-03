@@ -1,0 +1,10 @@
+tyx-core-solver (Python import: mujoco_tyx)
+
+This directory contains the team's TYX port of MuJoCo-Warp 3.8.0.3.
+The solver algorithms and bundled fixtures are copied from the validated
+mujoco_tyx-3.8.0.3+tyx.1-24cpustep-py3-none-any.whl, SHA-256
+7f4d8aa4e3ebace4002479a500093b266d276a458f26921cbaeb1e7638376531.
+Phymeo distributes this implementation under its original Python import name.
+
+The original copyright notices, AUTHORS and Apache License 2.0 are retained.
+See also the asset-specific attribution in test_data/collision_sdf/asset/README.md.

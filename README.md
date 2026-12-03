@@ -4,6 +4,8 @@
 
 当前能力与尚缺模块见[2026-11-11功能全景](docs/development/phymeo-newton-panorama-2026-11-11.md)和[已实现连接图](docs/architecture/phymeo-newton-parity-2026-11-11.html)。新接口入口：[统一场景/CPU MuJoCo编译](docs/architecture/unified-scene-compilation.md)、[物理中途恢复](docs/development/mujoco-tyx-checkpoint.md)、[设备观测/奖励](docs/development/mujoco-tyx-task-workspace.md)、[设备控制输入](docs/development/mujoco-tyx-device-controls.md)、[resident设备接触](docs/development/resident-device-contact.md)。各页明确区分已验范围、待验组合与安装包状态。
 
+MuJoCo 3.8.0 模型通过 `MuJoCoTyxSolver` 在 TYX 上执行。求解内核随 Phymeo 源码和 wheel 交付。安装与步进示例见 [tyx-core-solver](docs/development/external-mujoco-tyx.md)。
+
 摩尔线程 GPU 的动力学入口、可运行示例和 S4000 逐步对照结果见[在 MUSA 上运行双世界滑块](docs/development/mujoco-tyx-musa-slider.md)。
 
 ## 从一个可运行的场景开始

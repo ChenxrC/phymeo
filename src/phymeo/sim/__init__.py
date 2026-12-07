@@ -18,6 +18,9 @@ from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, World
 from ._rigid import Box, ContactMaterial, ExplicitMass, Plane, RigidBody, Shape, ShapeMass, Sphere
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
+from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
+from ..constraints.collision_shapes import CollisionPolicy
+from ..geometry.compact_contacts import ContactBufferLimits
 from .solvers import SolverOptions
 
 __all__ = [
@@ -27,6 +30,11 @@ __all__ = [
     "Box",
     "CommitStamp",
     "ClothCoupling",
+    "CollisionPipeline",
+    "CollisionPolicy",
+    "CollisionReport",
+    "ContactBufferLimits",
+    "Contacts",
     "CoupledClothSolver",
     "CoupledPair",
     "CoupledRobotSolver",
@@ -59,6 +67,7 @@ __all__ = [
     "StateSnapshot",
     "StepReceipt",
     "StepStatus",
+    "TranslationSweep",
     "WorldProgress",
     "WorldStatus",
     "read_urdf",

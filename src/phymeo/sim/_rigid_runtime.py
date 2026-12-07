@@ -35,6 +35,7 @@ from ._publication import FramePublisher, HostFrame, KnownRejection
 from ._receipt import StepReceipt
 from ._rigid import Plane, RigidBody, Sphere, mass_properties
 from ._rigid_contact import (
+    ContactCapacityError,
     RigidContact,
     RigidContactPacket,
     resolve_rigid_source,
@@ -221,10 +222,10 @@ class RigidHostSolver:
             point = (float(center[0]), float(center[1]), float(anchor[2]))
             contacts.append(RigidContact(index, float(witness.gap_m), tuple(normal), point, stabilized))
         if len(contacts) > self._capacity:
-            raise ValueError("contact capacity exceeded; no partial packet is issued")
+            raise ContactCapacityError(len(contacts))
         return tuple(contacts)
 
-    def detect_contacts(self, state, control, dt):
+    def detect_contacts(self, state, control, dt, *, contact_limit=None):
         """Issue the complete external-pair witness set for this input and timestep.
 
         Queries calculate a pure free candidate; they never publish or apply force.
@@ -235,6 +236,8 @@ class RigidHostSolver:
             raise TypeError("rigid query requires State and Control")
         with self._lock, self._publisher._lock, state._lock:
             self._open()
+            self._issued = self._issued_digest = None
+            limit = self._capacity if contact_limit is None else _integer(contact_limit, "contact limit")
             packet, h = self._input(state, control, dt)
             if not any(self.pairs[i].mode == "external" for i in self._plans):
                 raise ValueError("no admitted external contact pair is registered")
@@ -249,10 +252,18 @@ class RigidHostSolver:
                 raise ValueError("query input must be this runtime's current authorized frame")
             result = RigidContactPacket(**self._binding(state, packet, h),
                                         contacts=self._query(self._predict(state, h), "external"))
+            if len(result.contacts) > limit:
+                raise ContactCapacityError(len(result.contacts))
             self._issued, self._issued_digest = result, fingerprint(result)
             return result
 
     def _external(self, state, packet, h, contacts):
+        from .collision import Contacts
+
+        if isinstance(contacts, Contacts):
+            if not contacts.valid or contacts._packet is None:
+                raise KnownRejection("external response requires a valid solver prediction")
+            contacts = contacts._packet
         active = any(self.pairs[i].mode == "external" for i in self._plans)
         if not active:
             if contacts is not None:

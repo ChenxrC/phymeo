@@ -6,6 +6,12 @@ from ._model import SourceHandle
 from ._rigid import ContactMaterial, RigidBody
 
 
+class ContactCapacityError(ValueError):
+    def __init__(self, required):
+        super().__init__(f"contact capacity exceeded: {required} required")
+        self.required = required
+
+
 @dataclass(frozen=True, slots=True)
 class RigidPair:
     first: SourceHandle

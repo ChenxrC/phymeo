@@ -45,16 +45,38 @@ def _tensor(value):
 
 
 @dataclass(frozen=True, slots=True)
+class Pose:
+    """SI position and an XYZW rotation, owned in the parent coordinate frame."""
+
+    position: tuple = (0., 0., 0.)
+    rotation_xyzw: tuple = (0., 0., 0., 1.)
+
+    def __post_init__(self):
+        object.__setattr__(self, "position", _tuple(self.position, 3, "pose position"))
+        object.__setattr__(self, "rotation_xyzw", tuple(_orientation(self.rotation_xyzw, "pose rotation")))
+
+
+@dataclass(frozen=True, slots=True, init=False)
 class Box:
-    """Complete edge lengths in metres (not half extents)."""
+    """Store complete edge lengths; alternatively author explicit half_extents."""
 
     size: tuple[float, float, float]
 
-    def __post_init__(self):
-        size = _tuple(self.size, 3, "box size")
+    def __init__(self, size=None, *, half_extents=None):
+        if (size is None) == (half_extents is None):
+            raise ValueError("Box requires exactly one of size or half_extents")
+        if half_extents is not None:
+            half = _vector(half_extents, 3, "box half_extents")
+            with np.errstate(over="ignore", invalid="ignore"):
+                size = 2 * half
+        size = _tuple(size, 3, "box size")
         if min(size) <= 0:
             raise ValueError("box size must be positive")
         object.__setattr__(self, "size", size)
+
+    @property
+    def half_extents(self):
+        return tuple(value / 2 for value in self.size)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +126,7 @@ class Shape:
     collision: bool = field(default=True, kw_only=True)
     mass: bool = field(default=True, kw_only=True)
     material: ContactMaterial = field(default_factory=ContactMaterial, kw_only=True)
+    density: float | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         _name(self.name, "shape name")
@@ -116,6 +139,10 @@ class Shape:
             raise ValueError("a shape requires at least one explicit role")
         if type(self.material) is not ContactMaterial:
             raise TypeError("shape material requires ContactMaterial")
+        if self.density is not None:
+            if not self.mass:
+                raise ValueError("density requires mass=True; display/collision-only copies have no density")
+            object.__setattr__(self, "density", _scalar(self.density, "shape density", positive=True))
         object.__setattr__(self, "position", _tuple(self.position, 3, "shape position"))
         object.__setattr__(self, "orientation", tuple(_orientation(self.orientation, "shape orientation")))
 
@@ -134,10 +161,21 @@ class ExplicitMass:
 
 @dataclass(frozen=True, slots=True)
 class ShapeMass:
-    density: float
+    """Integrate mass-role shapes, then optionally scale all mass/inertia uniformly.
+
+    A shape's density overrides the body fallback density. With no fallback,
+    every contributing shape must declare its own density. target_mass changes
+    total mass and inertia, preserving COM and relative density distribution.
+    """
+
+    density: float | None = None
+    target_mass: float | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
-        object.__setattr__(self, "density", _scalar(self.density, "density", positive=True))
+        if self.density is not None:
+            object.__setattr__(self, "density", _scalar(self.density, "density", positive=True))
+        if self.target_mass is not None:
+            object.__setattr__(self, "target_mass", _scalar(self.target_mass, "target_mass", positive=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +198,7 @@ class RigidBody:
     shapes: tuple[Shape, ...]
     mass: ExplicitMass | ShapeMass | None = None
     fixed: bool = False
+    properties: MassProperties = field(init=False)
 
     def __post_init__(self):
         if type(self.fixed) is not bool:
@@ -176,13 +215,18 @@ class RigidBody:
         if self.mass is not None and type(self.mass) not in (ExplicitMass, ShapeMass):
             raise TypeError("mass requires ExplicitMass or ShapeMass")
         object.__setattr__(self, "shapes", shapes)
-        mass_properties(self)
+        object.__setattr__(self, "properties", _compute_mass_properties(self))
 
 
 def mass_properties(body):
-    """Freeze positive solid components exactly once, then shift each tensor to COM."""
+    """Read owned frozen mass properties; no repeated integration in a solver bind."""
     if type(body) is not RigidBody:
         raise TypeError("mass_properties requires RigidBody")
+    return body.properties
+
+
+def _compute_mass_properties(body):
+    """Integrate positive solid components once when a complete body is frozen."""
     if body.mass is None:
         return MassProperties(0., (0., 0., 0.), ((0., 0., 0.),) * 3)
     if type(body.mass) is ExplicitMass:
@@ -192,15 +236,18 @@ def mass_properties(body):
         for shape in body.shapes:
             if not shape.mass:
                 continue
+            density = shape.density if shape.density is not None else body.mass.density
+            if density is None:
+                raise ValueError(f"mass shape {shape.name!r} requires density or a ShapeMass fallback")
             geometry = shape.geometry
             if type(geometry) is Box:
                 size = np.asarray(geometry.size)
-                mass = body.mass.density * np.prod(size)
+                mass = density * np.prod(size)
                 x, y, z = size
                 tensor = np.diag([y*y + z*z, x*x + z*z, x*x + y*y]) * (mass / 12)
             elif type(geometry) is Sphere:
                 radius = np.float64(geometry.radius)
-                mass = body.mass.density * (4 * np.pi / 3) * radius**3
+                mass = density * (4 * np.pi / 3) * radius**3
                 tensor = np.eye(3) * (.4 * mass * radius**2)
             else:
                 raise ValueError("an infinite plane cannot contribute finite shape mass")
@@ -211,6 +258,8 @@ def mass_properties(body):
         if not parts:
             raise ValueError("ShapeMass requires a shape with mass=True")
         total = sum(p[0] for p in parts)
+        if not np.isfinite(total) or total <= 0:
+            raise ValueError("total shape mass is outside finite positive FP64 range")
         com = sum((mass / total) * center for mass, center, _ in parts)
         tensor = np.zeros((3, 3))
         for mass, center, local in parts:
@@ -218,8 +267,18 @@ def mass_properties(body):
             tensor += local + mass * (np.dot(d, d) * np.eye(3) - np.outer(d, d))
         # Symmetric by construction; remove only arithmetic transpose asymmetry.
         tensor = .5 * tensor + .5 * tensor.T
+        if body.mass.target_mass is not None:
+            tensor = (tensor / total) * body.mass.target_mass
+            total = body.mass.target_mass
     checked = ExplicitMass(total, com, tensor)
     return MassProperties(checked.mass, checked.com, checked.inertia_com)
+
+
+def _shape_catalog(shapes):
+    return {"link": ("body",), "joint": (),
+            "shape": tuple(s.name for s in shapes),
+            "collider": tuple(s.name for s in shapes if s.collision),
+            "visual": tuple(s.name for s in shapes if s.visual)}
 
 
 def rigid_asset_record(body, *, gravity=(0., 0., -9.81)):
@@ -232,7 +291,5 @@ def rigid_asset_record(body, *, gravity=(0., 0., -9.81)):
         0 if body.fixed else 7, 0 if body.fixed else 6,
         gravity=gravity,
         options={"rigid_coordinates": "world-body-origin-xyzw/world-com-v-omega-v1"},
-        names={"link": ("body",), "joint": (),
-               "collider": tuple(s.name for s in body.shapes if s.collision),
-               "visual": tuple(s.name for s in body.shapes if s.visual)},
+        names=_shape_catalog(body.shapes),
     )

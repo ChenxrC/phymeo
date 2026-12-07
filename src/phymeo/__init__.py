@@ -897,7 +897,7 @@ __all__ += [
 _SCENE_EXPORTS = (
     "ModelBuilder", "Model", "AssetRecord", "AssetHandle", "SourceHandle",
     "State", "StateSnapshot", "Control", "ControlPacket", "SolverOptions",
-    "Box", "Sphere", "Plane", "Shape", "RigidBody", "ExplicitMass", "ShapeMass",
+    "Box", "Sphere", "Pose", "Shape", "RigidBody", "ExplicitMass", "ShapeMass",
     "ContactMaterial", "RigidHostSolver", "RigidTyxSolver",
 )
 __all__ += list(_SCENE_EXPORTS)

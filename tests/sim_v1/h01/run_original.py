@@ -18,6 +18,7 @@ import tempfile
 
 HOST_SHA256 = "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9"
 ASSET_SHA256 = "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76"
+BODY_SHA256 = "8fd3b3073528eff7de210d3cff4175275008f28bc096e5b667b5ac816a111391"
 
 
 def run_original(*, adapter="host_robot"):
@@ -65,11 +66,37 @@ def run_original(*, adapter="host_robot"):
     }
 
 
+def run_original_body():
+    """Execute the exact body fragment with its explicit outer CPU context."""
+    import phymeo as ph
+
+    script = Path(__file__).with_name("original_body_shape.py")
+    source = script.read_bytes().replace(b"\r\n", b"\n")
+    if sha256(source).hexdigest() != BODY_SHA256:
+        raise ValueError("the preserved original body source changed")
+    scope = {"ph": ph, "builder": ph.ModelBuilder(), "device": "cpu"}
+    exec(compile(source.decode("utf-8"), str(script), "exec"), scope)
+    model = scope["model"]
+    body = model.instance(scope["box"]).record.asset
+    return {
+        "source_variant": "verbatim body fragment; explicit CPU outer context",
+        "source_sha256": BODY_SHA256, "imported_module": ph.__file__,
+        "device": model.device, "nq": model.nq, "nv": model.nv, "nd": model.nd,
+        "initial_q": model.initial_q.tolist(), "mass_kg": body.properties.mass,
+        "com_m": body.properties.com, "inertia_com_kg_m2": body.properties.inertia_com,
+        "shape_names": [shape.name for shape in body.shapes],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--example", choices=("host", "body"), default="host")
     parser.add_argument("--adapter", choices=("host_robot", "host_batch"), default="host_robot")
     args = parser.parse_args()
-    print(json.dumps(run_original(adapter=args.adapter), indent=2))
+    if args.example == "body" and args.adapter != "host_robot":
+        parser.error("the body build example does not select a HOST solver adapter")
+    result = run_original_body() if args.example == "body" else run_original(adapter=args.adapter)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

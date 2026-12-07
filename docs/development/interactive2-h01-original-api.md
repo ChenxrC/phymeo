@@ -1,5 +1,7 @@
 # 原 HTML 示例兼容边界
 
+名称兼容：根 `phymeo.Plane` 保留既有 `phymeo.geometry.plane.Plane` 含义，不覆盖为新的刚体形状。程序化刚体平面请使用 `phymeo.sim.Plane`。根 `Sphere` 没有既有同名导出，本轮 `phymeo.Sphere` 与 `phymeo.sim.Sphere` 是同一类。原 body 示例只使用 Box，不涉及这个名称冲突。
+
 本项以 `Phymeo施工方案和接口设计.html` 实际显示的 JavaScript `targetExample`（第 372 行）为准。原 HTML 的 SHA-256 为 `70ca4ea5917dc8abd1e5f7f1b0f7ae1818258b9a26839bd0fdc121e492f49e33`。三段原代码、提取位置和摘要保存在 [H01 原文目录](../../tests/sim_v1/h01/source.json)。脚本只做 HTML 实体解码、UTF-8/LF 保存和补一个文件末尾换行，没有改写原调用。
 
 ## HOST 原文

@@ -15,7 +15,7 @@ from ._independent import IndependentWorlds
 from ._model import AssetHandle, AssetRecord, BuilderIdentity, Model, ModelInstance, SourceHandle
 from ._observations import FrameReader, link_pose
 from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, WorldStatus
-from ._rigid import Box, ContactMaterial, ExplicitMass, Plane, RigidBody, Shape, ShapeMass, Sphere
+from ._rigid import Box, ContactMaterial, ExplicitMass, Plane, Pose, RigidBody, Shape, ShapeMass, Sphere
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
 from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
@@ -54,6 +54,7 @@ __all__ = [
     "ModelInstance",
     "NativeDeviceFrame",
     "Plane",
+    "Pose",
     "RigidBody",
     "RigidHostSolver",
     "RigidTyxSolver",

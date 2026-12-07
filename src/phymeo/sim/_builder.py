@@ -24,6 +24,8 @@ from ._model import (
     _vector,
 )
 
+_UNSET = object()
+
 
 def _gain(value, count, label):
     raw = np.asarray(value)
@@ -95,6 +97,35 @@ class _PlacedInstance:
         self.row = replace(self.row, base_orientation=self.authored_orientation, **changes)
 
 
+@dataclass
+class _BodyDraft:
+    handle: AssetHandle
+    pose: object
+    mass: object
+    fixed: bool
+    velocity: tuple
+    shapes: tuple = ()
+
+    def freeze(self, gravity, *, catalog_only=False):
+        from ._rigid import RigidBody, rigid_asset_record
+
+        # Pair admission needs registered shape names/materials, not mass. Its
+        # temporary fixed carrier never enters Model or a physical runtime.
+        fixed = self.fixed or catalog_only
+        try:
+            body = RigidBody(self.shapes, None if catalog_only else self.mass, fixed=fixed)
+            record = rigid_asset_record(body, gravity=gravity)
+        except (ValueError, TypeError) as error:
+            raise ValueError(f"body {self.handle.name!r}: {error}") from error
+        q = [] if fixed else (*self.pose.position, *self.pose.rotation_xyzw)
+        qd = [] if fixed else self.velocity
+        return ModelInstance(
+            self.handle, record, q, qd, [], [], [],
+            base_position=self.pose.position if fixed else (0, 0, 0),
+            base_orientation=self.pose.rotation_xyzw if fixed else (0, 0, 0, 1),
+        )
+
+
 class ModelBuilder:
     """Author a single SI, Z-up world. Each finalize call freezes a new model."""
 
@@ -103,6 +134,7 @@ class ModelBuilder:
         self._gravity = tuple(_vector(gravity, 3, "gravity"))
         self._identity = BuilderIdentity()
         self._rows = {}
+        self._body_drafts = {}
         self._names = set()
         self._asset_cache = {}
         self._pairs = ()
@@ -189,7 +221,8 @@ class ModelBuilder:
             name = _name(name, "instance name")
             if name in self._names:
                 raise ValueError(f"duplicate instance name {name!r} in world {self.world_key}")
-            handle = AssetHandle(self._identity, self.world_key, len(self._rows), name)
+            handle = AssetHandle(self._identity, self.world_key,
+                                 len(self._rows) + len(self._body_drafts), name)
             rated = _drive_ranges(record)[3]
             q, qd = _initial_values(record, initial_q, initial_qd)
             orientation = tuple(_vector(base_orientation, 4, "base_orientation"))
@@ -213,15 +246,55 @@ class ModelBuilder:
             raise ValueError("expected a registered handle owned by this builder")
         return self._rows[handle]
 
-    def add_body(self, body, *, name=None, world=None, base_position=(0, 0, 0),
-                 base_orientation=(0, 0, 0, 1), linear_velocity=(0, 0, 0),
-                 angular_velocity=(0, 0, 0)):
-        """Register a fixed shape carrier or a dynamic body with a world-space COM velocity."""
-        from ._rigid import rigid_asset_record
+    def add_body(self, body=None, *, name=None, world=None, base_position=_UNSET,
+                 base_orientation=_UNSET, linear_velocity=(0, 0, 0),
+                 angular_velocity=(0, 0, 0), pose=None, mass_properties=None, motion=None):
+        """Register a complete RigidBody, or start a two-stage body declaration.
 
-        record = rigid_asset_record(body, gravity=self.gravity)
+        Without body, add_shape supplies immutable named shapes and finalize
+        resolves mass. motion is 'dynamic' or 'static'; kinematic needs an actual
+        motion owner and is rejected. Velocities are world COM linear/angular.
+        Complete RigidBody registration retains its original immediate checks.
+        """
+        from ._rigid import ExplicitMass, Pose, ShapeMass, rigid_asset_record
+
         velocity = np.r_[_vector(linear_velocity, 3, "linear_velocity"),
                          _vector(angular_velocity, 3, "angular_velocity")]
+        if body is not None and (pose is not None or mass_properties is not None or motion is not None):
+            raise ValueError("complete RigidBody cannot be combined with staged pose/mass_properties/motion")
+        if pose is not None and (base_position is not _UNSET or base_orientation is not _UNSET):
+            raise ValueError("pose cannot be combined with base_position/base_orientation")
+        base_position = (0, 0, 0) if base_position is _UNSET else base_position
+        base_orientation = (0, 0, 0, 1) if base_orientation is _UNSET else base_orientation
+        if body is None:
+            motion = "dynamic" if motion is None else motion
+            if motion not in ("dynamic", "static"):
+                raise ValueError("E_MOTION: staged bodies support dynamic/static; kinematic has no motion owner")
+            if mass_properties is not None and type(mass_properties) not in (ExplicitMass, ShapeMass):
+                raise TypeError("mass_properties requires ExplicitMass, ShapeMass or None")
+            pose = Pose(base_position, base_orientation) if pose is None else pose
+            if type(pose) is not Pose:
+                raise TypeError("pose requires Pose")
+            if motion == "static" and np.any(velocity):
+                raise ValueError("static bodies require zero initial velocity")
+            if world is not None and _integer(world, "world key") != self.world_key:
+                raise ValueError(f"unknown world key {world}; this builder owns world {self.world_key}")
+            with self._lock:
+                if name is None:
+                    name, suffix = "body", 2
+                    while name in self._names:
+                        name = f"body_{suffix}"
+                        suffix += 1
+                name = _name(name, "body name")
+                if name in self._names:
+                    raise ValueError(f"duplicate instance name {name!r} in world {self.world_key}")
+                handle = AssetHandle(self._identity, self.world_key,
+                                     len(self._rows) + len(self._body_drafts), name)
+                draft = _BodyDraft(handle, pose, mass_properties, motion == "static", tuple(velocity))
+                self._body_drafts[handle] = draft
+                self._names.add(name)
+                return handle
+        record = rigid_asset_record(body, gravity=self.gravity)
         if body.fixed:
             if np.any(velocity):
                 raise ValueError("fixed bodies require zero initial velocity")
@@ -231,9 +304,118 @@ class ModelBuilder:
                      _orientation(base_orientation, "base_orientation")]
         return self.add_asset(record, name=name, world=world, initial_q=pose, initial_qd=velocity)
 
+    def _body_draft(self, handle):
+        if type(handle) is not AssetHandle or handle not in self._body_drafts:
+            raise ValueError("expected a staged body handle owned by this builder")
+        return self._body_drafts[handle]
+
+    def add_shape(self, body, geometry, *, name, material=None, density=None,
+                  pose=None, visual=False, collision=True, mass=True):
+        """Attach one shape; return its stable all-shape catalog address.
+
+        Roles are explicit and independent. mass=False excludes display or
+        collision copies from integration. density overrides ShapeMass.density.
+        Shape handles use kind='shape'; add_pair resolves collider addresses by
+        name, so an all-shape index is never confused with a collider index.
+        """
+        from ._rigid import ContactMaterial, Plane, Pose, Shape
+
+        with self._lock:
+            draft = self._body_draft(body)
+            pose = Pose() if pose is None else pose
+            if type(pose) is not Pose:
+                raise TypeError("shape pose requires Pose")
+            shape = Shape(name, geometry, position=pose.position, orientation=pose.rotation_xyzw,
+                          visual=visual, collision=collision, mass=mass, density=density,
+                          material=ContactMaterial() if material is None else material)
+            if any(s.name == name for s in draft.shapes):
+                raise ValueError(f"duplicate shape name {name!r} in body {body.name!r}")
+            if not draft.fixed and type(geometry) is Plane:
+                raise ValueError("an infinite plane requires a static body")
+            if len(draft.shapes) >= 256:
+                raise ValueError("a body supports at most 256 shapes")
+            handle = SourceHandle(body, "shape", name, len(draft.shapes))
+            draft.shapes = (*draft.shapes, shape)
+            return handle
+
+    def set_mass_properties(self, body, mass_properties):
+        """Replace a staged mass declaration; prior frozen models remain owned."""
+        from ._rigid import ExplicitMass, ShapeMass
+
+        if mass_properties is not None and type(mass_properties) not in (ExplicitMass, ShapeMass):
+            raise TypeError("mass_properties requires ExplicitMass, ShapeMass or None")
+        with self._lock:
+            self._body_draft(body).mass = mass_properties
+
+    def set_shape(self, shape, *, geometry=_UNSET, pose=_UNSET, density=_UNSET):
+        """Repair staged geometry, local pose or density without renumbering roles.
+
+        Names and roles are fixed at registration to preserve all previously
+        issued shape/collider addresses. A failed edit changes no declaration.
+        """
+        from ._rigid import Plane, Pose
+
+        with self._lock:
+            if type(shape) is not SourceHandle:
+                raise TypeError("shape requires a SourceHandle")
+            draft = self._body_draft(shape.asset)
+            if self.lookup(shape.asset, shape.kind, shape.source_name) != shape:
+                raise ValueError("shape source name/index does not match this builder")
+            if shape.kind not in ("shape", "collider", "visual"):
+                raise ValueError("source is not a registered shape")
+            index = next(i for i, s in enumerate(draft.shapes) if s.name == shape.source_name)
+            changes = {}
+            if geometry is not _UNSET:
+                changes["geometry"] = geometry
+            if pose is not _UNSET:
+                if type(pose) is not Pose:
+                    raise TypeError("shape pose requires Pose")
+                changes.update(position=pose.position, orientation=pose.rotation_xyzw)
+            if density is not _UNSET:
+                changes["density"] = density
+            updated = replace(draft.shapes[index], **changes)
+            if not draft.fixed and type(updated.geometry) is Plane:
+                raise ValueError("an infinite plane requires a static body")
+            draft.shapes = (*draft.shapes[:index], updated, *draft.shapes[index + 1:])
+
+    def set_shape_density(self, shape, density):
+        self.set_shape(shape, density=density)
+
+    def _pair_catalog_rows(self):
+        # Reuse the existing pair validator without prematurely integrating the
+        # mass of unfinished declarations. Empty bodies have no pairable shape.
+        return (*tuple(p.row for p in self._rows.values()),
+                *(draft.freeze(self.gravity, catalog_only=True)
+                  for draft in self._body_drafts.values() if draft.shapes))
+
+    def _collider_source(self, source):
+        if type(source) is not SourceHandle:
+            raise TypeError("pair endpoints require SourceHandle")
+        try:
+            expected = self.lookup(source.asset, source.kind, source.source_name)
+        except KeyError as error:
+            raise ValueError("pair source is not registered in this builder") from error
+        if expected != source:
+            raise ValueError("pair source name/index does not match this builder")
+        if source.kind == "shape":
+            try:
+                return self.lookup(source.asset, "collider", source.source_name)
+            except KeyError as error:
+                raise ValueError("a non-collision shape cannot be a contact pair endpoint") from error
+        return source
+
     def lookup(self, asset, kind, source_name):
         """Resolve a source name before freezing, for example a collider used in a pair."""
         with self._lock:
+            if type(asset) is AssetHandle and asset in self._body_drafts:
+                from ._rigid import _shape_catalog
+
+                names = _shape_catalog(self._body_drafts[asset].shapes)
+                category = names[_name(kind, "source kind")]
+                source_name = _name(source_name, "source name")
+                if source_name not in category:
+                    raise KeyError(source_name)
+                return SourceHandle(asset, kind, source_name, category.index(source_name))
             record = self._placed(asset).row.record
             index = record.name_to_index[_name(kind, "source kind")][_name(source_name, "source name")]
             return SourceHandle(asset, kind, source_name, index)
@@ -242,9 +424,10 @@ class ModelBuilder:
         from ._rigid_contact import RigidPair, validate_rigid_pairs
 
         with self._lock:
-            pair = RigidPair(first, second, mode=mode, excluded=excluded, material=material)
+            pair = RigidPair(self._collider_source(first), self._collider_source(second),
+                             mode=mode, excluded=excluded, material=material)
             self._pairs = validate_rigid_pairs(
-                (p.row for p in self._rows.values()), (*self._pairs, pair)
+                self._pair_catalog_rows(), (*self._pairs, pair)
             )
             return self._pairs[-1]
 
@@ -255,16 +438,26 @@ class ModelBuilder:
         with self._lock:
             pair = CoupledPair(first, second, material=material, excluded=excluded)
             self._coupled_pairs = validate_coupled_pairs(
-                (p.row for p in self._rows.values()), (*self._coupled_pairs, pair)
+                self._pair_catalog_rows(), (*self._coupled_pairs, pair)
             )
             return self._coupled_pairs[-1]
 
     def set_initial_state(self, asset, *, q, qd):
         """Replace an instance's complete Q/V initial state, including passive joints."""
         with self._lock:
-            placed = self._placed(asset)
             if q is None or qd is None:
                 raise ValueError("set_initial_state requires both q and qd")
+            if type(asset) is AssetHandle and asset in self._body_drafts:
+                from ._rigid import Pose
+
+                draft = self._body_drafts[asset]
+                q = _vector(q, 0 if draft.fixed else 7, "q")
+                qd = _vector(qd, 0 if draft.fixed else 6, "qd")
+                if not draft.fixed:
+                    pose = Pose(q[:3], q[3:])
+                    draft.pose, draft.velocity = pose, tuple(qd)
+                return
+            placed = self._placed(asset)
             q, qd = _initial_values(placed.row.record, q, qd)
             placed.edit(q=q, qd=qd)
 
@@ -289,10 +482,12 @@ class ModelBuilder:
         if precompile is not None:
             raise ValueError("E_PRECOMPILE: solver precompilation is unavailable in this builder")
         with self._lock:
+            rows = (*tuple(p.row for p in self._rows.values()),
+                    *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
             return Model(
                 self._identity,
                 (self.world_key,),
-                tuple(p.row for p in self._rows.values()),
+                rows,
                 gravity=self.gravity,
                 rigid_pairs=self._pairs,
                 coupled_pairs=self._coupled_pairs,

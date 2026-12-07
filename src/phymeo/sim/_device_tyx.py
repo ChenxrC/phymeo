@@ -30,6 +30,35 @@ def _native_bytes(value, count, label):
     return native.tobytes()
 
 
+def _native_frame_bytes(raw, nq, nv):
+    """Validate/pack equal-width checkpoint fields together, without dropping gates.
+
+    Fixed scalar trees have nq == nv. One FP64 construction, FP32 round trip,
+    finite/exactness reduction and bytes packing replaces four identical small
+    operations. Invalid/ragged data uses the original per-field validation to
+    preserve its exception type, first failing field and message. This is only a
+    HOST serialization optimization; the complete original snapshot is retained.
+    """
+    values = (raw.position, raw.velocity, raw.applied_effort, raw.generalized_applied)
+    if nq == nv:
+        try:
+            source = np.asarray(values, dtype=np.float64)
+        except (TypeError, ValueError, OverflowError):
+            pass
+        else:
+            if source.shape == (4, nq):
+                with np.errstate(over="ignore", invalid="ignore"):
+                    native = source.astype(np.float32)
+                if np.isfinite(native).all() and np.array_equal(source, native.astype(np.float64)):
+                    payload = native.tobytes()
+                    width = nq * np.dtype(np.float32).itemsize
+                    return tuple(payload[i * width:(i + 1) * width] for i in range(4))
+    counts = (nq, nv, nv, nv)
+    labels = ("device q", "device qd", "device drive effort", "device generalized effort")
+    return tuple(_native_bytes(value, count, label)
+                 for value, count, label in zip(values, counts, labels, strict=True))
+
+
 @dataclass(frozen=True, slots=True)
 class DeviceFrame:
     """Last confirmed readback, with independent read-only array headers per access.
@@ -161,10 +190,7 @@ class DeviceTyx:
         return DeviceFrame(
             self._runtime_id, self._model.model_id, self._spec.world, generation,
             int(raw.tick), time_s, requested, effective,
-            _native_bytes(raw.position, self._model.nq, "device q"),
-            _native_bytes(raw.velocity, self._model.nv, "device qd"),
-            _native_bytes(raw.applied_effort, self._model.nv, "device drive effort"),
-            _native_bytes(raw.generalized_applied, self._model.nv, "device generalized effort"),
+            *_native_frame_bytes(raw, self._model.nq, self._model.nv),
         )
 
     def _initial_frame(self, generation):

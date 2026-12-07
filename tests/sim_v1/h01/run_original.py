@@ -8,13 +8,12 @@ paragraph immediately below the original example, and reports that distinction.
 """
 
 import argparse
-from hashlib import sha256
-from importlib.resources import files
 import json
 import os
-from pathlib import Path
 import tempfile
-
+from hashlib import sha256
+from importlib.resources import files
+from pathlib import Path
 
 HOST_SHA256 = "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9"
 ASSET_SHA256 = "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76"

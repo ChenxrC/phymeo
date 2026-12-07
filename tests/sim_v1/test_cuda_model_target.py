@@ -1,7 +1,7 @@
 """CUDA is a frozen target, with retained geometry and no silent fallback."""
 
-from dataclasses import replace
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -11,7 +11,6 @@ import pytest
 from phymeo import sim
 from phymeo.sim import _mujoco_model as lowering
 from phymeo.sim import _mujoco_model_runtime as runtime
-
 
 ARM = Path(sim.__file__).with_name("arm.urdf")
 

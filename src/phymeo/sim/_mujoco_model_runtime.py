@@ -17,8 +17,8 @@ from ..core.robot import RobotState
 from ..core.validation import finite_real
 from ..dynamics.robot_dynamics import robot_dynamics_terms
 from ..training.resident_stepper import PhysicsStepFailure
-from ._mujoco_model import bind_model
 from ._model import Model
+from ._mujoco_model import bind_model
 from ._publication import FramePublisher, HostFrame, KnownRejection
 
 

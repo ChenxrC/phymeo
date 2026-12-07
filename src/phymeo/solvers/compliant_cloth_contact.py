@@ -278,7 +278,8 @@ class CompliantClothContactProgram:
                     "convex link tools require the midpoint solver without capsule cloth layers or backed pads"
                 )
             self.hull_tools = ClothToolContacts(
-                cloth_domain, self.surfaces, self.robots, tools, link_hull_operator
+                cloth_domain, self.surfaces, self.robots, tools, link_hull_operator,
+                reference_areas=self.area[::3] * 3,
             )
         elif link_hull_operator is not None:
             raise ValueError("link_hull_operator requires registered link_hull_tools")

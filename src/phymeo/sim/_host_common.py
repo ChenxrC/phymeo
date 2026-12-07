@@ -86,12 +86,15 @@ class HostSpec:
             or packet.world_drive_starts != self.model.world_drive_starts
         ):
             raise ValueError("control packet belongs to a different model or drive layout")
-        count = self.model.nd
+        count = self.row.record.nd
         selected = self.model.drive_slice(self.row.handle)
-        target = _vector(packet.target_q, count, "control target_q")[selected]
-        rate = _vector(packet.target_qd, count, "control target_qd")[selected]
-        feedforward = _vector(packet.feedforward, count, "control feedforward")[selected]
-        limits = _vector(packet.effort_limit, count, "control effort_limit")[selected]
+        # ControlPacket already owns layout-checked FP64 bytes. Slice its views
+        # before numeric validation/copying: an unselected world's channels are
+        # not consumed here; numeric validation/copying uses only local D.
+        target = _vector(packet.target_q[selected], count, "control target_q")
+        rate = _vector(packet.target_qd[selected], count, "control target_qd")
+        feedforward = _vector(packet.feedforward[selected], count, "control feedforward")
+        limits = _vector(packet.effort_limit[selected], count, "control effort_limit")
         if np.any(limits < 0) or np.any(limits > self.row.effort_limit):
             raise ValueError("control effort_limit exceeds configured drive rating")
         n = self.row.record.nv

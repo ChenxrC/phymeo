@@ -914,6 +914,73 @@ class CompiledScene:
                 )
             return accepted
 
+    def step_worlds(
+        self, h, *, worlds=None, controls=None, require_all=False,
+        _expected=None, _validate_publication=None,
+    ):
+        """Selective HOST partitions with retained per-world publication evidence.
+
+        One compiled declaration/owner is shared. This is HOST partitioning,
+        not a fused device batch. Known no-commit failures do not prevent later
+        selected worlds from executing; uncertainty still requires full reset.
+        The existing step()/require_all/poison contract is unchanged.
+        """
+        with self._lock:
+            self._check_open(ready=True)
+            if self.backend != "host":
+                raise NotImplementedError("selective compiled execution currently requires HOST")
+            if type(require_all) is not bool:
+                raise TypeError("require_all must be boolean")
+            if require_all:
+                raise NotImplementedError("HOST selective partitions cannot guarantee all-world commit")
+            selected = self._selected(worlds)
+            if _expected is not None and (
+                not isinstance(_expected, Mapping) or set(_expected) != set(selected)
+            ):
+                raise ValueError("expected native publications must cover selected world keys")
+            if _validate_publication is not None and not callable(_validate_publication):
+                raise TypeError("publication validation must be callable")
+            if isinstance(h, (bool, np.bool_)) or np.ndim(h) != 0:
+                raise ValueError("physical dt must be a positive finite scalar")
+            h = float(h)
+            if not np.isfinite(h) or h <= 0 or any(
+                not np.isfinite(self._times[key] + h) or self._times[key] + h <= self._times[key]
+                for key in selected
+            ):
+                raise ValueError("selected times must advance by a finite positive interval")
+            owned = converted = None
+            if controls is not None:
+                from ..training.scene_backend import SceneControl
+
+                if not isinstance(controls, Mapping) or set(controls) != set(selected):
+                    raise ValueError("controls must exactly cover selected world keys")
+                for key in controls:
+                    _integer(key, "control world")
+                owned = {key: _validated_control(self._worlds[key], controls[key]) for key in selected}
+                converted = {
+                    key: SceneControl({self._worlds[key].robot_body: owned[key]}) for key in selected
+                }
+            if not selected:
+                return MappingProxyType({})
+            self._requested_dt = self._effective_dt = h
+            try:
+                result = self._raw.step_worlds(
+                    h, selected, controls=converted, _expected=_expected,
+                    _validate_publication=_validate_publication,
+                )
+                if owned is not None:
+                    self._held = {**self._held, **owned}
+                for key, progress in result.items():
+                    if progress.accepted is True:
+                        self._times[key] = progress.after.time_s
+                        self._receipts[key] = progress.after
+                    elif progress.accepted is None:
+                        self._poisoned = True
+                return result
+            except BaseException:
+                self._poisoned = True
+                raise
+
     def reset(self, keys=None):
         with self._lock:
             self._check_open()

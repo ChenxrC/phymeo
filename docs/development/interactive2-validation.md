@@ -2,6 +2,8 @@
 
 应用通过 `from phymeo import sim` 建模。先登记资产、实例、驱动和接触对，再用 `finalize()` 冻结模型。场景的参与者和接触定律决定可选后端。训练、传感和查看器应读取求解器的已提交帧，以世界键、代次和帧号关联观测。
 
+12 月 8 日新增[本轮实施结果与可复现数据](interactive2-overnight-20261208.md)，逐项状态在[场景构建 Excel 台账](interactive2-implementation-tracker.xlsx)。
+
 ## 在 HOST 和 MuJoCo-TYX 上运行同一份带驱动场景
 
 随包示例读取一次两关节机械臂的 URDF，设置初始位置、速度、PD 增益和力矩上限，然后调用一次 `finalize()`。两个求解器共用该模型与同一个控制对象，各自持有物理状态和两个步进缓冲。要在已安装 Phymeo、MuJoCo 3.3.7 和项目对应 TYX 依赖的环境运行，可从源码目录外执行：

@@ -71,3 +71,15 @@ python -I <checkout>/tests/sim_v1/h01/run_original.py --example device
 ```
 
 后一命令必须在具备真实 CUDA 与已安装 MuJoCo/TYX 的 wheel 环境运行。输出包含准确脚本/资产摘要、导入位置、实际 backend、几何位置/半径/owner/质量、物理和存储精度、步数、时钟和最终 q/qd。关闭后的 `solver.diagnostics` 是独立只读意义的报告副本；修改返回容器不改变保存的报告。专项测试还覆盖非法设备、空模型、非精确初态、第二碰撞体、编译映射篡改、旧 CPU 模式、子集 D 和单次推进。代码编写本身不作为 CUDA 执行证据，实际统一验证结果由父线程记录。
+
+## 安装包实测
+
+产品提交 `f86bbbd86ea530a1bc8d7f56618a3d852ee7c63c` 从干净 Git 导出离线构建，wheel 为 4,054,696 B，SHA-256 为 `ac4123d4e8e1beb728f8ef7495965ae791d03a9f51b5892a21c83e342b07cc7f`。在独立安装环境用 `python -I` 从源码外运行。四次导入的包均位于新环境的 site-packages，标准错误输出均为空。
+
+| 原示例及入口 | 结果 |
+| --- | --- |
+| 单臂 host_robot、host_batch | 各完成 1000 步，时间 1 s；两者最终两关节的位置和速度逐位一致 |
+| 先登记刚体再挂接形状 | 冻结后质量 1 kg，保留质心、质心惯量、形状名称和初态 |
+| 单臂 SolverMuJoCo + CUDA | 1000 次实际设备步进，两个关节的最终位置约为 0.01746541 和 0.02783446；单球绑定到 tool/marker，潜在接触对为零 |
+
+[四份源码外运行结果](evidence/interactive2-20261208/README.md)

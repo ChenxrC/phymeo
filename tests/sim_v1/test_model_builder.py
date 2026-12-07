@@ -1,0 +1,178 @@
+"""PR02 public scene construction, atomic edits and three independent layouts."""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from shutil import copytree
+
+import numpy as np
+import pytest
+
+from phymeo import sim
+
+ARM = Path(__file__).resolve().parents[1] / "reference_newton/robot/arm.urdf"
+
+
+def test_registration_failures_leave_next_id_and_name_available(tmp_path):
+    builder = sim.ModelBuilder(world_key=17)
+    with pytest.raises((OSError, ValueError)):
+        builder.add_urdf(tmp_path / "missing.urdf", name="left")
+    for options, message in [
+        ({"world": 0}, "world"),
+        ({"fixed_base": False}, "E_BASE"),
+        ({"base_orientation": [0] * 4}, "orientation"),
+        ({"actuated_joints": ["slide", "typo"]}, "unknown active joint"),
+        ({"actuated_joints": ["slide", "slide"]}, "duplicate"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            builder.add_urdf(ARM, name="left", **options)
+    left = builder.add_urdf(ARM, name="left", base_position=(-1, 0, 0))
+    with pytest.raises(ValueError, match="duplicate"):
+        builder.add_urdf(ARM, name="left")
+    right = builder.add_urdf(ARM, name="right", base_position=(1, 0, 0))
+    model = builder.finalize()
+    assert (left.index, right.index) == (0, 1)
+    assert model.world_slot(17) == 0
+    assert model.instance(left).record is model.instance(right).record
+    assert model.find_instance("left", world=17) is left
+    assert model.lookup(right, "joint", "yaw").local_index == 0
+    np.testing.assert_array_equal(model.instance(right).base_position, [1, 0, 0])
+    control = model.control()
+    control.set_joint_targets(right, q=[0.2, 0.1])
+    np.testing.assert_array_equal(control.freeze().target_q, [0, 0, 0.2, 0.1])
+
+
+def test_underactuation_passive_bounds_and_atomic_edits():
+    builder = sim.ModelBuilder()
+    handle = builder.add_urdf(ARM, actuated_joints=["slide"])
+    q = np.array([0.2, 0.1])
+    gains = np.array([11.0])
+    builder.set_initial_state(handle, q=q, qd=[0.0, 0.25])
+    builder.set_drive(handle, kp=gains, kd=2.0, effort_limit=7)
+    frozen = builder.finalize(precompile=None)
+    q[0] = 90
+    gains[0] = 90
+    for q0, v0 in [
+        ([0.1], [0, 0]),
+        ([2.5, 0], [0, 0]),
+        ([0, 0], [4, 0]),
+        ([0, np.nan], [0, 0]),
+        ([0, 0], [0]),
+    ]:
+        with pytest.raises(ValueError):
+            builder.set_initial_state(handle, q=q0, qd=v0)
+    for gains in [
+        dict(kp=[2, 3], kd=2, effort_limit=8),
+        dict(kp=2, kd=-1, effort_limit=8),
+        dict(kp=2, kd=2, effort_limit=9),
+    ]:
+        with pytest.raises(ValueError):
+            builder.set_drive(handle, **gains)
+    assert builder.finalize().build_key == frozen.build_key
+    assert (frozen.nq, frozen.nv, frozen.nd) == (2, 2, 1)
+    np.testing.assert_array_equal(frozen.control().freeze().target_q, [0.1])
+    np.testing.assert_array_equal(frozen.state().joint_q, [0.2, 0.1])
+    np.testing.assert_array_equal(frozen.instance(handle).kp, [11.0])
+    builder.set_initial_state(handle, q=[0.0, -0.1], qd=[0.0, 0.0])
+    updated = builder.finalize()
+    assert updated.build_key != frozen.build_key
+    assert updated.model_id != frozen.model_id
+    np.testing.assert_array_equal(frozen.state().joint_q, [0.2, 0.1])
+
+
+def test_floating_layout_requires_explicit_initial_q_and_has_separate_slices():
+    builder = sim.ModelBuilder()
+    record = sim.AssetRecord(
+        {},
+        "floating-layout",
+        "f" * 64,
+        8,
+        7,
+        drive_q_indices=(7,),
+        drive_v_indices=(6,),
+    )
+    with pytest.raises(ValueError, match="initial_q"):
+        builder.add_asset(record, name="layout")
+    layout = builder.add_asset(record, name="layout", initial_q=[0, 0, 0, 0, 0, 0, 1, 0.25])
+    arm = builder.add_urdf(ARM, actuated_joints=[])
+    model = builder.finalize()
+    assert model.q_slice(arm) == slice(8, 10)
+    assert model.v_slice(arm) == slice(7, 9)
+    assert model.drive_slice(layout) == slice(0, 1) and model.nd == 1
+    np.testing.assert_array_equal(model.initial_target_q, [0.25])
+
+
+def test_capabilities_empty_world_and_builder_scoped_handles():
+    a, b = sim.ModelBuilder(), sim.ModelBuilder(gravity=(0, 0, -2))
+    assert a.finalize().build_key != b.finalize().build_key
+    assert (b.finalize().device, b.finalize().precision) == ("cpu", "float64")
+    for options, message in [
+        ({"device": "cuda"}, "E_DEVICE"),
+        ({"precision": "float32"}, "E_PRECISION"),
+        ({"precompile": "host_robot"}, "E_PRECOMPILE"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            a.finalize(**options)
+    handle = b.add_urdf(ARM)
+    with pytest.raises(ValueError, match="registered handle"):
+        a.set_drive(handle, kp=1, kd=1, effort_limit=1)
+    with pytest.raises(ValueError, match="gravity"):
+        a.add_asset(b.finalize().instance(handle).record)
+
+
+def test_registration_defaults_obey_nonzero_joint_range(tmp_path):
+    path = tmp_path / "positive.urdf"
+    path.write_text(ARM.read_text().replace('lower="-0.1"', 'lower="0.125"'))
+    builder = sim.ModelBuilder()
+    first, second = builder.add_urdf(path), builder.add_urdf(path)
+    assert (first.name, second.name) == ("positive", "positive_2")
+    model = builder.finalize()
+    np.testing.assert_array_equal(model.initial_q, [0, 0.125, 0, 0.125])
+
+
+def test_two_competing_registrations_publish_one_instance():
+    builder = sim.ModelBuilder()
+    record = sim.read_urdf(ARM, gravity=builder.gravity)
+
+    def register():
+        try:
+            return builder.add_asset(record, name="shared")
+        except ValueError as exc:
+            assert "duplicate instance name" in str(exc)
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: register(), range(2)))
+    assert sum(result is not None for result in results) == 1
+    assert builder.add_asset(record, name="next").index == 1
+
+
+def test_noop_edits_keep_exact_placement_and_build_key():
+    builder = sim.ModelBuilder()
+    arm = builder.add_urdf(ARM, base_orientation=[0.1, -0.23, 0.37, 0.91])
+    old = builder.finalize()
+    builder.set_drive(arm, kp=0, kd=0, effort_limit=[12, 8])
+    builder.set_initial_state(arm, q=[0, 0], qd=[0, 0])
+    new = builder.finalize()
+    np.testing.assert_array_equal(
+        new.instance(arm).base_orientation, old.instance(arm).base_orientation
+    )
+    assert new.build_key == old.build_key
+
+
+def test_builder_reimports_edited_mesh_without_rewriting_a_frozen_instance(tmp_path):
+    folder = copytree(ARM.parent / "mesh_assets", tmp_path / "asset")
+    path, mesh = folder / "mesh_arm.urdf", folder / "models/tetra.obj"
+    builder = sim.ModelBuilder()
+    original = builder.add_urdf(path)
+    before = builder.finalize()
+    first = before.instance(original).record
+    geometry = first.asset.collisions[0].local_vertices
+    mesh.write_bytes(mesh.read_bytes().replace(b"v 1 0 0", b"v 2 0 0"))
+    assert builder.finalize().build_key == before.build_key
+    new = builder.add_urdf(path)
+    after = builder.finalize()
+    second = after.instance(new).record
+    assert after.instance(original).record is first
+    assert second.dependencies != first.dependencies
+    assert second.asset.collisions[0].local_vertices != geometry
+    assert before.instance(original).record.asset.collisions[0].local_vertices == geometry

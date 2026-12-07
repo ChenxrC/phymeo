@@ -35,6 +35,23 @@ def _vector(value, size, label):
     return np.frombuffer(array.tobytes(), dtype=np.float64)
 
 
+def _orientation(value, label):
+    """Normalize finite nonzero xyzw, choosing w positive (then first nonzero xyz)."""
+    quaternion = _vector(value, 4, label)
+    scale = float(np.max(np.abs(quaternion)))
+    if scale == 0:
+        raise ValueError(f"{label} requires a nonzero xyzw quaternion")
+    normalized = quaternion / scale
+    normalized /= np.sqrt(np.dot(normalized, normalized))
+    for component in (normalized[3], *normalized[:3]):
+        if component != 0:
+            if component < 0:
+                normalized = -normalized
+            break
+    normalized[normalized == 0] = 0.0  # One representation for signed zero in fingerprints.
+    return _vector(normalized, 4, label)
+
+
 def _attributes(value):
     """Include validated derived fields, not just dataclass constructor inputs."""
     attributes = {item.name: getattr(value, item.name) for item in fields(value)}
@@ -187,6 +204,34 @@ class AssetHandle:
         _name(self.name, "instance name")
 
 
+@dataclass(frozen=True, slots=True)
+class SourceHandle:
+    """An instance-qualified source catalog address, not a backend body/shape ID.
+
+    ``local_index`` indexes AssetRecord.names[kind]. In particular, a root or
+    folded link's catalog index is not a joint DOF or physical owner index.
+    Consumers must validate ``asset`` against their model and resolve the exact
+    kind/name in that instance's record before consuming an externally supplied
+    address. Reconstructing these values does not register a new model object.
+    """
+
+    asset: AssetHandle
+    kind: str
+    source_name: str
+    local_index: int
+
+    def __post_init__(self):
+        if type(self.asset) is not AssetHandle:
+            raise TypeError("source address requires an AssetHandle")
+        _name(self.kind, "source kind")
+        _name(self.source_name, "source name")
+        object.__setattr__(self, "local_index", _integer(self.local_index, "source local index"))
+
+    @property
+    def world_key(self):
+        return self.asset.world
+
+
 @dataclass(frozen=True, eq=False)
 class AssetRecord(_HeaderIsolation):
     """Parsed physical input, provenance and coordinate maps, owned independently.
@@ -267,9 +312,19 @@ class AssetRecord(_HeaderIsolation):
 
 @dataclass(frozen=True, eq=False)
 class ModelInstance(_HeaderIsolation):
-    """An asset registration's initial coordinates and independent drive parameters."""
+    """An asset registration's initial coordinates, drives and rigid placement.
 
-    _header_names = ("q", "qd", "kp", "kd", "effort_limit")
+    base_position/base_orientation describe an additional world placement of the
+    imported asset, in meters and xyzw. Identity placement preserves the source
+    root pose. Nonzero finite quaternions are normalized with a canonical sign.
+    root_pose() supplies composed root_xyz/root_xyzw metadata. It does not place
+    the legacy kinematic tree; the adapter contract below also covers its existing
+    world-anchored joint and fixed-site frames. Local geometry stays unchanged.
+    """
+
+    _header_names = (
+        "q", "qd", "kp", "kd", "effort_limit", "base_position", "base_orientation",
+    )
 
     handle: AssetHandle
     record: AssetRecord
@@ -278,6 +333,8 @@ class ModelInstance(_HeaderIsolation):
     kp: np.ndarray
     kd: np.ndarray
     effort_limit: np.ndarray
+    base_position: np.ndarray = field(default=(0.0, 0.0, 0.0), kw_only=True)
+    base_orientation: np.ndarray = field(default=(0.0, 0.0, 0.0, 1.0), kw_only=True)
 
     def __post_init__(self):
         if type(self.handle) is not AssetHandle or type(self.record) is not AssetRecord:
@@ -294,7 +351,51 @@ class ModelInstance(_HeaderIsolation):
             if key in ("kp", "kd", "effort_limit") and np.any(value < 0):
                 raise ValueError(f"{key} must be nonnegative")
             object.__setattr__(self, key, value)
+        object.__setattr__(self, "base_position", _vector(self.base_position, 3, "base_position"))
+        object.__setattr__(
+            self, "base_orientation", _orientation(self.base_orientation, "base_orientation")
+        )
         object.__setattr__(self, "_headers_ready", True)
+
+    def root_pose(self):
+        """Return immutable (xyz, xyzw) for T_world_root = T_instance * T_asset_root.
+
+        For RobotAsset (including supported subclasses), source root_xyz/root_xyzw
+        supply T_asset_root. Generic assets have an identity source root. A legacy
+        adapter writes the returned pose to its root fields exactly once, using
+        the original record.asset. Those fields alone do not place the legacy
+        RobotModel: parents==-1 joint frames and FoldedURDFAsset fixed sites
+        (link_index=None) are already expressed in world coordinates. The adapter
+        must apply T_instance once to those source world frames, not this composed
+        root pose, which would apply the authored root again. Descendant relative
+        frames, moving-site local frames and collider local vertices stay unchanged.
+        This method only computes root metadata; it never edits or converts an asset.
+        """
+        from ..builders._robot_asset import RobotAsset
+
+        asset = object.__getattribute__(self.record, "asset")
+        if isinstance(asset, RobotAsset):
+            source_position = _vector(asset.root_xyz, 3, "asset root_xyz")
+            source_orientation = _orientation(asset.root_xyzw, "asset root_xyzw")
+        else:
+            source_position = np.zeros(3)
+            source_orientation = np.array([0.0, 0.0, 0.0, 1.0])
+        base = self.base_orientation
+        vector, scalar = base[:3], base[3]
+        with np.errstate(over="ignore", invalid="ignore"):
+            position = self.base_position + source_position + 2 * np.cross(
+                vector, np.cross(vector, source_position) + scalar * source_position
+            )
+            orientation = np.concatenate((
+                scalar * source_orientation[:3]
+                + source_orientation[3] * vector
+                + np.cross(vector, source_orientation[:3]),
+                [scalar * source_orientation[3] - np.dot(vector, source_orientation[:3])],
+            ))
+        return (
+            tuple(float(value) for value in _vector(position, 3, "placed root position")),
+            tuple(float(value) for value in _orientation(orientation, "placed root orientation")),
+        )
 
 
 def _drive_ranges(record):
@@ -347,6 +448,9 @@ class Model(_HeaderIsolation):
     Fingerprints identify content, while model_id distinguishes independent owners.
     Drive ranges use D order and None for an undeclared physical limit. The effort
     array is the configured cap, checked against declared RobotAsset hard limits.
+    Gravity must match every asset record. When omitted it is inferred from the
+    first record, or defaults to (0, 0, -9.81) for an empty model. This stage only
+    places CPU FP64 models; build_key separates those runtime choices from physics.
     """
 
     _header_names = ("initial_q", "initial_qd", "initial_target_q", "drive_effort_limit")
@@ -354,8 +458,12 @@ class Model(_HeaderIsolation):
     builder_id: BuilderIdentity
     world_keys: tuple[int, ...]
     instances: tuple[ModelInstance, ...]
+    gravity: tuple[float, float, float] | None = field(default=None, kw_only=True)
+    device: str = field(default="cpu", init=False)
+    precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
     fingerprint: str = field(init=False)
+    build_key: str = field(init=False)
     initial_q: np.ndarray = field(init=False)
     initial_qd: np.ndarray = field(init=False)
     initial_target_q: np.ndarray = field(init=False)
@@ -371,6 +479,8 @@ class Model(_HeaderIsolation):
     world_drive_starts: tuple[int, ...] = field(init=False)
     _slots: Mapping = field(init=False, repr=False)
     _slices: Mapping = field(init=False, repr=False)
+    _instances: Mapping = field(init=False, repr=False)
+    _sources: Mapping = field(init=False, repr=False)
 
     def __post_init__(self):
         if type(self.builder_id) is not BuilderIdentity:
@@ -390,6 +500,13 @@ class Model(_HeaderIsolation):
                 raise ValueError("duplicate instance index or name within a world")
             keys.add((h.world, h.index))
             names.add((h.world, h.name))
+        gravity = self.gravity
+        if gravity is None:
+            gravity = rows[0].record.gravity if rows else (0.0, 0.0, -9.81)
+        gravity = tuple(float(value) for value in _vector(gravity, 3, "gravity"))
+        if any(row.record.gravity != gravity for row in rows):
+            raise ValueError("model gravity must match every asset record")
+        object.__setattr__(self, "gravity", gravity)
         rows = tuple(sorted(rows, key=lambda row: (slots[row.handle.world], row.handle.index)))
         q, v, targets, slices = [], [], [], {}
         q_starts, v_starts, d_starts = [0], [0], [0]
@@ -437,6 +554,8 @@ class Model(_HeaderIsolation):
                     row.kp,
                     row.kd,
                     cap,
+                    row.base_position,
+                    row.base_orientation,
                 )
             )
         while slot < len(worlds):
@@ -449,6 +568,13 @@ class Model(_HeaderIsolation):
             instances=rows,
             _slots=MappingProxyType(slots),
             _slices=MappingProxyType(slices),
+            _instances=MappingProxyType({row.handle: row for row in rows}),
+            _sources=MappingProxyType({
+                (row.handle, kind, name): SourceHandle(row.handle, kind, name, index)
+                for row in rows
+                for kind, source_names in row.record.names.items()
+                for index, name in enumerate(source_names)
+            }),
             nq=len(q),
             nv=len(v),
             nd=len(targets),
@@ -466,9 +592,17 @@ class Model(_HeaderIsolation):
         object.__setattr__(
             self, "drive_effort_limit", _vector(efforts, len(efforts), "effort_limit")
         )
-        identity = fingerprint(("phymeo-sim-model-v1", worlds, content))
+        identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
         object.__setattr__(self, "fingerprint", identity)
+        object.__setattr__(
+            self, "build_key",
+            fingerprint(("phymeo-sim-build-v1", identity, self.device, self.precision)),
+        )
         object.__setattr__(self, "_headers_ready", True)
+
+    @property
+    def physical_fingerprint(self):
+        return self.fingerprint
 
     def world_slot(self, world):
         world = _integer(world, "world key")
@@ -491,6 +625,41 @@ class Model(_HeaderIsolation):
 
     def drive_slice(self, handle):
         return self._handle_slices(handle)[2]
+
+    def instance(self, handle):
+        """Return the immutable registration belonging to this model's exact handle."""
+        self._handle_slices(handle)
+        return self._instances[handle]
+
+    def find_instance(self, name, *, world=None):
+        """Find an AssetHandle by name; a cross-world ambiguous name requires world."""
+        name = _name(name, "instance name")
+        if world is not None:
+            world = self.world_keys[self.world_slot(world)]
+        matches = [
+            row.handle for row in self.instances
+            if row.handle.name == name and (world is None or row.handle.world == world)
+        ]
+        if not matches:
+            raise KeyError(f"unknown instance {name!r} in world {world!r}")
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous instance {name!r}; specify world")
+        return matches[0]
+
+    def lookup(self, handle, kind, source_name):
+        """Resolve an exact source catalog name within one registered instance."""
+        row = self.instance(handle)
+        kind = _name(kind, "source kind")
+        source_name = _name(source_name, "source name")
+        if kind not in row.record.names:
+            raise KeyError(f"unknown source kind {kind!r} for instance {handle.name!r}")
+        try:
+            return self._sources[handle, kind, source_name]
+        except KeyError:
+            raise KeyError(
+                f"unknown {kind} source {source_name!r} in instance {handle.name!r} "
+                f"world {handle.world}"
+            ) from None
 
     def state(self):
         from ._buffers import State

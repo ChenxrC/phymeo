@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import numpy as np
@@ -73,10 +74,14 @@ def _corner(token, counts, where):
     return indices[0]
 
 
-def _read_obj(path, where):
+def _read_obj(path, where, source_bytes=None):
     vertices, faces = [], []
     counts = [0, 0, 0]
-    with path.open(encoding="utf-8-sig") as source:
+    source = (
+        path.open(encoding="utf-8-sig") if source_bytes is None
+        else StringIO(source_bytes.decode("utf-8-sig"), newline=None)
+    )
+    with source:
         for line, raw in enumerate(source, 1):
             words = raw.partition("#")[0].split()
             if not words:
@@ -113,6 +118,16 @@ def _read_obj(path, where):
     return np.asarray(vertices), faces
 
 
+def _obj_path(xml_path, file, *, meshdir=None, where):
+    """The shared local OBJ locator; snapshot readers use the same confinement rules."""
+    root = Path(xml_path).resolve().parent
+    directory = root if meshdir is None else _local(root, meshdir, where + " meshdir")
+    path = _local(directory, file, where)
+    if path.suffix.lower() != ".obj":
+        raise ValueError(f"{where} mesh supports only local triangular OBJ files")
+    return path
+
+
 def load_obj_mesh(
     xml_path,
     file,
@@ -122,19 +137,26 @@ def load_obj_mesh(
     where,
     refpos=(0, 0, 0),
     refquat_wxyz=(1, 0, 0, 0),
+    resource_bytes=None,
 ):
     """Read connected-solid source indices; native registration certifies the transformed boundary.
 
     Local references remain inside the descriptor folder or its named meshdir. OBJ grouping,
     material and shading records have no effect on solid geometry. Geometry with separate
     face-corner texture/normal indices preserves its original position IDs.
+    If resource_bytes is supplied, every mesh must be in that resolved-Path-to-bytes
+    mapping; no disk fallback is permitted after a caller takes its input snapshot.
     """
-    root = Path(xml_path).resolve().parent
-    directory = root if meshdir is None else _local(root, meshdir, where + " meshdir")
-    path = _local(directory, file, where)
-    if path.suffix.lower() != ".obj":
-        raise ValueError(f"{where} mesh supports only local triangular OBJ files")
-    if not path.is_file():
+    path = _obj_path(xml_path, file, meshdir=meshdir, where=where)
+    source_bytes = None
+    if resource_bytes is not None:
+        try:
+            source_bytes = resource_bytes[path]
+        except KeyError as exc:
+            raise ValueError(f"{where} OBJ is missing from the resource byte snapshot") from exc
+        if not isinstance(source_bytes, bytes):
+            raise TypeError("OBJ resource snapshots require immutable bytes")
+    elif not path.is_file():
         raise ValueError(f"{where} missing local OBJ file {file!r}")
     scaling = _vector(scale, 3, where + " scale")
     offset = _vector(refpos, 3, where + " refpos")
@@ -148,7 +170,7 @@ def load_obj_mesh(
     quat /= np.linalg.norm(quat)
     matrix = quaternion_matrix(quat[None, :])[0]
     try:
-        source, faces = _read_obj(path, where)
+        source, faces = _read_obj(path, where, source_bytes)
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"{where} cannot read local UTF-8 OBJ {file!r}") from exc
     with np.errstate(over="ignore", invalid="ignore"):

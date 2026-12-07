@@ -34,6 +34,7 @@ class IndependentWorlds:
             raise ValueError("HOST workers must be positive")
         self._closed = False
         self._receipts = {}
+        self._last_attempted = frozenset()
         self._pending = None
         try:
             self._pool = (
@@ -60,6 +61,12 @@ class IndependentWorlds:
             self._ready()
             return self._solvers[_integer(world, "world key")].observe()
 
+    @property
+    def last_attempted(self):
+        """Report which worlds were dispatched in this invocation, including retries."""
+        with self._lock:
+            return MappingProxyType({key: key in self._last_attempted for key in self.worlds})
+
     def step(self, *, dt):
         with self._lock:
             self._ready()
@@ -78,11 +85,14 @@ class IndependentWorlds:
             def advance(key):
                 return self._solvers[key].step(*self._buffers[key], self.controls[key], dt=dt)
             futures = {}
+            attempted = set()
             try:
                 if self._pool is not None:
                     for key in keys:
                         futures[key] = self._pool.submit(advance, key)
+                        attempted.add(key)
                 for key in keys:
+                    attempted.add(key)
                     receipt = futures[key].result() if self._pool is not None else advance(key)
                     self._receipts[key] = receipt
                     if receipt.status is StepStatus.ACCEPTED:
@@ -95,6 +105,8 @@ class IndependentWorlds:
                 # A synchronous return guarantees observe/reset cannot race unfinished steps.
                 wait(futures.values())
                 raise
+            finally:
+                self._last_attempted = frozenset(attempted)
             if all(r.status is StepStatus.ACCEPTED for r in self._receipts.values()):
                 self._pending = None
             return MappingProxyType(dict(self._receipts))
@@ -110,6 +122,7 @@ class IndependentWorlds:
                 control.clear()
             self._pending = None
             self._receipts = {}
+            self._last_attempted = frozenset()
             self._needs_reset = False
 
     def close(self):

@@ -1,0 +1,65 @@
+# PR06-C 同设备、同输出基准
+
+本文件在基准开跑前定义协议。实现为 `python -m phymeo.sim._device_benchmark`；本文没有测量结果，也不表示 PR06-C 已验收。
+
+比较对象是同一个冻结 Model 经过旧 `compile_scene(backend=mode)` 的设备路径，以及新 `DeviceTyx(mode=mode)` 接口。`mode` 必须显式选择 `cuda` 或 `interpret`。两条路径在同一进程串行创建、运行并关闭，绝不以 HOST FP64 时间替代同设备对照，也不会在 CUDA 失败后降级。
+
+## 固定输入与输出
+
+使用随包 `sim/arm.urdf` 的两关节固定基座机械臂，world 17，初始 Q/V 均为零，重力 `(0,0,-9.81)`。PD 为 `kp=[10,10]`、`kd=[1,1]`，额定限幅 `[12,8]`；每步相同目标 `[0,0]`、目标速度 `[0,0]`、显式前馈 `[0.1,0.2]`。输入先由同一个 FP64 Model 冻结，两条设备路径均采用原生 FP32 动力学、`metadata_only` 关节限位语义和无接触模式。默认 `dt=1/1024`，同时记录请求值和实际 FP32 时间步。
+
+每步都读取以下输出，而非只在新接口读回或只在旧接口末尾读回：
+
+| 输出 | 原路径来源 | 新接口来源 | 对照方式 |
+| --- | --- | --- | --- |
+| q | checkpoint.position | DeviceFrame.q | FP32 完整数组逐位比较 |
+| qd | checkpoint.velocity | DeviceFrame.qd | FP32 完整数组逐位比较 |
+| drive_effort | checkpoint.applied_effort | DeviceFrame.drive_effort | FP32 完整数组逐位比较 |
+| generalized_applied | checkpoint.generalized_applied | DeviceFrame.generalized_applied | FP32 完整数组逐位比较 |
+| tick、time | 原 snapshot | DeviceFrame | INT64/FP64 完整序列逐位比较 |
+
+`generalized_applied` 是原 checkpoint 的广义施力字段，包含驱动及其他施力，不改称接触力。两条入口都在每步做完整控制映射和上传。旧入口做 `set_controls → step → snapshot`；新入口的 `advance` 已经完成唯一一次完整 snapshot，基准不会为它重复下载。
+
+两条路径写入相同形状、预先分配的轨迹数组。每轮结束比较整个序列并保存 SHA256、末帧和各字段最大绝对差；物理声明 identity 也必须一致。逐位不一致则整次结果失败，不以宽松误差代替同入口层级的输出合同。该对照检验接口是否保留同设备原始结果，不代替独立物理正确性验收。
+
+## 5×1000 计时协议
+
+默认五轮配对，每条入口每轮重新创建 owner，从同一初态开始，先预热 100 步，再测 1000 步。偶数轮交换入口先后顺序。每次只保留一个设备 owner，避免把两个常驻场景同时占用设备的行为混入结果。
+
+构造和第一步时间分别记录。测量区间包含完整控制映射、上传、一次真实物理步、同步和完整输出读回，以及两边相同的轨迹写入。整块 1000 步只在首尾读时钟。计数器也只在区间前后读，不在每步轮询、哈希或打印。模型构建、owner 构造、warmup、计数器查询、输出比对、序列化和关闭不计入吞吐。
+
+结果逐轮列出 `steps_per_s`、整块耗时、平均单步耗时和配对 `public_over_legacy_wall_ratio`。该比值大于 1 表示本次新接口耗时更多。汇总保留五个原始吞吐值及中位数、最小值、最大值，不根据五轮样本制造显著性结论。
+
+这是带同步完整输出的端到端吞吐。它不是 kernel-only、异步常驻训练或零读回性能。100 步预热是本次固定协议，不自动证明机器已经达到热稳态。构造与首次运行的缓存状态记为未分类，共用可选 JIT cache，不清理缓存、不宣称冷启动、公平 AOT 对照或生成 AOT。
+
+## 计数器与峰值可用性
+
+每轮保留原始 `stats_before` / `stats_after`，并逐项计算累计计数差。D2H 使用所有实际 `*_downloaded_bytes` 分类之和，分类值同时保留，以免漏掉 tree state/status 下载。解释模式的 `*_host_read_bytes` 单独列出；解释模式的 D2H 零值不能转述为 CUDA 零传输。
+
+`synchronizations` 是原实现显式记账的同步次数，不覆盖驱动或 `to_numpy` 内部未单独记账的同步。下载字节、内核提交和完成步数同样只描述现有计数器的范围。1000 个完成步、1000 个已接受世界步和零失败/拒绝步是该轮输出的必要条件。
+
+峰值设备显存记录为 `null`，`peak_availability=not_sampled`。区间前后的 `device_owned_bytes` 是现有 owner 的存活缓冲区计数，不是峰值、进程 VRAM 或驱动总用量。若需要峰值，执行者应另做独立采样并记录工具、设备身份、进程范围、采样间隔和是否改变负载；采样会漏掉间隔内短峰，不能用端点最大值冒充真实峰值。本基准不在吞吐热循环启动额外采样器。
+
+运行环境记录解释器、Python/平台版本、TYX distribution/direct URL、模型与资产指纹、脚本 SHA256 和 `CUDA_VISIBLE_DEVICES`。当前 stats 不提供物理 GPU UUID；需要硬件归属时，执行者另外绑定设备清单。解释模式只能说明 CPU interpreter 路径，不能作为 GPU 吞吐证据。
+
+## 执行命令
+
+在已安装项目与真实 TYX 依赖的授权解释器中执行，输出名称必须全新：
+
+```powershell
+python -m phymeo.sim._device_benchmark --mode cuda --repetitions 5 --steps 1000 --warmup 100 --output artifacts/interactive2-pr06c-cuda-01.json
+```
+
+解释模式是独立数据集：
+
+```powershell
+python -m phymeo.sim._device_benchmark --mode interpret --repetitions 5 --steps 1000 --warmup 100 --output artifacts/interactive2-pr06c-interpret-01.json
+```
+
+可先以 `--repetitions 1 --steps 2` 检查运行入口，但报告的 `full_5x1000_protocol` 会明确为 false，不能把它记成完整基准。可用 `--cache-root` 指定同一缓存目录；其现存内容不受本脚本清理。
+
+旁边的 `.progress.jsonl` 在每条入口完成后保存真实结果。运行失败会保存失败类型、原因与已有事件，进程非零退出，不将完成前缀外推为 1000 步结果。JSON 与进度文件均拒绝覆盖旧文件。成功报告才包含通过逐位对照的吞吐汇总；未完成轮次不进入成功汇总。
+
+### 独立的进程显存采样
+
+五轮吞吐对照之后，单独测一次每入口 4 000 步、预热 100 步的完整读回，使用 Windows GPUProcessMemory 按实际 Python 进程及其 venv 启动器归集 DedicatedUsage 和 SharedUsage。连续记录采样时间和适配器，取观测最大值。此补测的预设回归条件为新旧入口的轨迹逐位一致、新入口每千步的已计数 D2H 和显式同步均不超过旧入口。它不设用户未指定的绝对速度门槛，吞吐采用上面的独立五轮测试。

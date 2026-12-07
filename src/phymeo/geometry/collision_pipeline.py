@@ -1320,6 +1320,24 @@ class CollisionWorkspace:
         self.close()
 
 
+def _bind_witness_shapes(model, rows):
+    """Retain the immutable registrations needed to revalidate material witnesses.
+
+    Full and compact publications must carry the same binding. A sparse buffer
+    may omit separated pairs, but cannot strip the physical shape provenance of
+    a retained touching/hit row.
+    """
+    # Store references to immutable rigid registrations. Heightfields require
+    # a separate binding for their grid frame before an impulse can use them.
+    shapes = {s.key: s for s in model.shapes if s.rigid and s.kind != "heightfield"}
+    return tuple(
+        replace(row, witness_shapes=(shapes[row.first], shapes[row.second]))
+        if row.status in ("touching", "hit") and row.first in shapes and row.second in shapes
+        else row
+        for row in rows
+    )
+
+
 def _detection_result(model, paths, backend, count, rows, bounds):
     """Build public diagnostics using the caller's model and corresponding bounds slice."""
     boxes = tuple(
@@ -1330,15 +1348,7 @@ def _detection_result(model, paths, backend, count, rows, bounds):
         )
         for s, row in zip(model.shapes, bounds, strict=True)
     )
-    # Store references to immutable rigid registrations. Heightfields require
-    # a separate binding for their grid frame before an impulse can use them.
-    shapes = {s.key: s for s in model.shapes if s.rigid and s.kind != "heightfield"}
-    bound_rows = tuple(
-        replace(row, witness_shapes=(shapes[row.first], shapes[row.second]))
-        if row.status in ("touching", "hit") and row.first in shapes and row.second in shapes
-        else row
-        for row in rows
-    )
+    bound_rows = _bind_witness_shapes(model, rows)
     return CollisionDetection(
         "ok",
         backend,

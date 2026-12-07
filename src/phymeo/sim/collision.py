@@ -28,7 +28,11 @@ from ._rigid_contact import ContactCapacityError
 
 @dataclass(frozen=True, slots=True)
 class TranslationSweep:
-    """World-space displacements in metres for every registered collision key over duration_s."""
+    """Owned world-space displacements in metres for every registered collision key.
+
+    Values are immutable tuples, so neither source-array edits nor ndarray header
+    changes can silently alter the requested motion after construction.
+    """
 
     duration_s: float
     displacements: Mapping
@@ -37,8 +41,12 @@ class TranslationSweep:
         h = finite_real(self.duration_s, "sweep duration")
         if h <= 0:
             raise ValueError("E_MOTION: sweep duration must be positive")
+        if not isinstance(self.displacements, Mapping):
+            raise TypeError("E_MOTION: sweep displacements require a CollisionKey mapping")
+        if any(type(key) is not CollisionKey for key in self.displacements):
+            raise TypeError("E_MOTION: sweep displacement keys require CollisionKey")
         values = {
-            key: _vector(value, 3, "sweep displacement")
+            key: tuple(float(x) for x in _vector(value, 3, "sweep displacement"))
             for key, value in self.displacements.items()
         }
         object.__setattr__(self, "duration_s", h)

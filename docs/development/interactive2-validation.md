@@ -2,6 +2,18 @@
 
 应用通过 `from phymeo import sim` 建模。先登记资产、实例、驱动和接触对，再用 `finalize()` 冻结模型。场景的参与者和接触定律决定可选后端。训练、传感和查看器应读取求解器的已提交帧，以世界键、代次和帧号关联观测。
 
+## 在 HOST 和 MuJoCo-TYX 上运行同一份带驱动场景
+
+随包示例读取一次两关节机械臂的 URDF，设置初始位置、速度、PD 增益和力矩上限，然后调用一次 `finalize()`。两个求解器共用该模型与同一个控制对象，各自持有物理状态和两个步进缓冲。要在已安装 Phymeo、MuJoCo 3.3.7 和项目对应 TYX 依赖的环境运行，可从源码目录外执行：
+
+```console
+python -I -m phymeo.sim.driven_arm_compare --mode cuda
+```
+
+`--mode interpret` 选择 TYX 解释执行。输出列出真实后端、世界、关节名、完成步数、两条轨迹末帧位置，以及各步位置、速度和驱动力差值的最大绝对值。[完整示例](../../src/phymeo/sim/driven_arm_compare.py)
+
+这条绑定适用于一个世界内的固定基座普通机器人，使用标量旋转或移动关节、有限关节位置区间，且不参与接触。MuJoCo 在 CPU 编译冻结模型；控制侧按名称映射驱动并求解有界 PD 加前馈，TYX 用 FP32 推进动力学。初始坐标和速度须能精确表示为 FP32。公开时间按请求步长累加，原生有效步长和时钟可从 `solver.diagnostics` 获取。原生 XML 自带执行器或接触律的用法仍见 [DeviceMuJoCo](sim-device-contact-native.md)。
+
 | 场景 | 已验证入口 | 验证内容 |
 | --- | --- | --- |
 | 单固定基机械臂 | `SolverArticulation` 的 `host_robot`、`host_batch` | 对齐原 HOST 每步状态、驱动和接触力。两者均完成弱前馈 1000 步，强前馈在第 593 次尝试遇限位，最后确认时间为 0.592 s。 |

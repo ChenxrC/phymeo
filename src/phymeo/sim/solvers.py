@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from threading import RLock
 
 from ._model import Model
+from ._mujoco_model_runtime import SolverMuJoCo
 from ._publication import FramePublisher
+
+__all__ = ["SolverArticulation", "SolverMuJoCo", "SolverOptions"]
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,7 +7,7 @@ from uuid import uuid4
 import numpy as np
 
 from ..core.validation import finite_real
-from ._buffers import Control, State, _Frame, _locked_states
+from ._buffers import Control, State, _Frame, _locked_states, _snapshot
 from ._model import Model, _integer, _vector
 from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
 
@@ -24,6 +24,8 @@ class HostFrame:
     qd: np.ndarray
     time_s: float
     tick: int
+    drive_effort: np.ndarray | None = None
+    contact_effort: np.ndarray | None = None
 
 
 class FramePublisher:
@@ -36,6 +38,7 @@ class FramePublisher:
         self._lock = RLock()
         self._stamp = CommitStamp(uuid4().hex, model.world_keys[0], 0, 0, 0)
         self._current = None
+        self._confirmed = None
         self._busy = False
         self._needs_reset = False
 
@@ -44,6 +47,29 @@ class FramePublisher:
         state._pristine = False
         state._ticket = frame.stamps[0]
         self._current = state
+        self._confirmed = frame
+
+    def bind_initial(self, readback):
+        """Check a new backend before exposing a solver or accepting its first input."""
+        with self._lock:
+            if self._confirmed is not None or self._busy:
+                raise RuntimeError("runtime already bound")
+            self._confirmed = self._initial_frame(readback, self._stamp)
+
+    def snapshot(self):
+        """Return an owned observation from the last complete physical publication."""
+        with self._lock:
+            if self._confirmed is None:
+                raise RuntimeError("no confirmed physical frame")
+            return _snapshot(self.model, self._confirmed)
+
+    def _initial_frame(self, readback, stamp):
+        frame = self._read_frame(readback, stamp, 0.0)
+        if not np.array_equal(np.frombuffer(frame.q, np.float64), self.model.initial_q) or (
+            not np.array_equal(np.frombuffer(frame.qd, np.float64), self.model.initial_qd)
+        ):
+            raise ValueError("reset readback differs from the frozen initial coordinates")
+        return frame
 
     def reset(self, reset_backend):
         """Reset and verify the readback while holding the same lock as a step."""
@@ -56,11 +82,7 @@ class FramePublisher:
             stamp = replace(self._stamp, generation=self._stamp.generation + 1, epoch=0, tick=0)
             self._busy = self._needs_reset = True
             try:
-                frame = self._read_frame(reset_backend(), stamp, 0.0)
-                if not np.array_equal(
-                    np.frombuffer(frame.q, np.float64), state.joint_q
-                ) or not np.array_equal(np.frombuffer(frame.qd, np.float64), state.joint_qd):
-                    raise ValueError("reset readback differs from the frozen initial coordinates")
+                frame = self._initial_frame(reset_backend(), stamp)
                 self._authorize(state, frame)
                 self._stamp = stamp
                 self._needs_reset = False
@@ -102,7 +124,7 @@ class FramePublisher:
                 raise ValueError("dt must produce a finite positive time increment")
             packet = control.freeze()
             if self._current is None:
-                self._authorize(a, replace(a._frame, stamps=(self._stamp,)))
+                self._authorize(a, self._confirmed or replace(a._frame, stamps=(self._stamp,)))
             a._lease = out._lease = self._busy = True
             try:
                 try:
@@ -138,7 +160,15 @@ class FramePublisher:
             raise ValueError("backend readback requires FP64 joint fields")
         q = _vector(frame.q, self.model.nq, "published q")
         qd = _vector(frame.qd, self.model.nv, "published qd")
-        return _Frame(q.tobytes(), qd.tobytes(), (end,), (stamp,))
+        efforts = []
+        for key in ("drive_effort", "contact_effort"):
+            value = getattr(frame, key)
+            if value is not None:
+                if np.asarray(value).dtype != np.float64:
+                    raise ValueError(f"{key} readback requires FP64")
+                value = _vector(value, self.model.nv, key).tobytes()
+            efforts.append(value)
+        return _Frame(q.tobytes(), qd.tobytes(), (end,), (stamp,), *efforts)
 
     def _publish(self, out, readback, end, dt):
         stamp = replace(self._stamp, epoch=self._stamp.epoch + 1, tick=self._stamp.tick + 1)

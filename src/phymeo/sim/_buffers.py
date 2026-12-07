@@ -21,6 +21,8 @@ class _Frame:
     qd: bytes
     time: tuple[float, ...]
     stamps: tuple[CommitStamp, ...]
+    drive_effort: bytes | None = None
+    contact_effort: bytes | None = None
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -33,6 +35,17 @@ class StateSnapshot:
     joint_qd: np.ndarray
     time: tuple[float, ...]
     stamps: tuple[CommitStamp, ...]
+    drive_effort: np.ndarray | None = None
+    contact_effort: np.ndarray | None = None
+
+
+def _snapshot(model, frame):
+    return StateSnapshot(
+        model.model_id, model.world_keys, _array(frame.q).copy(), _array(frame.qd).copy(),
+        frame.time, frame.stamps,
+        None if frame.drive_effort is None else _array(frame.drive_effort).copy(),
+        None if frame.contact_effort is None else _array(frame.contact_effort).copy(),
+    )
 
 
 @contextmanager
@@ -92,15 +105,7 @@ class State:
         return tuple(s.epoch for s in self.stamps) or (0,) * len(self._model.world_keys)
 
     def snapshot(self):
-        frame = self._frame
-        return StateSnapshot(
-            self.model_id,
-            self.world_keys,
-            _array(frame.q).copy(),
-            _array(frame.qd).copy(),
-            frame.time,
-            frame.stamps,
-        )
+        return _snapshot(self._model, self._frame)
 
     def copy_from(self, other):
         if not isinstance(other, State) or other._model is not self._model:
@@ -123,6 +128,8 @@ class State:
                 memoryview(frame.qd).tobytes(),
                 frame.time,
                 frame.stamps,
+                frame.drive_effort,
+                frame.contact_effort,
             )
             self._pristine = False
             self._ticket = None

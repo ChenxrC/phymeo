@@ -51,6 +51,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 "src/mujoco_tyx/**/*.py" = ["E402", "E731", "E741", "F541", "F811", "F841", "I001"]
 
 [tool.setuptools.package-data]
+"phymeo.sim" = ["arm.urdf"]
 "mujoco_tyx" = ["LICENSE", "AUTHORS", "NOTICE", "test_data/**/*"]
 "phymeo.backends.mujoco_tyx" = ["LICENSE", "NOTICE", "AUTHORS"]
 "phymeo.builders" = ["panda_assets/*.urdf", "panda_assets/LICENSE", "panda_assets/NOTICE", "panda_assets/SOURCES.md"]

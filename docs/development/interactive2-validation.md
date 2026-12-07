@@ -14,6 +14,10 @@ python -I -m phymeo.sim.driven_arm_compare --mode cuda
 
 这条绑定适用于一个世界内的固定基座普通机器人，使用标量旋转或移动关节、有限关节位置区间，且不参与接触。MuJoCo 在 CPU 编译冻结模型；控制侧按名称映射驱动并求解有界 PD 加前馈，TYX 用 FP32 推进动力学。初始坐标和速度须能精确表示为 FP32。公开时间按请求步长累加，原生有效步长和时钟可从 `solver.diagnostics` 获取。原生 XML 自带执行器或接触律的用法仍见 [DeviceMuJoCo](sim-device-contact-native.md)。
 
+从 `632baade` 构建的 wheel（SHA-256 `4ab61469ebe4e880057d6b48d56dd8ab639a9e02f1187647f120a3b8e9f2bd85`）在源码目录外完成上例。HOST 与 CUDA 各提交八步，到 0.015625 s。随时间和关节取最大绝对差，位置、速度、驱动力分别为 2.71×10⁻⁸、7.64×10⁻⁹、2.23×10⁻⁷ 以内，各关节按转动或移动使用相应 SI 单位。专项完整解释组 29 项通过，其中 8 项真实动力学用例另在 CUDA 通过；旧 HOST 与原生 XML 接口的针对性回归 20 项通过。[同模型验收用例](../../tests/sim_v1/test_mujoco_model.py)
+
+整体公共接口仍有独立验收项。CUDA 同输出 P95 已测，Graph 重放局部失败待测；工具压布的切向受载恢复与双方故障已通过，跨步长误差超出预设门槛。[CUDA 性能记录](interactive2-device-benchmark.md) · [工具压布误差与诊断](interactive2-pr07-coupled-host.md)
+
 | 场景 | 已验证入口 | 验证内容 |
 | --- | --- | --- |
 | 单固定基机械臂 | `SolverArticulation` 的 `host_robot`、`host_batch` | 对齐原 HOST 每步状态、驱动和接触力。两者均完成弱前馈 1000 步，强前馈在第 593 次尝试遇限位，最后确认时间为 0.592 s。 |

@@ -474,9 +474,13 @@ class ModelBuilder:
             placed.edit(kp=_gain(kp, d, "kp"), kd=_gain(kd, d, "kd"), effort_limit=effort)
 
     def finalize(self, *, device="cpu", precision="float64", precompile=None):
-        """Freeze the physical declaration and layouts for the CPU FP64 authoring path."""
-        if device != "cpu":
-            raise ValueError("E_DEVICE: supported device is 'cpu'")
+        """Freeze CPU FP64 authoring data for an explicitly validated target.
+
+        cuda currently targets SolverMuJoCo's single fixed scalar robot with at
+        most one physical sphere. It does not allocate or precompile a device.
+        """
+        if device not in ("cpu", "cuda"):
+            raise ValueError("E_DEVICE: supported targets are 'cpu' and 'cuda'")
         if precision != "float64":
             raise ValueError("E_PRECISION: supported precision is 'float64'")
         if precompile is not None:
@@ -491,4 +495,5 @@ class ModelBuilder:
                 gravity=self.gravity,
                 rigid_pairs=self._pairs,
                 coupled_pairs=self._coupled_pairs,
+                device=device,
             )

@@ -453,8 +453,9 @@ class Model(_HeaderIsolation):
     Drive ranges use D order and None for an undeclared physical limit. The effort
     array is the configured cap, checked against declared RobotAsset hard limits.
     Gravity must match every asset record. When omitted it is inferred from the
-    first record, or defaults to (0, 0, -9.81) for an empty model. This stage only
-    places CPU FP64 models; build_key separates those runtime choices from physics.
+    first record, or defaults to (0, 0, -9.81) for an empty model. Authoring arrays
+    remain CPU FP64 data. device selects a validated binding target, not an
+    allocation or physics precision; build_key separates this choice from physics.
     """
 
     _header_names = ("initial_q", "initial_qd", "initial_target_q", "drive_effort_limit")
@@ -465,7 +466,7 @@ class Model(_HeaderIsolation):
     gravity: tuple[float, float, float] | None = field(default=None, kw_only=True)
     rigid_pairs: tuple = field(default=(), kw_only=True)
     coupled_pairs: tuple = field(default=(), kw_only=True)
-    device: str = field(default="cpu", init=False)
+    device: str = field(default="cpu", kw_only=True)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
     fingerprint: str = field(init=False)
@@ -489,6 +490,8 @@ class Model(_HeaderIsolation):
     _sources: Mapping = field(init=False, repr=False)
 
     def __post_init__(self):
+        if self.device not in ("cpu", "cuda"):
+            raise ValueError("E_DEVICE: supported model targets are cpu and cuda")
         if type(self.builder_id) is not BuilderIdentity:
             raise TypeError("model builder_id requires BuilderIdentity")
         worlds = tuple(_integer(w, "world key") for w in self.world_keys)
@@ -619,6 +622,12 @@ class Model(_HeaderIsolation):
             fingerprint(("phymeo-sim-build-v1", identity, self.device, self.precision)),
         )
         object.__setattr__(self, "_headers_ready", True)
+        if self.device == "cuda":
+            # Pure admission only: no optional compiler, CUDA context, allocation,
+            # or source-file reread occurs while freezing the declaration.
+            from ._mujoco_model import validate_cuda_target
+
+            validate_cuda_target(self)
 
     @property
     def physical_fingerprint(self):

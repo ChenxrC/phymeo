@@ -86,11 +86,12 @@ class HostSpec:
             or packet.world_drive_starts != self.model.world_drive_starts
         ):
             raise ValueError("control packet belongs to a different model or drive layout")
-        count = self.row.record.nd
-        target = _vector(packet.target_q, count, "control target_q")
-        rate = _vector(packet.target_qd, count, "control target_qd")
-        feedforward = _vector(packet.feedforward, count, "control feedforward")
-        limits = _vector(packet.effort_limit, count, "control effort_limit")
+        count = self.model.nd
+        selected = self.model.drive_slice(self.row.handle)
+        target = _vector(packet.target_q, count, "control target_q")[selected]
+        rate = _vector(packet.target_qd, count, "control target_qd")[selected]
+        feedforward = _vector(packet.feedforward, count, "control feedforward")[selected]
+        limits = _vector(packet.effort_limit, count, "control effort_limit")[selected]
         if np.any(limits < 0) or np.any(limits > self.row.effort_limit):
             raise ValueError("control effort_limit exceeds configured drive rating")
         n = self.row.record.nv
@@ -103,7 +104,7 @@ class HostSpec:
         return RobotCommand(q, target_velocity=qd, effort_limit=cap, feedforward=effort)
 
 
-def prepare_host(model):
+def prepare_host(model, *, target="cpu"):
     """Validate before backend allocation, place a copy, and expand D gains/caps.
 
     This route supports one world and one bounded fixed-base RobotAsset or
@@ -114,12 +115,26 @@ def prepare_host(model):
     """
     if type(model) is not Model:
         raise TypeError("HOST adapters require a frozen Model")
+    if model.device != target or model.precision != "float64":
+        raise ValueError(f"E_DEVICE: this adapter requires a {target} target with FP64 authoring data")
     if len(model.world_keys) != 1 or len(model.instances) != 1:
         raise ValueError("HOST robot adapters require one world and one robot instance")
-    world = model.world_keys[0]
+    return prepare_host_world(model, model.world_keys[0], target=target)
+
+
+def prepare_host_world(model, world, *, target="cpu"):
+    """Lower one explicit world of the same frozen Model, without making another Model."""
+    if type(model) is not Model:
+        raise TypeError("HOST adapters require a frozen Model")
+    if model.device != target or model.precision != "float64":
+        raise ValueError(f"E_DEVICE: this adapter requires a {target} target with FP64 authoring data")
+    model.world_slot(world)
     if world >= 2**31:
         raise ValueError("HOST world keys must fit the existing nonnegative i32 contract")
-    row = model.instances[0]
+    rows = tuple(row for row in model.instances if row.handle.world == world)
+    if len(rows) != 1:
+        raise ValueError("HOST scalar world requires exactly one robot instance")
+    row = rows[0]
     record = row.record
     source = object.__getattribute__(record, "asset")
     if type(source) not in (RobotAsset, FoldedURDFAsset, USDAsset):

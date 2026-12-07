@@ -6,6 +6,7 @@ FP64 device physics. The public clock sums requested timesteps; the native
 compensated FP32 clock and effective timestep remain separately observable.
 """
 
+from copy import deepcopy
 from threading import RLock
 
 import numpy as np
@@ -17,6 +18,7 @@ from ..core.validation import finite_real
 from ..dynamics.robot_dynamics import robot_dynamics_terms
 from ..training.resident_stepper import PhysicsStepFailure
 from ._mujoco_model import bind_model
+from ._model import Model
 from ._publication import FramePublisher, HostFrame, KnownRejection
 
 
@@ -60,6 +62,14 @@ class _ModelMuJoCo:
                 initial_states={self.spec.world: MuJoCoInitialState(q, v)},
                 cache_root=cache_root,
             )
+            capabilities = self._runtime.capabilities
+            if (capabilities["backend"] != f"mujoco-tyx-{mode}"
+                    or capabilities["implementation"] != "tyx"
+                    or capabilities["mode"] != mode
+                    or capabilities["possible_contact_pairs"] != 0):
+                raise ValueError("E_BACKEND: actual TYX backend or no-pair capability differs")
+            self._actual_backend = capabilities["backend"]
+            self._native_domain = capabilities["domain"]
             if self._runtime.actuator_names != binding.actor_names:
                 raise ValueError("E_MUJOCO_MAPPING: runtime actuator order changed")
             raw = self._runtime.integration_snapshot((self.spec.world,))[self.spec.world]
@@ -205,6 +215,8 @@ class _ModelMuJoCo:
                 self._tick, self._public_time = frame.tick, frame.time_s
                 self._confirmed = frame
                 self._last = {
+                    "backend": draft.receipts[self.spec.world].backend,
+                    "contact_count": len(draft.receipts[self.spec.world].contacts),
                     "native_time_s": self._native_time,
                     "public_time_s": self._public_time,
                     "native_minus_public_time_s": self._native_time - self._public_time,
@@ -244,7 +256,10 @@ class _ModelMuJoCo:
     def diagnostics(self):
         b = self.binding
         return {
-            "backend": f"mujoco-tyx-{self.mode}",
+            "backend": self._actual_backend,
+            "native_domain": self._native_domain,
+            "target_device": self.spec.model.device,
+            "build_key": self.spec.model.build_key,
             "model_id": self.spec.model.model_id,
             "physical_fingerprint": self.spec.model.physical_fingerprint,
             "native_model_sha256": b.compilation.source.model_sha256,
@@ -255,7 +270,11 @@ class _ModelMuJoCo:
             "actuator_names": b.actor_names,
             "physics_precision": "float32",
             "state_storage_precision": "float64",
-            "contact_mode": "none",
+            "contact_mode": b.contact_mode,
+            "contact_scope": "zero potential pairs; at most one retained physical sphere" if b.contact_mode == "internal" else "contact response disabled",
+            "possible_contact_pairs": 0,
+            "native_geometry_count": len(b.geometry_evidence),
+            "geometry": deepcopy(b.geometry_evidence),
             "joint_limits": "HOST position/velocity domain checked before native commit",
             "controller": "HOST solve_bounded_pd with effective device timestep; FP32 held effort",
             "requested_dt_s": b.timestep,
@@ -276,8 +295,11 @@ class _ModelMuJoCo:
 class SolverMuJoCo:
     """Same frozen Model and Control as HOST, through real MuJoCo-TYX dynamics.
 
-    Explicitly bounded to one ordinary fixed-base scalar RobotAsset, no contact,
-    and the current TYX eight-DOF tree capacity. Reordered/subset D mappings are
+    Explicitly bounded to one ordinary fixed-base scalar RobotAsset and the
+    current TYX eight-DOF tree capacity. A CUDA-target Model selects CUDA with
+    retained internal geometry, limited to zero or one sphere (no possible pair).
+    A CPU-source Model retains the explicit mode + no-contact route.
+    Reordered/subset D mappings are
     supported; floating/affine/folded assets and registered pairs fail closed.
     ``precision='float32'`` describes physics, while State remains a FP64 carrier.
     A fixed positive source timestep (default 1 ms) may round safely to FP32.
@@ -285,21 +307,28 @@ class SolverMuJoCo:
     native soft-stop substitution, or general native-actuator conversion occurs.
     """
 
-    def __init__(self, model, *, mode, timestep=0.001, options=None, cache_root=None):
+    def __init__(self, model, *, mode=None, timestep=0.001, options=None, cache_root=None):
         from .solvers import SolverOptions
 
+        cuda_target = type(model) is Model and model.device == "cuda"
+        if cuda_target:
+            if mode not in (None, "cuda"):
+                raise ValueError("E_DEVICE: CUDA-target Model requires actual CUDA execution")
+            mode = "cuda"
         if mode not in ("interpret", "cuda"):
             raise ValueError("E_DEVICE: SolverMuJoCo supports explicit interpret/cuda only")
-        options = SolverOptions(precision="float32") if options is None else options
+        contact_mode = "internal" if cuda_target else "none"
+        options = SolverOptions(precision="float32", contact_mode=contact_mode) if options is None else options
         if type(options) is not SolverOptions:
             raise TypeError("options must be SolverOptions")
-        if options.precision != "float32" or options.contact_mode != "none" or options.require_all:
+        if options.precision != "float32" or options.contact_mode != contact_mode or options.require_all:
             raise ValueError(
-                "E_CAPABILITY: SolverMuJoCo requires FP32, no contact, require_all=False"
+                f"E_CAPABILITY: SolverMuJoCo requires FP32, contact_mode={contact_mode}, require_all=False"
             )
-        self._binding = bind_model(model, timestep=timestep)
+        self._binding = bind_model(model, timestep=timestep, contact_mode=contact_mode)
         self._model, self._mode, self._cache_root = model, mode, cache_root
         self._lock, self._closed = RLock(), False
+        self._final_diagnostics = None
         self._publisher = FramePublisher(model)
         self._backend = self._create()
         try:
@@ -335,8 +364,9 @@ class SolverMuJoCo:
     @property
     def diagnostics(self):
         with self._lock:
-            self._open()
-            return self._backend.diagnostics
+            # Evidence remains readable after the original example's with block.
+            # A detached copy cannot mutate the retained final report.
+            return deepcopy(self._final_diagnostics) if self._closed else self._backend.diagnostics
 
     def reset(self):
         with self._lock:
@@ -352,8 +382,11 @@ class SolverMuJoCo:
     def close(self):
         with self._lock:
             if not self._closed:
-                self._closed = True
-                self._backend.close()
+                try:
+                    self._final_diagnostics = self._backend.diagnostics
+                finally:
+                    self._closed = True
+                    self._backend.close()
 
     def __enter__(self):
         self._open()

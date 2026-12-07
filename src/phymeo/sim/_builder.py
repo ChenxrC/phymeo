@@ -1,4 +1,4 @@
-"""Editable single-world declarations for fixed-base robot models."""
+"""Editable scene declarations with stable world and instance identities."""
 
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -127,15 +127,23 @@ class _BodyDraft:
 
 
 class ModelBuilder:
-    """Author a single SI, Z-up world. Each finalize call freezes a new model."""
+    """Author SI, Z-up worlds. Each finalize call freezes a new model."""
 
-    def __init__(self, *, world_key=0, gravity=(0.0, 0.0, -9.81)):
-        self._world = _integer(world_key, "world key")
+    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81)):
+        if world_keys is None:
+            world_keys = (0 if world_key is _UNSET else world_key,)
+        elif world_key is not _UNSET:
+            raise ValueError("specify either world_key or world_keys")
+        if not isinstance(world_keys, (tuple, list)):
+            raise TypeError("world_keys requires an ordered tuple or list")
+        self._world_keys = tuple(_integer(key, "world key") for key in world_keys)
+        if not self._world_keys or len(set(self._world_keys)) != len(self._world_keys):
+            raise ValueError("world_keys must be nonempty and unique")
         self._gravity = tuple(_vector(gravity, 3, "gravity"))
         self._identity = BuilderIdentity()
         self._rows = {}
         self._body_drafts = {}
-        self._names = set()
+        self._names = {key: set() for key in self._world_keys}
         self._asset_cache = {}
         self._pairs = ()
         self._coupled_pairs = ()
@@ -143,7 +151,28 @@ class ModelBuilder:
 
     @property
     def world_key(self):
-        return self._world
+        """Default world used when a placement omits its world keyword."""
+        return self._world_keys[0]
+
+    @property
+    def world_keys(self):
+        return self._world_keys
+
+    def _new_handle(self, world, name, stem):
+        key = self.world_key if world is None else _integer(world, "world key")
+        if key not in self._names:
+            raise ValueError(f"unknown world key {key}; registered keys are {self.world_keys}")
+        names = self._names[key]
+        if name is None:
+            name = stem
+            suffix = 2
+            while name in names:
+                name = f"{stem}_{suffix}"
+                suffix += 1
+        name = _name(name, "instance name")
+        if name in names:
+            raise ValueError(f"duplicate instance name {name!r} in world {key}")
+        return AssetHandle(self._identity, key, len(names), name)
 
     @property
     def gravity(self):
@@ -203,26 +232,13 @@ class ModelBuilder:
         """Place an already resolved record. Non-scalar layouts require explicit initial_q."""
         if type(record) is not AssetRecord:
             raise TypeError("add_asset requires an AssetRecord")
-        if world is not None and _integer(world, "world key") != self.world_key:
-            raise ValueError(f"unknown world key {world}; this builder owns world {self.world_key}")
         if record.gravity != self.gravity or (record.units, record.coordinates) != (
             "SI",
             "right-handed-z-up",
         ):
             raise ValueError("asset gravity, units and coordinates must match the builder")
         with self._lock:
-            if name is None:
-                stem = Path(record.source).stem or "asset"
-                name = stem
-                suffix = 2
-                while name in self._names:
-                    name = f"{stem}_{suffix}"
-                    suffix += 1
-            name = _name(name, "instance name")
-            if name in self._names:
-                raise ValueError(f"duplicate instance name {name!r} in world {self.world_key}")
-            handle = AssetHandle(self._identity, self.world_key,
-                                 len(self._rows) + len(self._body_drafts), name)
+            handle = self._new_handle(world, name, Path(record.source).stem or "asset")
             rated = _drive_ranges(record)[3]
             q, qd = _initial_values(record, initial_q, initial_qd)
             orientation = tuple(_vector(base_orientation, 4, "base_orientation"))
@@ -238,7 +254,7 @@ class ModelBuilder:
                 base_orientation=orientation,
             )
             self._rows[handle] = _PlacedInstance(row, orientation)
-            self._names.add(name)
+            self._names[handle.world].add(handle.name)
             return handle
 
     def _placed(self, handle):
@@ -277,22 +293,11 @@ class ModelBuilder:
                 raise TypeError("pose requires Pose")
             if motion == "static" and np.any(velocity):
                 raise ValueError("static bodies require zero initial velocity")
-            if world is not None and _integer(world, "world key") != self.world_key:
-                raise ValueError(f"unknown world key {world}; this builder owns world {self.world_key}")
             with self._lock:
-                if name is None:
-                    name, suffix = "body", 2
-                    while name in self._names:
-                        name = f"body_{suffix}"
-                        suffix += 1
-                name = _name(name, "body name")
-                if name in self._names:
-                    raise ValueError(f"duplicate instance name {name!r} in world {self.world_key}")
-                handle = AssetHandle(self._identity, self.world_key,
-                                     len(self._rows) + len(self._body_drafts), name)
+                handle = self._new_handle(world, name, "body")
                 draft = _BodyDraft(handle, pose, mass_properties, motion == "static", tuple(velocity))
                 self._body_drafts[handle] = draft
-                self._names.add(name)
+                self._names[handle.world].add(handle.name)
                 return handle
         record = rigid_asset_record(body, gravity=self.gravity)
         if body.fixed:
@@ -490,7 +495,7 @@ class ModelBuilder:
                     *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
             return Model(
                 self._identity,
-                (self.world_key,),
+                self.world_keys,
                 rows,
                 gravity=self.gravity,
                 rigid_pairs=self._pairs,

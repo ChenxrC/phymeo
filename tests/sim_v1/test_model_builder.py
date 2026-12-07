@@ -12,6 +12,39 @@ from phymeo import sim
 ARM = Path(__file__).resolve().parents[1] / "reference_newton/robot/arm.urdf"
 
 
+def test_world_keys_own_names_and_stable_handles_in_declaration_order():
+    keys = [91, 5, 17]
+    builder = sim.ModelBuilder(world_keys=keys)
+    keys.reverse()
+    box = builder.add_body(name="work", world=17, motion="static")
+    builder.add_shape(box, sim.Box(half_extents=(1, 1, 1)), name="surface")
+    right = builder.add_urdf(ARM, world=5, name="work", actuated_joints=["slide"])
+    with pytest.raises(ValueError, match="unknown world"):
+        builder.add_body(name="work", world=8)
+    left = builder.add_urdf(ARM, name="work")
+    with pytest.raises(ValueError, match="duplicate"):
+        builder.add_body(name="work", world=17)
+    another = builder.add_urdf(ARM, world=5)
+    model = builder.finalize()
+    assert model.world_keys == builder.world_keys == (91, 5, 17)
+    assert builder.world_key == left.world == 91
+    assert (left.index, right.index, box.index, another.index) == (0, 0, 0, 1)
+    with pytest.raises(ValueError, match="ambiguous"):
+        model.find_instance("work")
+    assert [model.find_instance("work", world=k) for k in model.world_keys] == [left, right, box]
+    assert model.drive_slice(left) == slice(0, 2)
+    assert model.drive_slice(right) == slice(2, 3)
+
+
+@pytest.mark.parametrize("options", [
+    {"world_key": 1, "world_keys": [1]}, {"world_keys": []}, {"world_keys": [1, 1]},
+    {"world_keys": [-1]}, {"world_keys": [True]}, {"world_keys": {1, 2}}, {"world_key": None},
+])
+def test_invalid_world_declaration_is_rejected(options):
+    with pytest.raises((TypeError, ValueError), match="world"):
+        sim.ModelBuilder(**options)
+
+
 def test_registration_failures_leave_next_id_and_name_available(tmp_path):
     builder = sim.ModelBuilder(world_key=17)
     with pytest.raises((OSError, ValueError)):

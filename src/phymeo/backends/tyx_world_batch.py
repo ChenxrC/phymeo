@@ -97,6 +97,8 @@ class TyxWorldBatch:
         self._state_epoch = 0
         self._active = 0
         self._dirty = False
+        self._step_graph = None
+        self._graph_record_stream = None
         self._counts = dict.fromkeys(
             (
                 "device_allocations",
@@ -125,6 +127,8 @@ class TyxWorldBatch:
                 "aborted_batch_steps",
                 "recovery_sync_attempts",
                 "revolute_kernel_launches",
+                "graph_captures",
+                "graph_replays",
             ),
             0,
         )
@@ -383,7 +387,10 @@ class TyxWorldBatch:
 
     def _launch(self, kernel, *args):
         self._counts["launch_attempts"] += 1
-        kernel(*args, mode=self._mode)
+        if self._graph_record_stream is None:
+            kernel(*args, mode=self._mode)
+        else:
+            kernel(*args, mode=self._mode, stream=self._graph_record_stream)
         self._counts["submitted_kernels"] += 1
 
     def _sync(self):
@@ -738,6 +745,62 @@ class TyxWorldBatch:
         """
         return self._step(h, require_all=require_all)
 
+    def prepare_step_graph(self, h):
+        """Opt in to two real CUDA graphs of the ordinary fixed-tree step.
+
+        Capture records the complete physical candidate stage without executing
+        it. Controls, synchronization, status readback and the existing per-world
+        publication remain outside the graph. No contacts, affine/floating
+        trees, variable timestep, launch-list fallback or multi-step graph are
+        admitted by this bounded profile. The graph owns no physical state.
+        """
+        from ._resident_step_graph import FixedTreeStepGraphs
+
+        with self._lock:
+            self._check_open()
+            dt = float(as_fp32(h, "graph physical substep", ()))
+            if dt <= 0:
+                raise ValueError("graph physical substep must be positive")
+            if self._step_graph is not None:
+                self._step_graph.validate_step(dt, contacts=None)
+                return self._step_graph.describe()
+            graph = FixedTreeStepGraphs(self, dt)
+            # Release graph handles/stream before any captured array or runtime.
+            self._resources.callback(graph.close)
+            graph.prepare()
+            self._step_graph = graph
+            return graph.describe()
+
+    def _stage_step_candidate(self, dt, src, dst, contacts=None, attempt=None):
+        """The same physical launches serve direct submission and graph capture."""
+        self._launch(
+            self._advance_kernels[src], self._count, dt, self._kind, self._props,
+            self._commands, self._states[src], self._ticks[src],
+            self._states[dst], self._ticks[dst], self._status,
+        )
+        if self._rotor_kernels is not None:
+            self._launch(
+                self._rotor_kernels[src], self._count, dt, self._kind, self._props,
+                self._commands, self._states[src], self._ticks[src],
+                self._states[dst], self._ticks[dst], self._status,
+            )
+            self._counts["revolute_kernel_launches"] += 1
+        for _, storage in self._tree_storages():
+            if contacts is not None and contacts._handles(storage):
+                contacts._stage_tree(storage, attempt, dt, src, dst)
+            else:
+                storage.stage_advance(dt, src, dst, self._ticks[src], self._ticks[dst], self._status)
+        if contacts is not None:
+            finalize_trees = getattr(contacts, "_finalize_trees", None)
+            if finalize_trees is not None:
+                finalize_trees(attempt, dt, src, dst)
+        if self._plane_kernels is not None:
+            self._launch(
+                self._plane_kernels[src], self._count, self._kind, self._props,
+                self._states[src], self._ticks[src], self._states[dst],
+                self._ticks[dst], self._status,
+            )
+
     def _step(self, h, *, contacts=None, require_all=False):
         with self._lock:
             self._check_open()
@@ -748,6 +811,8 @@ class TyxWorldBatch:
             dt = float(as_fp32(h, "physical substep", ()))
             if dt <= 0:
                 raise ValueError("physical substep must be positive")
+            if self._step_graph is not None:
+                self._step_graph.validate_step(dt, contacts)
             if not self._count:
                 return {}
             src, dst = self._active, 1 - self._active
@@ -764,57 +829,10 @@ class TyxWorldBatch:
                     for _, storage in self._tree_storages():
                         storage.controls_uploaded()
                     attempt = None if contacts is None else contacts._begin_attempt(dt, src, dst)
-                    self._launch(
-                        self._advance_kernels[src],
-                        self._count,
-                        dt,
-                        self._kind,
-                        self._props,
-                        self._commands,
-                        self._states[src],
-                        self._ticks[src],
-                        self._states[dst],
-                        self._ticks[dst],
-                        self._status,
-                    )
-                    if self._rotor_kernels is not None:
-                        self._launch(
-                            self._rotor_kernels[src],
-                            self._count,
-                            dt,
-                            self._kind,
-                            self._props,
-                            self._commands,
-                            self._states[src],
-                            self._ticks[src],
-                            self._states[dst],
-                            self._ticks[dst],
-                            self._status,
-                        )
-                        self._counts["revolute_kernel_launches"] += 1
-                    for _, storage in self._tree_storages():
-                        if contacts is not None and contacts._handles(storage):
-                            contacts._stage_tree(storage, attempt, dt, src, dst)
-                        else:
-                            storage.stage_advance(
-                                dt, src, dst, self._ticks[src], self._ticks[dst], self._status
-                            )
-                    if contacts is not None:
-                        finalize_trees = getattr(contacts, "_finalize_trees", None)
-                        if finalize_trees is not None:
-                            finalize_trees(attempt, dt, src, dst)
-                    if self._plane_kernels is not None:
-                        self._launch(
-                            self._plane_kernels[src],
-                            self._count,
-                            self._kind,
-                            self._props,
-                            self._states[src],
-                            self._ticks[src],
-                            self._states[dst],
-                            self._ticks[dst],
-                            self._status,
-                        )
+                    if self._step_graph is None:
+                        self._stage_step_candidate(dt, src, dst, contacts, attempt)
+                    else:
+                        self._step_graph.replay(src)
                     self._sync()
                     status = self._read_status()
                     for _, storage in self._tree_storages():
@@ -1107,6 +1125,7 @@ class TyxWorldBatch:
                     {} if self._affine_trees is None else dict(self._affine_trees.status_codes)
                 ),
                 "tree_status_codes": {} if self._trees is None else dict(self._trees.status_codes),
+                "step_graph": None if self._step_graph is None else self._step_graph.describe(),
             }
 
     def __enter__(self):

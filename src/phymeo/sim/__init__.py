@@ -1,5 +1,7 @@
 """Scene authoring and publication contracts for the experimental joint-state API."""
 
+from ..constraints.collision_shapes import CollisionPolicy
+from ..geometry.compact_contacts import ContactBufferLimits
 from . import solvers
 from ._buffers import Control, ControlPacket, State, StateSnapshot
 from ._builder import ModelBuilder
@@ -7,6 +9,7 @@ from ._coupled_cloth import ClothCoupling, CoupledClothSolver
 from ._coupled_robot import CoupledRobotSolver
 from ._coupled_specs import CoupledPair, RobotContactMaterial
 from ._device_contacts import DeviceContactObservation, DeviceContacts
+from ._device_graph import DeviceGraphBatch
 from ._device_mujoco import DeviceMuJoCo, NativeDeviceFrame
 from ._device_tyx import DeviceFrame, DeviceTyx
 from ._format_importers import read_floating_urdf, read_mjcf, read_usd
@@ -15,12 +18,20 @@ from ._independent import IndependentWorlds
 from ._model import AssetHandle, AssetRecord, BuilderIdentity, Model, ModelInstance, SourceHandle
 from ._observations import FrameReader, link_pose
 from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, WorldStatus
-from ._rigid import Box, ContactMaterial, ExplicitMass, Plane, Pose, RigidBody, Shape, ShapeMass, Sphere
+from ._rigid import (
+    Box,
+    ContactMaterial,
+    ExplicitMass,
+    Plane,
+    Pose,
+    RigidBody,
+    Shape,
+    ShapeMass,
+    Sphere,
+)
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
 from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
-from ..constraints.collision_shapes import CollisionPolicy
-from ..geometry.compact_contacts import ContactBufferLimits
 from .solvers import SolverOptions
 
 __all__ = [
@@ -42,6 +53,7 @@ __all__ = [
     "ControlPacket",
     "DeviceContactObservation",
     "DeviceContacts",
+    "DeviceGraphBatch",
     "DeviceMuJoCo",
     "DeviceFrame",
     "DeviceTyx",

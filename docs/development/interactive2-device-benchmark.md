@@ -80,3 +80,16 @@ python -m phymeo.sim._device_benchmark --mode cuda --step-latency --warmup 100 -
 | 5000 步已计数同步（次） | 10000 | 10000 |
 
 五对全轨迹的逐位比对全部通过。按预定的轮内配对口径，新入口吞吐降幅的中位数为 3.19%，前一次基准为 5.14%，分别落在 5% 建议预算的两侧。单独计算两列吞吐中位数的比值使用了不同的统计口径。CUDA Graph 重放故障和高置信度的进程显存峰值仍待验收。原始逐步样本及逐轮计数文件的 SHA-256 为 `bbea0d07014113cd1d7cadc39284ee4c0a04ed544a619adb74f4ccad05c07e90`。
+
+## 12 月 8 日独立进程显存补测
+
+分别用 `python -m phymeo.sim._device_benchmark --mode cuda --memory-route ROUTE --warmup 100 --steps 4000 --output NEW.json` 启动全新进程，ROUTE 分别为 `legacy_compile_scene` 和 `device_tyx`。两个进程使用同一 RTX 4060 Laptop GPU，资产、物理指纹、构建键和 4000 步输出轨迹的 SHA-256 均相同。每条路线记录 320000 B 设备读回、8000 次显式同步。
+
+| 入口 | 匹配进程和适配器的样本 | 最大未观测间隔 | 专用显存观测峰值 | 共享显存观测峰值 |
+| --- | ---: | ---: | ---: | ---: |
+| 旧编译入口 | 11 | 0.432 s | 99,397,632 B | 77,594,624 B |
+| 新场景入口 | 12 | 0.420 s | 99,397,632 B | 77,594,624 B |
+
+两次采样的峰值相同；采样时间分辨率限制了对瞬时峰值的判断。前一节旧新单世界 API 尾延迟与三世界 Graph/direct 对照使用不同基线。
+
+[独立进程报告及原始显存采样](evidence/interactive2-20261208/README.md)

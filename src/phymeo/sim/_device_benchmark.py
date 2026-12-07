@@ -13,7 +13,7 @@ import platform
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from time import perf_counter, perf_counter_ns
+from time import perf_counter, perf_counter_ns, time_ns
 
 import numpy as np
 
@@ -158,6 +158,7 @@ def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root, step_
         # Timestamp completed application outputs. No extra device synchronization.
         ends_ns = np.empty(steps + 1, dtype=np.int64) if step_latency else None
         before = _jsonable(owner.stats())
+        measured_start_ns = time_ns()
         started = perf_counter()
         if ends_ns is not None:
             ends_ns[0] = perf_counter_ns()
@@ -169,6 +170,7 @@ def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root, step_
             if ends_ns is not None:
                 ends_ns[i + 1] = perf_counter_ns()
         elapsed = perf_counter() - started
+        measured_end_ns = time_ns()
         after = _jsonable(owner.stats())
         # All inspections, hashes, statistics and serialization are outside timing.
         expected_ticks = np.arange(warmup + 1, warmup + steps + 1, dtype=np.int64)
@@ -188,6 +190,7 @@ def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root, step_
             "route": route, "declaration_identity": before["declaration_identity"],
             "construction_s": construction_s, "first_advance_s": first_advance_s,
             "remaining_warmup_s": remaining_warmup_s,
+            "measurement_wall_time_ns": [measured_start_ns, measured_end_ns],
             "measured_steps": steps, "elapsed_s": elapsed,
             "steps_per_s": steps / elapsed, "mean_step_s": elapsed / steps,
             "counters": counters,
@@ -229,6 +232,17 @@ def _parity(first, second):
             "per_field_max_abs": dict(zip(FIELDS, errors.tolist(), strict=True))}
 
 
+def _benchmark_inputs():
+    builder = ModelBuilder(world_key=17)
+    asset_path = Path(__file__).with_name("arm.urdf")
+    arm = builder.add_urdf(asset_path, name="arm")
+    builder.set_drive(arm, kp=[10, 10], kd=[1, 1], effort_limit=[12, 8])
+    model = builder.finalize()
+    control = model.control()
+    control.set_joint_targets(arm, q=[0, 0], feedforward=[0.1, 0.2])
+    return model, control.freeze(), asset_path
+
+
 def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=None,
         emit=None, step_latency=False):
     """Measure paired equal-output routes serially, retaining exact full-trajectory parity.
@@ -247,14 +261,7 @@ def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=
     if dt <= 0 or not np.isfinite(effective_dt) or effective_dt <= 0:
         raise ValueError("dt must be positive finite FP32")
     publish = (lambda event: None) if emit is None else emit
-    builder = ModelBuilder(world_key=17)
-    asset_path = Path(__file__).with_name("arm.urdf")
-    arm = builder.add_urdf(asset_path, name="arm")
-    builder.set_drive(arm, kp=[10, 10], kd=[1, 1], effort_limit=[12, 8])
-    model = builder.finalize()
-    control = model.control()
-    control.set_joint_targets(arm, q=[0, 0], feedforward=[0.1, 0.2])
-    packet = control.freeze()
+    model, packet, asset_path = _benchmark_inputs()
     manifest = {
         "schema": "phymeo-device-same-output-benchmark-v1",
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -333,9 +340,43 @@ def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=
             ]}
 
 
+def _sample_one_route(route, *, output, steps, warmup, dt, cache_root):
+    """Sample one process and CUDA adapter. Use a new interpreter for its comparator."""
+    from ._device_graph_memory import WindowsProcessMemory
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    raw = output.with_suffix(output.suffix + ".memory.jsonl")
+    if output.exists() or raw.exists():
+        raise FileExistsError("choose new memory evidence paths")
+    model, packet, asset = _benchmark_inputs()
+    sampler = WindowsProcessMemory(raw)
+    try:
+        sampler.start()
+        report, _ = _measure(model, packet, route=route, mode="cuda", steps=steps,
+                             warmup=warmup, dt=dt, cache_root=cache_root, step_latency=False)
+    finally:
+        sampler.stop()
+    measurement = sampler.report(*report["measurement_wall_time_ns"])
+    result = {
+        "schema": "phymeo-single-route-process-memory-v1", "route": route,
+        "pid": os.getpid(), "steps": steps, "warmup": warmup, "dt": dt,
+        "asset_sha256": hashlib.sha256(asset.read_bytes()).hexdigest(),
+        "model_fingerprint": model.physical_fingerprint, "build_key": model.build_key,
+        "environment": _tyx_metadata(), "trace_sha256": report["trace_sha256"],
+        "counters": report["counters"], "memory": measurement, "final": report["final"],
+        "samples_sha256": hashlib.sha256(raw.read_bytes()).hexdigest(),
+    }
+    with output.open("x", encoding="utf-8") as stream:
+        json.dump(result, stream, ensure_ascii=False, allow_nan=False, indent=2)
+    print(json.dumps({"output": str(output), "route": route, "samples": measurement["sample_count"],
+                      "observed_peak_dedicated_bytes": measurement["peak_dedicated_bytes"]}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("interpret", "cuda"))
+    parser.add_argument("--memory-route", choices=("legacy_compile_scene", "device_tyx"),
+                        help="measure one route in this process with independent WDDM sampling")
     parser.add_argument("--repetitions", type=_positive, default=5)
     parser.add_argument("--steps", type=_positive, default=1000)
     parser.add_argument("--warmup", type=_positive, default=100)
@@ -346,6 +387,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     output = args.output.resolve()
+    if args.memory_route:
+        if args.mode != "cuda" or args.step_latency:
+            parser.error("--memory-route requires CUDA without throughput/latency collection")
+        _sample_one_route(args.memory_route, output=output, steps=args.steps,
+                          warmup=args.warmup, dt=args.dt, cache_root=args.cache_root)
+        return
     progress = output.with_suffix(output.suffix + ".progress.jsonl")
     if output.exists() or progress.exists():
         raise FileExistsError("choose a new output name; benchmark evidence is never overwritten")

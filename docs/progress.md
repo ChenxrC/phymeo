@@ -444,7 +444,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 
 - 约定截止为北京时间 2026-10-27 08:00；实际在 08:56 核对时间时已超时，没有及时按约定时刻收口。此后停止新增实现，仅隔离未完成原型、验证已验收代码并上传交付记录；自动继续任务 `phymeo-08-00` 已设为 PAUSED。
 - 交付分支 `codex/architecture-v0` 的已完成实现止于 Task 15（实现提交 `f27dedd`）；Task 16 计划保留为未完成。未合并 main，未发布软件包，也未将提交 YAML 等同于远程 CI 成功。
-- Task 16 未验收原型保存并推送至 [codex/tyx-rigid-wip](https://github.com/ChenxrC/phymeo/tree/codex/tyx-rigid-wip)，提交 `f4771d0`。该原型有 interpreter/C++/CUDA 各 12 项测试结果，但尚缺独立审阅、多步示例、资源故障覆盖、极小中间量下溢复核与新包验证；不能作为已完成 GPU 刚体能力。
+- Task 16 未验收原型见[历史 PR #1](https://github.com/ChenxrC/phymeo/pull/1)，原型提交 `f4771d0`。该原型有 interpreter/C++/CUDA 各 12 项测试结果，但尚缺独立审阅、多步示例、资源故障覆盖、极小中间量下溢复核与新包验证；不能作为已完成 GPU 刚体能力。
 - 本分支交付：架构 HTML/SVG/PNG、Newton/tyx 边界分析、两人分工、uv/pip 与 CI 计划；CPU 粒子/刚体自由运动、XPBD 距离/平面、布片构建、刚体球/平面接触；tyx 粒子积分与着色 XPBD（含可选 CUDA 图）；粒子/刚体事务 Stepper、自由粒子独立物理 verifier 和回归候选示例；粒子/刚体同作用点冲量端口。
 - 后续重点：先修复与验收 Task 16，再按需求推进机器人关节、球球/通用碰撞、布料弯曲/自碰撞、耦合约束求解与时间累计、真实学习模型和梯度合同。当前没有这些完整能力，架构图仍表示目标架构。
 - 隔离原型后的最终交付分支再次验证：真实 CUDA 全套 486 passed；ruff、7 份文档/27 个本地链接、39 个源码文件的公开 tyx 导入边界及 diff 检查通过。重新构建 sdist/wheel，39 个 Python 文件内容与 checkout 一致，源码树外全新原生 pip 环境安装、依赖检查和全部安装包 smoke 通过。远程 GitHub Actions 运行状态仍未核验。

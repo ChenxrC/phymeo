@@ -1,0 +1,25 @@
+{
+  "source_file": "Phymeo施工方案和接口设计.html",
+  "source_html_sha256": "70ca4ea5917dc8abd1e5f7f1b0f7ae1818258b9a26839bd0fdc121e492f49e33",
+  "normalization": "Decode the JS JSON string, extract pre/code text, HTML-unescape, append one LF; hashes use UTF-8 and LF.",
+  "fragments": {
+    "original_target_host.py": {
+      "javascript_constant": "targetExample",
+      "html_line": 372,
+      "pre_index": 0,
+      "sha256": "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9"
+    },
+    "original_target_mujoco.py": {
+      "javascript_constant": "targetExample",
+      "html_line": 372,
+      "pre_index": 1,
+      "sha256": "43e18ae02f4691a41346e2bc91b25372c20b7e51eeb368375952a14d63ae6fb8"
+    },
+    "original_body_shape.py": {
+      "javascript_constant": "reviewSections[2]",
+      "html_line": 344,
+      "pre_index": 0,
+      "sha256": "8fd3b3073528eff7de210d3cff4175275008f28bc096e5b667b5ac816a111391"
+    }
+  }
+}

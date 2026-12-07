@@ -1,0 +1,76 @@
+"""Run the preserved HTML HOST code against an installed wheel, from any directory.
+
+python -I <absolute-path-to-this-file> --adapter host_robot
+Only the source's relative URDF path is provisioned in a fresh temporary CWD.
+No project directory is inserted into sys.path. The host_robot source is executed
+unchanged. host_batch performs precisely the adapter switch authorized by the
+paragraph immediately below the original example, and reports that distinction.
+"""
+
+import argparse
+from hashlib import sha256
+from importlib.resources import files
+import json
+import os
+from pathlib import Path
+import tempfile
+
+
+HOST_SHA256 = "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9"
+ASSET_SHA256 = "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76"
+
+
+def run_original(*, adapter="host_robot"):
+    if adapter not in ("host_robot", "host_batch"):
+        raise ValueError("the original HOST example supports host_robot or host_batch")
+    script = Path(__file__).with_name("original_target_host.py")
+    source = script.read_bytes().replace(b"\r\n", b"\n")
+    if sha256(source).hexdigest() != HOST_SHA256:
+        raise ValueError("the preserved original HOST source changed")
+    asset = files("phymeo.sim").joinpath("arm.urdf").read_bytes()
+    if sha256(asset).hexdigest() != ASSET_SHA256:
+        raise ValueError("the installed arm differs from the HTML reference asset")
+    code = source.decode("utf-8")
+    if adapter == "host_batch":
+        original = 'adapter="host_robot"'
+        if code.count(original) != 1:
+            raise ValueError("the documented adapter switch is not unambiguous")
+        code = code.replace(original, 'adapter="host_batch"')
+    previous = Path.cwd()
+    with tempfile.TemporaryDirectory(prefix="phymeo-html-host-") as folder:
+        workspace = Path(folder)
+        target = workspace / "tests/reference_newton/robot/arm.urdf"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(asset)
+        scope = {"__name__": "__main__", "__file__": str(script)}
+        try:
+            os.chdir(workspace)
+            exec(compile(code, str(script), "exec"), scope)
+        finally:
+            os.chdir(previous)
+    snapshot = scope["snapshot"]
+    return {
+        "adapter": adapter,
+        "source_variant": "verbatim" if adapter == "host_robot" else "documented adapter switch",
+        "source_sha256": HOST_SHA256,
+        "asset_sha256": ASSET_SHA256,
+        "imported_module": scope["ph"].__file__,
+        "world_keys": list(snapshot.world_keys),
+        "tick": snapshot.stamps[0].tick,
+        "time_s": snapshot.time[0],
+        "fields": list(snapshot.fields),
+        "joint_q": snapshot.joint_q.tolist(),
+        "joint_qd": snapshot.joint_qd.tolist(),
+        "accepted": list(scope["receipt"].accepted),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adapter", choices=("host_robot", "host_batch"), default="host_robot")
+    args = parser.parse_args()
+    print(json.dumps(run_original(adapter=args.adapter), indent=2))
+
+
+if __name__ == "__main__":
+    main()

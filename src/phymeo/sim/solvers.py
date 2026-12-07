@@ -67,7 +67,7 @@ class SolverArticulation:
         if self._closed:
             raise RuntimeError("solver is closed")
 
-    def step(self, a, out, control, *, contacts=None, dt):
+    def step(self, a, out, control, contacts=None, *, dt):
         with self._lock:
             self._check_open()
             if contacts is not None:

@@ -6,7 +6,7 @@ from threading import RLock
 
 import numpy as np
 
-from ._model import Model, _vector
+from ._model import Model, _integer, _vector
 from ._receipt import CommitStamp
 
 
@@ -27,16 +27,26 @@ class _Frame:
 
 @dataclass(frozen=True, eq=False, slots=True)
 class StateSnapshot:
-    """Caller-owned joint arrays. Provenance identifies a frame for comparison or export."""
+    """Owned selected fields; provenance identifies the retained frame being read.
+
+    State.snapshot() keeps its original writable-copy behavior. State.read()
+    supplies immutable byte-backed arrays and uses None for unselected fields.
+    Neither form grants authority to advance or restore a runtime.
+    """
 
     model_id: str
     world_keys: tuple[int, ...]
-    joint_q: np.ndarray
-    joint_qd: np.ndarray
+    joint_q: np.ndarray | None
+    joint_qd: np.ndarray | None
     time: tuple[float, ...]
     stamps: tuple[CommitStamp, ...]
     drive_effort: np.ndarray | None = None
     contact_effort: np.ndarray | None = None
+
+    @property
+    def fields(self):
+        return tuple(name for name in ("joint_q", "joint_qd", "drive_effort", "contact_effort")
+                     if getattr(self, name) is not None)
 
 
 def _snapshot(model, frame):
@@ -116,6 +126,61 @@ class State:
 
     def snapshot(self):
         return _snapshot(self._model, self._frame)
+
+    def read(self, *, fields, worlds=None):
+        """Read selected fields of this buffer's retained confirmed frame.
+
+        World selection is by external key, with output packed in model slot
+        order. Q and V retain separate slices; generalized efforts use V.
+        Metadata always includes the selected worlds, clocks and available
+        commit stamps. Initial states have zero clocks and no runtime stamps.
+        An old retained frame remains readable, but is not evidence of the
+        runtime's latest frame. Use solver.observe() when that is required.
+        Unavailable fields fail explicitly, rather than fabricating zeros.
+        """
+        if isinstance(fields, (str, bytes)):
+            raise TypeError("fields requires a sequence of field names")
+        selected_fields = tuple(fields)
+        supported = ("joint_q", "joint_qd", "drive_effort", "contact_effort")
+        if any(not isinstance(name, str) or name not in supported for name in selected_fields):
+            raise ValueError("E_FIELD_UNAVAILABLE: supported fields are " + ", ".join(supported))
+        if len(set(selected_fields)) != len(selected_fields):
+            raise ValueError("duplicate requested state field")
+        model = self._model
+        if worlds is None:
+            selected_worlds = model.world_keys
+        else:
+            if isinstance(worlds, (str, bytes)):
+                raise TypeError("worlds requires a sequence of integer world keys")
+            requested = tuple(_integer(key, "world key") for key in worlds)
+            if len(set(requested)) != len(requested):
+                raise ValueError("duplicate requested world key")
+            for key in requested:
+                model.world_slot(key)
+            requested_keys = set(requested)
+            selected_worlds = tuple(key for key in model.world_keys if key in requested_keys)
+        slots = tuple(model.world_slot(key) for key in selected_worlds)
+        with self._lock:
+            if self._lease:
+                raise RuntimeError("cannot read a state buffer during an in-flight step")
+            frame = self._frame
+            columns = {"joint_q": frame.q, "joint_qd": frame.qd,
+                       "drive_effort": frame.drive_effort, "contact_effort": frame.contact_effort}
+            result = dict.fromkeys(supported)
+            for name in selected_fields:
+                data = columns[name]
+                if data is None:
+                    raise ValueError(f"E_FIELD_UNAVAILABLE: {name} is not present in this frame")
+                starts = model.world_q_starts if name == "joint_q" else model.world_v_starts
+                values = _array(data)
+                packed = b"".join(values[starts[slot]:starts[slot + 1]].tobytes() for slot in slots)
+                result[name] = _array(packed)
+            stamps = tuple(frame.stamps[slot] for slot in slots) if frame.stamps else ()
+            return StateSnapshot(
+                model.model_id, selected_worlds, result["joint_q"], result["joint_qd"],
+                tuple(frame.time[slot] for slot in slots), stamps,
+                result["drive_effort"], result["contact_effort"],
+            )
 
     def copy_from(self, other):
         if not isinstance(other, State) or other._model is not self._model:

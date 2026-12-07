@@ -1,0 +1,283 @@
+"""Host buffers for the joint-only scene contract. Arrays use independent FP64 storage."""
+
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from threading import RLock
+
+import numpy as np
+
+from ._model import Model, _vector
+from ._receipt import CommitStamp
+
+
+def _array(data):
+    # Each reader gets its own header over immutable bytes, including its shape/dtype.
+    return np.frombuffer(data, dtype=np.float64)
+
+
+@dataclass(frozen=True, slots=True)
+class _Frame:
+    q: bytes
+    qd: bytes
+    time: tuple[float, ...]
+    stamps: tuple[CommitStamp, ...]
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class StateSnapshot:
+    """Caller-owned joint arrays. Provenance identifies a frame for comparison or export."""
+
+    model_id: str
+    world_keys: tuple[int, ...]
+    joint_q: np.ndarray
+    joint_qd: np.ndarray
+    time: tuple[float, ...]
+    stamps: tuple[CommitStamp, ...]
+
+
+@contextmanager
+def _locked_states(*states):
+    with ExitStack() as stack:
+        for state in sorted(set(states), key=id):
+            stack.enter_context(state._lock)
+        yield
+
+
+class State:
+    """Joint buffers. Only an adapter can authorize the next input frame."""
+
+    __slots__ = ("_model", "_frame", "_ticket", "_lease", "_lock", "_pristine")
+
+    def __init__(self, model: Model):
+        if not isinstance(model, Model):
+            raise TypeError("State requires a frozen Model")
+        self._model = model
+        self._lock = RLock()
+        self._ticket = None
+        self._lease = False
+        self._pristine = True
+        self._frame = _Frame(
+            model.initial_q.tobytes(),
+            model.initial_qd.tobytes(),
+            (0.0,) * len(model.world_keys),
+            (),
+        )
+
+    @property
+    def model_id(self):
+        return self._model.model_id
+
+    @property
+    def world_keys(self):
+        return self._model.world_keys
+
+    @property
+    def joint_q(self):
+        return _array(self._frame.q)
+
+    @property
+    def joint_qd(self):
+        return _array(self._frame.qd)
+
+    @property
+    def time(self):
+        return self._frame.time
+
+    @property
+    def stamps(self):
+        return self._frame.stamps
+
+    @property
+    def epoch(self):
+        return tuple(s.epoch for s in self.stamps) or (0,) * len(self._model.world_keys)
+
+    def snapshot(self):
+        frame = self._frame
+        return StateSnapshot(
+            self.model_id,
+            self.world_keys,
+            _array(frame.q).copy(),
+            _array(frame.qd).copy(),
+            frame.time,
+            frame.stamps,
+        )
+
+    def copy_from(self, other):
+        if not isinstance(other, State) or other._model is not self._model:
+            raise ValueError("copy_from requires states from the same model")
+        if self is other:
+            return
+        with _locked_states(self, other):
+            if self._lease:
+                raise RuntimeError("cannot overwrite a buffer during a step")
+            if self.stamps:
+                owner = tuple((s.runtime_id, s.generation) for s in self.stamps)
+                source = tuple((s.runtime_id, s.generation) for s in other.stamps)
+                if source != owner:
+                    raise ValueError(
+                        "cannot replace a bound state from a different run or generation"
+                    )
+            frame = other._frame
+            self._frame = _Frame(
+                memoryview(frame.q).tobytes(),
+                memoryview(frame.qd).tobytes(),
+                frame.time,
+                frame.stamps,
+            )
+            self._pristine = False
+            self._ticket = None
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class ControlPacket:
+    """Immutable commands in drive order, with explicit world-to-channel slices."""
+
+    model_id: str
+    world_keys: tuple[int, ...]
+    world_drive_starts: tuple[int, ...]
+    _q: bytes
+    _qd: bytes
+    _effort: bytes
+    _limit: bytes
+
+    def __post_init__(self):
+        worlds = tuple(self.world_keys)
+        starts = tuple(self.world_drive_starts)
+        for value in (*worlds, *starts):
+            if (
+                isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, np.integer))
+                or value < 0
+            ):
+                raise ValueError("control world keys and slice boundaries must be integers")
+        if not worlds or len(set(worlds)) != len(worlds):
+            raise ValueError("control packet requires unique world keys")
+        if (
+            len(starts) != len(worlds) + 1
+            or starts[0] != 0
+            or any(a > b for a, b in zip(starts, starts[1:]))
+        ):
+            raise ValueError("control packet requires ordered world drive boundaries")
+        object.__setattr__(self, "world_keys", tuple(int(value) for value in worlds))
+        object.__setattr__(self, "world_drive_starts", tuple(int(value) for value in starts))
+        for name in ("_q", "_qd", "_effort", "_limit"):
+            data = bytes(getattr(self, name))
+            if len(data) != starts[-1] * np.dtype(np.float64).itemsize:
+                raise ValueError("control packet fields must match the drive layout")
+            object.__setattr__(self, name, data)
+
+    def world_slice(self, world_key):
+        if isinstance(world_key, (bool, np.bool_)) or not isinstance(world_key, (int, np.integer)):
+            raise KeyError(f"unknown world key: {world_key!r}")
+        try:
+            slot = self.world_keys.index(world_key)
+        except ValueError:
+            raise KeyError(f"unknown world key: {world_key!r}") from None
+        return slice(self.world_drive_starts[slot], self.world_drive_starts[slot + 1])
+
+    @property
+    def target_q(self):
+        return _array(self._q)
+
+    @property
+    def target_qd(self):
+        return _array(self._qd)
+
+    @property
+    def feedforward(self):
+        return _array(self._effort)
+
+    @property
+    def effort_limit(self):
+        return _array(self._limit)
+
+
+class Control:
+    """Model-scoped held targets. A setter validates all fields before replacing any."""
+
+    __slots__ = ("_model", "_lock", "_packet", "_defaults")
+
+    def __init__(self, model: Model):
+        if not isinstance(model, Model):
+            raise TypeError("Control requires a frozen Model")
+        self._model = model
+        self._lock = RLock()
+        zeros = np.zeros(model.nd, dtype=np.float64).tobytes()
+        self._defaults = ControlPacket(
+            model.model_id,
+            model.world_keys,
+            model.world_drive_starts,
+            model.initial_target_q.tobytes(),
+            zeros,
+            zeros,
+            model.drive_effort_limit.tobytes(),
+        )
+        self._packet = self._defaults
+
+    @property
+    def model_id(self):
+        return self._model.model_id
+
+    def freeze(self):
+        return self._packet
+
+    def _pack(self, arrays):
+        return ControlPacket(
+            self.model_id,
+            self._model.world_keys,
+            self._model.world_drive_starts,
+            *(array.tobytes() for array in arrays),
+        )
+
+    def set_joint_targets(self, handle, *, q=None, qd=None, feedforward=None, effort_limit=None):
+        dest = self._model.drive_slice(handle)
+        n = dest.stop - dest.start
+        fields = ("target_q", "target_qd", "feedforward", "effort_limit")
+        supplied = (q, qd, feedforward, effort_limit)
+        where = f"asset {handle.name!r} world {handle.world}"
+        updates = tuple(
+            None if value is None else _vector(value, n, f"{where} {name}")
+            for name, value in zip(fields, supplied)
+        )
+        for index in range(n):
+            channel = dest.start + index
+            label = f"{where} control channel {channel}"
+            lower = self._model.drive_position_lower[channel]
+            upper = self._model.drive_position_upper[channel]
+            velocity_limit = self._model.drive_velocity_limit[channel]
+            if updates[0] is not None:
+                target = updates[0][index]
+                if (lower is not None and target < lower) or (upper is not None and target > upper):
+                    raise ValueError(f"{label} target_q is outside declared position limits")
+            if updates[1] is not None and velocity_limit is not None:
+                if abs(updates[1][index]) > velocity_limit:
+                    raise ValueError(f"{label} target_qd exceeds declared velocity limit")
+            if updates[3] is not None:
+                limit = updates[3][index]
+                if limit < 0 or limit > self._model.drive_effort_limit[channel]:
+                    raise ValueError(f"{label} effort_limit exceeds the configured rating")
+        if all(value is None for value in updates):
+            return
+        with self._lock:
+            held = self._packet
+            arrays = tuple(getattr(held, name).copy() for name in fields)
+            for array, value in zip(arrays, updates):
+                if value is not None:
+                    array[dest] = value
+            self._packet = self._pack(arrays)
+
+    def clear(self, *, worlds=None):
+        keys = self._model.world_keys if worlds is None else tuple(worlds)
+        slices = tuple(self._defaults.world_slice(key) for key in keys)
+        if len(set(keys)) != len(keys):
+            raise ValueError("clear requires unique world keys")
+        if not slices:
+            return
+        fields = ("target_q", "target_qd", "feedforward", "effort_limit")
+        with self._lock:
+            arrays = tuple(getattr(self._packet, name).copy() for name in fields)
+            for array, name in zip(arrays, fields):
+                defaults = getattr(self._defaults, name)
+                for dest in slices:
+                    array[dest] = defaults[dest]
+            self._packet = self._pack(arrays)

@@ -7,6 +7,7 @@ import numpy as np
 
 from ..builders._robot_asset import RobotAsset
 from ..builders._urdf_frames import FoldedURDFAsset
+from ..builders.usd import USDAsset
 from ..core.robot import RobotState
 from ..core.validation import finite_real
 from ..dynamics.rotation import quaternion_matrix
@@ -121,8 +122,8 @@ def prepare_host(model):
     row = model.instances[0]
     record = row.record
     source = object.__getattribute__(record, "asset")
-    if type(source) not in (RobotAsset, FoldedURDFAsset):
-        raise ValueError("HOST robot adapters require a supported fixed-base URDF asset")
+    if type(source) not in (RobotAsset, FoldedURDFAsset, USDAsset):
+        raise ValueError("HOST robot adapters require a supported fixed-base URDF, MJCF or USD asset")
     n = source.model.dof_count
     if (record.nq, record.nv) != (n, n) or record.drive_q_indices != record.drive_v_indices:
         raise ValueError("HOST scalar joints require matching physical Q/V drive maps")

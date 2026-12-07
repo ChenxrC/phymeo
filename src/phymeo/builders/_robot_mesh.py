@@ -182,7 +182,7 @@ def load_obj_mesh(
     return LocalTriangleMesh(tuple(map(tuple, vertices)), tuple(faces))
 
 
-def mjcf_mesh_assets(robot, xml_path):
+def mjcf_mesh_assets(robot, xml_path, *, resource_bytes=None):
     """Index MJCF asset declarations and load each named collision mesh on first use."""
     compiler = _child(robot, "compiler", "mujoco", required=False)
     meshdir = None if compiler is None else compiler.get("meshdir")
@@ -219,6 +219,7 @@ def mjcf_mesh_assets(robot, xml_path):
                 where=source,
                 refpos=_numbers(mesh, "refpos", 3, source, (0, 0, 0)),
                 refquat_wxyz=_numbers(mesh, "refquat", 4, source, (1, 0, 0, 0)),
+                resource_bytes=resource_bytes,
             )
         return loaded[name]
 

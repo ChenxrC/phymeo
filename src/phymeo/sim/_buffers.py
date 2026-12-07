@@ -93,6 +93,16 @@ class State:
         return _array(self._frame.qd)
 
     @property
+    def drive_effort(self):
+        data = self._frame.drive_effort
+        return None if data is None else _array(data)
+
+    @property
+    def contact_effort(self):
+        data = self._frame.contact_effort
+        return None if data is None else _array(data)
+
+    @property
     def time(self):
         return self._frame.time
 

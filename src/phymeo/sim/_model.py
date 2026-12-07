@@ -401,15 +401,19 @@ class ModelInstance(_HeaderIsolation):
 def _drive_ranges(record):
     """Project declared fixed-base RobotAsset limits; generic assets declare none."""
     from ..builders._robot_asset import RobotAsset
+    from ..builders.floating_urdf import FloatingRobotAsset
 
     # Internal frozen storage is safe to inspect without cloning the exposed tree.
     asset = object.__getattribute__(record, "asset")
-    if not isinstance(asset, RobotAsset):
+    if not isinstance(asset, (RobotAsset, FloatingRobotAsset)):
         absent = (None,) * record.nd
         return absent, absent, absent, absent
-    n = asset.model.dof_count
-    if (record.nq, record.nv) != (n, n):
+    n = len(asset.joint_names)
+    q0, v0 = (7, 6) if isinstance(asset, FloatingRobotAsset) else (0, 0)
+    if (record.nq, record.nv) != (q0+n, v0+n):
         raise ValueError("RobotAsset Q/V dimensions must match its scalar joint order")
+    if any(i < q0 for i in record.drive_q_indices) or any(i < v0 for i in record.drive_v_indices):
+        raise ValueError("floating root coordinates cannot be declared as joint drives")
     limits = {}
     for key in ("lower", "upper", "velocity_limit", "effort_limit"):
         values = getattr(asset, key)
@@ -431,10 +435,10 @@ def _drive_ranges(record):
     ):
         raise ValueError("RobotAsset position lower bound exceeds upper bound")
     return (
-        tuple(limits["lower"][i] for i in record.drive_q_indices),
-        tuple(limits["upper"][i] for i in record.drive_q_indices),
-        tuple(limits["velocity_limit"][i] for i in record.drive_v_indices),
-        tuple(limits["effort_limit"][i] for i in record.drive_v_indices),
+        tuple(limits["lower"][i-q0] for i in record.drive_q_indices),
+        tuple(limits["upper"][i-q0] for i in record.drive_q_indices),
+        tuple(limits["velocity_limit"][i-v0] for i in record.drive_v_indices),
+        tuple(limits["effort_limit"][i-v0] for i in record.drive_v_indices),
     )
 
 
@@ -459,6 +463,8 @@ class Model(_HeaderIsolation):
     world_keys: tuple[int, ...]
     instances: tuple[ModelInstance, ...]
     gravity: tuple[float, float, float] | None = field(default=None, kw_only=True)
+    rigid_pairs: tuple = field(default=(), kw_only=True)
+    coupled_pairs: tuple = field(default=(), kw_only=True)
     device: str = field(default="cpu", init=False)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
@@ -593,6 +599,20 @@ class Model(_HeaderIsolation):
             self, "drive_effort_limit", _vector(efforts, len(efforts), "effort_limit")
         )
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
+        from ._rigid_contact import rigid_pair_identity, validate_rigid_pairs
+
+        pairs = validate_rigid_pairs(rows, self.rigid_pairs)
+        object.__setattr__(self, "rigid_pairs", pairs)
+        if pairs:
+            identity = fingerprint(("phymeo-sim-rigid-pairs-v1", identity, rigid_pair_identity(pairs)))
+        from ._coupled_specs import coupled_pair_identity, validate_coupled_pairs
+
+        coupled = validate_coupled_pairs(rows, self.coupled_pairs)
+        if coupled and pairs:
+            raise ValueError("E_PAIR_OWNER: choose one contact response owner for this model")
+        object.__setattr__(self, "coupled_pairs", coupled)
+        if coupled:
+            identity = fingerprint(("phymeo-sim-coupled-pairs-v1", identity, coupled_pair_identity(coupled)))
         object.__setattr__(self, "fingerprint", identity)
         object.__setattr__(
             self, "build_key",

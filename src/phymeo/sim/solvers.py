@@ -29,7 +29,7 @@ class SolverArticulation:
         options = SolverOptions() if options is None else options
         if not isinstance(options, SolverOptions):
             raise TypeError("options requires SolverOptions")
-        if adapter not in ("host_robot", "host_batch"):
+        if adapter not in ("host_robot", "host_batch", "host_floating"):
             raise ValueError(f"E_ADAPTER: unsupported articulation adapter {adapter!r}")
         if model.device != "cpu" or model.precision != options.precision:
             raise ValueError(f"E_PRECISION: {adapter} requires a CPU float64 model and solver")
@@ -39,10 +39,14 @@ class SolverArticulation:
             raise ValueError(f"E_REQUIRE_ALL: {adapter} has no all-world atomic step")
         if len(model.world_keys) != 1 or len(model.instances) != 1:
             raise ValueError(f"E_SCENE: {adapter} requires exactly one world and one robot")
+        if model.rigid_pairs or model.coupled_pairs:
+            raise ValueError(f"E_CONTACT_MODE: {adapter} cannot discard registered contact pairs")
         if adapter == "host_robot":
             from ._host_robot import HostRobot as owner
-        else:
+        elif adapter == "host_batch":
             from ._host_batch import HostBatch as owner
+        else:
+            from ._floating_host import FloatingHost as owner
 
         self._model = model
         self._owner = owner

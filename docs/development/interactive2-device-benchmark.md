@@ -63,3 +63,20 @@ python -m phymeo.sim._device_benchmark --mode interpret --repetitions 5 --steps 
 ### 独立的进程显存采样
 
 五轮吞吐对照之后，单独测一次每入口 4 000 步、预热 100 步的完整读回，使用 Windows GPUProcessMemory 按实际 Python 进程及其 venv 启动器归集 DedicatedUsage 和 SharedUsage。连续记录采样时间和适配器，取观测最大值。此补测的预设回归条件为新旧入口的轨迹逐位一致、新入口每千步的已计数 D2H 和显式同步均不超过旧入口。它不设用户未指定的绝对速度门槛，吞吐采用上面的独立五轮测试。
+
+## H06 同步物理步的尾延迟
+
+加上 `--step-latency` 可保存每次完整输出交付的墙钟耗时，单位为纳秒。预热结束后开始计时，两条路径都包含控制上传、物理步、读回和应用输出写入。每条路径合并五轮共 5000 个样本，按从小到大第 4750 个样本报告 P95。记录时钟不引入额外的设备同步。
+
+```console
+python -m phymeo.sim._device_benchmark --mode cuda --step-latency --warmup 100 --steps 1000 --repetitions 5 --output artifacts/interactive2-reopened-20261207/cuda-latency-01.json
+```
+
+| 2026-12-07，同一台机器的 CUDA 固定树 | 旧编译入口 | 新场景入口 |
+| --- | ---: | ---: |
+| 5000 步合并 P95（ms） | 1.4196 | 1.6545 |
+| 五轮吞吐中位数（步/s） | 909.90 | 790.92 |
+| 5000 步已计数读回（字节） | 400000 | 400000 |
+| 5000 步已计数同步（次） | 10000 | 10000 |
+
+五对全轨迹的逐位比对全部通过。按预定的轮内配对口径，新入口吞吐降幅的中位数为 3.19%，前一次基准为 5.14%，分别落在 5% 建议预算的两侧。单独计算两列吞吐中位数的比值使用了不同的统计口径。CUDA Graph 重放故障和高置信度的进程显存峰值仍待验收。原始逐步样本及逐轮计数文件的 SHA-256 为 `bbea0d07014113cd1d7cadc39284ee4c0a04ed544a619adb74f4ccad05c07e90`。

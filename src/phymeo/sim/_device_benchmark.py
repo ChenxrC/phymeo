@@ -13,7 +13,7 @@ import platform
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, perf_counter_ns
 
 import numpy as np
 
@@ -137,7 +137,7 @@ def _trace_digest(trace):
     return digest.hexdigest()
 
 
-def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root):
+def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root, step_latency):
     factory = _LegacyDevice if route == "legacy_compile_scene" else _PublicDevice
     started = perf_counter()
     owner = factory(model, mode, cache_root)
@@ -155,13 +155,19 @@ def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root):
         values = np.empty((steps, len(FIELDS), model.nq), dtype=np.float32)
         ticks = np.empty(steps, dtype=np.int64)
         times = np.empty(steps, dtype=np.float64)
+        # Timestamp completed application outputs. No extra device synchronization.
+        ends_ns = np.empty(steps + 1, dtype=np.int64) if step_latency else None
         before = _jsonable(owner.stats())
         started = perf_counter()
+        if ends_ns is not None:
+            ends_ns[0] = perf_counter_ns()
         for i in range(steps):
             tick, time, fields = owner.advance(packet, dt)
             ticks[i], times[i] = tick, time
             for j, field in enumerate(fields):
                 values[i, j] = field
+            if ends_ns is not None:
+                ends_ns[i + 1] = perf_counter_ns()
         elapsed = perf_counter() - started
         after = _jsonable(owner.stats())
         # All inspections, hashes, statistics and serialization are outside timing.
@@ -197,6 +203,12 @@ def _measure(model, packet, *, route, mode, steps, warmup, dt, cache_root):
                       **{field: values[-1, i].tolist() for i, field in enumerate(FIELDS)}},
             "stats_before": before, "stats_after": after,
         }
+        if ends_ns is not None:
+            samples = np.diff(ends_ns)
+            report["step_latency_ns"] = {
+                "samples": samples.tolist(),
+                "p95": int(np.quantile(samples, 0.95, method="inverted_cdf")),
+            }
         return report, trace
     except BaseException as error:
         primary_error = error
@@ -217,7 +229,8 @@ def _parity(first, second):
             "per_field_max_abs": dict(zip(FIELDS, errors.tolist(), strict=True))}
 
 
-def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=None, emit=None):
+def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=None,
+        emit=None, step_latency=False):
     """Measure paired equal-output routes serially, retaining exact full-trajectory parity.
 
     emit receives completed-route and parity records after timed sections. This
@@ -260,6 +273,8 @@ def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=
         "output": {"fields": list(FIELDS), "dtype": "float32", "shape_per_field": [model.nq],
                    "tick_dtype": "int64", "time_dtype": "float64", "frequency": "every step"},
         "measurement_scope": "packet lowering + control upload + one physical step + full snapshot + equal trajectory sink",
+        "step_latency": "CPU wall time between completed outputs; nearest-rank P95"
+                        if step_latency else "not sampled",
         "excluded": "authoring, construction, warmup, stats calls, parity checks, hashing, JSON and cleanup",
         "cache_root": None if cache_root is None else str(Path(cache_root).resolve()),
         "compilation": "jit", "cache_state": "unclassified; shared path; no cache deletion or AOT claim",
@@ -279,7 +294,7 @@ def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=
             publish({"event": "route_started", "repetition": repetition + 1, "route": route})
             report, trace = _measure(
                 model, packet, route=route, mode=mode, steps=steps, warmup=warmup, dt=dt,
-                cache_root=cache_root,
+                cache_root=cache_root, step_latency=step_latency,
             )
             reports[route], traces[route] = report, trace
             publish({"event": "route_completed", "repetition": repetition + 1, "data": report})
@@ -299,6 +314,14 @@ def run(*, mode, repetitions=5, steps=1000, warmup=100, dt=1 / 1024, cache_root=
         rates = [item["routes"][route]["steps_per_s"] for item in repetitions_out]
         summary[route] = {"steps_per_s": rates, "median_steps_per_s": float(np.median(rates)),
                           "min_steps_per_s": min(rates), "max_steps_per_s": max(rates)}
+        if step_latency:
+            samples = np.concatenate([
+                item["routes"][route]["step_latency_ns"]["samples"] for item in repetitions_out
+            ])
+            summary[route]["timed_steps"] = len(samples)
+            summary[route]["pooled_p95_ms"] = int(
+                np.quantile(samples, 0.95, method="inverted_cdf")
+            ) / 1e6
     summary["public_over_legacy_wall_ratio_median"] = float(np.median(ratios))
     return {**manifest, "status": "passed", "repetitions_data": repetitions_out, "summary": summary,
             "limits": [
@@ -317,6 +340,8 @@ def main():
     parser.add_argument("--steps", type=_positive, default=1000)
     parser.add_argument("--warmup", type=_positive, default=100)
     parser.add_argument("--dt", type=float, default=1 / 1024)
+    parser.add_argument("--step-latency", action="store_true",
+                        help="retain each complete synchronous step latency and report pooled P95")
     parser.add_argument("--cache-root", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -334,7 +359,8 @@ def main():
 
         try:
             result = run(mode=args.mode, repetitions=args.repetitions, steps=args.steps,
-                         warmup=args.warmup, dt=args.dt, cache_root=args.cache_root, emit=emit)
+                         warmup=args.warmup, dt=args.dt, cache_root=args.cache_root, emit=emit,
+                         step_latency=args.step_latency)
         except BaseException as error:
             result = {"schema": "phymeo-device-same-output-benchmark-v1", "status": "failed",
                       "error_type": type(error).__name__, "error": str(error),

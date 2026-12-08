@@ -27,7 +27,8 @@ ixy="0" ixz="0" iyz="0"/></inertial>
 </joint></robot>'''
 
 
-def run_example():
+def build_example_model(*, kp=0., kd=0.):
+    """Build the two sliders and their common free box for stepping or live observation."""
     builder = ModelBuilder(world_key=17, gravity=(0., 0., 0.))
     with TemporaryDirectory(prefix="phymeo-coupled-host-") as directory:
         handles = []
@@ -35,14 +36,18 @@ def run_example():
             path = Path(directory) / f"{name}.urdf"
             path.write_text(_urdf(x), encoding="utf-8")
             handle = builder.add_urdf(path, name=name)
-            builder.set_drive(handle, kp=0., kd=0., effort_limit=20.)
+            builder.set_drive(handle, kp=kp, kd=kd, effort_limit=20.)
             handles.append(handle)
         box = builder.add_body(RigidBody((Shape("box", Box((.125, .125, .125))),), ShapeMass(512.)),
                                name="box", base_position=(0., 0., .25))
         builder.add_coupled_pair(*handles, excluded=True)
         for handle in handles:
             builder.add_coupled_pair(handle, box, material=RobotContactMaterial(2000., 0., 0.))
-        model = builder.finalize()
+        return builder.finalize(), handles, box
+
+
+def run_example():
+    model, handles, _ = build_example_model()
     # Source files are gone: construction and replay consume only frozen imported data.
     with CoupledRobotSolver(model) as solver:
         a, out, control = model.state(), model.state(), model.control()

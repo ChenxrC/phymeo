@@ -20,6 +20,18 @@
 
 启动脚本会查找项目已有的 Python 3.13 和原生构建目录。首次克隆仓库或换电脑时，先完成下面的“准备 Windows 环境”。[后台仿真示例](../examples/view_background_simulation.py)
 
+### 实时看 Phymeo 双滑台接触箱体
+
+在仓库根目录运行以下命令。如果原生构建在其他位置，先把 `$env:PHYVIEW_LIBRARY` 设为配套 DLL 的绝对路径，着色器放在 DLL 旁边。
+
+```powershell
+.\rendering\examples\open_simulation_monitor.cmd --scene coupled-box
+```
+
+蓝色和橙色球分别是两个 URDF 的滑动末端，中间是可以自由运动的箱体。两侧驱动跟踪同一个左右移动的关节目标，并施加方向相反的预载。零重力下，箱体的运动来自两侧接触。切到俯视可以沿同一条轴比较三个物体的位置。
+
+示例复用了 `phymeo.sim.coupled_host` 的模型。每个物理步长为 4 ms，每 5 个成功步从 `solver.observe().frame` 读取同一时刻的三个物体位姿，用 `scene_frame_from_sim` 转换后交给 `viewer.publish`。网页按需采集最新帧。按 Ctrl+C 退出，也可添加 `--steps 2000` 在 8 秒仿真时间后自动退出。[完整步进与发布循环](../examples/view_coupled_box.py)
+
 ## 根据工作方式选模式
 
 | 我想做什么 | 入口 | 谁推进物理 | 浏览器能做什么 |

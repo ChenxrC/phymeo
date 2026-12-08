@@ -1,5 +1,7 @@
 """Release failure must retain the owner, callback and upstream dependencies."""
 
+from weakref import ref
+
 import pytest
 from test_resident_publication import cache
 
@@ -35,20 +37,50 @@ def test_release_stack_stops_at_failed_dependency_and_does_not_repeat_success():
 
 
 def fail_free(monkeypatch, buffer):
-    """Fail before driver release; successful releases retain real CUDA behavior."""
-    array_type = type(buffer)
-    original = array_type.free
+    """Fail only this live allocation, before its real driver release."""
+    original = type(buffer).free
+    target = ref(buffer)
+    identity = id(buffer)
     calls = []
     enabled = [True]
 
-    def release(value):
-        calls.append(value)
-        if value is buffer and enabled[0]:
-            raise RetryableReleaseError("injected CUDA free failure")
+    def release():
+        value = target()
+        if value is None:
+            return
+        if not value._freed:
+            calls.append(identity)
+            if enabled[0]:
+                raise RetryableReleaseError("injected CUDA free failure")
         original(value)
+        # Restore native finalization immediately after successful release.
+        # pytest retains only the instance dict, not a bound method or buffer.
+        if value.__dict__.get("free") is release:
+            del value.__dict__["free"]
 
-    monkeypatch.setattr(array_type, "free", release)
+    monkeypatch.setitem(buffer.__dict__, "free", release)
     return enabled, calls
+
+
+def _trace_batch_free_callbacks(batch):
+    """Trace original release attempts without retaining an allocation snapshot."""
+    identities, calls = set(), []
+    callbacks = batch._resources._callbacks
+    for index, (function, args) in enumerate(callbacks):
+        if getattr(function, "__func__", None) is not TyxWorldBatch._free_buffer:
+            continue
+        identity = id(args[0])
+        assert identity not in identities
+        identities.add(identity)
+
+        def release(*args, original=function, identity=identity):
+            # Keep only IDs in the journal. The existing stack remains the sole
+            # owner of callback arguments and pops them after a real release.
+            calls.append(identity)
+            return original(*args)
+
+        callbacks[index] = (release, args)
+    return identities, calls
 
 
 @pytest.mark.parametrize("count", [1, 8, 64])
@@ -61,7 +93,13 @@ def test_cuda_batch_retains_allocations_and_runtime_until_retry(count, tmp_path,
     assert all(batch.step(1 / 1024, require_all=True).values())
     target = batch._states[0]
     before = batch.stats()
-    enabled, calls = fail_free(monkeypatch, target)
+    allocation_ids, calls = _trace_batch_free_callbacks(batch)
+    assert len(allocation_ids) == before["device_allocations"]
+    assert id(target) in allocation_ids
+    native_free = type(target).free
+    enabled, target_calls = fail_free(monkeypatch, target)
+    assert type(target).free is native_free
+    assert "free" in target.__dict__
     try:
         with pytest.raises(RuntimeError, match="CUDA free failure"):
             batch.close()
@@ -79,9 +117,13 @@ def test_cuda_batch_retains_allocations_and_runtime_until_retry(count, tmp_path,
         assert batch.stats()["device_owned_bytes"] == 0
         assert batch.stats()["closed"] and batch._runtime.closed
         assert batch.stats()["synchronizations"] == before["synchronizations"]
-        assert sum(value is target for value in calls) == 2
-        successful = [id(value) for value in calls if value is not target]
-        assert len(successful) == len(set(successful))
+        assert type(target).free is native_free and "free" not in target.__dict__
+        assert target_calls == [id(target), id(target)]
+        assert calls.count(id(target)) == 2
+        assert set(calls) == allocation_ids
+        successful = [identity for identity in calls if identity != id(target)]
+        assert len(successful) == len(set(successful)) == len(allocation_ids) - 1
+        assert not batch._resources._callbacks
     finally:
         enabled[0] = False
         batch.close()
@@ -261,24 +303,23 @@ def test_failed_nested_engine_construction_keeps_dependency(tmp_path, monkeypatc
 
 @pytest.mark.tyx
 @pytest.mark.cuda
-def test_runtime_close_is_last_and_retry_does_not_replay_free(tmp_path, monkeypatch):
-    import tyx as tx
-
-    original = tx.Runtime.close
+def test_runtime_close_is_last_and_retry_does_not_replay_free(tmp_path):
+    batch = TyxWorldBatch([(7, FreeSphere(1, 0.125))], "cuda", cache_root=cache(tmp_path))
+    callbacks = batch._resources._callbacks
+    original, args = callbacks[0]
+    assert original == batch._runtime.close and not args
     calls = []
     failing = [True]
-    target = [None]
 
-    def close(runtime):
-        if runtime is target[0]:
-            calls.append(runtime)
-            if failing[0]:
-                raise RetryableReleaseError("injected runtime close failure")
-        original(runtime)
+    def close():
+        calls.append(len(calls) + 1)
+        if failing[0]:
+            raise RetryableReleaseError("injected runtime close failure")
+        original()
 
-    monkeypatch.setattr(tx.Runtime, "close", close)
-    batch = TyxWorldBatch([(7, FreeSphere(1, 0.125))], "cuda", cache_root=cache(tmp_path))
-    target[0] = batch._runtime
+    # This is the batch's actual last release. Class-wide interception would
+    # also intercept unrelated runtimes being finalized during fixture teardown.
+    callbacks[0] = (close, args)
     try:
         batch.step(1 / 1024, require_all=True)
         with pytest.raises(RuntimeError, match="runtime close failure"):

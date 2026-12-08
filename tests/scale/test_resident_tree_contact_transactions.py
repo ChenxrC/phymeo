@@ -356,7 +356,7 @@ def test_r05_unbound_affine_and_scalar_keep_original_steps_beside_contact_world(
 
 
 @pytest.mark.tyx
-def test_r05_affine_contact_binding_is_explicitly_rejected(tyx_mode, tmp_path):
+def test_r05_affine_contact_binding_prepares_without_advancing(tyx_mode, tmp_path):
     world = _affine(tmp_path)
     with resident.TyxWorldBatch([(51, world)], tyx_mode, cache_root=tmp_path) as batch:
         moving, fixed = ph.CollisionKey(51, 100, 11), ph.CollisionKey(51, 900, 1)
@@ -372,11 +372,42 @@ def test_r05_affine_contact_binding_is_explicitly_rejected(tyx_mode, tmp_path):
                 fixed, ph.CollisionMotion(_box([-1 / 2, -1 / 2, -1 / 4], [1 / 2, 1 / 2, 0]))
             ),
         )
-        before, allocations = batch.snapshot(), batch.stats()["device_allocations"]
-        with pytest.raises((ValueError, TypeError), match="affine|ordinary|contact"):
-            batch.prepare_contacts(ph.CollisionModel(shapes), bindings, {(moving, fixed): _law()})
+        model, laws = ph.CollisionModel(shapes), {(moving, fixed): _law()}
+        before, prior = batch.snapshot(), batch.stats()
+        # Affine contact was admitted after C6. An ordinary tree binding must
+        # still not masquerade as an affine binding, even with matching IDs.
+        ordinary = ph.ResidentTreeBinding(
+            moving, 51, 0, [[0, 0, 3 / 32]], topology=before[51].topology
+        )
+        with pytest.raises(ValueError, match="tree law"):
+            batch.prepare_contacts(model, (ordinary, bindings[1]), laws)
         assert batch.snapshot() == before
-        assert batch.stats()["device_allocations"] == allocations
+        assert batch.stats()["device_allocations"] == prior["device_allocations"]
+        with batch.prepare_contacts(model, bindings, laws) as plan:
+            assert not plan.stats()["closed"]
+            assert plan.stats()["shape_count"] == 2
+            assert plan.stats()["registered_pair_count"] == 1
+            assert plan.last_result is None
+            assert not plan.last_accepted and not plan.last_status
+            assert batch.snapshot() == before
+            for field in ("current_buffer", "state_epoch", "completed_steps", "accepted_world_steps"):
+                assert batch.stats()[field] == prior[field]
+            # Exercise the actual affine geometry binding without a physics step.
+            result = plan.query()
+            assert result.world_keys == (51,)
+            assert result.shape_keys == (moving, fixed)
+            assert result.registered_pairs == ((moving, fixed),)
+            assert result.candidates == ((moving, fixed),)
+            assert result.ticks.tolist() == [before[51].tick]
+            assert result.state_epoch == prior["state_epoch"]
+            assert plan.require_current(result) is result
+            assert batch.snapshot() == before
+            assert not plan.last_accepted and not plan.last_status
+            for field in ("current_buffer", "state_epoch", "completed_steps", "accepted_world_steps"):
+                assert batch.stats()[field] == prior[field]
+        # Cross-owner rejection remains independently covered by
+        # test_r05_plan_owner_must_match_even_when_world_ids_and_ticks_match and
+        # test_c7_foreign_plan_graph_checkpoint_and_readonly_receipt.
 
 
 def test_r05_empty_batch_and_plan_are_valid_without_device_allocation():
@@ -807,7 +838,7 @@ def test_r05_second_real_contact_scratch_allocation_failure_releases_both(
 
 
 @pytest.mark.tyx
-def test_r05_plan_close_borrows_runtime_and_all_close_callbacks_are_attempted(
+def test_r05_plan_close_borrows_runtime_and_failed_close_retains_parent_until_retry(
     tyx_mode, tmp_path, monkeypatch
 ):
     program, world = _slider()
@@ -824,16 +855,21 @@ def test_r05_plan_close_borrows_runtime_and_all_close_callbacks_are_attempted(
             batch.step_contacts(first, H)
         assert batch.step_contacts(second, H) == {17: True}
         third = batch.prepare_contacts(model, bindings, {pair: _law()})
+        prior = batch.stats()
+        runtime = batch._runtime
+        host_buffers = tuple(id(value) for value in batch._host_buffers)
         seen = []
-        originals = [second.close, third.close]
+        other_original = third.close
 
         def failing_close():
-            originals[0]()
+            # Keep this dependency live. Its parent must not be released or
+            # reported closed after a callback fails; native free faults have
+            # separate coverage in test_resident_cleanup.py.
             seen.append(0)
             raise RuntimeError("c6 close callback failure")
 
         def other_close():
-            originals[1]()
+            other_original()
             seen.append(1)
 
         with monkeypatch.context() as patch:
@@ -841,12 +877,37 @@ def test_r05_plan_close_borrows_runtime_and_all_close_callbacks_are_attempted(
             patch.setattr(third, "close", other_close)
             with pytest.raises(RuntimeError, match="close callback"):
                 batch.close()
-        assert sorted(seen) == [0, 1]
+        # The registry is a set: the sibling may have closed before the fault,
+        # or may still await retry. Neither ordering permits parent release.
+        assert seen.count(0) == 1 and seen.count(1) <= 1
+        assert not second.stats()["closed"] and second in batch._collision_plans
+        assert third.stats()["closed"] == (1 in seen)
+        failed = batch.stats()
+        assert failed["closing"] and not failed["closed"]
+        assert failed["device_owned_bytes"] == prior["device_owned_bytes"]
+        assert failed["state_epoch"] == prior["state_epoch"]
+        assert failed["current_buffer"] == prior["current_buffer"]
+        assert batch._runtime is runtime and not runtime.closed
+        assert tuple(id(value) for value in batch._host_buffers) == host_buffers
+        if tyx_mode == "cuda":
+            assert failed["device_owned_bytes"] > 0
+        else:
+            assert host_buffers
+        for operation in (batch.snapshot, lambda: batch.step_contacts(second, H)):
+            with pytest.raises(RuntimeError, match="closed or closing"):
+                operation()
+        # With the fault removed, retry must release every remaining plan and
+        # only then its parent. A second successful close remains idempotent.
+        batch.close()
+        batch.close()
         assert all(
             plan.stats()["closed"] and plan.stats()["device_owned_bytes"] == 0
             for plan in (first, second, third)
         )
+        assert batch.stats()["collision_plan_live_count"] == 0
         assert batch.stats()["device_owned_bytes"] == 0
+        assert batch.stats()["closed"] and not batch.stats()["closing"]
+        assert runtime.closed and not batch._host_buffers
     finally:
         batch.close()
 

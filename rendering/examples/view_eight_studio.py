@@ -24,7 +24,7 @@ def _render_loop(args, requests, replies, stopping, factory):
             from _eight_studio_view import StudioView
             factory = StudioView
         backend = factory(args)
-        replies.put(('ready', int(backend.last_tick)))
+        replies.put(('ready', backend.last_tick))
         while not stopping.is_set():
             request = requests.get()
             if request is None or stopping.is_set():
@@ -58,8 +58,10 @@ def _render_loop(args, requests, replies, stopping, factory):
 class StudioWindow:
     """Tk owns the screen. One worker owns physics, Vulkan, and at most one capture."""
 
-    def __init__(self, root, args, *, view_factory=None):
+    def __init__(self, root, args, *, view_factory=None, view_names=VIEWS,
+                 title='Phymeo · 八工位实时查看', close_at_end=False):
         self.root, self.args = root, args
+        self.view_names, self.close_at_end = view_names, close_at_end
         self.requests, self.replies = Queue(), Queue()
         self.stopping = Event()
         self.ready = self.busy = self.paused = self.finished = False
@@ -73,19 +75,19 @@ class StudioWindow:
         self._expected = 0.
         self._worker_times = {}
         self._history = deque(maxlen=24)
-        root.title('Phymeo · 八工位实时查看')
+        root.title(title)
         width, height = args.wide_size
         root.geometry(f'{min(width,root.winfo_screenwidth()-80)}x{min(height+96,root.winfo_screenheight()-110)}')
         toolbar = ttk.Frame(root, padding=4)
         toolbar.pack(side='top', fill='x')
-        self.choice = tk.StringVar(root, '0  总览')
+        self.choice = tk.StringVar(root, f'0  {view_names[0]}')
         selector = ttk.Combobox(toolbar, state='readonly', width=15, textvariable=self.choice,
-                                values=[f'{i}  {name}' for i,name in enumerate(VIEWS)], takefocus=False)
+                                values=[f'{i}  {name}' for i,name in enumerate(view_names)], takefocus=False)
         selector.pack(side='left', padx=3)
         selector.bind('<<ComboboxSelected>>', lambda _: self.select_view(selector.current()))
         self.pause_button = ttk.Button(toolbar, text='暂停', command=self.toggle_pause, takefocus=False)
         self.pause_button.pack(side='left', padx=5)
-        ttk.Label(toolbar, text='0 总览　1–8 工位　空格 暂停/继续　Esc 退出').pack(side='left', padx=8)
+        ttk.Label(toolbar, text=f'0–{len(view_names)-1} 切换视角　空格 暂停/继续　Esc 退出').pack(side='left', padx=8)
         self.status = tk.StringVar(root, '正在初始化仿真与渲染设备…')
         ttk.Label(root, textvariable=self.status, padding=5).pack(side='bottom', fill='x')
         self.canvas = tk.Canvas(root, background='#162123', borderwidth=0, highlightthickness=0)
@@ -103,7 +105,7 @@ class StudioWindow:
 
     def _key(self, event):
         k = event.keysym.removeprefix('KP_')
-        if k in tuple('012345678'):
+        if len(k) == 1 and k in '0123456789' and int(k) < len(self.view_names):
             self.select_view(int(k))
         elif k == 'space':
             self.toggle_pause()
@@ -114,13 +116,13 @@ class StudioWindow:
         return 'break'
 
     def select_view(self, index):
-        if type(index) is not int or not 0 <= index < len(VIEWS):
-            raise ValueError('view index must be 0 through 8')
+        if type(index) is not int or not 0 <= index < len(self.view_names):
+            raise ValueError('view index outside available cameras')
         if index != self.index and not self.stopping.is_set():
             self.index = index
-            self.choice.set(f'{index}  {VIEWS[index]}')
+            self.choice.set(f'{index}  {self.view_names[index]}')
             self.canvas.itemconfigure(self._item, state='normal' if self._painted==(index,self.tick) else 'hidden')
-            self.status.set(f'正在切换到{VIEWS[index]}…')
+            self.status.set(f'正在切换到{self.view_names[index]}…')
             self.root.focus_set()
             self._change_request()
 
@@ -186,7 +188,7 @@ class StudioWindow:
         detail = '' if not stats else (f"　{stats['display_fps']:.1f} fps　时间倍率 {stats['sim_rate']:.2f}×"
                                        f"　采集 {stats['render_ms']:.1f} ms　绘窗 {stats['paint_ms']:.1f} ms")
         shown_tick = stats['tick'] if stats else self.tick
-        self.status.set(f'{mode}　{VIEWS[self.index]}　{shown_tick/1000:.3f} s{detail}')
+        self.status.set(f'{mode}　{self.view_names[self.index]}　{shown_tick/1000:.3f} s{detail}')
 
     def _request_next(self):
         if not self.ready or self.busy or self.error or self.stopping.is_set():
@@ -194,9 +196,11 @@ class StudioWindow:
         now = perf_counter()
         if self._painted != (self.index,self.tick):
             tick,step,deadline = self.tick,self.step_index,now
-        elif not self.paused and self.tick < self.last_tick:
+        elif not self.paused and (self.last_tick is None or self.tick < self.last_tick):
             step = self.step_index+1
-            tick = min(self.last_tick,round(step*1000/self.args.fps))
+            tick = round(step*1000/self.args.fps)
+            if self.last_tick is not None:
+                tick = min(tick, self.last_tick)
             deadline = max(now,self._deadline)
         else:
             return
@@ -221,7 +225,7 @@ class StudioWindow:
                 print(self.error,file=sys.stderr,flush=True)
             elif kind=='stopped':
                 self.finished = True
-                if self.stopping.is_set() or self.args.smoke_frames:
+                if self.stopping.is_set() or self.args.smoke_frames or self.close_at_end:
                     self.root.destroy()
                 return
             elif kind=='cancelled':
@@ -258,7 +262,9 @@ class StudioWindow:
                     self.pause_button.configure(text='片尾',state='disabled')
                 self._status()
                 self.root.event_generate('<<StudioFramePresented>>',when='tail')
-                if self.args.smoke_frames and self.presented_frames>=self.args.smoke_frames:
+                if self.close_at_end and self.tick == self.last_tick:
+                    self.root.after_idle(self.close)
+                elif self.args.smoke_frames and self.presented_frames>=self.args.smoke_frames:
                     self.root.after_idle(self.close)
                 elif self.args.smoke_frames and self.tick==self.last_tick:
                     self.error = f'End of timeline after {self.presented_frames} frames, before the requested smoke count'
@@ -327,8 +333,12 @@ def main(argv=None):
         return show('eight' if args.motion else 'eight-live', library=args.library, device_index=args.device_index,
                     motion=args.motion, assets=args.assets, area_grid=args.area_grid, wide_size=args.wide_size,
                     port=args.port, live_fps=args.fps)
+    return show_window(args)
+
+
+def show_window(args, **window_options):
     root = tk.Tk()
-    window = StudioWindow(root,args)
+    window = StudioWindow(root, args, **window_options)
     try:
         root.mainloop()
     finally:
@@ -337,7 +347,7 @@ def main(argv=None):
             window._cancel_request.set()
         window.requests.put(None)
         window.worker.join()
-    if args.smoke_frames and window.last_presented:
+    if (args.smoke_frames or window.close_at_end) and window.last_presented:
         print('Presented window frames:', window.last_presented, flush=True)
     return int(window.error is not None)
 

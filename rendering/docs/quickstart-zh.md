@@ -28,6 +28,8 @@
 .\rendering\examples\open_simulation_monitor.cmd --scene coupled-box
 ```
 
+想直接弹出桌面渲染窗口，在同一条命令后面加 `--window`。桌面模式显示 Vulkan 的 RGB 画面，`0` 切全景，`1` 切俯视，空格暂停或继续物理步进，`Esc` 或窗口关闭按钮退出。桌面窗口按显示进度请求下一个仿真时刻，状态栏显示实际帧率和时间倍率。加 `--steps 2000` 会在显示 8 秒仿真时间的末帧后自动关闭。窗口需要 Tk 和 Pillow。
+
 蓝色和橙色球分别是两个 URDF 的滑动末端，中间是可以自由运动的箱体。两侧驱动跟踪同一个左右移动的关节目标，并施加方向相反的预载。零重力下，箱体的运动来自两侧接触。切到俯视可以沿同一条轴比较三个物体的位置。
 
 示例复用了 `phymeo.sim.coupled_host` 的模型。每个物理步长为 4 ms，每 5 个成功步从 `solver.observe().frame` 读取同一时刻的三个物体位姿，用 `scene_frame_from_sim` 转换后交给 `viewer.publish`。网页按需采集最新帧。按 Ctrl+C 退出，也可添加 `--steps 2000` 在 8 秒仿真时间后自动退出。[完整步进与发布循环](../examples/view_coupled_box.py)

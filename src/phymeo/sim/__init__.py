@@ -3,6 +3,15 @@
 from ..constraints.collision_shapes import CollisionPolicy
 from ..geometry.compact_contacts import ContactBufferLimits
 from . import solvers
+from ._aot import AotDevice, ModelBundle, export_model_bundle
+from ._async_device import (
+    AsyncDeviceBusy,
+    AsyncDeviceTyx,
+    AsyncStepReceipt,
+    AsyncStepTicket,
+    DeviceReadLease,
+    HostFieldSnapshot,
+)
 from ._buffers import Control, ControlPacket, State, StateSnapshot
 from ._builder import ModelBuilder
 from ._coupled_cloth import ClothCoupling, CoupledClothSolver
@@ -32,40 +41,59 @@ from ._rigid import (
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
 from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
+from .interaction import (
+    InteractionFrame,
+    InteractionPoint,
+    MuJoCoWorldProfile,
+    PointClosure,
+    SolverInteractionModel,
+)
 from .solvers import SolverHostWorlds, SolverOptions
 
 __all__ = [
+    "AotDevice",
     "AssetHandle",
     "AssetRecord",
-    "BuilderIdentity",
+    "AsyncDeviceBusy",
+    "AsyncDeviceTyx",
+    "AsyncStepReceipt",
+    "AsyncStepTicket",
     "Box",
-    "CommitStamp",
+    "BuilderIdentity",
     "ClothCoupling",
     "CollisionPipeline",
     "CollisionPolicy",
     "CollisionReport",
+    "CommitStamp",
     "ContactBufferLimits",
+    "ContactMaterial",
     "Contacts",
+    "Control",
+    "ControlPacket",
     "CoupledClothSolver",
     "CoupledPair",
     "CoupledRobotSolver",
-    "Control",
-    "ControlPacket",
     "DeviceContactObservation",
     "DeviceContacts",
+    "DeviceFrame",
     "DeviceGraphBatch",
     "DeviceMuJoCo",
-    "DeviceFrame",
+    "DeviceReadLease",
     "DeviceTyx",
-    "ContactMaterial",
     "ExplicitMass",
     "FrameReader",
+    "HostFieldSnapshot",
     "IndependentWorlds",
+    "InteractionFrame",
+    "InteractionPoint",
     "Model",
     "ModelBuilder",
+    "ModelBundle",
     "ModelInstance",
+    "MuJoCoWorldProfile",
     "NativeDeviceFrame",
     "Plane",
+    "PointClosure",
     "Pose",
     "RigidBody",
     "RigidHostSolver",
@@ -73,9 +101,10 @@ __all__ = [
     "RobotContactMaterial",
     "Shape",
     "ShapeMass",
-    "SourceHandle",
     "SolverHostWorlds",
+    "SolverInteractionModel",
     "SolverOptions",
+    "SourceHandle",
     "Sphere",
     "State",
     "StateSnapshot",
@@ -84,10 +113,11 @@ __all__ = [
     "TranslationSweep",
     "WorldProgress",
     "WorldStatus",
-    "read_urdf",
+    "export_model_bundle",
     "link_pose",
-    "read_mjcf",
-    "read_usd",
     "read_floating_urdf",
+    "read_mjcf",
+    "read_urdf",
+    "read_usd",
     "solvers",
 ]

@@ -70,7 +70,7 @@ python -m pytest tests/sim_v1/test_aot_device.py --tyx-mode cuda --require-tyx -
 
 ## 实测记录
 
-实现者只作者源码；串行验证由集成者执行。首轮 HOST 清单检查 15 项通过。首次 GPU 在读取构建依赖元数据时失败，原因是发行名应为 `tyx-compute` 而非导入名 `tyx`；已按实际 METADATA 与 direct_url 原文修正。后续设备、源外长轨迹及资源证据以集成者的原始报告为准，不能由本段文字提前宣称通过。
+实现者只作者源码；串行验证由集成者执行。首轮 HOST 清单检查 15 项通过。首次 GPU 在读取构建依赖元数据时失败，原因是发行名应为 `tyx-compute` 而非导入名 `tyx`；已按实际 METADATA 与 direct_url 原文修正。随后在全新独立环境安装同一 wheel 和 NumPy，移除进程可见的工具链路径，只用 CUDA Driver 加载已搬迁的 SM89 模型包。1000 步的四个字段逐位通过；重置后首步一致，关闭时设备分配和加载模块归零。[完整结果和可下载包](interactive2-scene-acceptance.md)
 
 
 ### v2 可搬迁 Model 重建

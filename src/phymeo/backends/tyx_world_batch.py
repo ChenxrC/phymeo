@@ -858,17 +858,28 @@ class TyxWorldBatch:
                     storage.invalidate_diagnostics()
                 self._counts["failed_steps"] += 1
                 raise
-            self._active = dst
-            self._state_epoch += 1
-            for _, storage in self._tree_storages():
-                storage.finish_advance(status)
-            if contacts is not None:
-                contacts._publish(contact_commit)
-            accepted = int(np.count_nonzero(status))
-            self._counts["completed_steps"] += 1
-            self._counts["accepted_world_steps"] += accepted
-            self._counts["rejected_world_steps"] += self._count - accepted
+            self._publish_step_candidate(
+                dst, status, contacts=contacts,
+                contact_commit=contact_commit if contacts is not None else None,
+            )
             return results
+
+    def _publish_step_candidate(self, dst, status, *, contacts=None, contact_commit=None):
+        """Publish an already completed/validated candidate under the owner lock.
+
+        Shared by synchronous stepping and the exclusive CUDA async owner. No
+        launch, synchronization or readback belongs in this commit operation.
+        """
+        self._active = dst
+        self._state_epoch += 1
+        for _, storage in self._tree_storages():
+            storage.finish_advance(status)
+        if contacts is not None:
+            contacts._publish(contact_commit)
+        accepted = int(np.count_nonzero(status))
+        self._counts["completed_steps"] += 1
+        self._counts["accepted_world_steps"] += accepted
+        self._counts["rejected_world_steps"] += self._count - accepted
 
     def snapshot(self, keys=None):
         """Read complete accepted states; tree bank readback is counted separately."""

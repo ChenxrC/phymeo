@@ -12,12 +12,12 @@ from phymeo.sim import CoupledRobotSolver
 from phymeo.sim.coupled_host import build_example_model
 from phymeo_rendering import LiveSceneViewer, StudioRenderer
 from phymeo_rendering.assets import Material
-from phymeo_rendering.cameras import Camera
 from phymeo_rendering.photography import studio_lighting
 from phymeo_rendering.scene import Instance, VisualScene
 from phymeo_rendering.sim_frame import scene_frame_from_sim
 
-from _panda_scene import box, look_at, write_mesh
+from _desktop_orbit import DesktopOrbit
+from _panda_scene import box, write_mesh
 from material_orbit import sphere_mesh
 
 
@@ -32,9 +32,9 @@ def visual_scene(directory):
     return VisualScene("coupled-box", (tip, block), materials, instances)
 
 
-def camera(name, eye, up):
-    pose = look_at(eye, (0., 0., .25), up)
-    return lambda frame: Camera(name, frame.key, pose, 960, 540, 900., 900., 480., 270., .01, 5.)
+def camera(name):
+    orbit = DesktopOrbit.from_preset(name)
+    return lambda frame: orbit.camera(name, frame.key)
 
 
 STEP_MS = 4
@@ -68,8 +68,7 @@ def open_scene(args):
     model, arms, body = build_example_model(kp=100., kd=12.)
     links = {handle.name: model.lookup(handle, "link", "tool") for handle in arms}
     links["box"] = model.lookup(body, "link", "body")
-    views = {"overview": camera("overview", (.27, -.67, .57), (0., 0., 1.)),
-             "overhead": camera("overhead", (0., 0., 1.), (0., 1., 0.))}
+    views = {name: camera(name) for name in CAMERA_LABELS}
     lights = replace(studio_lighting(), center_m=(0., 0., .25), scale_m=.4)
 
     def renderer():
@@ -90,21 +89,32 @@ class DesktopBoxView:
             self.scene, self.views, renderer, self.motion = stack.enter_context(open_scene(args))
             self.session = stack.enter_context(closing(renderer().open_scene(self.scene)))
             self.last_tick = None if args.steps is None else args.steps * STEP_MS
+            self._frame = None
             self.resources = stack.pop_all()
 
     @property
     def physics_tick(self):
         return self.motion.tick * STEP_MS
 
-    def capture_view(self, index, tick):
+    def capture_view(self, index, tick, *, pose=None):
         import numpy as np
         from phymeo_rendering.outputs import Channel
         from phymeo_rendering.pipeline import CaptureRequest, RenderPath
 
+        started = perf_counter()
         self.motion.advance_to(tick // STEP_MS)
-        frame = self.motion.snapshot(self.scene)
+        stepped = perf_counter()
+        if self._frame is None or self._frame.key.tick != self.motion.tick:
+            self._frame = self.motion.snapshot(self.scene)
+        frame = self._frame
         selected = self.views[tuple(CAMERA_LABELS)[index]](frame)
+        if pose is not None:
+            selected = replace(selected, world_pose=pose)
+        prepared = perf_counter()
         shot = self.session.capture(frame, CaptureRequest(selected, RenderPath.RASTER, (Channel.RGB,)))
+        self.stage_ms = {"physics_ms": 1000*(stepped-started),
+                         "frame_prep_ms": 1000*(prepared-stepped),
+                         "capture_ms": 1000*(perf_counter()-prepared)}
         if (shot.frame_key, shot.camera, shot.time_s) != (frame.key, selected, frame.time_s):
             raise RuntimeError("desktop capture differs from the confirmed simulation frame")
         return np.frombuffer(shot.planes[0].data, np.uint8).reshape(selected.height, selected.width, 3)
@@ -118,10 +128,13 @@ def run(args):
         raise ValueError("--steps must be nonnegative")
     if getattr(args, "window", False):
         from view_eight_studio import show_window
-        settings = SimpleNamespace(wide_size=(960, 540), fps=15, motion=None, smoke_frames=None)
+        fps = getattr(args, "window_fps", None) or 30
+        settings = SimpleNamespace(wide_size=(960, 540), focal_px=900., fps=fps,
+                                   motion=None, smoke_frames=None)
         return show_window(settings, view_factory=lambda _: DesktopBoxView(args),
                            view_names=tuple(CAMERA_LABELS.values()), title="Phymeo · 双滑台与自由箱体",
-                           close_at_end=args.steps is not None)
+                           close_at_end=args.steps is not None,
+                           orbit_cameras=tuple(DesktopOrbit.from_preset(name) for name in CAMERA_LABELS))
     with open_scene(args) as (scene, views, renderer, motion):
         with LiveSceneViewer(scene, cameras=views, renderer_factory=renderer, title="双滑台与自由箱体",
                              fps=15, port=args.port, camera_labels=CAMERA_LABELS) as viewer:

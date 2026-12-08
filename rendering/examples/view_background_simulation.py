@@ -219,10 +219,14 @@ if __name__ == '__main__':
     display = parser.add_mutually_exclusive_group()
     display.add_argument('--no-browser', action='store_true')
     display.add_argument('--window', action='store_true', help='open the coupled-box scene in a desktop RGB window')
+    parser.add_argument('--window-fps', type=int, choices=(15, 30, 60),
+                        help='target desktop refresh rate; physics uses its original fixed timestep')
     parser.add_argument('--device-index', type=int, default=1)
     parser.add_argument('--library', type=Path,
                         default=repo/'artifacts/physics-vulkan-interop/p1-raster-20261124/build/phymeo_native.dll')
     options = parser.parse_args()
+    if options.window_fps is not None and not options.window:
+        parser.error('--window-fps requires --window')
     if options.window and (options.scene != 'coupled-box' or options.port):
         parser.error('--window uses --scene coupled-box and does not use a web port')
     if options.scene == 'coupled-box':

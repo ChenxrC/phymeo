@@ -29,21 +29,25 @@ def _render_loop(args, requests, replies, stopping, factory):
             request = requests.get()
             if request is None or stopping.is_set():
                 break
-            index, tick, step_index, deadline, cancelled = request
+            index, tick, step_index, deadline, cancelled, pose, camera_revision = request
             if cancelled.wait(max(0., deadline-perf_counter())):
                 replies.put(('cancelled',))
                 continue
             if stopping.is_set():
                 break
             start = perf_counter()
-            rgb = backend.capture_view(index, tick)
+            if pose is None:
+                rgb = backend.capture_view(index, tick)
+            else:
+                rgb = backend.capture_view(index, tick, pose=pose)
             duration = (perf_counter()-start)*1000.
             if not isinstance(rgb, np.ndarray) or rgb.dtype != np.uint8 or rgb.ndim != 3 or rgb.shape[2] != 3:
                 raise ValueError('expected H×W×3 uint8 RGB from the studio renderer')
             # Take ownership before the backend reuses a capture buffer.
             source_tick = int(getattr(backend,'physics_tick',tick))
             image = Image.frombytes('RGB', (rgb.shape[1],rgb.shape[0]), np.ascontiguousarray(rgb))
-            replies.put(('frame', index, tick, step_index, source_tick, image, duration, perf_counter()-start))
+            replies.put(('frame', index, tick, step_index, source_tick, image, duration,
+                         perf_counter()-start, camera_revision, getattr(backend, 'stage_ms', {})))
     except Exception as error:
         replies.put(('error', f'{type(error).__name__}: {error}'))
     finally:
@@ -59,9 +63,12 @@ class StudioWindow:
     """Tk owns the screen. One worker owns physics, Vulkan, and at most one capture."""
 
     def __init__(self, root, args, *, view_factory=None, view_names=VIEWS,
-                 title='Phymeo · 八工位实时查看', close_at_end=False):
+                 title='Phymeo · 八工位实时查看', close_at_end=False, orbit_cameras=None):
         self.root, self.args = root, args
         self.view_names, self.close_at_end = view_names, close_at_end
+        self.orbit_cameras = orbit_cameras
+        self._camera_revision = self._shown_revision = 0
+        self._drag_origin = None
         self.requests, self.replies = Queue(), Queue()
         self.stopping = Event()
         self.ready = self.busy = self.paused = self.finished = False
@@ -88,6 +95,8 @@ class StudioWindow:
         self.pause_button = ttk.Button(toolbar, text='暂停', command=self.toggle_pause, takefocus=False)
         self.pause_button.pack(side='left', padx=5)
         ttk.Label(toolbar, text=f'0–{len(view_names)-1} 切换视角　空格 暂停/继续　Esc 退出').pack(side='left', padx=8)
+        if orbit_cameras:
+            ttk.Label(toolbar, text='左拖旋转　右拖平移　滚轮缩放　R 复位').pack(side='left')
         self.status = tk.StringVar(root, '正在初始化仿真与渲染设备…')
         ttk.Label(root, textvariable=self.status, padding=5).pack(side='bottom', fill='x')
         self.canvas = tk.Canvas(root, background='#162123', borderwidth=0, highlightthickness=0)
@@ -95,6 +104,14 @@ class StudioWindow:
         self._item = self.canvas.create_image(0,0,anchor='center')
         self._resize = None
         self.canvas.bind('<Configure>', self._on_resize)
+        if orbit_cameras:
+            for button in (1, 2, 3):
+                self.canvas.bind(f'<ButtonPress-{button}>', self._drag_start)
+                self.canvas.bind(f'<B{button}-Motion>', self._drag_camera)
+                self.canvas.bind(f'<ButtonRelease-{button}>', self._drag_end)
+            self.canvas.bind('<MouseWheel>', self._wheel_camera)
+            self.canvas.bind('<Button-4>', lambda e: self._zoom_camera(1))
+            self.canvas.bind('<Button-5>', lambda e: self._zoom_camera(-1))
         root.bind('<KeyPress>', self._key)
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.worker = Thread(target=_render_loop, name='studio-render', args=(
@@ -111,14 +128,57 @@ class StudioWindow:
             self.toggle_pause()
         elif k == 'Escape':
             self.close()
+        elif k.lower() == 'r' and self.orbit_cameras:
+            self.orbit_cameras[self.index].reset()
+            self._camera_changed()
         else:
             return
         return 'break'
+
+    def _drag_start(self, event):
+        self.canvas.focus_set()
+        self._drag_origin = (event.x, event.y, event.num)
+
+    def _drag_end(self, _):
+        self._drag_origin = None
+
+    def _drag_camera(self, event):
+        if self._drag_origin is None:
+            return
+        x, y, button = self._drag_origin
+        dx, dy = event.x-x, event.y-y
+        if not (dx or dy):
+            return
+        self._drag_origin = (event.x, event.y, button)
+        orbit = self.orbit_cameras[self.index]
+        width, height = self.args.wide_size
+        scale = max(.01, min(self.canvas.winfo_width()/width, self.canvas.winfo_height()/height))
+        if button == 1:
+            orbit.orbit(-dx*.005/scale, -dy*.005/scale)
+        else:
+            metres_per_pixel = orbit.distance / (self.args.focal_px * scale)
+            orbit.pan(-dx*metres_per_pixel, dy*metres_per_pixel)
+        self._camera_changed()
+
+    def _wheel_camera(self, event):
+        return self._zoom_camera(event.delta/120.)
+
+    def _zoom_camera(self, steps):
+        self.orbit_cameras[self.index].zoom(-.12*steps)
+        self._camera_changed()
+        return 'break'
+
+    def _camera_changed(self):
+        # Keep only the newest pose while a physical step or GPU capture is in flight.
+        self._camera_revision += 1
+        if not self.busy and not self.stopping.is_set() and not self.finished:
+            self._schedule_poll(0)
 
     def select_view(self, index):
         if type(index) is not int or not 0 <= index < len(self.view_names):
             raise ValueError('view index outside available cameras')
         if index != self.index and not self.stopping.is_set():
+            self._drag_origin = None
             self.index = index
             self.choice.set(f'{index}  {self.view_names[index]}')
             self.canvas.itemconfigure(self._item, state='normal' if self._painted==(index,self.tick) else 'hidden')
@@ -185,8 +245,14 @@ class StudioWindow:
         elif self.paused:
             mode += ' · 已暂停'
         stats = self.last_presented
-        detail = '' if not stats else (f"　{stats['display_fps']:.1f} fps　时间倍率 {stats['sim_rate']:.2f}×"
-                                       f"　采集 {stats['render_ms']:.1f} ms　绘窗 {stats['paint_ms']:.1f} ms")
+        detail = ''
+        if stats:
+            detail = f"　{stats['display_fps']:.1f} fps　时间倍率 {stats['sim_rate']:.2f}×"
+            if 'physics_ms' in stats:
+                detail += f"　物理 {stats['physics_ms']:.1f} ms　取图 {stats['capture_ms']:.1f} ms"
+            else:
+                detail += f"　步进和取图 {stats['render_ms']:.1f} ms"
+            detail += f"　绘窗 {stats['paint_ms']:.1f} ms"
         shown_tick = stats['tick'] if stats else self.tick
         self.status.set(f'{mode}　{self.view_names[self.index]}　{shown_tick/1000:.3f} s{detail}')
 
@@ -202,13 +268,16 @@ class StudioWindow:
             if self.last_tick is not None:
                 tick = min(tick, self.last_tick)
             deadline = max(now,self._deadline)
+        elif self._shown_revision != self._camera_revision:
+            tick,step,deadline = self.tick,self.step_index,now
         else:
             return
         self._cancel_request = Event()
         self.busy = True
         self._deadline = deadline+1/self.args.fps
         self._expected = deadline+self._worker_times.get(self.index,.025)
-        self.requests.put((self.index,tick,step,deadline,self._cancel_request))
+        pose = self.orbit_cameras[self.index].pose if self.orbit_cameras else None
+        self.requests.put((self.index,tick,step,deadline,self._cancel_request,pose,self._camera_revision))
 
     def _poll(self):
         self._poll_after = None
@@ -232,13 +301,14 @@ class StudioWindow:
                 self.busy = False
                 self._cancel_request = None
             elif kind=='frame':
-                index,self.tick,self.step_index,source_tick,image,duration,worker_time = values
+                index,self.tick,self.step_index,source_tick,image,duration,worker_time,revision,stage_ms = values
                 self.busy = False
                 self._cancel_request = None
                 self._worker_times[index] = min(worker_time, .050)
                 if index!=self.index or self.stopping.is_set():
                     continue
                 self._painted = (index,self.tick)
+                self._shown_revision = revision
                 self.last_image = image
                 # Reserve at most one next capture *before* uploading this
                 # frame to Tk. The worker sleeps until its cadence deadline.
@@ -257,7 +327,8 @@ class StudioWindow:
                 self.last_presented = dict(index=index,tick=source_tick,requested_tick=self.tick,
                     render_ms=duration,worker_ms=worker_time*1000,paint_ms=(now-start)*1000,
                     display_fps=(len(self._history)-1)/span if span else 0.,
-                    sim_rate=(source_tick-k0)/1000/span if span else 0.,frames=self.presented_frames)
+                    sim_rate=(source_tick-k0)/1000/span if span else 0.,frames=self.presented_frames,
+                    camera_revision=revision, **stage_ms)
                 if self.tick==self.last_tick:
                     self.pause_button.configure(text='片尾',state='disabled')
                 self._status()

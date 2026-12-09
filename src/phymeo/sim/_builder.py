@@ -133,7 +133,14 @@ class _BodyDraft:
 class ModelBuilder:
     """Author SI, Z-up worlds. Each finalize call freezes a new model."""
 
-    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81)):
+    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81),
+                 default_ground=False, ground_material=None):
+        from ._rigid import ContactMaterial
+
+        if type(default_ground) is not bool:
+            raise TypeError("default_ground requires a boolean")
+        if ground_material is not None and type(ground_material) is not ContactMaterial:
+            raise TypeError("ground_material requires a ContactMaterial")
         if world_keys is None:
             world_keys = (0 if world_key is _UNSET else world_key,)
         elif world_key is not _UNSET:
@@ -156,6 +163,11 @@ class ModelBuilder:
         self._distance_constraints = []
         self._pairs = ()
         self._coupled_pairs = ()
+        self._default_ground = default_ground
+        self._ground_enabled = dict.fromkeys(self._world_keys, default_ground)
+        self._ground_material = ground_material
+        self._ground_handles = {}
+        self._terrain = {}
         self._lock = RLock()
 
     @property
@@ -181,7 +193,84 @@ class ModelBuilder:
         name = _name(name, "instance name")
         if name in names:
             raise ValueError(f"duplicate instance name {name!r} in world {key}")
-        return AssetHandle(self._identity, key, len(names), name)
+        index = len(names)
+        # Once a generated ground was published, its ordinal stays reserved
+        # for subsequent freezes, even when a custom terrain replaces it.
+        ground = self._ground_handles.get(key)
+        if ground is not None and index >= ground.index:
+            index += 1
+        return AssetHandle(self._identity, key, index, name)
+
+    def set_default_ground(self, enabled, *, world=None):
+        """Choose whether to add a missing Z=0 plane in this logical world."""
+        if type(enabled) is not bool:
+            raise TypeError("enabled requires a boolean")
+        world = self.world_key if world is None else _integer(world, "world")
+        with self._lock:
+            if world not in self._ground_enabled:
+                raise ValueError(f"unknown world {world}")
+            self._ground_enabled[world] = enabled
+
+    def set_terrain(self, handle):
+        """Designate a registered static body's colliders as the terrain."""
+        from ._rigid import RigidBody
+
+        with self._lock:
+            draft = self._body_drafts.get(handle)
+            if draft is not None:
+                valid = draft.fixed and any(s.collision for s in draft.shapes)
+            else:
+                body = self._placed(handle).row.record.asset
+                valid = type(body) is RigidBody and body.fixed and any(s.collision for s in body.shapes)
+            if not valid:
+                raise ValueError("terrain requires a registered static body with collision geometry")
+            self._terrain[handle.world] = handle
+
+    def _ground_rows(self, rows):
+        from ..dynamics.rotation import quaternion_matrix
+        from ._rigid import ContactMaterial, Plane, RigidBody, Shape, rigid_asset_record
+
+        enabled = {world for world, active in self._ground_enabled.items() if active}
+        needed = enabled - self._terrain.keys()
+        terrain = []
+        for row in rows:
+            world = row.handle.world
+            named = self._terrain.get(world)
+            if (named is None and world not in enabled) or (named is not None and named is not row.handle):
+                continue
+            body = row.record.asset
+            if type(body) is not RigidBody or not body.fixed:
+                continue
+            orientation = quaternion_matrix(np.asarray(row.base_orientation)[None])[0]
+            for index, shape in enumerate(s for s in body.shapes if s.collision):
+                selected = named is not None
+                if not selected and type(shape.geometry) is Plane:
+                    local = quaternion_matrix(np.asarray(shape.orientation)[None])[0]
+                    selected = (orientation @ local @ shape.geometry.normal)[2] > 1e-10
+                if selected:
+                    terrain.append(SourceHandle(row.handle, "collider", shape.name, index))
+                    needed.discard(world)
+        if not needed:
+            return (), tuple(terrain)
+        material = ContactMaterial() if self._ground_material is None else self._ground_material
+        body = RigidBody((Shape("surface", Plane(), visual=True, mass=False, material=material),),
+                         fixed=True)
+        record = rigid_asset_record(body, gravity=self.gravity)
+        record = replace(record, options={**record.options, "default_ground": True,
+                                         "profile_material": self._ground_material is None})
+        added = []
+        for world in self.world_keys:
+            if world not in needed:
+                continue
+            handle = self._ground_handles.get(world)
+            if handle is None or handle.name in self._names[world]:
+                fresh = self._new_handle(world, None, "ground")
+                handle = (fresh if handle is None
+                          else AssetHandle(self._identity, world, handle.index, fresh.name))
+                self._ground_handles[world] = handle
+            added.append(ModelInstance(handle, record, [], [], [], [], []))
+            terrain.append(SourceHandle(handle, "collider", "surface", 0))
+        return tuple(added), tuple(terrain)
 
     @property
     def gravity(self):
@@ -497,6 +586,7 @@ class ModelBuilder:
             self._world_keys += (key,)
             self._names[key] = set()
             self._world_gravity[key] = value
+            self._ground_enabled[key] = self._default_ground
         return key
 
     def _particle_world(self, world):
@@ -556,27 +646,50 @@ class ModelBuilder:
             raise ValueError("E_PRECOMPILE: solver precompilation is unavailable in this builder")
         with self._lock:
             particles = None
+            rows, terrain = (), ()
             if not self._particles and (self._ground_heights or self._contact_materials
                                         or any(g != self.gravity for g in self._world_gravity.values())):
                 raise ValueError("particle world declarations require particles")
             if self._particles:
                 if self._rows or self._body_drafts:
                     raise ValueError("E_SCENE: mixed particle and asset scenes are unsupported")
+                heights = dict(self._ground_heights)
+                materials = dict(self._contact_materials)
+                for world, enabled in self._ground_enabled.items():
+                    if enabled and world not in heights:
+                        heights[world] = 0.0
+                        if self._ground_material is not None:
+                            mat = self._ground_material
+                            materials.setdefault(world, (mat.friction, mat.restitution))
                 particles = ParticleLayout.compile(
                     self._particles, self._distance_constraints, self.gravity,
-                    self._world_gravity, self._ground_heights, self._contact_materials,
+                    self._world_gravity, heights, materials,
                 )
+            else:
+                rows = (*tuple(p.row for p in self._rows.values()),
+                        *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
+                floors, terrain = self._ground_rows(rows)
+                rows += floors
             expected = "float32" if particles is not None else "float64"
             if precision is not None and precision != expected:
                 raise ValueError(f"E_PRECISION: supported precision is {expected!r}")
             return Model(
                 self._identity,
                 self.world_keys,
-                (*tuple(p.row for p in self._rows.values()),
-                 *(draft.freeze(self.gravity) for draft in self._body_drafts.values())),
+                rows,
                 gravity=self.gravity,
                 rigid_pairs=self._pairs,
                 coupled_pairs=self._coupled_pairs,
                 particles=particles,
+                terrain_colliders=terrain,
                 device=device,
             )
+
+
+class SceneBuilder(ModelBuilder):
+    """Interactive Z-up worlds with a physical floor at zero unless terrain is authored."""
+
+    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81),
+                 default_ground=True, ground_material=None):
+        super().__init__(world_key=world_key, world_keys=world_keys, gravity=gravity,
+                         default_ground=default_ground, ground_material=ground_material)

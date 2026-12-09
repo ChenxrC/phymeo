@@ -468,6 +468,7 @@ class Model(_HeaderIsolation):
     rigid_pairs: tuple = field(default=(), kw_only=True)
     coupled_pairs: tuple = field(default=(), kw_only=True)
     particles: ParticleLayout | None = field(default=None, kw_only=True)
+    terrain_colliders: tuple = field(default=(), kw_only=True)
     device: str = field(default="cpu", kw_only=True)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
@@ -606,12 +607,26 @@ class Model(_HeaderIsolation):
         )
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
         if self.particles is not None:
-            if rows or self.rigid_pairs or self.coupled_pairs:
+            if rows or self.rigid_pairs or self.coupled_pairs or self.terrain_colliders:
                 raise ValueError("E_SCENE: particles require particle-only worlds")
             object.__setattr__(self, "particles", _freeze(self.particles))
             object.__setattr__(self, "precision", "float32")
             identity = fingerprint(("phymeo-sim-particles-v1", identity, self.particles))
-        from ._rigid_contact import rigid_pair_identity, validate_rigid_pairs
+        from ._rigid_contact import resolve_rigid_source, rigid_pair_identity, validate_rigid_pairs
+
+        terrain = tuple(self.terrain_colliders)
+        if any(type(source) is not SourceHandle for source in terrain):
+            raise TypeError("terrain requires collider source handles")
+        if len(set(terrain)) != len(terrain):
+            raise ValueError("duplicate terrain collider")
+        for source in terrain:
+            row, _ = resolve_rigid_source(rows, source)
+            if not row.record.asset.fixed:
+                raise ValueError("terrain colliders must belong to a fixed body")
+        object.__setattr__(self, "terrain_colliders", terrain)
+        if terrain:
+            keys = sorted((s.asset.world, s.asset.index, s.local_index) for s in terrain)
+            identity = fingerprint(("phymeo-sim-terrain-v1", identity, keys))
 
         pairs = validate_rigid_pairs(rows, self.rigid_pairs)
         object.__setattr__(self, "rigid_pairs", pairs)

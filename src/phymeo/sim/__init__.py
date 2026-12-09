@@ -13,7 +13,7 @@ from ._async_device import (
     HostFieldSnapshot,
 )
 from ._buffers import Control, ControlPacket, State, StateSnapshot
-from ._builder import ModelBuilder
+from ._builder import ModelBuilder, SceneBuilder
 from ._coupled_cloth import ClothCoupling, CoupledClothSolver
 from ._coupled_robot import CoupledRobotSolver
 from ._coupled_specs import CoupledPair, RobotContactMaterial
@@ -99,6 +99,7 @@ __all__ = [
     "RigidBody",
     "RigidHostSolver",
     "RigidTyxSolver",
+    "SceneBuilder",
     "RobotContactMaterial",
     "Shape",
     "ShapeMass",

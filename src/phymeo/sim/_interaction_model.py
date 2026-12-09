@@ -19,11 +19,12 @@ from ..builders.mujoco_scene import MuJoCoWorldProfile, _quat, _text, compile_mu
 from ..builders.scene_compiler import ArticulationWorld
 from ..core.robot import RobotState
 from ..dynamics.floating_robot import FloatingRobotState
-from ..dynamics.rotation import quaternion_matrix
+from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
 from ._buffers import Control, ControlPacket
 from ._host_common import _placed_asset
 from ._model import AssetHandle, Model, _vector
 from ._rigid import Box, Plane, RigidBody, Sphere
+from .ground import GROUND_RGBA, GROUND_SIZE, _align_z
 
 
 @dataclass(frozen=True)
@@ -146,10 +147,15 @@ def _rigid_xml(row, parent, prefix, profile):
             attrs.update(type="box", size=_text(geom.half_extents))
         elif type(geom) is Sphere:
             attrs.update(type="sphere", size=_text([geom.radius]))
-        elif type(geom) is Plane and geom.normal == (0.0, 0.0, 1.0):
+        elif type(geom) is Plane:
             attrs.update(type="plane", size="1 1 .1")
+            if geom.normal != (0.0, 0.0, 1.0):
+                shape_frame = quaternion_matrix(np.asarray(shape.orientation)[None])[0]
+                attrs["quat"] = _quat(matrix_quaternion(shape_frame @ _align_z(geom.normal)))
+            if row.record.options.get("default_ground"):
+                attrs.update(size=GROUND_SIZE, rgba=GROUND_RGBA)
         else:
-            raise ValueError("native rigid geometry supports box/sphere/local +Z plane")
+            raise ValueError("native rigid geometry supports box/sphere/plane")
         element = ET.SubElement(body, "geom", **attrs)
         geometries.append((element, row.handle, shape.name, 1, 0x7FFFFFFF))
     return body, geometries
@@ -185,7 +191,9 @@ def compile_interaction_model(model, *, profile, contacts, closures=(), world=No
     # cold native compilation, including robots that precede a rigid body.
     for row in rows:
         asset = row.record.asset
-        if type(asset) is RigidBody:
+        if type(asset) is RigidBody and not (
+            row.record.options.get("default_ground") and row.record.options.get("profile_material")
+        ):
             _validate_rigid_material(asset, profile)
     closures = tuple(closures)
     for closure in closures:

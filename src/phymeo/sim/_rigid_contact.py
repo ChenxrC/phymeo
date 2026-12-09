@@ -68,6 +68,27 @@ def validate_rigid_pairs(instances, pairs):
     return tuple(result)
 
 
+def rigid_solver_pairs(model):
+    """Bind automatically supplied floor contacts for the rigid solver's supported domain."""
+    pairs = list(model.rigid_pairs)
+    registered = {frozenset((p.first, p.second)) for p in pairs}
+    for ground in model.terrain_colliders:
+        options = model.instance(ground.asset).record.options
+        inherit_material = options.get("default_ground") and options.get("profile_material")
+        for row in model.instances:
+            body = row.record.asset
+            if row.handle.world != ground.asset.world or body.fixed:
+                continue
+            for shape in body.shapes:
+                if not shape.collision:
+                    continue
+                moving = model.lookup(row.handle, "collider", shape.name)
+                if frozenset((moving, ground)) not in registered:
+                    material = shape.material if inherit_material else None
+                    pairs.append(RigidPair(moving, ground, material=material))
+    return validate_rigid_pairs(model.instances, pairs)
+
+
 def rigid_pair_identity(pairs):
     """Plain content for Model fingerprints; builder authority is validated separately."""
     def endpoint(source):

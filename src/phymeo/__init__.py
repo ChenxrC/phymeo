@@ -895,7 +895,7 @@ __all__ += [
 # Additive scene API exports. Keep the existing phymeo.solvers package and its
 # numerical submodules; resolving an authoring name does not select a backend.
 _SCENE_EXPORTS = (
-    "ModelBuilder", "Model", "AssetRecord", "AssetHandle", "SourceHandle",
+    "ModelBuilder", "SceneBuilder", "Model", "AssetRecord", "AssetHandle", "SourceHandle",
     "State", "StateSnapshot", "Control", "ControlPacket", "SolverOptions",
     "Box", "Sphere", "Pose", "Shape", "RigidBody", "ExplicitMass", "ShapeMass",
     "ContactMaterial", "RigidHostSolver", "RigidTyxSolver",

@@ -9,9 +9,10 @@ phase, in metres, seconds, newtons and world-frame velocities; quaternions WXYZ.
 
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 from itertools import combinations, product
+from xml.etree import ElementTree as ET
 
 from ..geometry._prism_clip import hull as _hull
 from ..geometry._prism_clip import intersect as _convex_intersection
@@ -130,6 +131,8 @@ class Scene:
     object_label_zh: str = "物体"
     object_label_en: str = "object"
     initial_object_wxyz: tuple = (1.0, 0.0, 0.0, 0.0)
+    default_ground: bool = field(default=True, kw_only=True)
+    terrain_geom: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         for field in (
@@ -200,11 +203,25 @@ class Scene:
                 raise ValueError("PushT footprint requires one or two actual box components")
         if type(self.default_goal) is not int or not 0 <= self.default_goal < len(self.goals):
             raise ValueError("default_goal must index the declared goals")
+        from ..sim.ground import ensure_mjcf_ground
+
+        root = ET.fromstring(self.mjcf)
+        original = root.find("worldbody")
+        child_count = 0 if original is None else len(original)
+        ensure_mjcf_ground(root, enabled=self.default_ground, terrain_geom=self.terrain_geom,
+                           contype=4, conaffinity=3)
+        # The source bytes also identify scene checkpoints. Preserve every
+        # original byte when a source already defines terrain or opts out.
+        if original is not None and len(original) != child_count:
+            object.__setattr__(self, "mjcf", ET.tostring(root, encoding="unicode"))
 
     @property
     def physical_binding(self):
         """Bind all owned declarations, including metadata not encoded by XML."""
         metadata = asdict(self)
+        # Authoring options have already been resolved into the physical MJCF.
+        metadata.pop("default_ground")
+        metadata.pop("terrain_geom")
         metadata["mjcf"] = self.source_sha256
         return sha256(
             json.dumps(metadata, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
@@ -217,6 +234,21 @@ class Scene:
     @property
     def source_sha256(self):
         return sha256(self.mjcf.encode()).hexdigest()
+
+
+def manipulation_contact_roles(model, scene):
+    """Map native geom IDs to robot (0), support (1), pads (2/3), object (4), or environment (-1)."""
+    arm_roots = {
+        int(model.body_rootid[model.jnt_bodyid[model.joint(name).id]])
+        for name in scene.robot_joint_names
+    }
+    roles = [0 if int(model.body_rootid[body]) in arm_roots else -1 for body in model.geom_bodyid]
+    roles[model.geom(scene.support_geom_name).id] = 1
+    for i, name in enumerate(scene.finger_geom_names):
+        roles[model.geom(name).id] = 2 + i
+    for name in scene.object_geom_names:
+        roles[model.geom(name).id] = 4
+    return tuple(roles)
 
 
 @dataclass(frozen=True)
@@ -529,7 +561,7 @@ def _goals(object_zh, object_en, targets, pushing):
     return tuple(result)
 
 
-def manipulation_scenes():
+def manipulation_scenes(*, default_ground=True):
     """Eight unqualified authored models; caller owns compilation and validation.
 
     Collision bits: robot=1 (including self), object=2, support=4. Robot/object,
@@ -773,6 +805,7 @@ def manipulation_scenes():
                 fingers,
                 object_label_zh=zh,
                 object_label_en=en,
+                default_ground=default_ground,
             )
         )
     return tuple(scenes)

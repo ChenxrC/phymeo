@@ -39,7 +39,7 @@ from ._rigid_contact import (
     RigidContact,
     RigidContactPacket,
     resolve_rigid_source,
-    validate_rigid_pairs,
+    rigid_solver_pairs,
 )
 
 
@@ -64,7 +64,7 @@ class RigidHostSolver:
         self._capacity = _integer(contact_capacity, "contact capacity")
         if self._capacity > 128:
             raise ValueError("E_RIGID_CAPACITY: maximum contact capacity is 128")
-        self.pairs = validate_rigid_pairs(model.instances, model.rigid_pairs)
+        self.pairs = rigid_solver_pairs(model)
         self._publisher = FramePublisher(model)
         self._lock = RLock()
         self._closed = False

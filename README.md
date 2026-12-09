@@ -6,6 +6,8 @@
 
 新场景从 `phymeo.sim.ModelBuilder` 开始。用 `finalize(device=...)` 冻结模型，选择能处理该模型的求解器，再用 `solver.step(a, out, control, contacts, dt=...)` 推进。应用持有两个状态缓冲区，收到 `ACCEPTED` 后交换，读到的就是已提交状态。
 
+需要默认地面的交互环境可用 `phymeo.SceneBuilder()`。每个世界独立获得一个位于 `z=0` 的水平碰撞面。刚体场景会复用已声明的静态上向平面，粒子场景会优先使用 `add_ground_plane(height=...)` 的高度。可用 `set_default_ground(False, world=...)` 只关闭指定世界的自动地面。已有 `ModelBuilder()` 调用保持显式建模。
+
 在仓库根目录用 Python 3.11 或更新版本执行 `python -m pip install -e .`。以下例子使用随包的固定基座机械臂和 HOST 求解器。只驱动 `yaw`，从静止施加 2 N·m，推进 1 ms，再读取工具连杆的世界位姿。
 
 ```python

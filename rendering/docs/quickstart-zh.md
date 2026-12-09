@@ -20,6 +20,45 @@
 
 启动脚本会查找项目已有的 Python 3.13 和原生构建目录。首次克隆仓库或换电脑时，先完成下面的“准备 Windows 环境”。[后台仿真示例](../examples/view_background_simulation.py)
 
+### 实时看 Phymeo 双滑台接触箱体
+
+在仓库根目录运行以下命令。如果原生构建在其他位置，先把 `$env:PHYVIEW_LIBRARY` 设为配套 DLL 的绝对路径，着色器放在 DLL 旁边。
+
+```powershell
+.\rendering\examples\open_simulation_monitor.cmd --scene coupled-box
+```
+
+想直接弹出桌面渲染窗口，在同一条命令后面加 `--window`。桌面模式显示 Vulkan 的 RGB 画面，`0` 切全景，`1` 切俯视，空格暂停或继续物理步进，`Esc` 或窗口关闭按钮退出。桌面窗口按显示进度请求下一个仿真时刻，状态栏显示实际帧率和时间倍率。加 `--steps 2000` 会在显示 8 秒仿真时间的末帧后自动关闭。窗口需要 Tk 和 Pillow。
+
+在画面上按住鼠标左键拖动可绕目标旋转，右键或中键拖动可平移，滚轮拉近或拉远。`R` 恢复当前机位的初始视角。两个机位各自保留调整后的视角；暂停后也可以围绕同一个物理时刻查看。
+
+双滑台桌面窗口默认以 30 FPS 为目标。也可以在启动时显式指定：
+
+```powershell
+.\rendering\examples\open_simulation_monitor.cmd --scene coupled-box --window --window-fps 30
+```
+
+`--window-fps` 可选 15、30、60。它设定显示目标，每个物理步始终是 4 ms。状态栏分别给出物理步进、Vulkan 取图（含读回）和桌面绘制耗时；取图与下一帧的物理步进属于同一个工作线程，主线程绘窗与下一帧的工作可以重叠。时间倍率低于 1 表示仿真时间走得比钟表时间慢。
+
+蓝色和橙色球分别是两个 URDF 的滑动末端，中间是可以自由运动的箱体。两侧驱动跟踪同一个左右移动的关节目标，并施加方向相反的预载。零重力下，箱体的运动来自两侧接触。切到俯视可以沿同一条轴比较三个物体的位置。
+
+示例复用了 `phymeo.sim.coupled_host` 的模型。每个物理步长为 4 ms，每 5 个成功步从 `solver.observe().frame` 读取同一时刻的三个物体位姿，用 `scene_frame_from_sim` 转换后交给 `viewer.publish`。网页按需采集最新帧。按 Ctrl+C 退出，也可添加 `--steps 2000` 在 8 秒仿真时间后自动退出。[完整步进与发布循环](../examples/view_coupled_box.py)
+
+## 桌面窗口与实例化 Vulkan 接口
+
+已有后台仿真使用上方 `--window` 命令即可打开桌面工作台。独立 Windows 启动器在创建窗口前设置 DPI；嵌入其他 GUI 时由宿主控制 DPI。窗口从后端读取相机标定和场景树，显示的 FPS 按实际呈现帧计算。
+
+需要把多个物体的位姿直接交给 Vulkan 时，可使用 `phymeo_rendering.backends.instanced_floor` 和 `instanced_floor_device`。从仓库根目录构建原生库和配套着色器：
+
+```powershell
+cmake -S rendering/native/instanced_floor -B artifacts/rendering/instanced-floor/build
+cmake --build artifacts/rendering/instanced-floor/build --config Release
+```
+
+`resolve_floor_runtime(shared=True)` 检查动态库和整套 SPIR-V 的 ABI。安装到其他目录时可指定 `PHYVIEW_FLOOR_LIBRARY` 和 `PHYMEO_FLOOR_SHADER_DIR`。Windows 上的 CUDA 共享路径按设备 UUID 匹配显卡，把应用发布的连续 FP32 模型矩阵复制到 Vulkan SSBO。每个实例使用一个列主序 4×4 矩阵，调用方在同一非默认 CUDA 流发布。使用窗口交换链时，普通呈现无需读回 RGB；显式截图会读回像素。启用共享前需在所用设备和驱动上验证外部内存和信号量。独立三角形用例涵盖上传、发布、连续两代物体位姿、截图和释放，可按其中的顺序连接自己的场景。[设备选择](../src/phymeo_rendering/backends/instanced_floor_device.py) · [窗口与缓冲区接口](../src/phymeo_rendering/backends/instanced_floor.py) · [独立集成测试](../tests/test_instanced_floor_exchange.py)
+
+原有 `floor_create` 使用近端深度 0。新增的 `floor_create_visible`、`floor_open_window` 和 `create_shared_floor` 配合 `reversed_depth_projection` 使用近端深度 1，可改善远景中相邻表面的深度区分。阴影图沿用自己的深度约定。
+
 ## 根据工作方式选模式
 
 | 我想做什么 | 入口 | 谁推进物理 | 浏览器能做什么 |

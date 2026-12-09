@@ -123,6 +123,18 @@ class SurfaceLoads:
 
 
 @dataclass(frozen=True)
+class _LoadPatch:
+    """One oriented material integration domain, before the shared layer law."""
+
+    normal: tuple
+    points: tuple
+    fractions: tuple
+    gaps: tuple
+    potential_j: float
+    common_point: bool = False
+
+
+@dataclass(frozen=True)
 class CollisionLoadStep:
     entry: CoupledState
     state: CoupledState
@@ -482,6 +494,27 @@ class CollisionLoadSystem:
                 raise SolverFailure("core path rejected: " + pair.reason)
         return path
 
+    def _load_patches(self, pair, law, state):
+        """The original nearest-support model; specialized material models may override."""
+        w = pair.witness
+        if (
+            law.friction
+            and pair.convex is not None
+            and isinstance(w, ProximityWitness)
+            and w.proximity_patch is not None
+        ):
+            points, fractions = material_sites(w.proximity_patch)
+        else:
+            points = _sites(pair, self._shapes)
+            fractions = _quadrature(points)
+        yield _LoadPatch(
+            w.normal,
+            tuple(points),
+            tuple(fractions),
+            (w.gap_m,) * len(points),
+            law.stiffness_n_per_m * (law.width_m - w.gap_m) ** 2 / 2,
+        )
+
     def _sample(self, state, workspace, capacity):
         result = self._query(state, None, workspace, capacity)
         particles = state if isinstance(state, ParticleState) else state.particles
@@ -508,46 +541,45 @@ class CollisionLoadSystem:
                 raise SolverFailure("hard core lacks a strictly positive support gap")
             if w.gap_m <= 0 or w.normal is None:
                 raise SolverFailure("hard core has no admissible layer state")
-            if (
-                law.friction
-                and pair.convex is not None
-                and isinstance(w, ProximityWitness)
-                and w.proximity_patch is not None
-            ):
-                points, fractions = material_sites(w.proximity_patch)
-            else:
-                points = _sites(pair, self._shapes)
-                fractions = _quadrature(points)
-            coordinates = []
-            for site, fraction in zip(points, fractions, strict=True):
-                pa, pb = site.first_point, site.second_point
-                if law.friction:
-                    if pair.family == "RR":
-                        # The equal tractions act through the same point of the layer.
-                        # Its midpoint is invariant if the two rigid owners are swapped.
-                        pa = pb = tuple((np.asarray(pa) + np.asarray(pb)) * 0.5)
-                    else:
-                        # The rigid pad carries the traction at the cloth material point.
-                        pa = pb = (
-                            pb if isinstance(self.bindings[pair.first], RigidAttachment) else pa
+            for patch in self._load_patches(pair, law, state):
+                coordinates = []
+                for site, fraction, gap in zip(
+                    patch.points, patch.fractions, patch.gaps, strict=True
+                ):
+                    pa, pb = site.first_point, site.second_point
+                    if law.friction or patch.common_point:
+                        if pair.family == "RR":
+                            # The equal tractions act through the same point of the layer.
+                            # Its midpoint is invariant if the two rigid owners are swapped.
+                            pa = pb = tuple((np.asarray(pa) + np.asarray(pb)) * 0.5)
+                        else:
+                            # The rigid pad carries traction at the cloth material point.
+                            pa = pb = (
+                                pb if isinstance(self.bindings[pair.first], RigidAttachment) else pa
+                            )
+                    va = self._velocity(pair.first, pa, site.first_weights, state)
+                    vb = self._velocity(pair.second, pb, site.second_weights, state)
+                    coordinates.append((pa, pb, vb - va))
+                    # A pressure foundation's projected area / reference area
+                    # may exceed one after stretch. Keep the native layer's
+                    # bounded fraction contract by moving that scale into k.
+                    # The same magnitude scales normal damping and friction;
+                    # reported material fractions retain their physical value.
+                    site_scale = max(1.0, fraction)
+                    rows.append(
+                        (
+                            *patch.normal,
+                            *(vb - va),
+                            law.width_m,
+                            gap,
+                            law.stiffness_n_per_m * site_scale,
+                            fraction / site_scale,
+                            law.damping_s_per_m,
+                            law.friction,
+                            law.slip_speed_m_s,
                         )
-                va = self._velocity(pair.first, pa, site.first_weights, state)
-                vb = self._velocity(pair.second, pb, site.second_weights, state)
-                coordinates.append((pa, pb, vb - va))
-                rows.append(
-                    (
-                        *w.normal,
-                        *(vb - va),
-                        law.width_m,
-                        w.gap_m,
-                        law.stiffness_n_per_m,
-                        fraction,
-                        law.damping_s_per_m,
-                        law.friction,
-                        law.slip_speed_m_s,
                     )
-                )
-            pending.append((pair, law, points, fractions, coordinates))
+                pending.append((pair, law, patch, coordinates))
         values = np.asarray(rows, dtype=float).reshape(-1, 13)
         response = (
             _host_law(values)
@@ -562,12 +594,12 @@ class CollisionLoadSystem:
             raise SolverFailure("invalid normal layer response")
         contacts = []
         result_rows = iter(response.astype(float, copy=False))
-        for pair, law, points, fractions, coordinates in pending:
+        for pair, law, patch, coordinates in pending:
             w = pair.witness
             sites = []
             finite_rigid_patch = bool(law.friction and pair.convex is not None)
             for site, fraction, (pa, pb, velocity) in zip(
-                points, fractions, coordinates, strict=True
+                patch.points, patch.fractions, coordinates, strict=True
             ):
                 rate, magnitude, *directional = next(result_rows)
                 f = np.asarray(directional)
@@ -614,10 +646,10 @@ class CollisionLoadSystem:
                 PairLoad(
                     pair.first,
                     pair.second,
-                    w.normal,
+                    patch.normal,
                     w.gap_m,
                     sum(s.force_n for s in sites),
-                    law.stiffness_n_per_m * (law.width_m - w.gap_m) ** 2 / 2,
+                    patch.potential_j,
                     sum(s.power_w for s in sites),
                     tuple(sites),
                 )

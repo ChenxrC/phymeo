@@ -245,7 +245,7 @@ def _colliders(body, link, index, degrees, sequence, named_geoms, resolve_mesh):
     return colliders
 
 
-def load_mjcf(path: str | Path, *, gravity=None) -> RobotAsset:
+def load_mjcf(path: str | Path, *, gravity=None, source=None, resource_bytes=None) -> RobotAsset:
     """Load an explicitly inertial MJCF robot with a named, welded root.
 
     Each moving body has one finite hinge or slide with a zero local pivot and
@@ -259,9 +259,11 @@ def load_mjcf(path: str | Path, *, gravity=None) -> RobotAsset:
     Missing actuator force and speed limits are returned as None. Unsupported
     semantic elements (e.g. defaults, free joints, actuators and primitive fitting)
     raise ValueError. The gravity keyword overrides the authored option vector.
+    Optional source XML and resolved-Path resource_bytes snapshots avoid reopening
+    physical files. A supplied resource mapping never falls back to disk.
     """
     try:
-        robot = ET.parse(path).getroot()
+        robot = ET.parse(path).getroot() if source is None else ET.fromstring(source)
     except ET.ParseError as exc:
         raise ValueError(f"Invalid MJCF XML in {path}: {exc}") from exc
     if robot.tag != "mujoco":
@@ -270,7 +272,7 @@ def load_mjcf(path: str | Path, *, gravity=None) -> RobotAsset:
     _children(robot, {"compiler", "option", "worldbody", "asset"}, "mujoco")
     name = _name(robot, "model", "mujoco") if "model" in robot.attrib else "MuJoCo Model"
     degrees, sequence, automatic = _compiler(robot)
-    resolve_mesh = mjcf_mesh_assets(robot, path)
+    resolve_mesh = mjcf_mesh_assets(robot, path, resource_bytes=resource_bytes)
     option = _child(robot, "option", "mujoco", required=False)
     default_gravity = (0, 0, -9.81)
     if option is not None:

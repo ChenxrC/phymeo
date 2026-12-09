@@ -185,7 +185,9 @@ def _root_group(parts, root):
     return mass, center, moments, matrix_quaternion(axes)
 
 
-def folded_floating_robot(name, root, links, order, incoming, gravity, path):
+def folded_floating_robot(
+    name, root, links, order, incoming, gravity, path, *, resource_bytes=None
+):
     """Compile validated URDF nodes into physical groups without dropping root mass."""
     frames = {root: (-1, np.zeros(3), np.eye(3))}
     moving, parents, joints, data = [], [], [], []
@@ -238,7 +240,7 @@ def folded_floating_robot(name, root, links, order, incoming, gravity, path):
         sites[link] = FloatingFixedSite(
             owner + 1, basis @ position, matrix_quaternion(basis @ rotation)
         )
-        for col in _link_collisions(links[link], link, owner, path):
+        for col in _link_collisions(links[link], link, owner, path, resource_bytes=resource_bytes):
             key = CollisionKey(0, owner + 1, ordinal[owner])
             ordinal[owner] += 1
             colliders.append(replace(col, shape=replace(col.shape, key=key)))

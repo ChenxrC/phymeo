@@ -213,11 +213,27 @@ def run(args):
 if __name__ == '__main__':
     repo = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--scene', choices=TITLES, default='cradle')
+    parser.add_argument('--scene', choices=(*TITLES, 'coupled-box'), default='cradle')
     parser.add_argument('--steps', type=int, help='stop after this many actual physics steps across all episodes')
     parser.add_argument('--port', type=int, default=0, help='loopback HTTP port; 0 chooses an available port')
-    parser.add_argument('--no-browser', action='store_true')
+    display = parser.add_mutually_exclusive_group()
+    display.add_argument('--no-browser', action='store_true')
+    display.add_argument('--window', action='store_true', help='open the coupled-box scene in a desktop RGB window')
+    parser.add_argument('--window-fps', type=int, choices=(15, 30, 60),
+                        help='target desktop refresh rate; physics uses its original fixed timestep')
     parser.add_argument('--device-index', type=int, default=1)
     parser.add_argument('--library', type=Path,
                         default=repo/'artifacts/physics-vulkan-interop/p1-raster-20261124/build/phymeo_native.dll')
-    run(parser.parse_args())
+    options = parser.parse_args()
+    if options.window_fps is not None and not options.window:
+        parser.error('--window-fps requires --window')
+    if options.window and (options.scene != 'coupled-box' or options.port):
+        parser.error('--window uses --scene coupled-box and does not use a web port')
+    if options.window:
+        from _desktop_dpi import prepare_desktop_dpi
+        prepare_desktop_dpi()
+    if options.scene == 'coupled-box':
+        from view_coupled_box import run as run_coupled_box
+        raise SystemExit(run_coupled_box(options))
+    else:
+        run(options)

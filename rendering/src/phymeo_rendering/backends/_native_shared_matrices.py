@@ -135,6 +135,10 @@ class SharedMatrices:
     source contents unchanged through publication. Loads and draws use the same
     instance order as the resident geometry upload.
     """
+    native_prefix = "pr_resident_shared_"
+    record_words = 32
+    record_shapes = ((32,), (2, 4, 4))
+
     def __init__(self, owner):
         self._owner = owner
         self._lock = RLock()
@@ -142,7 +146,7 @@ class SharedMatrices:
         self._ordinal = owner._shared_cuda_device
         self._graphics_count = owner._instance_count
         self._camera_capacity = owner._shared_camera_capacity
-        self._size = (self._graphics_count + self._camera_capacity) * 128
+        self._size = (self._graphics_count + self._camera_capacity) * self.record_words * 4
         self._imports = []
         self._context = None
         self._closed = False
@@ -165,7 +169,7 @@ class SharedMatrices:
 
     def _call(self, name, *args):
         owner = self._owner
-        result = getattr(owner._lib, name)(owner._handle, *args)
+        result = getattr(owner._lib, self.native_prefix + name)(owner._handle, *args)
         if result == -2:
             raise TimeoutError(owner._error())
         if result:
@@ -181,7 +185,7 @@ class SharedMatrices:
                 self._context = _cu(self._driver.cuDevicePrimaryCtxRetain, self._device)
             if self._raw_export is None:
                 raw = _Export()
-                self._call("pr_resident_shared_export", ct.byref(raw))
+                self._call("export", ct.byref(raw))
                 self._raw_export = raw
             try:
                 self._import(self._raw_export)
@@ -213,7 +217,7 @@ class SharedMatrices:
             self._address, self._writable, self._ready = import_external_slot(d, raw, self._imports)
         # CUDA imports retain their references; the exporting API owns and
         # closes the original three NT handles, even after a partial import.
-        self._call("pr_resident_shared_drop_exports")
+        self._call("drop_exports")
         self._raw_export = None
 
     def _validate_source(self, packed, producer_stream):
@@ -222,8 +226,8 @@ class SharedMatrices:
         device = torch.device("cuda", self._ordinal)
         if (not isinstance(packed, torch.Tensor) or packed.device != device or
                 packed.dtype != torch.float32 or not packed.is_contiguous() or
-                tuple(packed.shape) not in ((n,32),(n,2,4,4))):
-            raise ValueError("expected contiguous float32 CUDA world/inverse records on the matched device")
+                packed.ndim < 2 or packed.shape[0] != n or tuple(packed.shape[1:]) not in self.record_shapes):
+            raise ValueError(f"expected {n} contiguous float32 CUDA matrix records of {self.record_words} words on the matched device")
         if (not isinstance(producer_stream, torch.cuda.Stream) or producer_stream.device != device or
                 producer_stream == torch.cuda.default_stream(device)):
             raise ValueError("shared matrices require an explicit non-default stream on the matched CUDA device")
@@ -231,7 +235,7 @@ class SharedMatrices:
     def _finish(self):
         if self._need_end:
             self._active = None
-            self._call("pr_resident_shared_end")
+            self._call("end")
             self._need_end = False
             # The native fence covers the prior CUDA signal and every draw.
             self._source = self._stream = None
@@ -253,7 +257,7 @@ class SharedMatrices:
                     self._copies += 1
                     _cu(d.cuSignalExternalSemaphoresAsync, [self._ready],
                         [d.CUDA_EXTERNAL_SEMAPHORE_SIGNAL_PARAMS()], 1, stream)
-                self._call("pr_resident_shared_begin")
+                self._call("begin")
             except BaseException as error:
                 self._broken = True
                 if isinstance(error, TimeoutError):
@@ -287,7 +291,7 @@ class SharedMatrices:
         with self._lock:
             return dict(cuda_ordinal=self._ordinal, device_uuid=self._uuid.hex(),
                         graphics_instances=self._graphics_count, camera_capacity=self._camera_capacity,
-                        matrix_record_bytes=128, slot_bytes=self._size, publications=self._publications,
+                        matrix_record_bytes=self.record_words*4, slot_bytes=self._size, publications=self._publications,
                         captures=self._captures, matrix_d2d_copies=self._copies,
                         matrix_d2d_bytes=self._copies*self._size, closed=self._closed,
                         imported_cuda_resources=len(self._imports), exports_open=self._raw_export is not None)
@@ -308,7 +312,7 @@ class SharedMatrices:
                         self._source = self._stream = None
                     self._unmap()
             if self._raw_export is not None:
-                self._call("pr_resident_shared_drop_exports")
+                self._call("drop_exports")
                 self._raw_export = None
             if self._context is not None:
                 _cu(d.cuDevicePrimaryCtxRelease, self._device)

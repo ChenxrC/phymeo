@@ -99,6 +99,22 @@ class SceneControl:
         return _unpack(self._external)
 
 
+@dataclass(frozen=True, eq=False)
+class SceneWorldStep:
+    """One inspected HOST partition; None acceptance requires full recovery.
+
+    The original detached observations include state, clocks, applied controls,
+    efforts and load history. An exception with an unchanged complete reading
+    is a known rejection; an exception after any changed publication is unknown.
+    """
+
+    before: object | None
+    after: object | None
+    accepted: bool | None
+    error: Exception | None = None
+    entered: bool = False
+
+
 def _keys(values):
     result = tuple(values)
     if any(
@@ -245,6 +261,74 @@ class SceneBatchBackend:
                         acceptance_known=known,
                     ) from error
             return MappingProxyType(accepted)
+
+    def step_worlds(self, h, keys=None, *, controls=None, _expected=None, _validate_publication=None):
+        """Execute only selected original scenes, continuing after proven no-commit failures.
+
+        This is an explicit selective HOST contract. The legacy step() above
+        retains its stop-on-first-error behavior. Unselected partitions are
+        neither stepped nor read back, and their held control objects survive.
+        A failed read or an ambiguous physical commit stops later dispatch.
+        """
+        with self._lock:
+            self._require_open()
+            selected = self._selected(keys)
+            if isinstance(h, (bool, np.bool_)) or np.ndim(h) != 0 or not np.isfinite(h) or h <= 0:
+                raise ValueError("step duration must be positive and finite")
+            if self._controls is None:
+                raise RuntimeError("set complete scene controls before stepping")
+            if _expected is not None and (
+                not isinstance(_expected, Mapping) or set(_expected) != set(selected)
+            ):
+                raise ValueError("expected native publications must cover selected worlds")
+            if _validate_publication is not None and not callable(_validate_publication):
+                raise TypeError("publication validation must be callable")
+            if controls is not None:
+                if not isinstance(controls, Mapping) or set(controls) != set(selected):
+                    raise ValueError("selected controls must exactly cover selected worlds")
+                _keys(controls)
+                if any(not isinstance(value, SceneControl) for value in controls.values()):
+                    raise TypeError("selected controls require immutable SceneControl values")
+            if not selected:
+                return MappingProxyType({})
+            if controls is not None:
+                self._controls = MappingProxyType({**self._controls, **controls})
+            result = {}
+            for key in selected:
+                scene, control = self._scenes[key], self._controls[key]
+                before = after = None
+                entered = False
+                try:
+                    before = scene.observe()
+                    time, tick = _stamp(before)
+                    frozen_before = _pack(before)
+                    if _expected is not None and frozen_before != _expected[key]:
+                        raise RuntimeError("native entry differs from the confirmed publication")
+                    actions, external = control.actions, control.external
+                    entered = True
+                    scene.step(h, actions=actions, external=external)
+                    after = scene.observe()
+                    end, end_tick = _stamp(after)
+                    if end != time + h or (tick is not None and end_tick != tick + 1):
+                        raise RuntimeError("selected scene did not confirm one complete physical step")
+                    if _validate_publication is not None:
+                        _validate_publication(key, after)
+                    result[key] = SceneWorldStep(before, after, True, entered=True)
+                except Exception as error:
+                    unchanged = False
+                    if entered:
+                        try:
+                            after = scene.observe()
+                            _stamp(after)
+                            unchanged = _pack(after) == frozen_before
+                        except Exception:
+                            pass
+                    result[key] = SceneWorldStep(
+                        before, after, False if unchanged else None, error, entered=entered
+                    )
+                    if not unchanged:
+                        break
+            return MappingProxyType(result)
 
     def reset(self, keys=None):
         with self._lock:

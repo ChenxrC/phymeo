@@ -2030,7 +2030,7 @@ def _efc_contact_init(cone_type: types.ConeType, is_sparse: bool):
 
 
 @cache_kernel
-def _efc_contact_jac_sparse(cone_type: types.ConeType):
+def _efc_contact_jac_rows(cone_type: types.ConeType, is_sparse: bool):
   IS_ELLIPTIC = cone_type == types.ConeType.ELLIPTIC
 
   @wp.kernel(module="unique", enable_backward=False)
@@ -2111,90 +2111,86 @@ def _efc_contact_jac_sparse(cone_type: types.ConeType):
 
     da1 = int(body_dofadr[body1] + body_dofnum[body1] - 1)
     da2 = int(body_dofadr[body2] + body_dofnum[body2] - 1)
-    da = wp.max(da1, da2)
-
-    rowadr = efc_J_rowadr_in[worldid, efcid]
-    rownnz = efc_J_rownnz_in[worldid, efcid]
+    rowadr = int(0)
+    rownnz = qvel_in.shape[1]
+    if wp.static(is_sparse):
+      rowadr = efc_J_rowadr_in[worldid, efcid]
+      rownnz = efc_J_rownnz_in[worldid, efcid]
 
     Jqvel = float(0.0)
-    nnz = int(0)
-    dofid = int(da)
+    for nnz in range(rownnz):
+      dofid = nnz
+      if wp.static(is_sparse):
+        dofid = wp.max(da1, da2)
+        if da1 == dofid:
+          da1 = dof_parentid[da1]
+        if da2 == dofid:
+          da2 = dof_parentid[da2]
 
-    while True:
-      if nnz >= rownnz:
-        break
+      jac1p, jac1r = support.jac_dof(
+        body_parentid,
+        body_rootid,
+        dof_bodyid,
+        body_isdofancestor,
+        subtree_com_in,
+        cdof_in,
+        con_pos,
+        body1,
+        dofid,
+        worldid,
+      )
+      jac2p, jac2r = support.jac_dof(
+        body_parentid,
+        body_rootid,
+        dof_bodyid,
+        body_isdofancestor,
+        subtree_com_in,
+        cdof_in,
+        con_pos,
+        body2,
+        dofid,
+        worldid,
+      )
 
-      if dofid == da:
-        jac1p, jac1r = support.jac_dof(
-          body_parentid,
-          body_rootid,
-          dof_bodyid,
-          body_isdofancestor,
-          subtree_com_in,
-          cdof_in,
-          con_pos,
-          body1,
-          dofid,
-          worldid,
-        )
-        jac2p, jac2r = support.jac_dof(
-          body_parentid,
-          body_rootid,
-          dof_bodyid,
-          body_isdofancestor,
-          subtree_com_in,
-          cdof_in,
-          con_pos,
-          body2,
-          dofid,
-          worldid,
-        )
+      jacp_dif = jac2p - jac1p
+      jacr_dif = jac2r - jac1r
 
-        jacp_dif = jac2p - jac1p
-        jacr_dif = jac2r - jac1r
-
-        if wp.static(IS_ELLIPTIC):
-          J = float(0.0)
-          if dimid < 3:
-            frame_row = frame_in[conid, dimid]
-            for xyz in range(3):
-              J += frame_row[xyz] * jacp_dif[xyz]
-          else:
-            frame_row = frame_in[conid, dimid - 3]
-            for xyz in range(3):
-              J += frame_row[xyz] * jacr_dif[xyz]
-        else:
-          J = float(0.0)
-          Ji = float(0.0)
-
+      if wp.static(IS_ELLIPTIC):
+        J = float(0.0)
+        if dimid < 3:
+          frame_row = frame_in[conid, dimid]
           for xyz in range(3):
-            J += frame_0[xyz] * jacp_dif[xyz]
+            J += frame_row[xyz] * jacp_dif[xyz]
+        else:
+          frame_row = frame_in[conid, dimid - 3]
+          for xyz in range(3):
+            J += frame_row[xyz] * jacr_dif[xyz]
+      else:
+        J = float(0.0)
+        Ji = float(0.0)
 
-            if condim > 1:
-              if dimid2 < 3:
-                Ji += frame_in[conid, dimid2][xyz] * jacp_dif[xyz]
-              else:
-                Ji += frame_in[conid, dimid2 - 3][xyz] * jacr_dif[xyz]
+        for xyz in range(3):
+          J += frame_0[xyz] * jacp_dif[xyz]
 
           if condim > 1:
-            if dimid % 2 == 0:
-              J += Ji * frii
+            if dimid2 < 3:
+              Ji += frame_in[conid, dimid2][xyz] * jacp_dif[xyz]
             else:
-              J -= Ji * frii
+              Ji += frame_in[conid, dimid2 - 3][xyz] * jacr_dif[xyz]
 
+        if condim > 1:
+          if dimid % 2 == 0:
+            J += Ji * frii
+          else:
+            J -= Ji * frii
+
+      if wp.static(is_sparse):
         sparseid = rowadr + nnz
         efc_J_colind_out[worldid, 0, sparseid] = dofid
         efc_J_out[worldid, 0, sparseid] = J
-        nnz += 1
-        Jqvel += J * qvel_in[worldid, dofid]
-
-        # Advance tree pointers and recompute da for next iteration
-        if da1 == da:
-          da1 = dof_parentid[da1]
-        if da2 == da:
-          da2 = dof_parentid[da2]
-        da = wp.max(da1, da2)
-        dofid = da
+      else:
+        efc_J_out[worldid, efcid, dofid] = J
+      Jqvel += J * qvel_in[worldid, dofid]
 
     efc_Jqvel_out[worldid, efcid] = Jqvel
 
@@ -2257,98 +2253,73 @@ def _efc_contact_jac_dense(tile_size: int, cone_type: types.ConeType, row_groups
       efcid_start += (block % wp.static(row_groups)) * group_span
       efcid_end = wp.min(efcid_end, efcid_start + group_span)
 
-    prev_conid = int(-1)
-    condim = int(0)
-
-    for efcid in range(efcid_start, efcid_end):
+    efcid = efcid_start
+    while efcid < efcid_end:
       conid = efc_id_in[worldid, efcid]
-
-      # Recompute per-contact data only when contact changes
-      if conid != prev_conid:
-        prev_conid = conid
-        condim = condim_in[conid]
-
-        geom = geom_in[conid]
-        if geom[0] >= 0:
-          body1 = geom_bodyid[geom[0]]
-        else:
-          flex = flex_in[conid]
-          vert = vert_in[conid]
-          body1 = flex_vertbodyid[flex_vertadr[flex[0]] + vert[0]]
-
-        if geom[1] >= 0:
-          body2 = geom_bodyid[geom[1]]
-        else:
-          flex = flex_in[conid]
-          vert = vert_in[conid]
-          body2 = flex_vertbodyid[flex_vertadr[flex[1]] + vert[1]]
-
-        con_pos = pos_in[conid]
-        offset1 = con_pos - subtree_com_in[worldid, body_rootid[body1]]
-        offset2 = con_pos - subtree_com_in[worldid, body_rootid[body2]]
-
-        affects1_tile = wp.tile_load(body_isdofancestor[body1], shape=TILE_SIZE, offset=dof_start, bounds_check=True)
-        affects2_tile = wp.tile_load(body_isdofancestor[body2], shape=TILE_SIZE, offset=dof_start, bounds_check=True)
-
-        jacp1_tile = wp.tile_map(support._compute_jacp, cdof_tile, offset1, affects1_tile)
-        jacp2_tile = wp.tile_map(support._compute_jacp, cdof_tile, offset2, affects2_tile)
-        jacp_dif_tile = wp.tile_map(wp.sub, jacp2_tile, jacp1_tile)
-
-        jacr1_tile = wp.tile_map(support._compute_jacr, cdof_tile, affects1_tile)
-        jacr2_tile = wp.tile_map(support._compute_jacr, cdof_tile, affects2_tile)
-        jacr_dif_tile = wp.tile_map(wp.sub, jacr2_tile, jacr1_tile)
-
-        if not wp.static(IS_ELLIPTIC):
-          frame_0 = frame_in[conid, 0]
-          Ji_0p_tile = wp.tile_map(wp.dot, jacp_dif_tile, frame_0)
-
-          if condim > 1:
-            Ji_0r_tile = wp.tile_map(wp.dot, jacr_dif_tile, frame_0)
-            frame_1 = frame_in[conid, 1]
-            Ji_1p_tile = wp.tile_map(wp.dot, jacp_dif_tile, frame_1)
-            Ji_1r_tile = wp.tile_map(wp.dot, jacr_dif_tile, frame_1)
-            frame_2 = frame_in[conid, 2]
-            Ji_2p_tile = wp.tile_map(wp.dot, jacp_dif_tile, frame_2)
-            Ji_2r_tile = wp.tile_map(wp.dot, jacr_dif_tile, frame_2)
-
-      if wp.static(IS_ELLIPTIC):
-        dimid = efcid - contact_efc_address_in[conid, 0]
-        if dimid < 3:
-          frame_idx = dimid
-        else:
-          frame_idx = dimid - 3
-
-        frame_row = frame_in[conid, frame_idx]
-
-        if dimid < 3:
-          J_tile = wp.tile_map(wp.dot, jacp_dif_tile, frame_row)
-        else:
-          J_tile = wp.tile_map(wp.dot, jacr_dif_tile, frame_row)
+      geom = geom_in[conid]
+      if geom[0] >= 0:
+        body1 = geom_bodyid[geom[0]]
       else:
-        J_tile = Ji_0p_tile
-        if condim > 1:
-          dimid = efcid - contact_efc_address_in[conid, 0]
-          dimid2 = dimid / 2 + 1
-          frii = friction_in[conid, dimid2 - 1]
-          frii_sign = frii * (1.0 - 2.0 * float(dimid & 1))
+        flex = flex_in[conid]
+        vert = vert_in[conid]
+        body1 = flex_vertbodyid[flex_vertadr[flex[0]] + vert[0]]
 
-          if dimid2 == 1:
-            J_tile = wp.tile_map(wp.add, J_tile, wp.tile_map(wp.mul, Ji_1p_tile, frii_sign))
-          elif dimid2 == 2:
-            J_tile = wp.tile_map(wp.add, J_tile, wp.tile_map(wp.mul, Ji_2p_tile, frii_sign))
-          elif dimid2 == 3:
-            J_tile = wp.tile_map(wp.add, J_tile, wp.tile_map(wp.mul, Ji_0r_tile, frii_sign))
-          elif dimid2 == 4:
-            J_tile = wp.tile_map(wp.add, J_tile, wp.tile_map(wp.mul, Ji_1r_tile, frii_sign))
+      if geom[1] >= 0:
+        body2 = geom_bodyid[geom[1]]
+      else:
+        flex = flex_in[conid]
+        vert = vert_in[conid]
+        body2 = flex_vertbodyid[flex_vertadr[flex[1]] + vert[1]]
+
+      con_pos = pos_in[conid]
+      offset1 = con_pos - subtree_com_in[worldid, body_rootid[body1]]
+      offset2 = con_pos - subtree_com_in[worldid, body_rootid[body2]]
+
+      affects1_tile = wp.tile_load(body_isdofancestor[body1], shape=TILE_SIZE, offset=dof_start, bounds_check=True)
+      affects2_tile = wp.tile_load(body_isdofancestor[body2], shape=TILE_SIZE, offset=dof_start, bounds_check=True)
+
+      jacp1_tile = wp.tile_map(support._compute_jacp, cdof_tile, offset1, affects1_tile)
+      jacp2_tile = wp.tile_map(support._compute_jacp, cdof_tile, offset2, affects2_tile)
+      jacp_dif_tile = wp.tile_map(wp.sub, jacp2_tile, jacp1_tile)
+
+      jacr1_tile = wp.tile_map(support._compute_jacr, cdof_tile, affects1_tile)
+      jacr2_tile = wp.tile_map(support._compute_jacr, cdof_tile, affects2_tile)
+      jacr_dif_tile = wp.tile_map(wp.sub, jacr2_tile, jacr1_tile)
+
+
+      # All rows belonging to a contact share these two Jacobians.
+      while efcid < efcid_end:
+        if efc_id_in[worldid, efcid] != conid:
+          break
+        # Project both Jacobians onto this row's translational and rotational axes.
+        # Keeping the directions scalar-valued avoids tile aliases across branches.
+        dimid = efcid - contact_efc_address_in[conid, 0]
+        linear = wp.vec3(0.0)
+        angular = wp.vec3(0.0)
+        if wp.static(IS_ELLIPTIC):
+          if dimid < 3:
+            linear = frame_in[conid, dimid]
           else:
-            J_tile = wp.tile_map(wp.add, J_tile, wp.tile_map(wp.mul, Ji_2r_tile, frii_sign))
+            angular = frame_in[conid, dimid - 3]
+        else:
+          linear = frame_in[conid, 0]
+          if condim_in[conid] > 1:
+            axis = dimid // 2 + 1
+            mu = friction_in[conid, axis - 1] * (1.0 - 2.0 * float(dimid & 1))
+            if axis < 3:
+              linear += mu * frame_in[conid, axis]
+            else:
+              angular = mu * frame_in[conid, axis - 3]
 
-      wp.tile_store(efc_J_out[worldid, efcid], J_tile, offset=dof_start, bounds_check=True)
+        J_tile = wp.tile_map(wp.add, wp.tile_map(wp.dot, jacp_dif_tile, linear),
+                             wp.tile_map(wp.dot, jacr_dif_tile, angular))
+        wp.tile_store(efc_J_out[worldid, efcid], J_tile, offset=dof_start, bounds_check=True)
 
-      Jqvel_tile = wp.tile_map(wp.mul, J_tile, qvel_tile)
-      Jqvel_sum = wp.tile_reduce(wp.add, Jqvel_tile)
-      if tid == 0:
-        wp.atomic_add(efc_Jqvel_out[worldid], efcid, wp.tile_extract(Jqvel_sum, 0))
+        Jqvel_tile = wp.tile_map(wp.mul, J_tile, qvel_tile)
+        Jqvel_sum = wp.tile_reduce(wp.add, Jqvel_tile)
+        if tid == 0:
+          wp.atomic_add(efc_Jqvel_out[worldid], efcid, wp.tile_extract(Jqvel_sum, 0))
+        efcid += 1
 
   return kernel
 
@@ -3027,9 +2998,10 @@ def make_constraint(m: types.Model, d: types.Data):
         ],
       )
 
-      if m.is_sparse:
+      # Small dense rows fit in one thread without cross-row tile temporaries.
+      if m.is_sparse or m.nv <= types.TILE_SIZE_JTDAJ_DENSE:
         wp.launch(
-          _efc_contact_jac_sparse(m.opt.cone),
+          _efc_contact_jac_rows(m.opt.cone, m.is_sparse),
           dim=(d.naconmax, nmaxdim),
           inputs=[
             m.body_parentid,

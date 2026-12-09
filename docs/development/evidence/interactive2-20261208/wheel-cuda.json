@@ -1,0 +1,120 @@
+{
+  "source_variant": "verbatim device fragment; unchanged HOST authoring prefix; device=cuda",
+  "source_sha256": "43e18ae02f4691a41346e2bc91b25372c20b7e51eeb368375952a14d63ae6fb8",
+  "authoring_source_sha256": "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9",
+  "asset_sha256": "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76",
+  "imported_module": "C:\\Users\\38347\\.codex\\visualizations\\2026\\10\\26\\01a178a3-28d9-7212-b082-c4f2ffa4445a\\outputs\\interactive2-acceptance-20261208\\venv\\Lib\\site-packages\\phymeo\\__init__.py",
+  "world_keys": [
+    17
+  ],
+  "tick": 1000,
+  "time_s": 1.0000000000000007,
+  "fields": [
+    "joint_q",
+    "joint_qd"
+  ],
+  "joint_q": [
+    0.017465414479374886,
+    0.027834462001919746
+  ],
+  "joint_qd": [
+    -0.012864762917160988,
+    -0.012291096150875092
+  ],
+  "accepted": [
+    true
+  ],
+  "evidence": {
+    "backend": "mujoco-tyx-cuda",
+    "native_domain": "fixed-hinge-slide-no-contact-v1",
+    "target_device": "cuda",
+    "build_key": "3483102ccae47051847847c5679ff9c03232d20f1af4e50129e610289cfd5949",
+    "model_id": "1dcd368bf96247caa8dea0fa3115f2d1",
+    "physical_fingerprint": "e0d15c2e84881395a118d75af421346dce98b7b70f05a55f762f006e3f477244",
+    "native_model_sha256": "c93adebe2f8b4a4990c2d718bdfb51993580db825880458089d5c01887a1a4fc",
+    "joint_names": [
+      "yaw",
+      "slide"
+    ],
+    "qpos_indices": [
+      0,
+      1
+    ],
+    "dof_indices": [
+      0,
+      1
+    ],
+    "drive_actuator_indices": [
+      1,
+      0
+    ],
+    "actuator_names": [
+      "__phymeo_motor_0",
+      "__phymeo_motor_1"
+    ],
+    "physics_precision": "float32",
+    "state_storage_precision": "float64",
+    "contact_mode": "internal",
+    "contact_scope": "zero potential pairs; at most one retained physical sphere",
+    "possible_contact_pairs": 0,
+    "native_geometry_count": 1,
+    "geometry": [
+      {
+        "source_name": "tool/marker",
+        "source_link": "tool",
+        "source_link_index": 1,
+        "native_geom_id": 0,
+        "native_body_id": 3,
+        "native_body_name": "tool",
+        "native_local_position_m": [
+          0.125,
+          -0.0625,
+          0.03125
+        ],
+        "radius_m": 0.03125,
+        "contype": 1,
+        "conaffinity": 2147483647,
+        "moving_body_mass_kg": 0.5
+      }
+    ],
+    "joint_limits": "HOST position/velocity domain checked before native commit",
+    "controller": "HOST solve_bounded_pd with effective device timestep; FP32 held effort",
+    "requested_dt_s": 0.001,
+    "effective_dt_s": 0.0010000000474974513,
+    "effective_minus_requested_dt_s": 4.749745128457272e-11,
+    "clock_semantics": "public FP64 requested-dt sum; native compensated FP32 clock",
+    "attempted_steps": 1000,
+    "last_step": {
+      "backend": "mujoco-tyx-cuda",
+      "contact_count": 0,
+      "native_time_s": 1.0000000474974513,
+      "public_time_s": 1.0000000000000007,
+      "native_minus_public_time_s": 4.749745063925559e-08,
+      "tick": 1000,
+      "drive_effort": [
+        -0.061789385974407196,
+        -0.06605353206396103
+      ]
+    },
+    "counters": {
+      "completed_kernels": 3000,
+      "synchronizations": 2000,
+      "device_allocations": 55,
+      "static_uploaded_bytes": 18596,
+      "uploaded_bytes": 136000,
+      "downloaded_bytes": 1980000,
+      "device_control_d2d_bytes": 0,
+      "control_host_uploaded_bytes": 136000,
+      "completed_steps": 1000,
+      "accepted_world_steps": 1000,
+      "failed_batches": 0,
+      "device_control_submissions": 0,
+      "device_control_refusals": 0,
+      "control_copy_d2d_bytes": 0,
+      "control_audit_downloaded_bytes": 0,
+      "control_status_downloaded_bytes": 0,
+      "control_initial_uploaded_bytes": 0,
+      "control_pack_kernels": 0
+    }
+  }
+}

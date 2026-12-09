@@ -1,0 +1,27 @@
+{
+  "adapter": "host_robot",
+  "source_variant": "verbatim",
+  "source_sha256": "e0a65ed07015e7896bc13f1a348c46b11db716d073e4217524250481cc3910c9",
+  "asset_sha256": "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76",
+  "imported_module": "C:\\Users\\38347\\.codex\\visualizations\\2026\\10\\26\\01a178a3-28d9-7212-b082-c4f2ffa4445a\\outputs\\interactive2-acceptance-20261208\\venv\\Lib\\site-packages\\phymeo\\__init__.py",
+  "world_keys": [
+    17
+  ],
+  "tick": 1000,
+  "time_s": 1.0000000000000007,
+  "fields": [
+    "joint_q",
+    "joint_qd"
+  ],
+  "joint_q": [
+    0.017465404765889078,
+    0.027834475119036316
+  ],
+  "joint_qd": [
+    -0.012864690774142101,
+    -0.01229118095478645
+  ],
+  "accepted": [
+    true
+  ]
+}

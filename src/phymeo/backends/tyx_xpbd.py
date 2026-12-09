@@ -7,10 +7,12 @@ import numpy as np
 
 from ..constraints.coloring import color_edges
 from ..core.numerics import normalized_error
+from ..core.particle_contact import ParticleStepResult
 from ..core.result import StepReport, StepResult
 from ..core.state import ParticleState
 from ..core.validation import validate_step
 from ..solvers.xpbd import XPBDSolver
+from ._particle_contact_plan import ContactSweep
 from .tyx import TyxSemiImplicitSolver
 
 
@@ -33,12 +35,14 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
         reference_length=1.0,
         cache_root=None,
         cuda_graph=False,
+        _contacts=None,
     ):
         if not isinstance(cuda_graph, bool):
             raise ValueError("cuda_graph must be bool")
         if cuda_graph and mode != "cuda":
             raise ValueError("cuda_graph requires mode='cuda'")
         self._cuda_graph = cuda_graph
+        self._contacts = _contacts
         self._config = XPBDSolver(constraints, iterations, tolerance, plane, reference_length)
         if constraints is not None and constraints.rest_length.dtype != np.float32:
             raise ValueError("the tyx adapter supports FP32 constraints only")
@@ -63,8 +67,16 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
 
     @property
     def capabilities(self):
+        features = self._config.capabilities.features
+        if self._contacts is not None and (self._contacts.has_spheres or self._contacts.has_floor):
+            if self._contacts.has_spheres:
+                features = features | {"particle_contact"}
+            if self._contacts.has_floor:
+                features = features | {"plane_contact"}
+            features = features | {"contact_impulses"}
         return replace(
             self._config.capabilities,
+            features=features,
             backend=f"tyx:{self.mode}",
             dtypes=frozenset(["float32"]),
         )
@@ -125,6 +137,10 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
         gravity = buffer(model.gravity)
         position = buffer(np.empty_like(state_in.position))
         velocity = buffer(np.empty_like(state_in.velocity))
+        contacts = None
+        if self._contacts is not None and (self._contacts.has_spheres or self._contacts.has_floor):
+            contacts = ContactSweep(self._contacts, buffer, read, self.mode, self._runtime,
+                                    weights, position, original)
         self._kernel(
             count,
             h,
@@ -169,6 +185,8 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
                     )
             if config.plane is not None:
                 self._plane(count, height, weights, position, mode=self.mode, stream=stream)
+            if contacts is not None:
+                contacts.project()
 
         graph = None
         if self._cuda_graph and (edge_count or config.plane is not None):
@@ -200,6 +218,10 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
             ):
                 return self._failure(state_in, iteration, "non-finite distance projection")
             residual, geometric = self._residual(host_position, alpha64, host_lambda)
+            if contacts is not None:
+                penetration = contacts.penetration(host_position)
+                residual = max(residual, penetration / config.reference_length)
+                geometric = max(geometric, penetration)
             if not (np.isfinite(residual) and np.isfinite(geometric)):
                 return self._failure(state_in, iteration, "non-finite XPBD residual")
             if residual <= config.tolerance:
@@ -216,11 +238,18 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
             mode=self.mode,
         )
         self._runtime.sync()
+        records = ()
+        if contacts is not None and residual <= config.tolerance:
+            try:
+                records = contacts.resolve(velocity, h, config.iterations,
+                                           config.tolerance * config.reference_length)
+            except FloatingPointError as error:
+                return self._failure(state_in, iteration, str(error))
         host_velocity = read(velocity)
         if not np.isfinite(host_velocity).all():
             return self._failure(state_in, iteration, "non-finite reconstructed velocity")
         converged = residual <= config.tolerance
-        return StepResult(
+        result = StepResult(
             ParticleState(host_position, host_velocity),
             StepReport(
                 accepted=converged,
@@ -231,6 +260,9 @@ class TyxXPBDSolver(TyxSemiImplicitSolver):
                 backend=f"tyx:{self.mode}",
             ),
         )
+        if self._contacts is not None:
+            return ParticleStepResult(result.state, result.report, records)
+        return result
 
     def _residual(self, position, alpha, multipliers):
         # Original physical parameters and FP64 geometry provide an independent

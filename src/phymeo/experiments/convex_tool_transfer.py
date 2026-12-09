@@ -135,6 +135,7 @@ def build_tool_transfer(*, fabric="soft", footprint="rectangle", friction=0.75, 
             friction=coefficient,
             slip_speed_m_s=0.025,
         ),
+        load_distribution="finite_face_pressure",
     )
     material = material_for_sheet(x, faces, spec)
     program = CompliantClothContactProgram(

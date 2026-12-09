@@ -1,0 +1,695 @@
+"""Editable scene declarations with stable world and instance identities."""
+
+from dataclasses import dataclass, replace
+from pathlib import Path
+from threading import RLock
+
+import numpy as np
+
+from ..builders._robot_asset import RobotAsset
+from ..builders.floating_urdf import FloatingRobotAsset
+from ..core.validation import finite_real
+from ._format_importers import read_floating_urdf, read_mjcf, read_usd
+from ._importers import read_urdf
+from ._model import (
+    AssetHandle,
+    AssetRecord,
+    BuilderIdentity,
+    Model,
+    ModelInstance,
+    SourceHandle,
+    _drive_ranges,
+    _integer,
+    _name,
+    _orientation,
+    _vector,
+)
+from ._particles import ParticleHandle, ParticleLayout
+
+_UNSET = object()
+
+
+def _gain(value, count, label):
+    raw = np.asarray(value)
+    if raw.ndim == 0:
+        scalar = _vector([value], 1, label)[0]
+        if scalar < 0:
+            raise ValueError(f"{label} must be nonnegative")
+        return np.full(count, scalar)
+    return _vector(value, count, label)
+
+
+def _initial_values(record, q, qd):
+    asset = object.__getattribute__(record, "asset")
+    floating = isinstance(asset, FloatingRobotAsset)
+    q_start, v_start = (7, 6) if floating else (0, 0)
+    if q is None:
+        if record.nq != record.nv and not floating:
+            raise ValueError("provide initial_q for an asset with a non-scalar joint layout")
+        q = np.zeros(record.nq)
+        if floating:
+            q[6] = 1
+        if isinstance(asset, (RobotAsset, FloatingRobotAsset)):
+            for i, (lo, hi) in enumerate(zip(asset.lower, asset.upper), q_start):
+                if lo is not None and lo > 0:
+                    q[i] = lo
+                elif hi is not None and hi < 0:
+                    q[i] = hi
+    q = _vector(q, record.nq, "q")
+    qd = _vector(np.zeros(record.nv) if qd is None else qd, record.nv, "qd")
+    if floating:
+        q = np.r_[q[:3], _orientation(q[3:7], "floating root orientation"), q[7:]]
+    if isinstance(asset, (RobotAsset, FloatingRobotAsset)):
+        for i, (lo, hi, speed) in enumerate(zip(asset.lower, asset.upper, asset.velocity_limit)):
+            if (lo is not None and q[q_start+i] < lo) or (hi is not None and q[q_start+i] > hi):
+                raise ValueError(f"initial position outside joint limits at index {i}")
+            if speed is not None and abs(qd[v_start+i]) > speed:
+                raise ValueError(f"initial velocity outside joint limits at index {i}")
+    return q, qd
+
+
+def _choose_drives(record, joints):
+    if joints is None:
+        return record
+    if isinstance(joints, (str, bytes, set, frozenset, dict)):
+        raise TypeError("actuated_joints requires an ordered sequence of joint names")
+    names = tuple(_name(name, "actuated joint") for name in joints)
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate actuated joint")
+    lookup = record.name_to_index["joint"]
+    for name in names:
+        if name not in lookup:
+            raise ValueError(f"unknown active joint {name!r}")
+    indices = tuple(lookup[name] for name in names)
+    q_indices = tuple(record.drive_q_indices[i] for i in indices)
+    v_indices = tuple(record.drive_v_indices[i] for i in indices)
+    if q_indices == record.drive_q_indices and v_indices == record.drive_v_indices:
+        return record
+    selected = replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    object.__setattr__(selected, "_urdf_source", record._urdf_source)
+    return selected
+
+
+@dataclass
+class _PlacedInstance:
+    row: ModelInstance
+    authored_orientation: tuple
+
+    def edit(self, **changes):
+        # Reuse the original pose. Re-normalizing the previous FP64 result can
+        # change its last bit and invalidate the build key on an unrelated edit.
+        self.row = replace(self.row, base_orientation=self.authored_orientation, **changes)
+
+
+@dataclass
+class _BodyDraft:
+    handle: AssetHandle
+    pose: object
+    mass: object
+    fixed: bool
+    velocity: tuple
+    shapes: tuple = ()
+
+    def freeze(self, gravity, *, catalog_only=False):
+        from ._rigid import RigidBody, rigid_asset_record
+
+        # Pair admission needs registered shape names/materials, not mass. Its
+        # temporary fixed carrier never enters Model or a physical runtime.
+        fixed = self.fixed or catalog_only
+        try:
+            body = RigidBody(self.shapes, None if catalog_only else self.mass, fixed=fixed)
+            record = rigid_asset_record(body, gravity=gravity)
+        except (ValueError, TypeError) as error:
+            raise ValueError(f"body {self.handle.name!r}: {error}") from error
+        q = [] if fixed else (*self.pose.position, *self.pose.rotation_xyzw)
+        qd = [] if fixed else self.velocity
+        return ModelInstance(
+            self.handle, record, q, qd, [], [], [],
+            base_position=self.pose.position if fixed else (0, 0, 0),
+            base_orientation=self.pose.rotation_xyzw if fixed else (0, 0, 0, 1),
+        )
+
+
+class ModelBuilder:
+    """Author SI, Z-up worlds. Each finalize call freezes a new model."""
+
+    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81),
+                 default_ground=False, ground_material=None):
+        from ._rigid import ContactMaterial
+
+        if type(default_ground) is not bool:
+            raise TypeError("default_ground requires a boolean")
+        if ground_material is not None and type(ground_material) is not ContactMaterial:
+            raise TypeError("ground_material requires a ContactMaterial")
+        if world_keys is None:
+            world_keys = (0 if world_key is _UNSET else world_key,)
+        elif world_key is not _UNSET:
+            raise ValueError("specify either world_key or world_keys")
+        if not isinstance(world_keys, (tuple, list)):
+            raise TypeError("world_keys requires an ordered tuple or list")
+        self._world_keys = tuple(_integer(key, "world key") for key in world_keys)
+        if not self._world_keys or len(set(self._world_keys)) != len(self._world_keys):
+            raise ValueError("world_keys must be nonempty and unique")
+        self._gravity = tuple(_vector(gravity, 3, "gravity"))
+        self._identity = BuilderIdentity()
+        self._rows = {}
+        self._body_drafts = {}
+        self._names = {key: set() for key in self._world_keys}
+        self._asset_cache = {}
+        self._particles = {}
+        self._world_gravity = dict.fromkeys(self.world_keys, self._gravity)
+        self._ground_heights = {}
+        self._contact_materials = {}
+        self._distance_constraints = []
+        self._pairs = ()
+        self._coupled_pairs = ()
+        self._default_ground = default_ground
+        self._ground_enabled = dict.fromkeys(self._world_keys, default_ground)
+        self._ground_material = ground_material
+        self._ground_handles = {}
+        self._terrain = {}
+        self._lock = RLock()
+
+    @property
+    def world_key(self):
+        """Default world used when a placement omits its world keyword."""
+        return self._world_keys[0]
+
+    @property
+    def world_keys(self):
+        return self._world_keys
+
+    def _new_handle(self, world, name, stem):
+        key = self.world_key if world is None else _integer(world, "world key")
+        if key not in self._names:
+            raise ValueError(f"unknown world key {key}; registered keys are {self.world_keys}")
+        names = self._names[key]
+        if name is None:
+            name = stem
+            suffix = 2
+            while name in names:
+                name = f"{stem}_{suffix}"
+                suffix += 1
+        name = _name(name, "instance name")
+        if name in names:
+            raise ValueError(f"duplicate instance name {name!r} in world {key}")
+        index = len(names)
+        # Once a generated ground was published, its ordinal stays reserved
+        # for subsequent freezes, even when a custom terrain replaces it.
+        ground = self._ground_handles.get(key)
+        if ground is not None and index >= ground.index:
+            index += 1
+        return AssetHandle(self._identity, key, index, name)
+
+    def set_default_ground(self, enabled, *, world=None):
+        """Choose whether to add a missing Z=0 plane in this logical world."""
+        if type(enabled) is not bool:
+            raise TypeError("enabled requires a boolean")
+        world = self.world_key if world is None else _integer(world, "world")
+        with self._lock:
+            if world not in self._ground_enabled:
+                raise ValueError(f"unknown world {world}")
+            self._ground_enabled[world] = enabled
+
+    def set_terrain(self, handle):
+        """Designate a registered static body's colliders as the terrain."""
+        from ._rigid import RigidBody
+
+        with self._lock:
+            draft = self._body_drafts.get(handle)
+            if draft is not None:
+                valid = draft.fixed and any(s.collision for s in draft.shapes)
+            else:
+                body = self._placed(handle).row.record.asset
+                valid = type(body) is RigidBody and body.fixed and any(s.collision for s in body.shapes)
+            if not valid:
+                raise ValueError("terrain requires a registered static body with collision geometry")
+            self._terrain[handle.world] = handle
+
+    def _ground_rows(self, rows):
+        from ..dynamics.rotation import quaternion_matrix
+        from ._rigid import ContactMaterial, Plane, RigidBody, Shape, rigid_asset_record
+
+        enabled = {world for world, active in self._ground_enabled.items() if active}
+        needed = enabled - self._terrain.keys()
+        terrain = []
+        for row in rows:
+            world = row.handle.world
+            named = self._terrain.get(world)
+            if (named is None and world not in enabled) or (named is not None and named is not row.handle):
+                continue
+            body = row.record.asset
+            if type(body) is not RigidBody or not body.fixed:
+                continue
+            orientation = quaternion_matrix(np.asarray(row.base_orientation)[None])[0]
+            for index, shape in enumerate(s for s in body.shapes if s.collision):
+                selected = named is not None
+                if not selected and type(shape.geometry) is Plane:
+                    local = quaternion_matrix(np.asarray(shape.orientation)[None])[0]
+                    selected = (orientation @ local @ shape.geometry.normal)[2] > 1e-10
+                if selected:
+                    terrain.append(SourceHandle(row.handle, "collider", shape.name, index))
+                    needed.discard(world)
+        if not needed:
+            return (), tuple(terrain)
+        material = ContactMaterial() if self._ground_material is None else self._ground_material
+        body = RigidBody((Shape("surface", Plane(), visual=True, mass=False, material=material),),
+                         fixed=True)
+        record = rigid_asset_record(body, gravity=self.gravity)
+        record = replace(record, options={**record.options, "default_ground": True,
+                                         "profile_material": self._ground_material is None})
+        added = []
+        for world in self.world_keys:
+            if world not in needed:
+                continue
+            handle = self._ground_handles.get(world)
+            if handle is None or handle.name in self._names[world]:
+                fresh = self._new_handle(world, None, "ground")
+                handle = (fresh if handle is None
+                          else AssetHandle(self._identity, world, handle.index, fresh.name))
+                self._ground_handles[world] = handle
+            added.append(ModelInstance(handle, record, [], [], [], [], []))
+            terrain.append(SourceHandle(handle, "collider", "surface", 0))
+        return tuple(added), tuple(terrain)
+
+    @property
+    def gravity(self):
+        return self._gravity
+
+    def add_urdf(
+        self,
+        path,
+        *,
+        name=None,
+        world=None,
+        fixed_base=True,
+        options=None,
+        base_position=(0, 0, 0),
+        base_orientation=(0, 0, 0, 1),
+        actuated_joints=None,
+    ):
+        """Import one fixed-base URDF. By default all active joints get drive channels."""
+        if type(fixed_base) is not bool:
+            raise TypeError("fixed_base requires a boolean")
+        if not fixed_base:
+            raise ValueError("E_BASE: this importer supports fixed_base=True")
+        return self._import(read_urdf, path, name=name, world=world, options=options,
+                            base_position=base_position, base_orientation=base_orientation,
+                            actuated_joints=actuated_joints)
+
+    def _import(self, reader, path, *, options=None, actuated_joints=None, **placement):
+        with self._lock:
+            record = reader(path, gravity=self.gravity, options=options, _cache=self._asset_cache)
+            return self.add_asset(_choose_drives(record, actuated_joints), **placement)
+
+    def add_mjcf(self, path, **kwargs):
+        """Place a supported fixed-root MJCF articulation using the same instance options."""
+        return self._import(read_mjcf, path, **kwargs)
+
+    def add_usd(self, path, **kwargs):
+        """Place a self-contained USDA articulation, converting authored units to SI."""
+        return self._import(read_usd, path, **kwargs)
+
+    def add_floating_urdf(self, path, *, name=None, world=None, options=None, actuated_joints=None,
+                          initial_q=None, initial_qd=None):
+        """Register a physical free root. Initial Q begins with world xyz and xyzw."""
+        return self._import(read_floating_urdf, path, name=name, world=world, options=options,
+                            actuated_joints=actuated_joints, initial_q=initial_q, initial_qd=initial_qd)
+
+    def add_asset(
+        self,
+        record,
+        *,
+        name=None,
+        world=None,
+        base_position=(0, 0, 0),
+        base_orientation=(0, 0, 0, 1),
+        initial_q=None,
+        initial_qd=None,
+    ):
+        """Place an already resolved record. Non-scalar layouts require explicit initial_q."""
+        if type(record) is not AssetRecord:
+            raise TypeError("add_asset requires an AssetRecord")
+        if record.gravity != self.gravity or (record.units, record.coordinates) != (
+            "SI",
+            "right-handed-z-up",
+        ):
+            raise ValueError("asset gravity, units and coordinates must match the builder")
+        with self._lock:
+            handle = self._new_handle(world, name, Path(record.source).stem or "asset")
+            rated = _drive_ranges(record)[3]
+            q, qd = _initial_values(record, initial_q, initial_qd)
+            orientation = tuple(_vector(base_orientation, 4, "base_orientation"))
+            row = ModelInstance(
+                handle,
+                record,
+                q,
+                qd,
+                np.zeros(record.nd),
+                np.zeros(record.nd),
+                [0.0 if cap is None else cap for cap in rated],
+                base_position=base_position,
+                base_orientation=orientation,
+            )
+            self._rows[handle] = _PlacedInstance(row, orientation)
+            self._names[handle.world].add(handle.name)
+            return handle
+
+    def _placed(self, handle):
+        if type(handle) is not AssetHandle or handle not in self._rows:
+            raise ValueError("expected a registered handle owned by this builder")
+        return self._rows[handle]
+
+    def add_body(self, body=None, *, name=None, world=None, base_position=_UNSET,
+                 base_orientation=_UNSET, linear_velocity=(0, 0, 0),
+                 angular_velocity=(0, 0, 0), pose=None, mass_properties=None, motion=None):
+        """Register a complete RigidBody, or start a two-stage body declaration.
+
+        Without body, add_shape supplies immutable named shapes and finalize
+        resolves mass. motion is 'dynamic' or 'static'; kinematic needs an actual
+        motion owner and is rejected. Velocities are world COM linear/angular.
+        Complete RigidBody registration retains its original immediate checks.
+        """
+        from ._rigid import ExplicitMass, Pose, ShapeMass, rigid_asset_record
+
+        velocity = np.r_[_vector(linear_velocity, 3, "linear_velocity"),
+                         _vector(angular_velocity, 3, "angular_velocity")]
+        if body is not None and (pose is not None or mass_properties is not None or motion is not None):
+            raise ValueError("complete RigidBody cannot be combined with staged pose/mass_properties/motion")
+        if pose is not None and (base_position is not _UNSET or base_orientation is not _UNSET):
+            raise ValueError("pose cannot be combined with base_position/base_orientation")
+        base_position = (0, 0, 0) if base_position is _UNSET else base_position
+        base_orientation = (0, 0, 0, 1) if base_orientation is _UNSET else base_orientation
+        if body is None:
+            motion = "dynamic" if motion is None else motion
+            if motion not in ("dynamic", "static"):
+                raise ValueError("E_MOTION: staged bodies support dynamic/static; kinematic has no motion owner")
+            if mass_properties is not None and type(mass_properties) not in (ExplicitMass, ShapeMass):
+                raise TypeError("mass_properties requires ExplicitMass, ShapeMass or None")
+            pose = Pose(base_position, base_orientation) if pose is None else pose
+            if type(pose) is not Pose:
+                raise TypeError("pose requires Pose")
+            if motion == "static" and np.any(velocity):
+                raise ValueError("static bodies require zero initial velocity")
+            with self._lock:
+                handle = self._new_handle(world, name, "body")
+                draft = _BodyDraft(handle, pose, mass_properties, motion == "static", tuple(velocity))
+                self._body_drafts[handle] = draft
+                self._names[handle.world].add(handle.name)
+                return handle
+        record = rigid_asset_record(body, gravity=self.gravity)
+        if body.fixed:
+            if np.any(velocity):
+                raise ValueError("fixed bodies require zero initial velocity")
+            return self.add_asset(record, name=name, world=world, base_position=base_position,
+                                  base_orientation=base_orientation)
+        pose = np.r_[_vector(base_position, 3, "base_position"),
+                     _orientation(base_orientation, "base_orientation")]
+        return self.add_asset(record, name=name, world=world, initial_q=pose, initial_qd=velocity)
+
+    def _body_draft(self, handle):
+        if type(handle) is not AssetHandle or handle not in self._body_drafts:
+            raise ValueError("expected a staged body handle owned by this builder")
+        return self._body_drafts[handle]
+
+    def add_shape(self, body, geometry, *, name, material=None, density=None,
+                  pose=None, visual=False, collision=True, mass=True):
+        """Attach one shape; return its stable all-shape catalog address.
+
+        Roles are explicit and independent. mass=False excludes display or
+        collision copies from integration. density overrides ShapeMass.density.
+        Shape handles use kind='shape'; add_pair resolves collider addresses by
+        name, so an all-shape index is never confused with a collider index.
+        """
+        from ._rigid import ContactMaterial, Plane, Pose, Shape
+
+        with self._lock:
+            draft = self._body_draft(body)
+            pose = Pose() if pose is None else pose
+            if type(pose) is not Pose:
+                raise TypeError("shape pose requires Pose")
+            shape = Shape(name, geometry, position=pose.position, orientation=pose.rotation_xyzw,
+                          visual=visual, collision=collision, mass=mass, density=density,
+                          material=ContactMaterial() if material is None else material)
+            if any(s.name == name for s in draft.shapes):
+                raise ValueError(f"duplicate shape name {name!r} in body {body.name!r}")
+            if not draft.fixed and type(geometry) is Plane:
+                raise ValueError("an infinite plane requires a static body")
+            if len(draft.shapes) >= 256:
+                raise ValueError("a body supports at most 256 shapes")
+            handle = SourceHandle(body, "shape", name, len(draft.shapes))
+            draft.shapes = (*draft.shapes, shape)
+            return handle
+
+    def set_mass_properties(self, body, mass_properties):
+        """Replace a staged mass declaration; prior frozen models remain owned."""
+        from ._rigid import ExplicitMass, ShapeMass
+
+        if mass_properties is not None and type(mass_properties) not in (ExplicitMass, ShapeMass):
+            raise TypeError("mass_properties requires ExplicitMass, ShapeMass or None")
+        with self._lock:
+            self._body_draft(body).mass = mass_properties
+
+    def set_shape(self, shape, *, geometry=_UNSET, pose=_UNSET, density=_UNSET):
+        """Repair staged geometry, local pose or density without renumbering roles.
+
+        Names and roles are fixed at registration to preserve all previously
+        issued shape/collider addresses. A failed edit changes no declaration.
+        """
+        from ._rigid import Plane, Pose
+
+        with self._lock:
+            if type(shape) is not SourceHandle:
+                raise TypeError("shape requires a SourceHandle")
+            draft = self._body_draft(shape.asset)
+            if self.lookup(shape.asset, shape.kind, shape.source_name) != shape:
+                raise ValueError("shape source name/index does not match this builder")
+            if shape.kind not in ("shape", "collider", "visual"):
+                raise ValueError("source is not a registered shape")
+            index = next(i for i, s in enumerate(draft.shapes) if s.name == shape.source_name)
+            changes = {}
+            if geometry is not _UNSET:
+                changes["geometry"] = geometry
+            if pose is not _UNSET:
+                if type(pose) is not Pose:
+                    raise TypeError("shape pose requires Pose")
+                changes.update(position=pose.position, orientation=pose.rotation_xyzw)
+            if density is not _UNSET:
+                changes["density"] = density
+            updated = replace(draft.shapes[index], **changes)
+            if not draft.fixed and type(updated.geometry) is Plane:
+                raise ValueError("an infinite plane requires a static body")
+            draft.shapes = (*draft.shapes[:index], updated, *draft.shapes[index + 1:])
+
+    def set_shape_density(self, shape, density):
+        self.set_shape(shape, density=density)
+
+    def _pair_catalog_rows(self):
+        # Reuse the existing pair validator without prematurely integrating the
+        # mass of unfinished declarations. Empty bodies have no pairable shape.
+        return (*tuple(p.row for p in self._rows.values()),
+                *(draft.freeze(self.gravity, catalog_only=True)
+                  for draft in self._body_drafts.values() if draft.shapes))
+
+    def _collider_source(self, source):
+        if type(source) is not SourceHandle:
+            raise TypeError("pair endpoints require SourceHandle")
+        try:
+            expected = self.lookup(source.asset, source.kind, source.source_name)
+        except KeyError as error:
+            raise ValueError("pair source is not registered in this builder") from error
+        if expected != source:
+            raise ValueError("pair source name/index does not match this builder")
+        if source.kind == "shape":
+            try:
+                return self.lookup(source.asset, "collider", source.source_name)
+            except KeyError as error:
+                raise ValueError("a non-collision shape cannot be a contact pair endpoint") from error
+        return source
+
+    def lookup(self, asset, kind, source_name):
+        """Resolve a source name before freezing, for example a collider used in a pair."""
+        with self._lock:
+            if type(asset) is AssetHandle and asset in self._body_drafts:
+                from ._rigid import _shape_catalog
+
+                names = _shape_catalog(self._body_drafts[asset].shapes)
+                category = names[_name(kind, "source kind")]
+                source_name = _name(source_name, "source name")
+                if source_name not in category:
+                    raise KeyError(source_name)
+                return SourceHandle(asset, kind, source_name, category.index(source_name))
+            record = self._placed(asset).row.record
+            index = record.name_to_index[_name(kind, "source kind")][_name(source_name, "source name")]
+            return SourceHandle(asset, kind, source_name, index)
+
+    def add_pair(self, first, second, *, mode="internal", excluded=False, material=None):
+        from ._rigid_contact import RigidPair, validate_rigid_pairs
+
+        with self._lock:
+            pair = RigidPair(self._collider_source(first), self._collider_source(second),
+                             mode=mode, excluded=excluded, material=material)
+            self._pairs = validate_rigid_pairs(
+                self._pair_catalog_rows(), (*self._pairs, pair)
+            )
+            return self._pairs[-1]
+
+    def add_coupled_pair(self, first, second, *, material=None, excluded=False):
+        """Route a whole-entity pair to a shared robot/free-body contact owner."""
+        from ._coupled_specs import CoupledPair, validate_coupled_pairs
+
+        with self._lock:
+            pair = CoupledPair(first, second, material=material, excluded=excluded)
+            self._coupled_pairs = validate_coupled_pairs(
+                self._pair_catalog_rows(), (*self._coupled_pairs, pair)
+            )
+            return self._coupled_pairs[-1]
+
+    def set_initial_state(self, asset, *, q, qd):
+        """Replace an instance's complete Q/V initial state, including passive joints."""
+        with self._lock:
+            if q is None or qd is None:
+                raise ValueError("set_initial_state requires both q and qd")
+            if type(asset) is AssetHandle and asset in self._body_drafts:
+                from ._rigid import Pose
+
+                draft = self._body_drafts[asset]
+                q = _vector(q, 0 if draft.fixed else 7, "q")
+                qd = _vector(qd, 0 if draft.fixed else 6, "qd")
+                if not draft.fixed:
+                    pose = Pose(q[:3], q[3:])
+                    draft.pose, draft.velocity = pose, tuple(qd)
+                return
+            placed = self._placed(asset)
+            q, qd = _initial_values(placed.row.record, q, qd)
+            placed.edit(q=q, qd=qd)
+
+    def set_drive(self, asset, *, kp, kd, effort_limit):
+        """Configure D drive channels. A scalar broadcasts to all of the instance's drives."""
+        with self._lock:
+            placed = self._placed(asset)
+            record = placed.row.record
+            d = record.nd
+            effort = _gain(effort_limit, d, "effort_limit")
+            for value, hard in zip(effort, _drive_ranges(record)[3]):
+                if hard is not None and value > hard:
+                    raise ValueError("configured effort_limit exceeds RobotAsset effort limit")
+            placed.edit(kp=_gain(kp, d, "kp"), kd=_gain(kd, d, "kd"), effort_limit=effort)
+
+    def add_world(self, world_key, *, gravity=None):
+        """Register another independent particle world; keys are not array offsets."""
+        key = _integer(world_key, "world key")
+        value = self.gravity if gravity is None else tuple(_vector(gravity, 3, "gravity"))
+        with self._lock:
+            if key in self._world_gravity:
+                raise ValueError("duplicate world key")
+            self._world_keys += (key,)
+            self._names[key] = set()
+            self._world_gravity[key] = value
+            self._ground_enabled[key] = self._default_ground
+        return key
+
+    def _particle_world(self, world):
+        key = self.world_key if world is None else _integer(world, "world key")
+        if key not in self._world_gravity:
+            raise ValueError(f"unknown particle world {key}")
+        return key
+
+    def add_ground_plane(self, *, world=None, height=0.0):
+        """Set an infinite Z-up floor for this particle world."""
+        height = finite_real(height, "height")
+        with self._lock:
+            key = self._particle_world(world)
+            if key in self._ground_heights:
+                raise ValueError("world already has a ground plane")
+            self._ground_heights[key] = height
+
+    def set_particle_contact_material(self, *, friction, restitution, world=None):
+        """Set world-wide Coulomb friction and normal restitution for particles and floor."""
+        mu = finite_real(friction, "friction")
+        e = finite_real(restitution, "restitution")
+        if mu < 0 or not 0 <= e <= 1:
+            raise ValueError("friction must be nonnegative and restitution in [0, 1]")
+        with self._lock:
+            self._contact_materials[self._particle_world(world)] = (mu, e)
+
+    def add_particle(self, position, *, inverse_mass, velocity=(0, 0, 0), world=None, radius=0.0):
+        """Register a particle in world coordinates. Zero inverse mass fixes it."""
+        weight = finite_real(inverse_mass, "inverse_mass")
+        if weight < 0:
+            raise ValueError("inverse_mass must be nonnegative")
+        radius = finite_real(radius, "radius")
+        if radius < 0:
+            raise ValueError("radius must be nonnegative")
+        row = (_vector(position, 3, "position"), _vector(velocity, 3, "velocity"), weight, radius)
+        with self._lock:
+            handle = ParticleHandle(len(self._particles), self._particle_world(world))
+            self._particles[handle] = row
+            return handle
+
+    def add_distance_constraint(self, first, second, *, rest_length, compliance=0.0):
+        """Connect two registered particles; length in metres, compliance in m/N."""
+        rest = finite_real(rest_length, "rest_length")
+        compliance = finite_real(compliance, "compliance")
+        if rest < 0 or compliance < 0:
+            raise ValueError("rest_length and compliance must be nonnegative")
+        with self._lock:
+            if first not in self._particles or second not in self._particles or first is second:
+                raise ValueError("expected two distinct particles registered with this builder")
+            if first.world != second.world:
+                raise ValueError("a distance constraint cannot connect different worlds")
+            self._distance_constraints.append((first.index, second.index, rest, compliance))
+
+    def finalize(self, *, device="cpu", precision=None, precompile=None):
+        """Freeze FP32 particles or FP64 assets for the selected execution target."""
+        if precompile is not None:
+            raise ValueError("E_PRECOMPILE: solver precompilation is unavailable in this builder")
+        with self._lock:
+            particles = None
+            rows, terrain = (), ()
+            if not self._particles and (self._ground_heights or self._contact_materials
+                                        or any(g != self.gravity for g in self._world_gravity.values())):
+                raise ValueError("particle world declarations require particles")
+            if self._particles:
+                if self._rows or self._body_drafts:
+                    raise ValueError("E_SCENE: mixed particle and asset scenes are unsupported")
+                heights = dict(self._ground_heights)
+                materials = dict(self._contact_materials)
+                for world, enabled in self._ground_enabled.items():
+                    if enabled and world not in heights:
+                        heights[world] = 0.0
+                        if self._ground_material is not None:
+                            mat = self._ground_material
+                            materials.setdefault(world, (mat.friction, mat.restitution))
+                particles = ParticleLayout.compile(
+                    self._particles, self._distance_constraints, self.gravity,
+                    self._world_gravity, heights, materials,
+                )
+            else:
+                rows = (*tuple(p.row for p in self._rows.values()),
+                        *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
+                floors, terrain = self._ground_rows(rows)
+                rows += floors
+            expected = "float32" if particles is not None else "float64"
+            if precision is not None and precision != expected:
+                raise ValueError(f"E_PRECISION: supported precision is {expected!r}")
+            return Model(
+                self._identity,
+                self.world_keys,
+                rows,
+                gravity=self.gravity,
+                rigid_pairs=self._pairs,
+                coupled_pairs=self._coupled_pairs,
+                particles=particles,
+                terrain_colliders=terrain,
+                device=device,
+            )
+
+
+class SceneBuilder(ModelBuilder):
+    """Interactive Z-up worlds with a physical floor at zero unless terrain is authored."""
+
+    def __init__(self, *, world_key=_UNSET, world_keys=None, gravity=(0.0, 0.0, -9.81),
+                 default_ground=True, ground_material=None):
+        super().__init__(world_key=world_key, world_keys=world_keys, gravity=gravity,
+                         default_ground=default_ground, ground_material=ground_material)

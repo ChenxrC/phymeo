@@ -68,7 +68,7 @@ class FloatingRobotAsset:
 
 def load_floating_urdf(
     path: str | Path, *, gravity=(0.0, 0.0, -9.81), collapse_fixed_joints=False,
-    source=None, depth_first=False,
+    source=None, depth_first=False, resource_bytes=None,
 ) -> FloatingRobotAsset:
     """Load local URDF 1.0 with positive massive root and bounded scalar children.
 
@@ -80,6 +80,7 @@ def load_floating_urdf(
     Lengths/masses/inertia are SI. Visual elements do not become collision shapes.
     An optional XML snapshot takes precedence over the locator. The default
     breadth-first order is retained unless contiguous subtrees are requested.
+    Optional resource_bytes supplies the collision OBJ snapshot, without disk fallback.
     """
     if not isinstance(collapse_fixed_joints, (bool, np.bool_)):
         raise ValueError("collapse_fixed_joints must be True or False")
@@ -121,11 +122,13 @@ def load_floating_urdf(
         gravity,
         path,
         collapse_fixed_joints=collapse_fixed_joints,
+        resource_bytes=resource_bytes,
     )
 
 
 def _floating_from_tree(
-    name, root, links, order, inbound, gravity, path, *, collapse_fixed_joints=False
+    name, root, links, order, inbound, gravity, path, *, collapse_fixed_joints=False,
+    resource_bytes=None,
 ):
     """Assemble one already validated XML tree using the same physical importer.
 
@@ -143,7 +146,9 @@ def _floating_from_tree(
     if collapse_fixed_joints:
         from ._floating_fixed_asset import folded_floating_robot
 
-        return folded_floating_robot(name, root, links, order, inbound, gravity, path)
+        return folded_floating_robot(
+            name, root, links, order, inbound, gravity, path, resource_bytes=resource_bytes
+        )
     from ._floating_fixed_asset import _root_group
     from ._urdf_fixed import _mass_component
 
@@ -152,7 +157,7 @@ def _floating_from_tree(
     root_model = RigidBodyModel(
         np.array([1.0 / mass]), inertia[None, :], np.asarray(gravity, dtype=float)
     )
-    colliders = _link_collisions(links[root], root, -1, path)
+    colliders = _link_collisions(links[root], root, -1, path, resource_bytes=resource_bytes)
     if not order:
         return FloatingRobotAsset(
             name,
@@ -175,7 +180,9 @@ def _floating_from_tree(
         names.append(joint_name)
         data.append(_joint_data(joint, joint_name))
         bodies.append(_inertial(links[link], link))
-        colliders.extend(_link_collisions(links[link], link, indices[link], path))
+        colliders.extend(_link_collisions(
+            links[link], link, indices[link], path, resource_bytes=resource_bytes
+        ))
     child_asset = assemble_robot(
         name, root, order, parents, names, data, bodies, colliders, gravity
     )

@@ -1,0 +1,61 @@
+{
+  "source_commit": "a723dd7ddc0f944fedfd78e2c9ab31a4c11379ba",
+  "asset": {
+    "path": "tests/reference_newton/robot/arm.urdf",
+    "sha256": "a909b3ff3d5aeb9a217a81e993d91661ba303e557d533fc88f79769767980d76",
+    "external_files": [],
+    "joint_order": [
+      "yaw",
+      "slide"
+    ]
+  },
+  "world": 17,
+  "robot_body": 1,
+  "backend": "host",
+  "precision": "float64",
+  "gravity_m_s2": [
+    0,
+    0,
+    -9.81
+  ],
+  "dt_s": 0.001,
+  "max_attempts": 1000,
+  "q0": [
+    0,
+    0
+  ],
+  "v0": [
+    0,
+    0
+  ],
+  "kp": [
+    10,
+    10
+  ],
+  "kd": [
+    1,
+    1
+  ],
+  "effort_limit": [
+    12,
+    8
+  ],
+  "target_q": [
+    0,
+    0
+  ],
+  "feedforward_units": [
+    "N m",
+    "N"
+  ],
+  "cases": {
+    "weak": [
+      0.1,
+      0.2
+    ],
+    "limit": [
+      1,
+      2
+    ]
+  }
+}

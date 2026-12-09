@@ -9,7 +9,12 @@ import numpy as np
 
 from ..constraints.collision_shapes import MAX_SHAPES, _integer
 from .batched_collision import WorldCollisionWorkspace
-from .collision_pipeline import CollisionDetection, CollisionPair, _detect_pairs
+from .collision_pipeline import (
+    CollisionDetection,
+    CollisionPair,
+    _bind_witness_shapes,
+    _detect_pairs,
+)
 
 __all__ = [
     "CompactContactBuffer",
@@ -202,7 +207,8 @@ class CompactWorldContactWorkspace(WorldCollisionWorkspace):
                     left, right = np.searchsorted(slots, (part.pairs.start, part.pairs.stop))
                 limits = self._active_limits.get(part.key, self._default_limits)
                 results[part.key] = _project(
-                    self._backend, counts[part.key], rows[left:right], limits
+                    self._backend, counts[part.key],
+                    _bind_witness_shapes(part.model, rows[left:right]), limits
                 )
         return {key: results[key] for key in self._order}
 

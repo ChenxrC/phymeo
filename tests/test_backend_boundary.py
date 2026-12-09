@@ -112,3 +112,16 @@ def test_interop_allowlist_preserves_module_symbol_and_private_boundaries(path, 
         in_adapter=path.startswith("backends/"),
         relative_path=path,
     )
+
+
+@pytest.mark.parametrize("path,module,symbol", [
+    ("_multibody/_src/solver.py", "tyx.compat", "warp"),
+    ("backends/_phycore_owners.py", "tyx.compat", "warp"),
+    ("backends/_phycore_aot.py", "tyx.aot_package", "KernelSet"),
+    ("backends/_phycore_sites.py", "tyx.runtime", "get_cpu_mode"),
+])
+def test_multibody_adapter_imports_are_scoped(path, module, symbol):
+    source = f"from {module} import {symbol}"
+    assert not guard.violations(source, in_adapter=True, relative_path=path)
+    assert guard.violations(source, in_adapter=True, relative_path="backends/unrelated.py")
+    assert guard.violations(f"from {module} import _private", in_adapter=True, relative_path=path)

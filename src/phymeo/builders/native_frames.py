@@ -18,6 +18,9 @@ class NativeJointFrame:
     parent_anchor: tuple[float, ...]
     child_anchor: tuple[float, ...]
     axis_joint_local: tuple[float, ...] | None
+    dof_dimensions: tuple[int, int] | None = None
+    dof_axes: tuple[tuple[float, ...], ...] = ()
+    parent_is_world: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,9 @@ class NativeFrameMetadata:
     bodies: tuple
     joints: tuple[NativeJointFrame, ...]
     contract_version: int = 1
+    # Imported URDF world attachments, including fixed roots without native DOFs.
+    # (instance, scoped root body, position width, velocity width).
+    urdf_roots: tuple = ()
 
 
 def compile_urdf_frames(model, sources):

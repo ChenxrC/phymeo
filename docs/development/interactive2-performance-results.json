@@ -1,0 +1,191 @@
+{
+  "schema": "interactive2-same-output-results-v1",
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "driver": "566.07",
+  "benchmarks": {
+    "cuda": {
+      "report_sha256": "4326006b2ec07fe791e30b8057177ada91dadf2006f76add25cc8b75a5fc748b",
+      "backend": "cuda",
+      "model": "4b4cbe829224b4a7068c396b1c185af3bfc4e565bbe67a213b1a84ba51a4bb13",
+      "steps": 1000,
+      "warmup": 100,
+      "comparison": [
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 931.8004966396484,
+          "public_steps_s": 899.2313280515709,
+          "legacy_d2h_bytes": 80000,
+          "public_d2h_bytes": 80000,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "device_tyx",
+            "legacy_compile_scene"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 955.0096847683114,
+          "public_steps_s": 905.9521965197205,
+          "legacy_d2h_bytes": 80000,
+          "public_d2h_bytes": 80000,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 902.6513940379384,
+          "public_steps_s": 799.1251178202031,
+          "legacy_d2h_bytes": 80000,
+          "public_d2h_bytes": 80000,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "device_tyx",
+            "legacy_compile_scene"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 734.5010725231698,
+          "public_steps_s": 755.175158723374,
+          "legacy_d2h_bytes": 80000,
+          "public_d2h_bytes": 80000,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 758.7296013810702,
+          "public_steps_s": 692.4799174052808,
+          "legacy_d2h_bytes": 80000,
+          "public_d2h_bytes": 80000,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        }
+      ]
+    },
+    "interpret": {
+      "report_sha256": "332870ff514f808c578d04cc194a49dd2ee147bbd60199c8abcc8ebcbec16198",
+      "backend": "interpret",
+      "model": "4b4cbe829224b4a7068c396b1c185af3bfc4e565bbe67a213b1a84ba51a4bb13",
+      "steps": 1000,
+      "warmup": 100,
+      "comparison": [
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 27.89054988490219,
+          "public_steps_s": 27.623938682071536,
+          "legacy_d2h_bytes": 0,
+          "public_d2h_bytes": 0,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "device_tyx",
+            "legacy_compile_scene"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 27.561777201686294,
+          "public_steps_s": 26.781544638347683,
+          "legacy_d2h_bytes": 0,
+          "public_d2h_bytes": 0,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 27.99700270807498,
+          "public_steps_s": 27.340547065571208,
+          "legacy_d2h_bytes": 0,
+          "public_d2h_bytes": 0,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "device_tyx",
+            "legacy_compile_scene"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 25.819868482785115,
+          "public_steps_s": 27.108315707623714,
+          "legacy_d2h_bytes": 0,
+          "public_d2h_bytes": 0,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        },
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 26.67959901533327,
+          "public_steps_s": 27.394088713978842,
+          "legacy_d2h_bytes": 0,
+          "public_d2h_bytes": 0,
+          "legacy_counted_syncs": 2000,
+          "public_counted_syncs": 2000
+        }
+      ]
+    },
+    "process": {
+      "report_sha256": "ad9cc03f5f5788f87dbc3d8d9750f12aba7eac2b74f29225424898c8d3c30ce3",
+      "backend": "cuda",
+      "model": "4b4cbe829224b4a7068c396b1c185af3bfc4e565bbe67a213b1a84ba51a4bb13",
+      "steps": 4000,
+      "warmup": 100,
+      "comparison": [
+        {
+          "order": [
+            "legacy_compile_scene",
+            "device_tyx"
+          ],
+          "full_output_equal": true,
+          "legacy_steps_s": 924.4424953092652,
+          "public_steps_s": 824.3939998250652,
+          "legacy_d2h_bytes": 320000,
+          "public_d2h_bytes": 320000,
+          "legacy_counted_syncs": 8000,
+          "public_counted_syncs": 8000
+        }
+      ]
+    }
+  },
+  "windows_process_sampled_memory": [
+    {
+      "route": "device_tyx",
+      "samples": 5,
+      "dedicated_peak_bytes": 99397632.0,
+      "shared_peak_bytes": 77594624.0
+    },
+    {
+      "route": "legacy_compile_scene",
+      "samples": 4,
+      "dedicated_peak_bytes": 99397632.0,
+      "shared_peak_bytes": 77594624.0
+    }
+  ]
+}

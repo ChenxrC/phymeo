@@ -14,10 +14,30 @@ from phymeo.training.manipulation_tasks import (
     SuccessFrame,
     evaluate_goal,
     footprint_iou,
+    manipulation_contact_roles,
     manipulation_scenes,
 )
 
 SCENES = manipulation_scenes()
+
+
+def test_floor_support_and_robot_contacts_keep_distinct_roles():
+    mj = pytest.importorskip("mujoco")
+    scene = next(s for s in SCENES if s.finger_geom_names)
+    root = ET.fromstring(scene.mjcf)
+    support = root.find(f".//geom[@name='{scene.support_geom_name}']")
+    support.set("type", "box")
+    support.set("size", ".3 .3 .05")
+    authored = ET.tostring(root, encoding="unicode")
+    assert replace(scene, mjcf=authored, default_ground=False).mjcf == authored
+    with_ground = replace(scene, mjcf=authored)
+    model = mj.MjModel.from_xml_string(with_ground.mjcf)
+    roles = manipulation_contact_roles(model, with_ground)
+    assert roles[model.geom("ground").id] == -1
+    assert roles[model.geom(scene.support_geom_name).id] == 1
+    assert [roles[model.geom(name).id] for name in scene.finger_geom_names] == [2, 3]
+    assert all(roles[model.geom(name).id] == 4 for name in scene.object_geom_names)
+    assert 0 in roles
 
 
 def frame(scene, tick=0, *, position=None, fingers=(0, 0), support=True, **changes):

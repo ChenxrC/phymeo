@@ -1,0 +1,2 @@
+# Keep the bytes of the installed-wheel reports bound by README.md.
+wheel-*.json -text whitespace=cr-at-eol

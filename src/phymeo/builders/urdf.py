@@ -60,6 +60,8 @@ def _inertial(link, name, *, root=False):
 def _joint_data(joint, name, *, allow_continuous=False):
     where = f"joint {name!r}"
     kind = _name(joint, "type", where)
+    if kind == "floating":
+        raise ValueError(f"{where}: free joint can only be used on top level. Select a floating asset root.")
     if kind not in {"revolute", "prismatic"} and not (allow_continuous and kind == "continuous"):
         raise ValueError(f"{where}: unsupported joint type {kind!r}")
     _attributes(joint, {"name", "type"}, where)
@@ -93,7 +95,7 @@ def _joint_data(joint, name, *, allow_continuous=False):
     return kind, position, orientation, axis, bounds
 
 
-def _tree(robot, *, depth_first=False):
+def _tree(robot, *, depth_first=False, allow_root_only=False):
     links = {}
     for link in robot.findall("link"):
         name = _name(link, "name", "link")
@@ -140,12 +142,12 @@ def _tree(robot, *, depth_first=False):
             queue.extend(children[child])
     if len(order) != len(links) - 1:
         raise ValueError("URDF contains a disconnected cycle")
-    if not order:
+    if not order and not allow_root_only:
         raise ValueError("RobotModel requires at least one moving link")
     return root, links, order, inbound
 
 
-def _link_collisions(link, link_name, link_index, xml_path):
+def _link_collisions(link, link_name, link_index, xml_path, *, resource_bytes=None):
     result = []
     names = set()
     for ordinal, collision in enumerate(link.findall("collision")):
@@ -170,6 +172,7 @@ def _link_collisions(link, link_name, link_index, xml_path):
                 _name(primitive, "filename", where),
                 _numbers(primitive, "scale", 3, where, (1.0, 1.0, 1.0)),
                 where=where,
+                resource_bytes=resource_bytes,
             )
         elif primitive.tag == "sphere":
             _attributes(primitive, {"radius"}, where)
@@ -219,6 +222,7 @@ def _read_tree(path, source=None, *, depth_first=False):
 def load_urdf(
     path: str | Path, *, gravity=(0.0, 0.0, -9.81), collapse_fixed_joints=None, source=None,
     depth_first=False,
+    resource_bytes=None,
 ) -> RobotAsset:
     """Read a local, fixed-base URDF 1.0 tree with bounded revolute/prismatic scalar joints.
 
@@ -232,6 +236,8 @@ def load_urdf(
     from dynamics. An absent moving joint axis defaults to +X.
     Spheres, boxes, Z-axis cylinders and local closed OBJ meshes retain their link and transform.
     An optional XML byte/string snapshot takes precedence over the locator.
+    Optional resource_bytes maps resolved OBJ Paths to immutable byte snapshots;
+    when supplied, collision meshes use only those bytes without a disk fallback.
     Depth-first ordering makes each subtree contiguous for native DOF tiles.
     The default preserves breadth-first ordering for existing callers.
     Visuals and global display materials are ignored. Other joint/shape types
@@ -250,10 +256,12 @@ def load_urdf(
     if fold:
         from ._urdf_fixed import folded_robot
 
-        return folded_robot(name, root, links, order, inbound, gravity, path)
+        return folded_robot(
+            name, root, links, order, inbound, gravity, path, resource_bytes=resource_bytes
+        )
     indices = {root: -1, **{link: i for i, link in enumerate(order)}}
     _inertial(links[root], root, root=True)
-    colliders = _link_collisions(links[root], root, -1, path)
+    colliders = _link_collisions(links[root], root, -1, path, resource_bytes=resource_bytes)
     parents, joints, joint_data, bodies = [], [], [], []
     for link_name in order:
         parent, joint_name, joint = inbound[link_name]
@@ -261,7 +269,9 @@ def load_urdf(
         joints.append(joint_name)
         joint_data.append(_joint_data(joint, joint_name))
         bodies.append(_inertial(links[link_name], link_name))
-        colliders.extend(_link_collisions(links[link_name], link_name, indices[link_name], path))
+        colliders.extend(_link_collisions(
+            links[link_name], link_name, indices[link_name], path, resource_bytes=resource_bytes
+        ))
     return assemble_robot(
         name, root, order, parents, joints, joint_data, bodies, colliders, gravity
     )

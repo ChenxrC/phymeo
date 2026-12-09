@@ -71,7 +71,7 @@ def _principal(parts, name="rigid group"):
     return axes, (mass, axes.T @ center, moments)
 
 
-def folded_robot(name, root, links, order, incoming, gravity, path):
+def folded_robot(name, root, links, order, incoming, gravity, path, *, resource_bytes=None):
     # A frame stores its owner DOF and the authored link-to-owner transform.
     frames = {root: (-1, np.zeros(3), np.eye(3))}
     moving, parents, joints, data, components = [], [], [], [], []
@@ -122,7 +122,7 @@ def folded_robot(name, root, links, order, incoming, gravity, path):
         sites[link] = RobotSite(
             None if owner < 0 else owner, basis @ p, matrix_quaternion(basis @ R)
         )
-        for col in _link_collisions(links[link], link, owner, path):
+        for col in _link_collisions(links[link], link, owner, path, resource_bytes=resource_bytes):
             key = CollisionKey(0, owner + 1, ordinal[owner])
             ordinal[owner] += 1
             colliders.append(replace(col, shape=replace(col.shape, key=key)))

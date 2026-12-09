@@ -891,3 +891,27 @@ __all__ += [
     "RigidTurn",
     "detect",
 ]
+
+# Additive scene API exports. Keep the existing phymeo.solvers package and its
+# numerical submodules; resolving an authoring name does not select a backend.
+_SCENE_EXPORTS = (
+    "ModelBuilder", "SceneBuilder", "Model", "AssetRecord", "AssetHandle", "SourceHandle",
+    "State", "StateSnapshot", "Control", "ControlPacket", "SolverOptions",
+    "Box", "Sphere", "Pose", "Shape", "RigidBody", "ExplicitMass", "ShapeMass",
+    "ContactMaterial", "RigidHostSolver", "RigidTyxSolver",
+)
+__all__ += list(_SCENE_EXPORTS)
+
+
+def __getattr__(name):
+    if name in _SCENE_EXPORTS:
+        from importlib import import_module
+
+        value = getattr(import_module(".sim", __name__), name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_SCENE_EXPORTS))

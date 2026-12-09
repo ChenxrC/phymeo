@@ -1,7 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "floor_model.glsl"
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-layout(location=2) in mat4 objectToWorld;
 layout(location=6) in vec4 color;
 layout(push_constant) uniform Camera { mat4 viewProjection; } camera;
 layout(location=0) out vec3 worldPosition;

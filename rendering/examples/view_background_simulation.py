@@ -229,6 +229,9 @@ if __name__ == '__main__':
         parser.error('--window-fps requires --window')
     if options.window and (options.scene != 'coupled-box' or options.port):
         parser.error('--window uses --scene coupled-box and does not use a web port')
+    if options.window:
+        from _desktop_dpi import prepare_desktop_dpi
+        prepare_desktop_dpi()
     if options.scene == 'coupled-box':
         from view_coupled_box import run as run_coupled_box
         raise SystemExit(run_coupled_box(options))

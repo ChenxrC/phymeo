@@ -39,6 +39,7 @@ def camera(name):
 
 STEP_MS = 4
 CAMERA_LABELS = {"overview": "全景", "overhead": "俯视"}
+NODE_LABELS = {"left": "左滑台", "right": "右滑台", "box": "自由箱体"}
 
 
 class BoxMotion:
@@ -87,6 +88,8 @@ class DesktopBoxView:
     def __init__(self, args):
         with ExitStack() as stack:
             self.scene, self.views, renderer, self.motion = stack.enter_context(open_scene(args))
+            self.scene_entries = tuple((NODE_LABELS.get(node, node), node)
+                                       for node in dict.fromkeys(i.node_id for i in self.scene.instances))
             self.session = stack.enter_context(closing(renderer().open_scene(self.scene)))
             self.last_tick = None if args.steps is None else args.steps * STEP_MS
             self._frame = None

@@ -1,14 +1,14 @@
 """Pure camera geometry: no Tk window, physics owner, GPU, or renderer startup."""
 from dataclasses import FrozenInstanceError
 import importlib.util
-from math import log, pi
+from math import hypot, log, pi
 from pathlib import Path
 import unittest
 
 import numpy as np
 
 from phymeo_rendering.cameras import validate_exposure
-from phymeo_rendering.scene import FrameKey, SceneFrame
+from phymeo_rendering.scene import FrameKey, Pose, SceneFrame
 
 
 _spec = importlib.util.spec_from_file_location(
@@ -190,6 +190,106 @@ class DesktopOrbitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             large.pan(1.7e308, 0.)
         self.assertEqual((large.pose, large.target, large.distance), before)
+
+
+class AuthoredDesktopOrbitTests(unittest.TestCase):
+    def test_authored_position_roll_and_quaternion_sign_are_preserved(self):
+        pose = Pose((.75, -.125, 1.5), (-.5, .5, -.5, -.5))
+        orbit = DesktopOrbit.from_pose(pose, .8, min_distance=.1, max_distance=10.)
+        self.assertEqual(orbit.pose, pose)
+        self.assertEqual(orbit.distance, .8)
+        rotation = basis(pose)
+        expected = np.asarray(pose.position_m) - .8 * rotation[:, 2]
+        np.testing.assert_allclose(orbit.target, expected, rtol=0, atol=2e-16)
+        np.testing.assert_allclose(orbit.right, rotation[:, 0], rtol=0, atol=2e-16)
+        np.testing.assert_allclose(orbit.up, rotation[:, 1], rtol=0, atol=2e-16)
+        np.testing.assert_allclose(rotation.T @ (expected - pose.position_m),
+                                   (0., 0., -.8), rtol=0, atol=2e-16)
+
+    def test_admitted_nonunit_source_is_not_rewritten_but_basis_is_unit(self):
+        raw = tuple(component * (1. + 4e-7) for component in (-.5, .5, -.5, -.5))
+        pose = Pose((.5, -.25, 1.), raw)
+        orbit = DesktopOrbit.from_pose(pose, .7)
+        self.assertEqual(orbit.pose.orientation_xyzw, raw)
+        unit = tuple(component / hypot(*raw) for component in raw)
+        rotation = basis(Pose(pose.position_m, unit))
+        np.testing.assert_allclose(orbit.target,
+                                   np.asarray(pose.position_m) - .7 * rotation[:, 2],
+                                   rtol=0, atol=2e-16)
+        before = orbit.eye
+        orbit.pan(.03, -.02)
+        np.testing.assert_allclose(np.subtract(orbit.eye, before),
+                                   .03 * rotation[:, 0] - .02 * rotation[:, 1],
+                                   rtol=0, atol=2e-16)
+        self.assertEqual(orbit.pose.orientation_xyzw, raw)
+        orbit.zoom(log(2.))
+        self.assertEqual(orbit.pose.orientation_xyzw, raw)
+        self.assertAlmostEqual(hypot(*np.subtract(orbit.eye, orbit.target)), 1.4)
+        orbit.orbit(.1, -.2)
+        self.assertAlmostEqual(hypot(*orbit.pose.orientation_xyzw), 1., places=14)
+        orbit.reset()
+        self.assertEqual(orbit.pose, pose)
+
+    def test_reset_and_zero_actions_preserve_source_bytes(self):
+        pose = Pose((-0., .125, 1.), (-0., 0., -0., -1.))
+        orbit = DesktopOrbit.from_pose(pose, .75)
+        target = orbit.target
+        original = np.array((*pose.position_m, *pose.orientation_xyzw)).tobytes()
+        orbit.orbit(0., 0.)
+        orbit.pan(0., 0.)
+        orbit.zoom(0.)
+        self.assertEqual(np.array((*orbit.eye, *orbit.pose.orientation_xyzw)).tobytes(), original)
+        orbit.orbit(.2, -.3)
+        orbit.pan(.1, -.2)
+        orbit.zoom(.4)
+        orbit.reset()
+        self.assertEqual(np.array((*orbit.eye, *orbit.pose.orientation_xyzw)).tobytes(), original)
+        self.assertEqual(orbit.target, target)
+        self.assertEqual(orbit.distance, .75)
+
+    def test_authored_limits_and_camera_snapshot(self):
+        pose = Pose((.1, .2, 3.), (0., 0., 0., -1.))
+        orbit = DesktopOrbit.from_pose(pose, 2., min_distance=.5, max_distance=8.)
+        key = FrameKey("authored-camera", "world/7", 0, 2, 106, "accepted_endpoint")
+        camera = orbit.camera("wide", key, far_m=20.)
+        self.assertIs(camera.frame_key, key)
+        self.assertEqual(camera.world_pose, pose)
+        orbit.zoom(1e300)
+        self.assertEqual(orbit.distance, 8.)
+        orbit.zoom(-1e300)
+        self.assertEqual(orbit.distance, .5)
+        self.assertEqual(camera.world_pose, pose)
+        orbit.reset()
+        self.assertEqual(orbit.pose, pose)
+
+    def test_pose_type_distance_and_limits_are_rejected(self):
+        for invalid_pose in (None, object(), ((0., 0., 1.), (0., 0., 0., 1.))):
+            with self.subTest(pose=invalid_pose), self.assertRaises(TypeError):
+                DesktopOrbit.from_pose(invalid_pose, 1.)
+        pose = Pose((0., 0., 1.))
+        for distance in (0., -1., .001, 5., float("nan"), float("inf"), True, "1"):
+            with self.subTest(distance=distance), self.assertRaises((TypeError, ValueError)):
+                DesktopOrbit.from_pose(pose, distance)
+        for limits in ({"min_distance": 0.}, {"max_distance": .01},
+                       {"min_distance": 2., "max_distance": 1.},
+                       {"max_distance": float("inf")}, {"min_distance": True}):
+            with self.subTest(limits=limits), self.assertRaises((TypeError, ValueError)):
+                DesktopOrbit.from_pose(pose, 1., **limits)
+
+    def test_nonrepresentable_target_is_rejected(self):
+        with self.assertRaises(ValueError):
+            DesktopOrbit.from_pose(Pose((0., 0., -1.7e308)), 1e308,
+                                   min_distance=1., max_distance=1.7e308)
+        with self.assertRaisesRegex(ValueError, "representable|collapse"):
+            DesktopOrbit.from_pose(Pose((1e308, 1e308, 1e308)), 1.)
+
+    def test_invalid_action_leaves_authored_camera_unchanged(self):
+        pose = Pose((.2, .3, .8), (-.5, .5, -.5, -.5))
+        orbit = DesktopOrbit.from_pose(pose, .6)
+        before = orbit.pose, orbit.target, orbit.distance
+        with self.assertRaises(ValueError):
+            orbit.pan(.1, float("inf"))
+        self.assertEqual((orbit.pose, orbit.target, orbit.distance), before)
 
 
 if __name__ == "__main__":

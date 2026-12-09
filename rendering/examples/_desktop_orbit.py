@@ -94,6 +94,7 @@ class DesktopOrbit:
         up = _unit(up, "up")
         right = _unit(np.cross(up, back), "up cross eye-target")
         orientation = _orientation(right, np.cross(back, right), back)
+        self._normalize_basis = False
         self._minimum, self._maximum = minimum, maximum
         self._initial = (eye.copy(), target.copy(), distance, orientation.copy())
         self.reset()
@@ -103,6 +104,52 @@ class DesktopOrbit:
         if not isinstance(name, str) or name not in _PRESETS:
             raise ValueError("preset must be overview or overhead")
         return cls(*_PRESETS[name], **limits)
+
+    @classmethod
+    def from_pose(cls, pose, distance, *, min_distance=.02, max_distance=4.):
+        """Use an authored camera pose verbatim as the reset state.
+
+        The orbit target is ``eye - distance * back`` in metres. Camera +Z is
+        back. Preserve source roll and XYZW sign, rather than rebuilding a
+        look-at orientation. Pose's admitted norm roundoff is normalized only
+        in calculation copies; pan/zoom and reset retain the authored quaternion.
+        An actual orbit produces a new unit quaternion as in the preset path.
+        """
+        if not isinstance(pose, Pose):
+            raise TypeError("pose must be a Pose")
+        # Revalidate the declared immutable value without altering its components.
+        pose = Pose(pose.position_m, pose.orientation_xyzw)
+        minimum = _real(min_distance, "min_distance")
+        maximum = _real(max_distance, "max_distance")
+        radius = _real(distance, "distance")
+        if not 0 < minimum <= maximum:
+            raise ValueError("distance limits must satisfy 0 < min <= max")
+        if not minimum <= radius <= maximum:
+            raise ValueError("initial distance is outside the finite limits")
+        eye = _vector(pose.position_m, "pose position")
+        orientation = np.array(pose.orientation_xyzw, dtype=float)
+        back = _matrix(_unit(orientation, "pose orientation"))[:, 2]
+        with np.errstate(over="ignore", invalid="ignore"):
+            target = eye - radius * back
+        target = _vector(target, "orbit target")
+        with np.errstate(over="ignore", invalid="ignore"):
+            represented_offset = eye - target
+        represented_distance = hypot(*represented_offset)
+        if not isfinite(represented_distance) or represented_distance == 0:
+            raise ValueError("eye-target distance is not representable or collapses")
+        orbit = cls.__new__(cls)
+        orbit._normalize_basis = True
+        orbit._minimum, orbit._maximum = minimum, maximum
+        orbit._initial = (eye.copy(), target.copy(), radius, orientation.copy())
+        orbit.reset()
+        return orbit
+
+    def _rotation(self):
+        # Preserve the original preset arithmetic; authored poses can carry the
+        # small quaternion norm error admitted by the public Pose contract.
+        orientation = (_unit(self._orientation, "orientation")
+                       if self._normalize_basis else self._orientation)
+        return _matrix(orientation)
 
     @property
     def eye(self):
@@ -114,11 +161,11 @@ class DesktopOrbit:
 
     @property
     def up(self):
-        return tuple(float(x) for x in _matrix(self._orientation)[:, 1])
+        return tuple(float(x) for x in self._rotation()[:, 1])
 
     @property
     def right(self):
-        return tuple(float(x) for x in _matrix(self._orientation)[:, 0])
+        return tuple(float(x) for x in self._rotation()[:, 0])
 
     @property
     def distance(self):
@@ -149,7 +196,9 @@ class DesktopOrbit:
     def pan(self, right_m, up_m):
         right = _real(right_m, "right_m")
         up = _real(up_m, "up_m")
-        rotation = _matrix(self._orientation)
+        if right == 0 and up == 0:
+            return
+        rotation = self._rotation()
         with np.errstate(over="ignore", invalid="ignore"):
             shift = rotation[:, 0] * right + rotation[:, 1] * up
             eye = self._eye + shift
@@ -169,7 +218,7 @@ class DesktopOrbit:
         else:
             distance = exp(proposed)
         with np.errstate(over="ignore", invalid="ignore"):
-            eye = self._target + distance * _matrix(self._orientation)[:, 2]
+            eye = self._target + distance * self._rotation()[:, 2]
         eye = _vector(eye, "zoom eye")
         self._distance, self._eye = distance, eye
 

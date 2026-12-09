@@ -44,6 +44,21 @@
 
 示例复用了 `phymeo.sim.coupled_host` 的模型。每个物理步长为 4 ms，每 5 个成功步从 `solver.observe().frame` 读取同一时刻的三个物体位姿，用 `scene_frame_from_sim` 转换后交给 `viewer.publish`。网页按需采集最新帧。按 Ctrl+C 退出，也可添加 `--steps 2000` 在 8 秒仿真时间后自动退出。[完整步进与发布循环](../examples/view_coupled_box.py)
 
+## 桌面窗口与实例化 Vulkan 接口
+
+已有后台仿真使用上方 `--window` 命令即可打开桌面工作台。独立 Windows 启动器在创建窗口前设置 DPI；嵌入其他 GUI 时由宿主控制 DPI。窗口从后端读取相机标定和场景树，显示的 FPS 按实际呈现帧计算。
+
+需要把多个物体的位姿直接交给 Vulkan 时，可使用 `phymeo_rendering.backends.instanced_floor` 和 `instanced_floor_device`。从仓库根目录构建原生库和配套着色器：
+
+```powershell
+cmake -S rendering/native/instanced_floor -B artifacts/rendering/instanced-floor/build
+cmake --build artifacts/rendering/instanced-floor/build --config Release
+```
+
+`resolve_floor_runtime(shared=True)` 检查动态库和整套 SPIR-V 的 ABI。安装到其他目录时可指定 `PHYVIEW_FLOOR_LIBRARY` 和 `PHYMEO_FLOOR_SHADER_DIR`。Windows 上的 CUDA 共享路径按设备 UUID 匹配显卡，把应用发布的连续 FP32 模型矩阵复制到 Vulkan SSBO。每个实例使用一个列主序 4×4 矩阵，调用方在同一非默认 CUDA 流发布。使用窗口交换链时，普通呈现无需读回 RGB；显式截图会读回像素。启用共享前需在所用设备和驱动上验证外部内存和信号量。独立三角形用例涵盖上传、发布、连续两代物体位姿、截图和释放，可按其中的顺序连接自己的场景。[设备选择](../src/phymeo_rendering/backends/instanced_floor_device.py) · [窗口与缓冲区接口](../src/phymeo_rendering/backends/instanced_floor.py) · [独立集成测试](../tests/test_instanced_floor_exchange.py)
+
+原有 `floor_create` 使用近端深度 0。新增的 `floor_create_visible`、`floor_open_window` 和 `create_shared_floor` 配合 `reversed_depth_projection` 使用近端深度 1，可改善远景中相邻表面的深度区分。阴影图沿用自己的深度约定。
+
 ## 根据工作方式选模式
 
 | 我想做什么 | 入口 | 谁推进物理 | 浏览器能做什么 |

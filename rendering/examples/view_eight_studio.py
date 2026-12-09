@@ -8,23 +8,35 @@ import sys
 from threading import Event, Thread
 from time import perf_counter
 import tkinter as tk
-from tkinter import ttk
 
 import numpy as np
 from PIL import Image, ImageTk
+from _desktop_orbit import DesktopOrbit
+from _desktop_workbench import build_workbench
 
 
 VIEWS = ('总览', '红球', '蓝盒', '绿块', '黄胶囊', '阶梯块', '标准 T', '宽 T', '窄 T')
 
 
-def _render_loop(args, requests, replies, stopping, factory):
+def _render_loop(args, requests, replies, stopping, factory, view_count):
     backend = None
     try:
         if factory is None:
             from _eight_studio_view import StudioView
             factory = StudioView
         backend = factory(args)
-        replies.put(('ready', backend.last_tick))
+        cameras, lenses = (), ()
+        get_specs = getattr(backend, 'desktop_camera_specs', None)
+        if get_specs is not None:
+            specs = get_specs()
+            if len(specs) != view_count:
+                raise ValueError('expected one camera calibration per desktop view')
+            cameras = tuple(DesktopOrbit.from_pose(
+                camera.world_pose, distance, min_distance=min(distance, 2 * camera.near_m),
+                max_distance=max(distance, .95 * camera.far_m)) for camera, distance in specs)
+            lenses = tuple((c.width, c.height, c.fx_px, c.fy_px) for c, _ in specs)
+        # The Tk thread owns these orbits after publication. The worker only receives poses.
+        replies.put(('ready', backend.last_tick, tuple(getattr(backend, 'scene_entries', ())), cameras, lenses))
         while not stopping.is_set():
             request = requests.get()
             if request is None or stopping.is_set():
@@ -67,6 +79,7 @@ class StudioWindow:
         self.root, self.args = root, args
         self.view_names, self.close_at_end = view_names, close_at_end
         self.orbit_cameras = orbit_cameras
+        self._camera_lenses = ()
         self._camera_revision = self._shown_revision = 0
         self._drag_origin = None
         self.requests, self.replies = Queue(), Queue()
@@ -84,41 +97,40 @@ class StudioWindow:
         self._history = deque(maxlen=24)
         root.title(title)
         width, height = args.wide_size
-        root.geometry(f'{min(width,root.winfo_screenwidth()-80)}x{min(height+96,root.winfo_screenheight()-110)}')
-        toolbar = ttk.Frame(root, padding=4)
-        toolbar.pack(side='top', fill='x')
-        self.choice = tk.StringVar(root, f'0  {view_names[0]}')
-        selector = ttk.Combobox(toolbar, state='readonly', width=15, textvariable=self.choice,
-                                values=[f'{i}  {name}' for i,name in enumerate(view_names)], takefocus=False)
-        selector.pack(side='left', padx=3)
-        selector.bind('<<ComboboxSelected>>', lambda _: self.select_view(selector.current()))
-        self.pause_button = ttk.Button(toolbar, text='暂停', command=self.toggle_pause, takefocus=False)
-        self.pause_button.pack(side='left', padx=5)
-        ttk.Label(toolbar, text=f'0–{len(view_names)-1} 切换视角　空格 暂停/继续　Esc 退出').pack(side='left', padx=8)
-        if orbit_cameras:
-            ttk.Label(toolbar, text='左拖旋转　右拖平移　滚轮缩放　R 复位').pack(side='left')
-        self.status = tk.StringVar(root, '正在初始化仿真与渲染设备…')
-        ttk.Label(root, textvariable=self.status, padding=5).pack(side='bottom', fill='x')
-        self.canvas = tk.Canvas(root, background='#162123', borderwidth=0, highlightthickness=0)
-        self.canvas.pack(fill='both', expand=True)
+        window_width = min(width + 230, root.winfo_screenwidth() - 64)
+        window_height = min(height + 118, root.winfo_screenheight() - 100)
+        root.geometry(f'{window_width}x{window_height}')
+        self.workbench = build_workbench(
+            root, title=title, view_names=view_names, scene_entries=(),
+            orbit_enabled=bool(orbit_cameras), select_view=self.select_view,
+            toggle_pause=self.toggle_pause, reset_camera=self.reset_camera,
+        )
+        self.canvas = self.workbench.canvas
+        self.choice = self.workbench.choice
+        self.pause_button = self.workbench.pause_button
+        self.status = self.workbench.status
+        self.status.set('正在初始化仿真与渲染设备…')
         self._item = self.canvas.create_image(0,0,anchor='center')
         self._resize = None
         self.canvas.bind('<Configure>', self._on_resize)
         if orbit_cameras:
-            for button in (1, 2, 3):
-                self.canvas.bind(f'<ButtonPress-{button}>', self._drag_start)
-                self.canvas.bind(f'<B{button}-Motion>', self._drag_camera)
-                self.canvas.bind(f'<ButtonRelease-{button}>', self._drag_end)
-            self.canvas.bind('<MouseWheel>', self._wheel_camera)
-            self.canvas.bind('<Button-4>', lambda e: self._zoom_camera(1))
-            self.canvas.bind('<Button-5>', lambda e: self._zoom_camera(-1))
+            self._bind_camera_input()
         root.bind('<KeyPress>', self._key)
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.worker = Thread(target=_render_loop, name='studio-render', args=(
-            args,self.requests,self.replies,self.stopping,view_factory))
+            args,self.requests,self.replies,self.stopping,view_factory,len(view_names)))
         self.worker.start()
         root.after_idle(root.focus_set)
         self._schedule_poll(5)
+
+    def _bind_camera_input(self):
+        for button in (1, 2, 3):
+            self.canvas.bind(f'<ButtonPress-{button}>', self._drag_start)
+            self.canvas.bind(f'<B{button}-Motion>', self._drag_camera)
+            self.canvas.bind(f'<ButtonRelease-{button}>', self._drag_end)
+        self.canvas.bind('<MouseWheel>', self._wheel_camera)
+        self.canvas.bind('<Button-4>', lambda e: self._zoom_camera(1))
+        self.canvas.bind('<Button-5>', lambda e: self._zoom_camera(-1))
 
     def _key(self, event):
         k = event.keysym.removeprefix('KP_')
@@ -129,11 +141,15 @@ class StudioWindow:
         elif k == 'Escape':
             self.close()
         elif k.lower() == 'r' and self.orbit_cameras:
-            self.orbit_cameras[self.index].reset()
-            self._camera_changed()
+            self.reset_camera()
         else:
             return
         return 'break'
+
+    def reset_camera(self):
+        if self.orbit_cameras:
+            self.orbit_cameras[self.index].reset()
+            self._camera_changed()
 
     def _drag_start(self, event):
         self.canvas.focus_set()
@@ -151,13 +167,18 @@ class StudioWindow:
             return
         self._drag_origin = (event.x, event.y, button)
         orbit = self.orbit_cameras[self.index]
-        width, height = self.args.wide_size
+        if self._camera_lenses:
+            width, height, fx, fy = self._camera_lenses[self.index]
+        else:
+            width, height = self.args.wide_size
+            fx = fy = self.args.focal_px
         scale = max(.01, min(self.canvas.winfo_width()/width, self.canvas.winfo_height()/height))
+        if 1. <= scale < 1.03:
+            scale = 1.
         if button == 1:
             orbit.orbit(-dx*.005/scale, -dy*.005/scale)
         else:
-            metres_per_pixel = orbit.distance / (self.args.focal_px * scale)
-            orbit.pan(-dx*metres_per_pixel, dy*metres_per_pixel)
+            orbit.pan(-dx * orbit.distance / (fx * scale), dy * orbit.distance / (fy * scale))
         self._camera_changed()
 
     def _wheel_camera(self, event):
@@ -183,7 +204,6 @@ class StudioWindow:
             self.choice.set(f'{index}  {self.view_names[index]}')
             self.canvas.itemconfigure(self._item, state='normal' if self._painted==(index,self.tick) else 'hidden')
             self.status.set(f'正在切换到{self.view_names[index]}…')
-            self.root.focus_set()
             self._change_request()
 
     def toggle_pause(self):
@@ -245,16 +265,20 @@ class StudioWindow:
         elif self.paused:
             mode += ' · 已暂停'
         stats = self.last_presented
-        detail = ''
+        fps = '—'
+        detail = '等待首帧'
         if stats:
-            detail = f"　{stats['display_fps']:.1f} fps　时间倍率 {stats['sim_rate']:.2f}×"
+            if len(self._history) > 1 and not self.paused:
+                fps = f"{stats['display_fps']:.1f}"
+            detail = f"时间倍率 {stats['sim_rate']:.2f}×"
             if 'physics_ms' in stats:
                 detail += f"　物理 {stats['physics_ms']:.1f} ms　取图 {stats['capture_ms']:.1f} ms"
             else:
                 detail += f"　步进和取图 {stats['render_ms']:.1f} ms"
             detail += f"　绘窗 {stats['paint_ms']:.1f} ms"
         shown_tick = stats['tick'] if stats else self.tick
-        self.status.set(f'{mode}　{self.view_names[self.index]}　{shown_tick/1000:.3f} s{detail}')
+        self.status.set(f'{mode}　 {shown_tick/1000:.3f} s　 {fps} FPS')
+        self.workbench.details.set(detail)
 
     def _request_next(self):
         if not self.ready or self.busy or self.error or self.stopping.is_set():
@@ -287,7 +311,13 @@ class StudioWindow:
             except Empty:
                 break
             if kind=='ready':
-                self.ready, self.last_tick = True, values[0]
+                self.last_tick, entries, cameras, lenses = values
+                self.workbench.set_scene_entries(entries)
+                if cameras and not self.orbit_cameras:
+                    self.orbit_cameras, self._camera_lenses = cameras, lenses
+                    self.workbench.show_camera_reset()
+                    self._bind_camera_input()
+                self.ready = True
             elif kind=='error':
                 self.error = values[0]
                 self.status.set(self.error)
@@ -404,6 +434,9 @@ def main(argv=None):
         return show('eight' if args.motion else 'eight-live', library=args.library, device_index=args.device_index,
                     motion=args.motion, assets=args.assets, area_grid=args.area_grid, wide_size=args.wide_size,
                     port=args.port, live_fps=args.fps)
+    if __name__ == '__main__':
+        from _desktop_dpi import prepare_desktop_dpi
+        prepare_desktop_dpi()
     return show_window(args)
 
 

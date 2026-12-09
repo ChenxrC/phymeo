@@ -10,6 +10,7 @@ from uuid import uuid4
 import numpy as np
 
 from ..core.scene import fingerprint
+from ._particles import ParticleLayout
 
 
 def _name(value, label):
@@ -453,12 +454,11 @@ class Model(_HeaderIsolation):
     Drive ranges use D order and None for an undeclared physical limit. The effort
     array is the configured cap, checked against declared RobotAsset hard limits.
     Gravity must match every asset record. When omitted it is inferred from the
-    first record, or defaults to (0, 0, -9.81) for an empty model. Authoring arrays
-    remain CPU FP64 data. device selects a validated binding target, not an
-    allocation or physics precision; build_key separates this choice from physics.
+    first record, or defaults to (0, 0, -9.81) for an empty model. The build key
+    separates device and precision choices from the physical declaration.
     """
 
-    _header_names = ("initial_q", "initial_qd", "initial_target_q", "drive_effort_limit")
+    _header_names = ("initial_q", "initial_qd", "initial_target_q", "drive_effort_limit", "particles")
 
     builder_id: BuilderIdentity
     world_keys: tuple[int, ...]
@@ -466,6 +466,7 @@ class Model(_HeaderIsolation):
     gravity: tuple[float, float, float] | None = field(default=None, kw_only=True)
     rigid_pairs: tuple = field(default=(), kw_only=True)
     coupled_pairs: tuple = field(default=(), kw_only=True)
+    particles: ParticleLayout | None = field(default=None, kw_only=True)
     device: str = field(default="cpu", kw_only=True)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
@@ -490,8 +491,9 @@ class Model(_HeaderIsolation):
     _sources: Mapping = field(init=False, repr=False)
 
     def __post_init__(self):
-        if self.device not in ("cpu", "cuda"):
-            raise ValueError("E_DEVICE: supported model targets are cpu and cuda")
+        targets = ("cpu", "cuda", "cuda:0") if self.particles is not None else ("cpu", "cuda")
+        if self.device not in targets:
+            raise ValueError(f"E_DEVICE: supported model targets are {targets}")
         if type(self.builder_id) is not BuilderIdentity:
             raise TypeError("model builder_id requires BuilderIdentity")
         worlds = tuple(_integer(w, "world key") for w in self.world_keys)
@@ -602,6 +604,12 @@ class Model(_HeaderIsolation):
             self, "drive_effort_limit", _vector(efforts, len(efforts), "effort_limit")
         )
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
+        if self.particles is not None:
+            if rows or self.rigid_pairs or self.coupled_pairs:
+                raise ValueError("E_SCENE: particles require particle-only worlds")
+            object.__setattr__(self, "particles", _freeze(self.particles))
+            object.__setattr__(self, "precision", "float32")
+            identity = fingerprint(("phymeo-sim-particles-v1", identity, self.particles))
         from ._rigid_contact import rigid_pair_identity, validate_rigid_pairs
 
         pairs = validate_rigid_pairs(rows, self.rigid_pairs)
@@ -622,7 +630,7 @@ class Model(_HeaderIsolation):
             fingerprint(("phymeo-sim-build-v1", identity, self.device, self.precision)),
         )
         object.__setattr__(self, "_headers_ready", True)
-        if self.device == "cuda":
+        if self.device == "cuda" and self.particles is None:
             # Pure admission only: no optional compiler, CUDA context, allocation,
             # or source-file reread occurs while freezing the declaration.
             from ._mujoco_model import validate_cuda_target
@@ -691,11 +699,21 @@ class Model(_HeaderIsolation):
             ) from None
 
     def state(self):
+        particles = self.particles
+        if particles is not None:
+            from ..core.state import ParticleState
+
+            return ParticleState(particles.position, particles.velocity)
         from ._buffers import State
 
         return State(self)
 
     def control(self):
+        particles = self.particles
+        if particles is not None:
+            from ..core.state import StepInputs
+
+            return StepInputs.zeros(particles.model.particle_count, dtype=np.float32)
         from ._buffers import Control
 
         return Control(self)

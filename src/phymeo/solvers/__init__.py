@@ -1,6 +1,6 @@
 """Solvers share data contracts while keeping their numerical methods explicit."""
 
-__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions"]
+__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions", "SolverXPBD"]
 
 
 def __getattr__(name):

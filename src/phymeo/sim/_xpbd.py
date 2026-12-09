@@ -1,4 +1,4 @@
-"""Model-bound TYX solver for FP32 particles and distance constraints."""
+"""Model-bound TYX XPBD for particles and fixed-base scalar joint trees."""
 
 from threading import RLock
 from uuid import uuid4
@@ -9,22 +9,24 @@ from ..backends.tyx_xpbd import TyxXPBDSolver
 from ..core.model import ParticleModel
 from ..core.particle_contact import ParticleStepResult
 from ..core.state import ParticleState, StepInputs
+from ..core.validation import finite_real
+from ._buffers import Control, State
 from ._model import Model
 from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
 from ._xpbd_worlds import ParticleWorldsXPBD
 
 
 class SolverXPBD:
-    """Bind a finalized particle scene or ParticleModel to TYX CPU or CUDA.
+    """Bind particles on TYX CPU/CUDA, or one bounded scalar robot on CPU LLVM.
 
     step(a, out, control, dt=...) publishes into out on acceptance. Constraints
-    and state use FP32. Residual checks run on the host on both devices.
+    and state use FP32 for particles and FP64 for joints. Residual checks run on the host on both devices.
     Use as a context manager or call close(). CPU requires the TYX LLVM extra.
     """
 
     def __init__(
         self, model, *, constraints=None, device=None, iterations=20,
-        tolerance=1e-5, plane=None, reference_length=1.0, cache_root=None,
+        tolerance=1e-5, plane=None, reference_length=1.0, cache_root=None, joint_limit_compliance=0.0,
     ):
         self._runtime_id = uuid4().hex
         self._world_keys = model.world_keys if isinstance(model, Model) else (0,)
@@ -34,10 +36,24 @@ class SolverXPBD:
         self._closed = False
         options = dict(iterations=iterations, tolerance=tolerance, reference_length=reference_length,
                        cache_root=cache_root)
+        compliance = finite_real(joint_limit_compliance, "joint_limit_compliance")
+        if compliance < 0:
+            raise ValueError("joint_limit_compliance must be nonnegative")
+        self._joints = None
+        if isinstance(model, Model) and model.particles is None:
+            if constraints is not None or plane is not None or device is not None or reference_length != 1.0:
+                raise ValueError("a joint model owns its constraints and device")
+            if model.rigid_pairs or model.coupled_pairs:
+                raise ValueError("joint XPBD does not solve rigid contacts or coupled pairs")
+            from ._xpbd_joints import JointWorldXPBD
+
+            self._joints = JointWorldXPBD(model, iterations, tolerance, compliance, cache_root)
+            self._backend = self._joints.backend
+            return
+        if compliance:
+            raise ValueError("joint_limit_compliance requires a joint model")
         if isinstance(model, Model):
             layout = model.particles
-            if layout is None:
-                raise ValueError("SolverXPBD requires a finalized particle scene")
             if constraints is not None or device is not None or plane is not None:
                 raise ValueError("a finalized scene owns its constraints, ground planes and device")
             device = model.device
@@ -67,12 +83,17 @@ class SolverXPBD:
     def problem_signature(self):
         return self._backend.problem_signature()
 
-    def step(self, a: ParticleState, out: ParticleState, control: StepInputs, contacts=None, *, dt: float) -> StepReceipt:
+    def step(
+        self, a: ParticleState | State, out: ParticleState | State,
+        control: StepInputs | Control, contacts=None, *, dt: float,
+    ) -> StepReceipt:
         with self._lock:
             if self._closed:
                 raise RuntimeError("solver is closed")
             if contacts is not None:
-                raise ValueError("SolverXPBD computes its contacts internally")
+                raise ValueError("SolverXPBD does not accept external contacts")
+            if self._joints is not None:
+                return self._joints.step(a, out, control, dt)
             if not isinstance(a, ParticleState) or not isinstance(out, ParticleState) or not isinstance(control, StepInputs):
                 raise TypeError("expected particle input/output states and force inputs")
             if self._current is not None and self._current is not a:
@@ -112,7 +133,10 @@ class SolverXPBD:
                 self._closed = True
 
     def __enter__(self):
-        self._backend.__enter__()
+        if self._closed:
+            raise RuntimeError("solver is closed")
+        if self._joints is None:
+            self._backend.__enter__()
         return self
 
     def __exit__(self, *_):

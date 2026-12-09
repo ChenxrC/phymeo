@@ -84,3 +84,17 @@ python examples/newton_style/solver_step.py --phycore tyx-cuda
 切换时只需把 `builder.finalize(device="cpu")` 改为 `builder.finalize(device="cuda:0")`。
 CUDA 路径在一次步进内保留设备工作数组，每轮投影后读回位移和乘子，由主机判断收敛。
 两端均在主机组装并求逆广义质量矩阵，通过已接受状态的关节坐标计算工具世界位姿。
+
+### CUDA 跨求解器验收
+
+两项测试分别对同一台机械臂执行一次 `finalize(device="cuda:0")`。每项测试里的求解器共用该模型和 yaw 的 2 N·m 控制输入，各自从静止推进 1 ms。关节位置、速度和工具世界位姿使用与 CPU 三方验收相同的解析参考值和绝对容差。
+
+有 TYX 和 CUDA 的开发机可运行以下命令。双方用例会清除本进程的载荷配置，实跑 XPBD CUDA 和 `mujoco_tyx` CUDA。只在三方用例中加载原生 PhyCore。未设置 `PHYMEO_PHYCORE_SOURCES` 时该用例会跳过；设置了无效的载荷时会失败。
+
+```console
+python -m pytest -q -rs tests/sim_v1/test_shared_joint_xpbd.py -k cuda_yaw
+```
+
+原生集成机运行同一组测试，增加 `--require-phycore-cuda`。清单缺失、TYX 不可用、没有 CUDA 设备或载荷加载失败都会使验收以非零状态退出。
+手动工作流 `.github/workflows/phycore-cuda.yml` 在受保护默认分支的指定提交上执行，runner 标签为 `phymeo-gpu`。
+runner 的 Python 环境需提供 pytest、NumPy 和 TYX，并通过环境变量 `PHYMEO_PHYCORE_SOURCES` 指向与设备和 Python 匹配的 codedev 载荷清单。

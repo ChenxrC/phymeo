@@ -1,5 +1,7 @@
 """Cross-solver acceptance on a single frozen revolute/prismatic arm."""
 
+import os
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -48,16 +50,15 @@ def advance(model, solver, control, steps=1):
     return state
 
 
-def test_same_cpu_model_yaw_drive_and_tool_pose():
-    pytest.importorskip("tyx")
-    from tyx.compat import warp as wp
-
+def yaw_case(device):
     builder, arm = arm_builder()
-    model = builder.finalize(device="cpu")
-    tool = model.lookup(arm, "link", "tool")
+    model = builder.finalize(device=device)
     control = model.control()
     control.set_joint_targets(arm, feedforward=(2.0,))
+    return model, control, model.lookup(arm, "link", "tool")
 
+
+def assert_yaw_step(model, solver, control, tool):
     # Arm URDF at rest. The tool COM is (0.5625, 0.125) from the yaw axis,
     # and the slider points along +Y. Its mass couples slide to yaw.
     mass = [[0.1 + 0.25**2 + 0.1 + 0.5 * (0.5625**2 + 0.125**2), 0.5 * 0.5625], [0.5 * 0.5625, 0.5]]
@@ -72,6 +73,21 @@ def test_same_cpu_model_yaw_drive_and_tool_pose():
     angle = (yaw + np.pi / 2) / 2
     rotation = np.array([0.0, 0.0, np.sin(angle), np.cos(angle)])
 
+    state = advance(model, solver, control)
+    xyz, xyzw = sim.link_pose(model, state, tool)
+    np.testing.assert_array_equal(state.drive_effort, [2.0, 0.0])
+    np.testing.assert_allclose(state.joint_qd, velocity, atol=2e-9, rtol=0)
+    np.testing.assert_allclose(state.joint_q, q, atol=2e-12, rtol=0)
+    np.testing.assert_allclose(xyz, position, atol=2e-12, rtol=0)
+    sign = np.sign(np.dot(xyzw, rotation))
+    np.testing.assert_allclose(sign * np.asarray(xyzw), rotation, atol=2e-12, rtol=0)
+
+
+def test_same_cpu_model_yaw_drive_and_tool_pose():
+    pytest.importorskip("tyx")
+    from tyx.compat import warp as wp
+
+    model, control, tool = yaw_case("cpu")
     with wp.use_cpu_mode("cpu_llvm"):
         for cls in (
             sim.solvers.SolverArticulation,
@@ -79,14 +95,40 @@ def test_same_cpu_model_yaw_drive_and_tool_pose():
             sim.solvers.SolverXPBD,
         ):
             with cls(model) as solver:
-                state = advance(model, solver, control)
-                xyz, xyzw = sim.link_pose(model, state, tool)
-                np.testing.assert_array_equal(state.drive_effort, [2.0, 0.0])
-                np.testing.assert_allclose(state.joint_qd, velocity, atol=2e-9, rtol=0)
-                np.testing.assert_allclose(state.joint_q, q, atol=2e-12, rtol=0)
-                np.testing.assert_allclose(xyz, position, atol=2e-12, rtol=0)
-                sign = np.sign(np.dot(xyzw, rotation))
-                np.testing.assert_allclose(sign * np.asarray(xyzw), rotation, atol=2e-12, rtol=0)
+                assert_yaw_step(model, solver, control, tool)
+
+
+def check_cuda_yaw_backends(*, include_native):
+    require_cuda()
+    model, control, tool = yaw_case("cuda:0")
+    backends = [
+        ("tyx:cuda", sim.solvers.SolverXPBD),
+        ("mujoco_tyx", partial(sim.solvers.SolverPhyCore, use_mujoco_tyx=True)),
+    ]
+    if include_native:
+        backends.append(("phycore_cuda", sim.solvers.SolverPhyCore))
+    for expected, create in backends:
+        with create(model) as solver:
+            actual = (
+                solver.capabilities.backend
+                if isinstance(solver, sim.solvers.SolverXPBD)
+                else solver.backend
+            )
+            assert actual == expected
+            assert_yaw_step(model, solver, control, tool)
+
+
+@pytest.mark.cuda
+def test_cuda_yaw_xpbd_and_mujoco_tyx(monkeypatch):
+    monkeypatch.delenv("PHYMEO_PHYCORE_SOURCES", raising=False)
+    check_cuda_yaw_backends(include_native=False)
+
+
+@pytest.mark.cuda
+def test_cuda_yaw_with_native_phycore():
+    if not os.environ.get("PHYMEO_PHYCORE_SOURCES"):
+        pytest.skip("native comparison requires PHYMEO_PHYCORE_SOURCES")
+    check_cuda_yaw_backends(include_native=True)
 
 
 @pytest.mark.cuda

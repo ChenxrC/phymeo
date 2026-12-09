@@ -6,9 +6,11 @@ from threading import RLock
 from ._host_worlds import SolverHostWorlds
 from ._model import Model
 from ._mujoco_model_runtime import SolverMuJoCo
+from ._phycore import SolverPhyCore
 from ._publication import FramePublisher
+from ._xpbd import SolverXPBD
 
-__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions"]
+__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD"]
 
 
 @dataclass(frozen=True, slots=True)

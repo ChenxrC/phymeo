@@ -192,6 +192,8 @@ def read_urdf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
         dependencies=dependencies,
         names=_names(asset, manifest),
     )
+    # Keep the verified XML for compilers that need authored link and inertia frames.
+    object.__setattr__(record, "_urdf_source", source)
     cache[manifest_key] = manifest
     cache[key] = record
     return record

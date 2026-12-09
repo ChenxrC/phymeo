@@ -1,6 +1,6 @@
 # 两人并行开发与测试策略
 
-依据：[架构设计](../architecture/overview.md)。A/B 是职责代号，不是实际 GitHub 用户名；明确人员后再添加 CODEOWNERS。
+当前求解器开发与评审遵循[公共模型与求解器接入](../architecture/public-solver-path.md)。以下为 v0 的团队分工，依据见[架构设计](../architecture/overview.md)。A/B 是职责代号，不是实际 GitHub 用户名；明确人员后再添加 CODEOWNERS。
 
 ## 1. 分工原则
 

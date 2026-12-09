@@ -40,6 +40,7 @@ from ._rigid import (
 )
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
+from ._solver import Solver
 from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
 from .interaction import (
     InteractionFrame,
@@ -101,6 +102,7 @@ __all__ = [
     "RobotContactMaterial",
     "Shape",
     "ShapeMass",
+    "Solver",
     "SolverHostWorlds",
     "SolverInteractionModel",
     "SolverOptions",

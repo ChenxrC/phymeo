@@ -2381,10 +2381,24 @@ def update_gradient_JTDAJ_sparse_tiled(tile_size: int, njmax: int):
   return kernel
 
 
+@wp.kernel
+def _dense_hessian_entries(
+  nefc: wp.array[int], qM: wp.array3d[float], J: wp.array3d[float],
+  D: wp.array2d[float], state: wp.array2d[int], done: wp.array[bool], h: wp.array3d[float],
+):
+  world, row, col = wp.tid()
+  if done[world]:
+    return
+  value = qM[world, row, col]
+  for k in range(wp.min(nefc[world], D.shape[1])):
+    value += J[world, k, row] * state_check(D[world, k], state[world, k]) * J[world, k, col]
+  h[world, row, col] = value
+
+
 @cache_kernel
 def update_gradient_JTDAJ_dense_tiled(nv_pad: int, tile_size: int, njmax: int, out_tile: int = 0):
   out_tile = out_tile or nv_pad
-  blocks = nv_pad // out_tile
+  blocks = (nv_pad + out_tile - 1) // out_tile
   if njmax < tile_size:
     tile_size = njmax
 
@@ -2413,40 +2427,28 @@ def update_gradient_JTDAJ_dense_tiled(nv_pad: int, tile_size: int, njmax: int, o
 
     nefc = nefc_in[worldid]
 
-    sum_val = wp.tile_load(qM_in[worldid], shape=(out_tile, out_tile), offset=(row, col), bounds_check=True)
+    jtdj = wp.tile_zeros(shape=(out_tile, out_tile), dtype=wp.float32)
 
-    # Each tile processes one output tile by looping over all constraints
-    for k in range(0, njmax, TILE_SIZE_K):
-      if k >= nefc:
-        break
+    count = wp.min(nefc, njmax)
+    # Count lanes backwards from the last row of a tile. End the tail tile at
+    # count so unused workspace (including stale NaNs) never enters the GEMM.
+    lanes = wp.tile_arange(TILE_SIZE_K - 1, -1, -1, dtype=int)
+    ones = wp.tile_ones(shape=TILE_SIZE_K, dtype=int)
+    for k in range(0, count, TILE_SIZE_K):
+      remaining = wp.min(TILE_SIZE_K, count - k)
+      offset = k + remaining - TILE_SIZE_K
+      left = wp.tile_load(efc_J_in[worldid], shape=(TILE_SIZE_K, out_tile), offset=(offset, row))
+      right = wp.tile_load(efc_J_in[worldid], shape=(TILE_SIZE_K, out_tile), offset=(offset, col))
+      D = wp.tile_load(efc_D_in[worldid], shape=TILE_SIZE_K, offset=offset)
+      state = wp.tile_load(efc_state_in[worldid], shape=TILE_SIZE_K, offset=offset)
+      active = wp.tile_map(active_check, lanes, wp.tile_map(wp.mul, ones, remaining))
+      weights = wp.tile_map(wp.mul, wp.tile_map(state_check, D, state), active)
+      weighted_left_T = wp.tile_map(wp.mul, wp.tile_transpose(left),
+                                    wp.tile_broadcast(weights, shape=(out_tile, TILE_SIZE_K)))
+      wp.tile_matmul(weighted_left_T, right, jtdj)
 
-      # AD: leaving bounds-check disabled here because I'm not entirely sure that
-      # everything always hits the fast path. The padding takes care of any
-      #  potential OOB accesses.
-      J_kj = wp.tile_load(efc_J_in[worldid], shape=(TILE_SIZE_K, out_tile), offset=(k, col), bounds_check=False)
-
-      # state check
-      D_k = wp.tile_load(efc_D_in[worldid], shape=TILE_SIZE_K, offset=k, bounds_check=False)
-      state = wp.tile_load(efc_state_in[worldid], shape=TILE_SIZE_K, offset=k, bounds_check=False)
-
-      D_k = wp.tile_map(state_check, D_k, state)
-
-      # force unused elements to be zero
-      tid_tile = wp.tile_arange(TILE_SIZE_K, dtype=int)
-      threshold_tile = wp.tile_ones(shape=TILE_SIZE_K, dtype=int) * (nefc - k)
-
-      active_tile = wp.tile_map(active_check, tid_tile, threshold_tile)
-      D_k = wp.tile_map(wp.mul, active_tile, D_k)
-
-      if wp.static(out_tile == nv_pad):
-        J_rows = J_kj
-      else:
-        J_rows = wp.tile_load(efc_J_in[worldid], shape=(TILE_SIZE_K, out_tile), offset=(k, row), bounds_check=False)
-      J_ki = wp.tile_map(wp.mul, wp.tile_transpose(J_rows), wp.tile_broadcast(D_k, shape=(out_tile, TILE_SIZE_K)))
-
-      sum_val += wp.tile_matmul(J_ki, J_kj)
-
-    wp.tile_store(ctx_h_out[worldid], sum_val, offset=(row, col), bounds_check=False)
+    mass = wp.tile_load(qM_in[worldid], shape=(out_tile, out_tile), offset=(row, col))
+    wp.tile_store(ctx_h_out[worldid], wp.tile_map(wp.add, mass, jtdj), offset=(row, col), bounds_check=True)
 
   return kernel
 
@@ -2985,10 +2987,13 @@ def _update_gradient(m: types.Model, d: types.Data, ctx: SolverContext):
         inputs=[m.qM_fullm_i, m.qM_fullm_j, d.qM, ctx.done],
         outputs=[ctx.h],
       )
+    elif m.nv <= types.TILE_SIZE_JTDAJ_DENSE:
+      wp.launch(_dense_hessian_entries, dim=(d.nworld, m.nv, m.nv),
+                inputs=[d.nefc, d.qM, d.efc.J, d.efc.D, d.efc.state, ctx.done], outputs=[ctx.h])
     else:
       with scoped_mathdx_gemm_disabled():
-        out_tile = 16 if d.qpos.device.is_cuda and d.nworld < 16 and m.nv_pad % 16 == 0 else m.nv_pad
-        blocks = m.nv_pad // out_tile
+        out_tile = min(16, m.nv_pad) if d.qpos.device.is_cuda and d.nworld < 16 else m.nv_pad
+        blocks = (m.nv_pad + out_tile - 1) // out_tile
         wp.launch_tiled(
           update_gradient_JTDAJ_dense_tiled(m.nv_pad, types.TILE_SIZE_JTDAJ_DENSE, d.njmax, out_tile),
           dim=d.nworld * blocks * blocks,

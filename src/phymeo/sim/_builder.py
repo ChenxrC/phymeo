@@ -8,6 +8,7 @@ import numpy as np
 
 from ..builders._robot_asset import RobotAsset
 from ..builders.floating_urdf import FloatingRobotAsset
+from ..core.validation import finite_real
 from ._format_importers import read_floating_urdf, read_mjcf, read_usd
 from ._importers import read_urdf
 from ._model import (
@@ -23,6 +24,7 @@ from ._model import (
     _orientation,
     _vector,
 )
+from ._particles import ParticleHandle, ParticleLayout
 
 _UNSET = object()
 
@@ -83,7 +85,9 @@ def _choose_drives(record, joints):
     v_indices = tuple(record.drive_v_indices[i] for i in indices)
     if q_indices == record.drive_q_indices and v_indices == record.drive_v_indices:
         return record
-    return replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    selected = replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    object.__setattr__(selected, "_urdf_source", record._urdf_source)
+    return selected
 
 
 @dataclass
@@ -145,6 +149,11 @@ class ModelBuilder:
         self._body_drafts = {}
         self._names = {key: set() for key in self._world_keys}
         self._asset_cache = {}
+        self._particles = {}
+        self._world_gravity = dict.fromkeys(self.world_keys, self._gravity)
+        self._ground_heights = {}
+        self._contact_materials = {}
+        self._distance_constraints = []
         self._pairs = ()
         self._coupled_pairs = ()
         self._lock = RLock()
@@ -478,27 +487,96 @@ class ModelBuilder:
                     raise ValueError("configured effort_limit exceeds RobotAsset effort limit")
             placed.edit(kp=_gain(kp, d, "kp"), kd=_gain(kd, d, "kd"), effort_limit=effort)
 
-    def finalize(self, *, device="cpu", precision="float64", precompile=None):
-        """Freeze CPU FP64 authoring data for an explicitly validated target.
+    def add_world(self, world_key, *, gravity=None):
+        """Register another independent particle world; keys are not array offsets."""
+        key = _integer(world_key, "world key")
+        value = self.gravity if gravity is None else tuple(_vector(gravity, 3, "gravity"))
+        with self._lock:
+            if key in self._world_gravity:
+                raise ValueError("duplicate world key")
+            self._world_keys += (key,)
+            self._names[key] = set()
+            self._world_gravity[key] = value
+        return key
 
-        cuda currently targets SolverMuJoCo's single fixed scalar robot with at
-        most one physical sphere. It does not allocate or precompile a device.
-        """
-        if device not in ("cpu", "cuda"):
-            raise ValueError("E_DEVICE: supported targets are 'cpu' and 'cuda'")
-        if precision != "float64":
-            raise ValueError("E_PRECISION: supported precision is 'float64'")
+    def _particle_world(self, world):
+        key = self.world_key if world is None else _integer(world, "world key")
+        if key not in self._world_gravity:
+            raise ValueError(f"unknown particle world {key}")
+        return key
+
+    def add_ground_plane(self, *, world=None, height=0.0):
+        """Set an infinite Z-up floor for this particle world."""
+        height = finite_real(height, "height")
+        with self._lock:
+            key = self._particle_world(world)
+            if key in self._ground_heights:
+                raise ValueError("world already has a ground plane")
+            self._ground_heights[key] = height
+
+    def set_particle_contact_material(self, *, friction, restitution, world=None):
+        """Set world-wide Coulomb friction and normal restitution for particles and floor."""
+        mu = finite_real(friction, "friction")
+        e = finite_real(restitution, "restitution")
+        if mu < 0 or not 0 <= e <= 1:
+            raise ValueError("friction must be nonnegative and restitution in [0, 1]")
+        with self._lock:
+            self._contact_materials[self._particle_world(world)] = (mu, e)
+
+    def add_particle(self, position, *, inverse_mass, velocity=(0, 0, 0), world=None, radius=0.0):
+        """Register a particle in world coordinates. Zero inverse mass fixes it."""
+        weight = finite_real(inverse_mass, "inverse_mass")
+        if weight < 0:
+            raise ValueError("inverse_mass must be nonnegative")
+        radius = finite_real(radius, "radius")
+        if radius < 0:
+            raise ValueError("radius must be nonnegative")
+        row = (_vector(position, 3, "position"), _vector(velocity, 3, "velocity"), weight, radius)
+        with self._lock:
+            handle = ParticleHandle(len(self._particles), self._particle_world(world))
+            self._particles[handle] = row
+            return handle
+
+    def add_distance_constraint(self, first, second, *, rest_length, compliance=0.0):
+        """Connect two registered particles; length in metres, compliance in m/N."""
+        rest = finite_real(rest_length, "rest_length")
+        compliance = finite_real(compliance, "compliance")
+        if rest < 0 or compliance < 0:
+            raise ValueError("rest_length and compliance must be nonnegative")
+        with self._lock:
+            if first not in self._particles or second not in self._particles or first is second:
+                raise ValueError("expected two distinct particles registered with this builder")
+            if first.world != second.world:
+                raise ValueError("a distance constraint cannot connect different worlds")
+            self._distance_constraints.append((first.index, second.index, rest, compliance))
+
+    def finalize(self, *, device="cpu", precision=None, precompile=None):
+        """Freeze FP32 particles or FP64 assets for the selected execution target."""
         if precompile is not None:
             raise ValueError("E_PRECOMPILE: solver precompilation is unavailable in this builder")
         with self._lock:
-            rows = (*tuple(p.row for p in self._rows.values()),
-                    *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
+            particles = None
+            if not self._particles and (self._ground_heights or self._contact_materials
+                                        or any(g != self.gravity for g in self._world_gravity.values())):
+                raise ValueError("particle world declarations require particles")
+            if self._particles:
+                if self._rows or self._body_drafts:
+                    raise ValueError("E_SCENE: mixed particle and asset scenes are unsupported")
+                particles = ParticleLayout.compile(
+                    self._particles, self._distance_constraints, self.gravity,
+                    self._world_gravity, self._ground_heights, self._contact_materials,
+                )
+            expected = "float32" if particles is not None else "float64"
+            if precision is not None and precision != expected:
+                raise ValueError(f"E_PRECISION: supported precision is {expected!r}")
             return Model(
                 self._identity,
                 self.world_keys,
-                rows,
+                (*tuple(p.row for p in self._rows.values()),
+                 *(draft.freeze(self.gravity) for draft in self._body_drafts.values())),
                 gravity=self.gravity,
                 rigid_pairs=self._pairs,
                 coupled_pairs=self._coupled_pairs,
+                particles=particles,
                 device=device,
             )

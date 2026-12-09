@@ -1,0 +1,33 @@
+name: PhyCore CUDA integration
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trusted-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the protected default branch before using the GPU runner
+        env:
+          TRUSTED_REF: ${{ github.ref_protected && github.ref_name == github.event.repository.default_branch }}
+        run: test "$TRUSTED_REF" = true
+
+  shared-model:
+    needs: trusted-ref
+    runs-on: [self-hosted, phymeo-gpu]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Compare all three CUDA paths with the native payload required
+        env:
+          PYTHONPATH: src
+        run: >-
+          python -m pytest -q -rs --require-phycore-cuda
+          tests/sim_v1/test_shared_joint_xpbd.py::test_cuda_yaw_xpbd_and_mujoco_tyx
+          tests/sim_v1/test_shared_joint_xpbd.py::test_cuda_yaw_with_native_phycore

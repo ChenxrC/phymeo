@@ -1,0 +1,482 @@
+{
+  "distribution": "mujoco-warp",
+  "version": "3.8.0.3",
+  "license": "Apache-2.0",
+  "transform": "backend/package imports, explicit typed diagnostics and declared workspace/no-output scheduling changes",
+  "local_changes": [
+    {
+      "source": "_src/solver.py",
+      "reason": "在同步 CPU 执行中直接消费既有收敛计数，保留迭代上限与 CUDA 调度",
+      "count": 1,
+      "before": "  if m.opt.iterations != 0 and m.opt.graph_conditional:\n",
+      "after": "  if m.opt.iterations != 0 and m.opt.graph_conditional:\n    if wp.get_device().is_cpu:\n      # CPU launches complete before returning, so the same convergence\n      # counter is directly readable with no transfer or stream wait.\n      pending = nsolving.host_view()\n      for _ in range(m.opt.iterations):\n        if pending[0] == 0:\n          break\n        _solver_iteration(m, d, ctx, step_size_cost, nsolving)\n      return\n\n"
+    },
+    {
+      "source": "_src/passive.py",
+      "reason": "重力补偿开关明确传布尔值，保留模型中原生计数的整型身份",
+      "count": 1,
+      "before": "  gravcomp = m.ngravcomp and not (m.opt.disableflags & DisableBit.GRAVITY)\n",
+      "after": "  gravcomp = bool(m.ngravcomp) and not (m.opt.disableflags & DisableBit.GRAVITY)\n"
+    },
+    {
+      "source": "_src/constraint.py",
+      "reason": "CPU 按约束行构造刚体接触 Jacobian，复用同一约束行布局、权重构建与求解器",
+      "count": 1,
+      "before": "      else:\n        d.efc.Jqvel.zero_()\n",
+      "after": "      elif wp.get_device().is_cpu:\n        from phycore_tyx._cpu_constraints import fill_dense_contact_jacobian\n\n        fill_dense_contact_jacobian(m, d, contact_frame_2d, contact_friction_2d)\n      else:\n        d.efc.Jqvel.zero_()\n"
+    },
+    {
+      "source": "_src/collision_driver.py",
+      "reason": "在原生窄相之后执行当前 Data bank 预绑定的有限面接触命令",
+      "count": 1,
+      "before": "  _narrowphase(m, d, ctx, workspace)\n\n  if m.callback.contactfilter:",
+      "after": "  _narrowphase(m, d, ctx, workspace)\n\n  # 有限面与普通窄相共用当步 nacon，必须在用户过滤及 Host 约束构建前追加。\n  if workspace is not None and workspace.surface_command is not None:\n    workspace.surface_command.launch(stream=wp.get_stream())\n  elif getattr(m, \"_surface_contacts\", None) is not None:\n    raise ValueError(\"finite triangle collision requires a prepared workspace\")\n\n  if m.callback.contactfilter:"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "def ccd_kernel_builder(\n  geomtype1: int,\n  geomtype2: int,\n  gjk_iterations: int,\n  epa_iterations: int,\n  use_multiccd: bool,\n  geomgeomid: int,\n):\n  \"\"\"Kernel builder for non-heightfield CCD collisions (no hfield args).\"\"\"\n\n",
+      "after": "def ccd_kernel_builder(\n  geomtype1: int,\n  geomtype2: int,\n  use_multiccd: bool,\n):\n  \"\"\"Kernel builder for non-heightfield CCD collisions (no hfield args).\"\"\"\n\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "  def eval_ccd_write_contact(\n    # Model:\n    opt_ccd_tolerance: wp.array[float],\n    # Data in:\n    naconmax_in: int,\n    # In:\n",
+      "after": "  def eval_ccd_write_contact(\n    # Model:\n    opt_ccd_tolerance: wp.array[float],\n    gjk_iterations: int,\n    epa_iterations: int,\n    # Data in:\n    naconmax_in: int,\n    # In:\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "  def ccd_kernel(\n    # Model:\n    opt_ccd_tolerance: wp.array[float],\n    geom_type: wp.array[int],\n    geom_condim: wp.array[int],\n    geom_dataid: wp.array2d[int],\n",
+      "after": "  def ccd_kernel(\n    # Model:\n    opt_ccd_tolerance: wp.array[float],\n    gjk_iterations: int,\n    epa_iterations: int,\n    geomgeomid: int,\n    geom_type: wp.array[int],\n    geom_condim: wp.array[int],\n    geom_dataid: wp.array2d[int],\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "    if geom_type[g1] != geomtype1 or geom_type[g2] != geomtype2:\n      return\n\n    ccdid = wp.atomic_add(nccd_in, wp.static(geomgeomid), 1)\n    if ccdid >= naccdmax_in:\n      # atomic_add 返回 int32；诊断格式必须与 TYX 的有符号类型一致。\n      wp.printf(\"CCD overflow - please increase naccdmax to %d\\n\", ccdid)\n",
+      "after": "    if geom_type[g1] != geomtype1 or geom_type[g2] != geomtype2:\n      return\n\n    ccdid = wp.atomic_add(nccd_in, geomgeomid, 1)\n    if ccdid >= naccdmax_in:\n      # atomic_add 返回 int32；诊断格式必须与 TYX 的有符号类型一致。\n      wp.printf(\"CCD overflow - please increase naccdmax to %d\\n\", ccdid)\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "\n    eval_ccd_write_contact(\n      opt_ccd_tolerance,\n      naconmax_in,\n      epa_vert_in,\n      epa_vert_index_in,\n",
+      "after": "\n    eval_ccd_write_contact(\n      opt_ccd_tolerance,\n      gjk_iterations,\n      epa_iterations,\n      naconmax_in,\n      epa_vert_in,\n      epa_vert_index_in,\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "  # multiccd_face2: contact face\n  multiccd_face2 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n\n  # Launch non-heightfield collision kernels (no hfield args, 78 args total)\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if g1 != GeomType.HFIELD and g2 != GeomType.HFIELD and count:\n      commands.append((\n        ccd_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, use_multiccd, geomgeomid),\n        [\n          m.opt.ccd_tolerance,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n",
+      "after": "  # multiccd_face2: contact face\n  multiccd_face2 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n\n  # 迭代上限与计数槽位按当前计划绑定，几何算法和多点接触仍按类型特化。\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if g1 != GeomType.HFIELD and g2 != GeomType.HFIELD and count:\n      commands.append((\n        ccd_kernel_builder(g1, g2, use_multiccd),\n        [\n          m.opt.ccd_tolerance,\n          m.opt.ccd_iterations,\n          epa_iterations,\n          geomgeomid,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Bind runtime CCD extents, iteration limits and bank-local counter slots",
+      "count": 1,
+      "before": "def prepare_convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  nccd, plans = _convex_launch_plan(m, d, ctx, collision_table)\n  if wp.get_device().is_cuda:\n    commands = tuple(wp.launch(kernel, d.naconmax, inputs, outputs, record_cmd=True)\n                     for kernel, inputs, outputs in plans)\n    return nccd, commands\n  return nccd, plans\n",
+      "after": "def prepare_convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  nccd, plans = _convex_launch_plan(m, d, ctx, collision_table)\n  if wp.get_device().is_cuda:\n    commands = tuple(wp.launch(kernel, d.naconmax, inputs, outputs, record_cmd=True,\n                               specialize_array_shapes=False)\n                     for kernel, inputs, outputs in plans)\n    return nccd, commands\n  return nccd, plans\n"
+    },
+    {
+      "source": "_src/collision_driver.py",
+      "reason": "Pass the current Data bank to prepared primitive dispatch",
+      "count": 1,
+      "before": "  primitive_narrowphase(m, d, ctx, primitive_pairs)",
+      "after": "  primitive_narrowphase(m, d, ctx, primitive_pairs, workspace)"
+    },
+    {
+      "source": "_src/collision_primitive.py",
+      "reason": "Prepare the selected primitive routes and argument binding per Model/Data bank; keep prepared array extents dynamic",
+      "count": 1,
+      "before": "_PRIMITIVE_COLLISION_TYPES = []\n_PRIMITIVE_COLLISION_FUNC = []\n\n\n@event_scope\ndef primitive_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table: list[tuple[GeomType, GeomType]]):\n  \"\"\"Runs collision detection on primitive geom pairs discovered during broadphase.\n\n  This function processes collision pairs involving primitive shapes that were\n  identified during the broadphase stage. It computes detailed contact information\n  such as distance, position, and frame, and populates the `d.contact` array.\n\n  The primitive geom types: `PLANE`, `SPHERE`, `CAPSULE`, `CYLINDER`, and `BOX`.\n\n  Additionally, collisions between planes and convex hulls.\n\n  To improve performance, it dynamically builds and launches a kernel tailored to\n  the specific primitive collision types present in the model, avoiding\n  unnecessary checks for non-existent collision pairs.\n  \"\"\"\n  # TODO(team): keep the overhead of this small - not launching anything\n  # for pair types without collisions, as well as updating the launch dimensions.\n\n  for types, func in _PRIMITIVE_COLLISIONS.items():\n    if types not in collision_table:\n      continue\n    idx = upper_trid_index(len(GeomType), types[0].value, types[1].value)\n    if m.geom_pair_type_count[idx] and types not in _PRIMITIVE_COLLISION_TYPES:\n      _PRIMITIVE_COLLISION_TYPES.append(types)\n      _PRIMITIVE_COLLISION_FUNC.append(func)\n\n  wp.launch(\n    _primitive_narrowphase(_PRIMITIVE_COLLISION_TYPES, _PRIMITIVE_COLLISION_FUNC),\n    dim=d.naconmax,\n    inputs=[\n      m.geom_type,\n      m.geom_condim,\n      m.geom_dataid,\n      m.geom_priority,\n      m.geom_solmix,\n      m.geom_solref,\n      m.geom_solimp,\n      m.geom_size,\n      m.geom_friction,\n      m.geom_margin,\n      m.geom_gap,\n      m.mesh_vertadr,\n      m.mesh_vertnum,\n      m.mesh_graphadr,\n      m.mesh_vert,\n      m.mesh_graph,\n      m.mesh_polynum,\n      m.mesh_polyadr,\n      m.mesh_polynormal,\n      m.mesh_polyvertadr,\n      m.mesh_polyvertnum,\n      m.mesh_polyvert,\n      m.mesh_polymapadr,\n      m.mesh_polymapnum,\n      m.mesh_polymap,\n      m.pair_dim,\n      m.pair_solref,\n      m.pair_solreffriction,\n      m.pair_solimp,\n      m.pair_margin,\n      m.pair_gap,\n      m.pair_friction,\n      d.geom_xpos,\n      d.geom_xmat,\n      d.naconmax,\n      d.ncollision,\n      ctx.collision_pair,\n      ctx.collision_pairid,\n      ctx.collision_worldid,\n    ],\n    outputs=[\n      d.contact.dist,\n      d.contact.pos,\n      d.contact.frame,\n      d.contact.includemargin,\n      d.contact.friction,\n      d.contact.solref,\n      d.contact.solreffriction,\n      d.contact.solimp,\n      d.contact.dim,\n      d.contact.geom,\n      d.contact.efc_address,\n      d.contact.worldid,\n      d.contact.type,\n      d.contact.geomcollisionid,\n      d.nacon,\n    ],\n  )\n",
+      "after": "def _primitive_launch_plan(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  \"\"\"Bind one Model/Data bank and its ordered primitive collision routes.\"\"\"\n  collision_types = []\n  collision_functions = []\n  for types, func in _PRIMITIVE_COLLISIONS.items():\n    if types not in collision_table:\n      continue\n    idx = upper_trid_index(len(GeomType), types[0].value, types[1].value)\n    if m.geom_pair_type_count[idx]:\n      collision_types.append(types)\n      collision_functions.append(func)\n  if not collision_types:\n    return None\n\n  # Graph/direct share argument order. Data bank owns the bound buffers.\n  return (\n    _primitive_narrowphase(tuple(collision_types), tuple(collision_functions)),\n    d.naconmax,\n    [\n      m.geom_type,\n      m.geom_condim,\n      m.geom_dataid,\n      m.geom_priority,\n      m.geom_solmix,\n      m.geom_solref,\n      m.geom_solimp,\n      m.geom_size,\n      m.geom_friction,\n      m.geom_margin,\n      m.geom_gap,\n      m.mesh_vertadr,\n      m.mesh_vertnum,\n      m.mesh_graphadr,\n      m.mesh_vert,\n      m.mesh_graph,\n      m.mesh_polynum,\n      m.mesh_polyadr,\n      m.mesh_polynormal,\n      m.mesh_polyvertadr,\n      m.mesh_polyvertnum,\n      m.mesh_polyvert,\n      m.mesh_polymapadr,\n      m.mesh_polymapnum,\n      m.mesh_polymap,\n      m.pair_dim,\n      m.pair_solref,\n      m.pair_solreffriction,\n      m.pair_solimp,\n      m.pair_margin,\n      m.pair_gap,\n      m.pair_friction,\n      d.geom_xpos,\n      d.geom_xmat,\n      d.naconmax,\n      d.ncollision,\n      ctx.collision_pair,\n      ctx.collision_pairid,\n      ctx.collision_worldid,\n    ],\n    [\n      d.contact.dist,\n      d.contact.pos,\n      d.contact.frame,\n      d.contact.includemargin,\n      d.contact.friction,\n      d.contact.solref,\n      d.contact.solreffriction,\n      d.contact.solimp,\n      d.contact.dim,\n      d.contact.geom,\n      d.contact.efc_address,\n      d.contact.worldid,\n      d.contact.type,\n      d.contact.geomcollisionid,\n      d.nacon,\n    ],\n  )\n\n\ndef prepare_primitive_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  \"\"\"Return the bank's CUDA command (or None if no primitive pair is present).\"\"\"\n  plan = _primitive_launch_plan(m, d, ctx, collision_table)\n  return None if plan is None else wp.launch(*plan, record_cmd=True, specialize_array_shapes=False)\n\n\n@event_scope\ndef primitive_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table, workspace=None):\n  \"\"\"Dispatch primitive contacts using the prepared bank or unprepared input.\"\"\"\n  if workspace is not None and wp.get_device().is_cuda:\n    command = workspace.primitive_command\n    if command is not None:\n      command.launch(stream=wp.get_stream())\n    return\n  plan = _primitive_launch_plan(m, d, ctx, collision_table)\n  if plan is not None:\n    wp.launch(*plan)\n"
+    },
+    {
+      "source": "_src/collision_driver.py",
+      "reason": "Reuse per-model narrowphase routing and the Data bank's prepared convex commands",
+      "count": 1,
+      "before": "def _narrowphase(m: Model, d: Data, ctx: CollisionContext):\n  collision_table = MJ_COLLISION_TABLE\n  if m.opt.disableflags & DisableBit.NATIVECCD:\n    collision_table[(GeomType.BOX, GeomType.BOX)] = CollisionType.PRIMITIVE\n\n  convex_pairs = [key for key, value in collision_table.items() if value == CollisionType.CONVEX]\n  primitive_pairs = [key for key, value in collision_table.items() if value == CollisionType.PRIMITIVE]\n\n  # TODO(team): we should reject far-away contacts in the narrowphase instead of constraint\n  #             partitioning because we can move some pressure of the atomics\n  convex_narrowphase(m, d, ctx, convex_pairs)\n  primitive_narrowphase(m, d, ctx, primitive_pairs)\n\n  if m.has_sdf_geom:\n    sdf_narrowphase(m, d, ctx)\n\n  if m.nflex > 0:\n    flex_narrowphase(m, d)\n\n\n@event_scope\ndef collision(m: Model, d: Data):\n  \"\"\"Runs the full collision detection pipeline.\n\n  This function orchestrates the broadphase and narrowphase collision detection stages. It\n  first identifies potential collision pairs using a broadphase algorithm (either N-squared\n  or Sweep-and-Prune, based on `m.opt.broadphase`). Then, for each potential pair, it\n  performs narrowphase collision detection to compute detailed contact information like\n  distance, position, and frame.\n\n  The results are used to populate the `d.contact` array, and the total number of contacts\n  is stored in `d.nacon`.  If `d.nacon` is larger than `d.naconmax` then an overflow has\n  occurred and the remaining contacts will be skipped.  If this happens, raise the `nconmax`\n  parameter in `io.make_data` or `io.put_data`.\n\n  This function will do nothing except zero out arrays if collision detection is disabled\n  via `m.opt.disableflags` or if `d.nacon` is 0.\n  \"\"\"\n  if d.naconmax == 0 or m.opt.disableflags & (DisableBit.CONSTRAINT | DisableBit.CONTACT):\n    d.nacon.zero_()\n    return\n\n  # 复用当前 Data bank 的工作区；有效计数限定读取，不清空整池。\n  workspace = get_workspace(m, d)\n  ctx = create_collision_context(d.naconmax) if workspace is None else workspace.collision\n\n  # zero counters\n  wp.launch(_zero_nacon_ncollision, dim=1, outputs=[d.nacon, d.ncollision])\n\n  if m.opt.broadphase == BroadphaseType.NXN:\n    nxn_broadphase(m, d, ctx)\n  else:\n    sap_broadphase(m, d, ctx)\n\n  _narrowphase(m, d, ctx)\n\n  if m.callback.contactfilter:\n    m.callback.contactfilter(m, d)\n",
+      "after": "def narrowphase_pairs(m: Model):\n  # BOX/BOX routing is model-local. Never overwrite the shared dispatch table.\n  disable_native_ccd = bool(m.opt.disableflags & DisableBit.NATIVECCD)\n  routes = tuple(\n    (pair, CollisionType.PRIMITIVE if disable_native_ccd and pair == (GeomType.BOX, GeomType.BOX) else kind)\n    for pair, kind in MJ_COLLISION_TABLE.items()\n  )\n  return (\n    tuple(pair for pair, kind in routes if kind == CollisionType.CONVEX),\n    tuple(pair for pair, kind in routes if kind == CollisionType.PRIMITIVE),\n  )\n\n\ndef _narrowphase(m: Model, d: Data, ctx: CollisionContext, workspace):\n  convex_pairs, primitive_pairs = narrowphase_pairs(m) if workspace is None else workspace.narrowphase_pairs\n  convex_plan = None if workspace is None else workspace.convex_plan\n\n  # TODO(team): we should reject far-away contacts in the narrowphase instead of constraint\n  #             partitioning because we can move some pressure of the atomics\n  convex_narrowphase(m, d, ctx, convex_pairs, convex_plan)\n  primitive_narrowphase(m, d, ctx, primitive_pairs)\n\n  if m.has_sdf_geom:\n    sdf_narrowphase(m, d, ctx)\n\n  if m.nflex > 0:\n    flex_narrowphase(m, d)\n\n\n@event_scope\ndef collision(m: Model, d: Data):\n  \"\"\"Runs the full collision detection pipeline.\n\n  This function orchestrates the broadphase and narrowphase collision detection stages. It\n  first identifies potential collision pairs using a broadphase algorithm (either N-squared\n  or Sweep-and-Prune, based on `m.opt.broadphase`). Then, for each potential pair, it\n  performs narrowphase collision detection to compute detailed contact information like\n  distance, position, and frame.\n\n  The results are used to populate the `d.contact` array, and the total number of contacts\n  is stored in `d.nacon`.  If `d.nacon` is larger than `d.naconmax` then an overflow has\n  occurred and the remaining contacts will be skipped.  If this happens, raise the `nconmax`\n  parameter in `io.make_data` or `io.put_data`.\n\n  This function will do nothing except zero out arrays if collision detection is disabled\n  via `m.opt.disableflags` or if `d.nacon` is 0.\n  \"\"\"\n  if d.naconmax == 0 or m.opt.disableflags & (DisableBit.CONSTRAINT | DisableBit.CONTACT):\n    d.nacon.zero_()\n    return\n\n  # 复用当前 Data bank 的工作区；有效计数限定读取，不清空整池。\n  workspace = get_workspace(m, d)\n  ctx = create_collision_context(d.naconmax) if workspace is None else workspace.collision\n\n  # zero counters\n  wp.launch(_zero_nacon_ncollision, dim=1, outputs=[d.nacon, d.ncollision])\n\n  if m.opt.broadphase == BroadphaseType.NXN:\n    nxn_broadphase(m, d, ctx)\n  else:\n    sap_broadphase(m, d, ctx)\n\n  _narrowphase(m, d, ctx, workspace)\n\n  if m.callback.contactfilter:\n    m.callback.contactfilter(m, d)\n"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "Prepare unchanged convex GJK/EPA launches and per-bank scratch outside step; retain uncached launch path",
+      "count": 1,
+      "before": "@event_scope\ndef convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table: list[tuple[GeomType, GeomType]]):\n  \"\"\"Runs narrowphase collision detection for convex geom pairs.\n\n  This function handles collision detection for pairs of convex geometries that were\n  identified during the broadphase. It uses the Gilbert-Johnson-Keerthi (GJK) algorithm to\n  determine the distance between shapes and the Expanding Polytope Algorithm (EPA) to find\n  the penetration depth and contact normal for colliding pairs.\n\n  The convex geom types handled by this function are `SPHERE`, `CAPSULE`, `ELLIPSOID`, `CYLINDER`,\n  `BOX`, `MESH`, `HFIELD`.\n\n  To optimize performance, this function dynamically builds and launches a specialized\n  kernel for each type of convex collision pair present in the model, avoiding unnecessary\n  computations for non-existent pair types.\n  \"\"\"\n\n  def _pair_count(p1: int, p2: int) -> Tuple[int, int]:\n    idx = upper_trid_index(len(GeomType), p1, p2)\n    return m.geom_pair_type_count[idx], idx\n\n  ncollision = sum(_pair_count(g[0].value, g[1].value)[0] for g in collision_table)\n  # no convex collisions, early return\n\n  if ncollision == 0:\n    return\n\n  # compute nmaxpolygon and nmaxmeshdeg given the geom pairs for the model\n  nboxbox, _ = _pair_count(GeomType.BOX.value, GeomType.BOX.value)\n  if (GeomType.BOX, GeomType.BOX) not in collision_table:\n    nboxbox = 0\n  nboxmesh, _ = _pair_count(GeomType.BOX.value, GeomType.MESH.value)\n  nmeshmesh, _ = _pair_count(GeomType.MESH.value, GeomType.MESH.value)\n\n  epa_iterations = 16 if nboxbox == ncollision else m.opt.ccd_iterations\n\n  # set to true to enable multiccd\n  use_multiccd = m.opt.disableflags & DisableBit.MULTICCD == 0\n\n  # need at least 4 (square sides) if there's a box collision needing multiccd\n  nmaxpolygon = 4 if nboxbox > 0 else 0\n  nmaxmeshdeg = 3 if nboxbox > 0 else 0\n\n  # need to allocate more memory if there's meshes\n  if use_multiccd and nmeshmesh + nboxmesh > 0:\n    minval = 4 if nboxmesh else nmaxpolygon\n    nmaxpolygon = max(m.nmaxpolygon, minval)\n    nmaxmeshdeg = max(m.nmaxmeshdeg, 3)\n\n  # ccd collider count\n  nccd = wp.zeros(len(GeomType) * (len(GeomType) + 1) // 2, dtype=int)\n\n  # epa_vert: vertices in EPA polytope\n  epa_vert = wp.empty(shape=(d.naccdmax, 10 + 2 * epa_iterations), dtype=wp.vec3)\n  # epa_vert_index: vertex indices in EPA polytope\n  epa_vert_index = wp.empty(shape=(d.naccdmax, 10 + 2 * epa_iterations), dtype=int)\n  # epa_face: faces of polytope represented by three indices\n  epa_face = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=int)\n  # epa_pr: projection of origin on polytope faces\n  epa_pr = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=wp.vec3)\n  # epa_norm2: epa_pr * epa_pr\n  epa_norm2 = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=float)\n  # epa_horizon: index pair (i j) of edges on horizon\n  epa_horizon = wp.empty(shape=(d.naccdmax, MJ_MAX_EPAHORIZON), dtype=int)\n\n  # Contact outputs\n  contact_outputs = [\n    d.contact.dist,\n    d.contact.pos,\n    d.contact.frame,\n    d.contact.includemargin,\n    d.contact.friction,\n    d.contact.solref,\n    d.contact.solreffriction,\n    d.contact.solimp,\n    d.contact.dim,\n    d.contact.geom,\n    d.contact.efc_address,\n    d.contact.worldid,\n    d.contact.type,\n    d.contact.geomcollisionid,\n    d.nacon,\n  ]\n\n  # Launch heightfield collision kernels (no multiccd args, 72 args total)\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if (g1 == GeomType.HFIELD or g2 == GeomType.HFIELD) and count:\n      wp.launch(\n        ccd_hfield_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, geomgeomid),\n        dim=d.naconmax,\n        inputs=[\n          m.opt.ccd_tolerance,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n          m.geom_priority,\n          m.geom_solmix,\n          m.geom_solref,\n          m.geom_solimp,\n          m.geom_size,\n          m.geom_rbound,\n          m.geom_friction,\n          m.geom_margin,\n          m.geom_gap,\n          m.mesh_vertadr,\n          m.mesh_vertnum,\n          m.mesh_graphadr,\n          m.mesh_vert,\n          m.mesh_graph,\n          m.mesh_polynum,\n          m.mesh_polyadr,\n          m.mesh_polynormal,\n          m.mesh_polyvertadr,\n          m.mesh_polyvertnum,\n          m.mesh_polyvert,\n          m.mesh_polymapadr,\n          m.mesh_polymapnum,\n          m.mesh_polymap,\n          m.hfield_size,\n          m.hfield_nrow,\n          m.hfield_ncol,\n          m.hfield_adr,\n          m.hfield_data,\n          m.pair_dim,\n          m.pair_solref,\n          m.pair_solreffriction,\n          m.pair_solimp,\n          m.pair_margin,\n          m.pair_gap,\n          m.pair_friction,\n          d.geom_xpos,\n          d.geom_xmat,\n          d.naconmax,\n          d.naccdmax,\n          d.ncollision,\n          ctx.collision_pair,\n          ctx.collision_pairid,\n          ctx.collision_worldid,\n          epa_vert,\n          epa_vert_index,\n          epa_face,\n          epa_pr,\n          epa_norm2,\n          epa_horizon,\n          nccd,\n        ],\n        outputs=contact_outputs,\n      )\n\n  # Allocate multiccd arrays only for non-heightfield collisions\n  # multiccd_polygon: clipped contact surface\n  multiccd_polygon = wp.empty(shape=(d.naccdmax, 2 * nmaxpolygon), dtype=wp.vec3)\n  # multiccd_clipped: clipped contact surface (intermediate)\n  multiccd_clipped = wp.empty(shape=(d.naccdmax, 2 * nmaxpolygon), dtype=wp.vec3)\n  # multiccd_pnormal: plane normal of clipping polygon\n  multiccd_pnormal = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n  # multiccd_pdist: plane distance of clipping polygon\n  multiccd_pdist = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=float)\n  # multiccd_idx1: list of normal index candidates for Geom 1\n  multiccd_idx1 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=int)\n  # multiccd_idx2: list of normal index candidates for Geom 2\n  multiccd_idx2 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=int)\n  # multiccd_n1: list of normal candidates for Geom 1\n  multiccd_n1 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_n2: list of normal candidates for Geom 1\n  multiccd_n2 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_endvert: list of edge vertices candidates\n  multiccd_endvert = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_face1: contact face\n  multiccd_face1 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n  # multiccd_face2: contact face\n  multiccd_face2 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n\n  # Launch non-heightfield collision kernels (no hfield args, 78 args total)\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if g1 != GeomType.HFIELD and g2 != GeomType.HFIELD and count:\n      wp.launch(\n        ccd_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, use_multiccd, geomgeomid),\n        dim=d.naconmax,\n        inputs=[\n          m.opt.ccd_tolerance,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n          m.geom_priority,\n          m.geom_solmix,\n          m.geom_solref,\n          m.geom_solimp,\n          m.geom_size,\n          m.geom_friction,\n          m.geom_margin,\n          m.geom_gap,\n          m.mesh_vertadr,\n          m.mesh_vertnum,\n          m.mesh_graphadr,\n          m.mesh_vert,\n          m.mesh_graph,\n          m.mesh_polynum,\n          m.mesh_polyadr,\n          m.mesh_polynormal,\n          m.mesh_polyvertadr,\n          m.mesh_polyvertnum,\n          m.mesh_polyvert,\n          m.mesh_polymapadr,\n          m.mesh_polymapnum,\n          m.mesh_polymap,\n          m.pair_dim,\n          m.pair_solref,\n          m.pair_solreffriction,\n          m.pair_solimp,\n          m.pair_margin,\n          m.pair_gap,\n          m.pair_friction,\n          d.geom_xpos,\n          d.geom_xmat,\n          d.naconmax,\n          d.naccdmax,\n          d.ncollision,\n          ctx.collision_pair,\n          ctx.collision_pairid,\n          ctx.collision_worldid,\n          epa_vert,\n          epa_vert_index,\n          epa_face,\n          epa_pr,\n          epa_norm2,\n          epa_horizon,\n          multiccd_polygon,\n          multiccd_clipped,\n          multiccd_pnormal,\n          multiccd_pdist,\n          multiccd_idx1,\n          multiccd_idx2,\n          multiccd_n1,\n          multiccd_n2,\n          multiccd_endvert,\n          multiccd_face1,\n          multiccd_face2,\n          nccd,\n        ],\n        outputs=contact_outputs,\n      )\n",
+      "after": "def _convex_launch_plan(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  \"\"\"Resolve geometry pairs, allocate scratch and bind arguments once per Data bank.\"\"\"\n  def _pair_count(p1: int, p2: int) -> Tuple[int, int]:\n    idx = upper_trid_index(len(GeomType), p1, p2)\n    return m.geom_pair_type_count[idx], idx\n\n  ncollision = sum(_pair_count(g[0].value, g[1].value)[0] for g in collision_table)\n  # no convex collisions, early return\n\n  if ncollision == 0:\n    return None, ()\n\n  # compute nmaxpolygon and nmaxmeshdeg given the geom pairs for the model\n  nboxbox, _ = _pair_count(GeomType.BOX.value, GeomType.BOX.value)\n  if (GeomType.BOX, GeomType.BOX) not in collision_table:\n    nboxbox = 0\n  nboxmesh, _ = _pair_count(GeomType.BOX.value, GeomType.MESH.value)\n  nmeshmesh, _ = _pair_count(GeomType.MESH.value, GeomType.MESH.value)\n\n  epa_iterations = 16 if nboxbox == ncollision else m.opt.ccd_iterations\n\n  # set to true to enable multiccd\n  use_multiccd = m.opt.disableflags & DisableBit.MULTICCD == 0\n\n  # need at least 4 (square sides) if there's a box collision needing multiccd\n  nmaxpolygon = 4 if nboxbox > 0 else 0\n  nmaxmeshdeg = 3 if nboxbox > 0 else 0\n\n  # need to allocate more memory if there's meshes\n  if use_multiccd and nmeshmesh + nboxmesh > 0:\n    minval = 4 if nboxmesh else nmaxpolygon\n    nmaxpolygon = max(m.nmaxpolygon, minval)\n    nmaxmeshdeg = max(m.nmaxmeshdeg, 3)\n\n  # ccd collider count\n  nccd = wp.empty(len(GeomType) * (len(GeomType) + 1) // 2, dtype=int)\n  commands = []\n\n  # epa_vert: vertices in EPA polytope\n  epa_vert = wp.empty(shape=(d.naccdmax, 10 + 2 * epa_iterations), dtype=wp.vec3)\n  # epa_vert_index: vertex indices in EPA polytope\n  epa_vert_index = wp.empty(shape=(d.naccdmax, 10 + 2 * epa_iterations), dtype=int)\n  # epa_face: faces of polytope represented by three indices\n  epa_face = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=int)\n  # epa_pr: projection of origin on polytope faces\n  epa_pr = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=wp.vec3)\n  # epa_norm2: epa_pr * epa_pr\n  epa_norm2 = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=float)\n  # epa_horizon: index pair (i j) of edges on horizon\n  epa_horizon = wp.empty(shape=(d.naccdmax, MJ_MAX_EPAHORIZON), dtype=int)\n\n  # Contact outputs\n  contact_outputs = [\n    d.contact.dist,\n    d.contact.pos,\n    d.contact.frame,\n    d.contact.includemargin,\n    d.contact.friction,\n    d.contact.solref,\n    d.contact.solreffriction,\n    d.contact.solimp,\n    d.contact.dim,\n    d.contact.geom,\n    d.contact.efc_address,\n    d.contact.worldid,\n    d.contact.type,\n    d.contact.geomcollisionid,\n    d.nacon,\n  ]\n\n  # Launch heightfield collision kernels (no multiccd args, 72 args total)\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if (g1 == GeomType.HFIELD or g2 == GeomType.HFIELD) and count:\n      commands.append((\n        ccd_hfield_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, geomgeomid),\n        [\n          m.opt.ccd_tolerance,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n          m.geom_priority,\n          m.geom_solmix,\n          m.geom_solref,\n          m.geom_solimp,\n          m.geom_size,\n          m.geom_rbound,\n          m.geom_friction,\n          m.geom_margin,\n          m.geom_gap,\n          m.mesh_vertadr,\n          m.mesh_vertnum,\n          m.mesh_graphadr,\n          m.mesh_vert,\n          m.mesh_graph,\n          m.mesh_polynum,\n          m.mesh_polyadr,\n          m.mesh_polynormal,\n          m.mesh_polyvertadr,\n          m.mesh_polyvertnum,\n          m.mesh_polyvert,\n          m.mesh_polymapadr,\n          m.mesh_polymapnum,\n          m.mesh_polymap,\n          m.hfield_size,\n          m.hfield_nrow,\n          m.hfield_ncol,\n          m.hfield_adr,\n          m.hfield_data,\n          m.pair_dim,\n          m.pair_solref,\n          m.pair_solreffriction,\n          m.pair_solimp,\n          m.pair_margin,\n          m.pair_gap,\n          m.pair_friction,\n          d.geom_xpos,\n          d.geom_xmat,\n          d.naconmax,\n          d.naccdmax,\n          d.ncollision,\n          ctx.collision_pair,\n          ctx.collision_pairid,\n          ctx.collision_worldid,\n          epa_vert,\n          epa_vert_index,\n          epa_face,\n          epa_pr,\n          epa_norm2,\n          epa_horizon,\n          nccd,\n        ],\n        contact_outputs,\n      ))\n\n  # Allocate multiccd arrays only for non-heightfield collisions\n  # multiccd_polygon: clipped contact surface\n  multiccd_polygon = wp.empty(shape=(d.naccdmax, 2 * nmaxpolygon), dtype=wp.vec3)\n  # multiccd_clipped: clipped contact surface (intermediate)\n  multiccd_clipped = wp.empty(shape=(d.naccdmax, 2 * nmaxpolygon), dtype=wp.vec3)\n  # multiccd_pnormal: plane normal of clipping polygon\n  multiccd_pnormal = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n  # multiccd_pdist: plane distance of clipping polygon\n  multiccd_pdist = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=float)\n  # multiccd_idx1: list of normal index candidates for Geom 1\n  multiccd_idx1 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=int)\n  # multiccd_idx2: list of normal index candidates for Geom 2\n  multiccd_idx2 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=int)\n  # multiccd_n1: list of normal candidates for Geom 1\n  multiccd_n1 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_n2: list of normal candidates for Geom 1\n  multiccd_n2 = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_endvert: list of edge vertices candidates\n  multiccd_endvert = wp.empty(shape=(d.naccdmax, nmaxmeshdeg), dtype=wp.vec3)\n  # multiccd_face1: contact face\n  multiccd_face1 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n  # multiccd_face2: contact face\n  multiccd_face2 = wp.empty(shape=(d.naccdmax, nmaxpolygon), dtype=wp.vec3)\n\n  # Launch non-heightfield collision kernels (no hfield args, 78 args total)\n  for geom_pair in collision_table:\n    g1 = geom_pair[0].value\n    g2 = geom_pair[1].value\n    count, geomgeomid = _pair_count(g1, g2)\n    if g1 != GeomType.HFIELD and g2 != GeomType.HFIELD and count:\n      commands.append((\n        ccd_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, use_multiccd, geomgeomid),\n        [\n          m.opt.ccd_tolerance,\n          m.geom_type,\n          m.geom_condim,\n          m.geom_dataid,\n          m.geom_priority,\n          m.geom_solmix,\n          m.geom_solref,\n          m.geom_solimp,\n          m.geom_size,\n          m.geom_friction,\n          m.geom_margin,\n          m.geom_gap,\n          m.mesh_vertadr,\n          m.mesh_vertnum,\n          m.mesh_graphadr,\n          m.mesh_vert,\n          m.mesh_graph,\n          m.mesh_polynum,\n          m.mesh_polyadr,\n          m.mesh_polynormal,\n          m.mesh_polyvertadr,\n          m.mesh_polyvertnum,\n          m.mesh_polyvert,\n          m.mesh_polymapadr,\n          m.mesh_polymapnum,\n          m.mesh_polymap,\n          m.pair_dim,\n          m.pair_solref,\n          m.pair_solreffriction,\n          m.pair_solimp,\n          m.pair_margin,\n          m.pair_gap,\n          m.pair_friction,\n          d.geom_xpos,\n          d.geom_xmat,\n          d.naconmax,\n          d.naccdmax,\n          d.ncollision,\n          ctx.collision_pair,\n          ctx.collision_pairid,\n          ctx.collision_worldid,\n          epa_vert,\n          epa_vert_index,\n          epa_face,\n          epa_pr,\n          epa_norm2,\n          epa_horizon,\n          multiccd_polygon,\n          multiccd_clipped,\n          multiccd_pnormal,\n          multiccd_pdist,\n          multiccd_idx1,\n          multiccd_idx2,\n          multiccd_n1,\n          multiccd_n2,\n          multiccd_endvert,\n          multiccd_face1,\n          multiccd_face2,\n          nccd,\n        ],\n        contact_outputs,\n      ))\n\n  return nccd, commands\n\n\ndef prepare_convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table):\n  nccd, plans = _convex_launch_plan(m, d, ctx, collision_table)\n  if wp.get_device().is_cuda:\n    commands = tuple(wp.launch(kernel, d.naconmax, inputs, outputs, record_cmd=True)\n                     for kernel, inputs, outputs in plans)\n    return nccd, commands\n  return nccd, plans\n\n\n@event_scope\ndef convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table, prepared=None):\n  \"\"\"Run GJK/EPA narrowphase with the original pair order and contact outputs.\"\"\"\n  if prepared is not None and wp.get_device().is_cuda:\n    nccd, commands = prepared\n    if nccd is not None:\n      nccd.zero_()\n      stream = wp.get_stream()\n      for command in commands:\n        command.launch(stream=stream)\n    return\n\n  nccd, plans = (_convex_launch_plan(m, d, ctx, collision_table)\n                 if prepared is None else prepared)\n  if nccd is not None:\n    nccd.zero_()\n    for kernel, inputs, outputs in plans:\n      wp.launch(kernel, d.naconmax, inputs, outputs)\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "from typing import Callable\n\nimport mujoco\nimport numpy as np\nimport warp as wp\n\nMJ_MINVAL = mujoco.mjMINVAL\nMJ_MAXVAL = mujoco.mjMAXVAL\nMJ_MINIMP = mujoco.mjMINIMP  # minimum constraint impedance\nMJ_MAXIMP = mujoco.mjMAXIMP  # maximum constraint impedance\nMJ_MAXCONPAIR = mujoco.mjMAXCONPAIR\nMJ_MINMU = mujoco.mjMINMU  # minimum friction\n# maximum size (by number of edges) of an horizon in EPA algorithm\nMJ_MAX_EPAHORIZON = 24\n",
+      "after": "from typing import Callable\n\nimport numpy as np\nimport warp as wp\n\n# Frozen scalar and enum values follow the native Host ABI (MuJoCo 3.8 layout).\nMJ_MINVAL = 1e-15\nMJ_MAXVAL = 10000000000.0\nMJ_MINIMP = 0.0001  # minimum constraint impedance\nMJ_MAXIMP = 0.9999  # maximum constraint impedance\nMJ_MAXCONPAIR = 50\nMJ_MINMU = 1e-05  # minimum friction\n# maximum size (by number of edges) of an horizon in EPA algorithm\nMJ_MAX_EPAHORIZON = 24\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  FIXED = mujoco.mjtCamLight.mjCAMLIGHT_FIXED\n  TRACK = mujoco.mjtCamLight.mjCAMLIGHT_TRACK\n  TRACKCOM = mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM\n  TARGETBODY = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODY\n  TARGETBODYCOM = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODYCOM\n\n\n",
+      "after": "  \"\"\"\n\n  FIXED = 0\n  TRACK = 1\n  TRACKCOM = 2\n  TARGETBODY = 3\n  TARGETBODYCOM = 4\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "\n  # TODO(team): remove after mjwarp depends on mujoco > 3.4.0 in pyproject.toml\n  if hasattr(mujoco, \"mjtProjection\"):\n    PERSPECTIVE = mujoco.mjtProjection.mjPROJ_PERSPECTIVE\n    ORTHOGRAPHIC = mujoco.mjtProjection.mjPROJ_ORTHOGRAPHIC\n  else:\n    PERSPECTIVE = 0\n    ORTHOGRAPHIC = 1\n\n\n",
+      "after": "\n  # TODO(team): remove after mjwarp depends on mujoco > 3.4.0 in pyproject.toml\n  PERSPECTIVE = 0\n  ORTHOGRAPHIC = 1\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  POS = mujoco.mjtStage.mjSTAGE_POS\n  VEL = mujoco.mjtStage.mjSTAGE_VEL\n  ACC = mujoco.mjtStage.mjSTAGE_ACC\n\n\n",
+      "after": "  \"\"\"\n\n  POS = 1\n  VEL = 2\n  ACC = 3\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  REAL = mujoco.mjtDataType.mjDATATYPE_REAL\n  POSITIVE = mujoco.mjtDataType.mjDATATYPE_POSITIVE\n  # unsupported: AXIS, QUATERNION\n\n\nclass DisableBit(enum.IntFlag):\n  \"\"\"Disable default feature bitflags.\n",
+      "after": "  \"\"\"\n\n  REAL = 0\n  POSITIVE = 1\n  # unsupported: AXIS, QUATERNION\n\n\n# Numeric codes below are part of the frozen 3.8.0 Host/CUBIN ABI.\n# The optional CPU importer remains the reference for the legacy model path.\nclass DisableBit(enum.IntFlag):\n  \"\"\"Disable default feature bitflags.\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  CONSTRAINT = mujoco.mjtDisableBit.mjDSBL_CONSTRAINT\n  EQUALITY = mujoco.mjtDisableBit.mjDSBL_EQUALITY\n  FRICTIONLOSS = mujoco.mjtDisableBit.mjDSBL_FRICTIONLOSS\n  LIMIT = mujoco.mjtDisableBit.mjDSBL_LIMIT\n  CONTACT = mujoco.mjtDisableBit.mjDSBL_CONTACT\n  SPRING = mujoco.mjtDisableBit.mjDSBL_SPRING\n  DAMPER = mujoco.mjtDisableBit.mjDSBL_DAMPER\n  GRAVITY = mujoco.mjtDisableBit.mjDSBL_GRAVITY\n  CLAMPCTRL = mujoco.mjtDisableBit.mjDSBL_CLAMPCTRL\n  WARMSTART = mujoco.mjtDisableBit.mjDSBL_WARMSTART\n  FILTERPARENT = mujoco.mjtDisableBit.mjDSBL_FILTERPARENT\n  ACTUATION = mujoco.mjtDisableBit.mjDSBL_ACTUATION\n  REFSAFE = mujoco.mjtDisableBit.mjDSBL_REFSAFE\n  SENSOR = mujoco.mjtDisableBit.mjDSBL_SENSOR\n  EULERDAMP = mujoco.mjtDisableBit.mjDSBL_EULERDAMP\n  NATIVECCD = mujoco.mjtDisableBit.mjDSBL_NATIVECCD\n  ISLAND = mujoco.mjtDisableBit.mjDSBL_ISLAND\n  MULTICCD = mujoco.mjtDisableBit.mjDSBL_MULTICCD\n  # unsupported: MIDPHASE, AUTORESET\n\n",
+      "after": "  \"\"\"\n\n  CONSTRAINT = 1\n  EQUALITY = 2\n  FRICTIONLOSS = 4\n  LIMIT = 8\n  CONTACT = 16\n  SPRING = 32\n  DAMPER = 64\n  GRAVITY = 128\n  CLAMPCTRL = 256\n  WARMSTART = 512\n  FILTERPARENT = 1024\n  ACTUATION = 2048\n  REFSAFE = 4096\n  SENSOR = 8192\n  EULERDAMP = 32768\n  NATIVECCD = 131072\n  ISLAND = 262144\n  MULTICCD = 524288\n  # unsupported: MIDPHASE, AUTORESET\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  ENERGY = mujoco.mjtEnableBit.mjENBL_ENERGY\n  INVDISCRETE = mujoco.mjtEnableBit.mjENBL_INVDISCRETE\n  # unsupported: OVERRIDE, FWDINV, ISLAND\n\n",
+      "after": "  \"\"\"\n\n  ENERGY = 2\n  INVDISCRETE = 8\n  # unsupported: OVERRIDE, FWDINV, ISLAND\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  JOINT = mujoco.mjtTrn.mjTRN_JOINT\n  JOINTINPARENT = mujoco.mjtTrn.mjTRN_JOINTINPARENT\n  SLIDERCRANK = mujoco.mjtTrn.mjTRN_SLIDERCRANK\n  TENDON = mujoco.mjtTrn.mjTRN_TENDON\n  BODY = mujoco.mjtTrn.mjTRN_BODY\n  SITE = mujoco.mjtTrn.mjTRN_SITE\n\n\n",
+      "after": "  \"\"\"\n\n  JOINT = 0\n  JOINTINPARENT = 1\n  SLIDERCRANK = 2\n  TENDON = 3\n  BODY = 5\n  SITE = 4\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  NONE = mujoco.mjtDyn.mjDYN_NONE\n  INTEGRATOR = mujoco.mjtDyn.mjDYN_INTEGRATOR\n  FILTER = mujoco.mjtDyn.mjDYN_FILTER\n  FILTEREXACT = mujoco.mjtDyn.mjDYN_FILTEREXACT\n  MUSCLE = mujoco.mjtDyn.mjDYN_MUSCLE\n  USER = mujoco.mjtDyn.mjDYN_USER\n  DCMOTOR = mujoco.mjtDyn.mjDYN_DCMOTOR\n\n\n",
+      "after": "  \"\"\"\n\n  NONE = 0\n  INTEGRATOR = 1\n  FILTER = 2\n  FILTEREXACT = 3\n  MUSCLE = 4\n  USER = 6\n  DCMOTOR = 5\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  FIXED = mujoco.mjtGain.mjGAIN_FIXED\n  AFFINE = mujoco.mjtGain.mjGAIN_AFFINE\n  MUSCLE = mujoco.mjtGain.mjGAIN_MUSCLE\n  USER = mujoco.mjtGain.mjGAIN_USER\n  DCMOTOR = mujoco.mjtGain.mjGAIN_DCMOTOR\n\n\n",
+      "after": "  \"\"\"\n\n  FIXED = 0\n  AFFINE = 1\n  MUSCLE = 2\n  USER = 4\n  DCMOTOR = 3\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  NONE = mujoco.mjtBias.mjBIAS_NONE\n  AFFINE = mujoco.mjtBias.mjBIAS_AFFINE\n  MUSCLE = mujoco.mjtBias.mjBIAS_MUSCLE\n  USER = mujoco.mjtBias.mjBIAS_USER\n  DCMOTOR = mujoco.mjtBias.mjBIAS_DCMOTOR\n\n\n",
+      "after": "  \"\"\"\n\n  NONE = 0\n  AFFINE = 1\n  MUSCLE = 2\n  USER = 4\n  DCMOTOR = 3\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  FREE = mujoco.mjtJoint.mjJNT_FREE\n  BALL = mujoco.mjtJoint.mjJNT_BALL\n  SLIDE = mujoco.mjtJoint.mjJNT_SLIDE\n  HINGE = mujoco.mjtJoint.mjJNT_HINGE\n\n\n",
+      "after": "  \"\"\"\n\n  FREE = 0\n  BALL = 1\n  SLIDE = 2\n  HINGE = 3\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  PYRAMIDAL = mujoco.mjtCone.mjCONE_PYRAMIDAL\n  ELLIPTIC = mujoco.mjtCone.mjCONE_ELLIPTIC\n\n\n",
+      "after": "  \"\"\"\n\n  PYRAMIDAL = 0\n  ELLIPTIC = 1\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  EULER = mujoco.mjtIntegrator.mjINT_EULER\n  RK4 = mujoco.mjtIntegrator.mjINT_RK4\n  IMPLICITFAST = mujoco.mjtIntegrator.mjINT_IMPLICITFAST\n  # unsupported: IMPLICIT\n\n",
+      "after": "  \"\"\"\n\n  EULER = 0\n  RK4 = 1\n  IMPLICITFAST = 3\n  # unsupported: IMPLICIT\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  PLANE = mujoco.mjtGeom.mjGEOM_PLANE\n  HFIELD = mujoco.mjtGeom.mjGEOM_HFIELD\n  SPHERE = mujoco.mjtGeom.mjGEOM_SPHERE\n  CAPSULE = mujoco.mjtGeom.mjGEOM_CAPSULE\n  ELLIPSOID = mujoco.mjtGeom.mjGEOM_ELLIPSOID\n  CYLINDER = mujoco.mjtGeom.mjGEOM_CYLINDER\n  BOX = mujoco.mjtGeom.mjGEOM_BOX\n  MESH = mujoco.mjtGeom.mjGEOM_MESH\n  SDF = mujoco.mjtGeom.mjGEOM_SDF\n  FLEX = mujoco.mjtGeom.mjGEOM_FLEX\n  # unsupported: NGEOMTYPES, ARROW*, LINE, SKIN, LABEL, NONE\n\n",
+      "after": "  \"\"\"\n\n  PLANE = 0\n  HFIELD = 1\n  SPHERE = 2\n  CAPSULE = 3\n  ELLIPSOID = 4\n  CYLINDER = 5\n  BOX = 6\n  MESH = 7\n  SDF = 8\n  FLEX = 105\n  # unsupported: NGEOMTYPES, ARROW*, LINE, SKIN, LABEL, NONE\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  CG = mujoco.mjtSolver.mjSOL_CG\n  NEWTON = mujoco.mjtSolver.mjSOL_NEWTON\n  # unsupported: PGS\n\n",
+      "after": "  \"\"\"\n\n  CG = 1\n  NEWTON = 2\n  # unsupported: PGS\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  SATISFIED = mujoco.mjtConstraintState.mjCNSTRSTATE_SATISFIED\n  QUADRATIC = mujoco.mjtConstraintState.mjCNSTRSTATE_QUADRATIC\n  LINEARNEG = mujoco.mjtConstraintState.mjCNSTRSTATE_LINEARNEG\n  LINEARPOS = mujoco.mjtConstraintState.mjCNSTRSTATE_LINEARPOS\n  CONE = mujoco.mjtConstraintState.mjCNSTRSTATE_CONE\n\n\n",
+      "after": "  \"\"\"\n\n  SATISFIED = 0\n  QUADRATIC = 1\n  LINEARNEG = 2\n  LINEARPOS = 3\n  CONE = 4\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  EQUALITY = mujoco.mjtConstraint.mjCNSTR_EQUALITY\n  FRICTION_DOF = mujoco.mjtConstraint.mjCNSTR_FRICTION_DOF\n  FRICTION_TENDON = mujoco.mjtConstraint.mjCNSTR_FRICTION_TENDON\n  LIMIT_JOINT = mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT\n  LIMIT_TENDON = mujoco.mjtConstraint.mjCNSTR_LIMIT_TENDON\n  CONTACT_FRICTIONLESS = mujoco.mjtConstraint.mjCNSTR_CONTACT_FRICTIONLESS\n  CONTACT_PYRAMIDAL = mujoco.mjtConstraint.mjCNSTR_CONTACT_PYRAMIDAL\n  CONTACT_ELLIPTIC = mujoco.mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC\n\n\n",
+      "after": "  \"\"\"\n\n  EQUALITY = 0\n  FRICTION_DOF = 1\n  FRICTION_TENDON = 2\n  LIMIT_JOINT = 3\n  LIMIT_TENDON = 4\n  CONTACT_FRICTIONLESS = 5\n  CONTACT_PYRAMIDAL = 6\n  CONTACT_ELLIPTIC = 7\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  MAGNETOMETER = mujoco.mjtSensor.mjSENS_MAGNETOMETER\n  CAMPROJECTION = mujoco.mjtSensor.mjSENS_CAMPROJECTION\n  RANGEFINDER = mujoco.mjtSensor.mjSENS_RANGEFINDER\n  JOINTPOS = mujoco.mjtSensor.mjSENS_JOINTPOS\n  TENDONPOS = mujoco.mjtSensor.mjSENS_TENDONPOS\n  ACTUATORPOS = mujoco.mjtSensor.mjSENS_ACTUATORPOS\n  BALLQUAT = mujoco.mjtSensor.mjSENS_BALLQUAT\n  JOINTLIMITPOS = mujoco.mjtSensor.mjSENS_JOINTLIMITPOS\n  TENDONLIMITPOS = mujoco.mjtSensor.mjSENS_TENDONLIMITPOS\n  FRAMEPOS = mujoco.mjtSensor.mjSENS_FRAMEPOS\n  FRAMEXAXIS = mujoco.mjtSensor.mjSENS_FRAMEXAXIS\n  FRAMEYAXIS = mujoco.mjtSensor.mjSENS_FRAMEYAXIS\n  FRAMEZAXIS = mujoco.mjtSensor.mjSENS_FRAMEZAXIS\n  FRAMEQUAT = mujoco.mjtSensor.mjSENS_FRAMEQUAT\n  SUBTREECOM = mujoco.mjtSensor.mjSENS_SUBTREECOM\n  GEOMDIST = mujoco.mjtSensor.mjSENS_GEOMDIST\n  GEOMNORMAL = mujoco.mjtSensor.mjSENS_GEOMNORMAL\n  GEOMFROMTO = mujoco.mjtSensor.mjSENS_GEOMFROMTO\n  INSIDESITE = mujoco.mjtSensor.mjSENS_INSIDESITE\n  E_POTENTIAL = mujoco.mjtSensor.mjSENS_E_POTENTIAL\n  E_KINETIC = mujoco.mjtSensor.mjSENS_E_KINETIC\n  CLOCK = mujoco.mjtSensor.mjSENS_CLOCK\n  VELOCIMETER = mujoco.mjtSensor.mjSENS_VELOCIMETER\n  GYRO = mujoco.mjtSensor.mjSENS_GYRO\n  JOINTVEL = mujoco.mjtSensor.mjSENS_JOINTVEL\n  TENDONVEL = mujoco.mjtSensor.mjSENS_TENDONVEL\n  ACTUATORVEL = mujoco.mjtSensor.mjSENS_ACTUATORVEL\n  BALLANGVEL = mujoco.mjtSensor.mjSENS_BALLANGVEL\n  JOINTLIMITVEL = mujoco.mjtSensor.mjSENS_JOINTLIMITVEL\n  TENDONLIMITVEL = mujoco.mjtSensor.mjSENS_TENDONLIMITVEL\n  FRAMELINVEL = mujoco.mjtSensor.mjSENS_FRAMELINVEL\n  FRAMEANGVEL = mujoco.mjtSensor.mjSENS_FRAMEANGVEL\n  SUBTREELINVEL = mujoco.mjtSensor.mjSENS_SUBTREELINVEL\n  SUBTREEANGMOM = mujoco.mjtSensor.mjSENS_SUBTREEANGMOM\n  TOUCH = mujoco.mjtSensor.mjSENS_TOUCH\n  CONTACT = mujoco.mjtSensor.mjSENS_CONTACT\n  ACCELEROMETER = mujoco.mjtSensor.mjSENS_ACCELEROMETER\n  FORCE = mujoco.mjtSensor.mjSENS_FORCE\n  TORQUE = mujoco.mjtSensor.mjSENS_TORQUE\n  ACTUATORFRC = mujoco.mjtSensor.mjSENS_ACTUATORFRC\n  TENDONACTFRC = mujoco.mjtSensor.mjSENS_TENDONACTFRC\n  JOINTACTFRC = mujoco.mjtSensor.mjSENS_JOINTACTFRC\n  JOINTLIMITFRC = mujoco.mjtSensor.mjSENS_JOINTLIMITFRC\n  TENDONLIMITFRC = mujoco.mjtSensor.mjSENS_TENDONLIMITFRC\n  FRAMELINACC = mujoco.mjtSensor.mjSENS_FRAMELINACC\n  FRAMEANGACC = mujoco.mjtSensor.mjSENS_FRAMEANGACC\n  TACTILE = mujoco.mjtSensor.mjSENS_TACTILE\n  USER = mujoco.mjtSensor.mjSENS_USER\n\n\n",
+      "after": "  \"\"\"\n\n  MAGNETOMETER = 6\n  CAMPROJECTION = 8\n  RANGEFINDER = 7\n  JOINTPOS = 9\n  TENDONPOS = 11\n  ACTUATORPOS = 13\n  BALLQUAT = 18\n  JOINTLIMITPOS = 20\n  TENDONLIMITPOS = 23\n  FRAMEPOS = 26\n  FRAMEXAXIS = 28\n  FRAMEYAXIS = 29\n  FRAMEZAXIS = 30\n  FRAMEQUAT = 27\n  SUBTREECOM = 35\n  GEOMDIST = 39\n  GEOMNORMAL = 40\n  GEOMFROMTO = 41\n  INSIDESITE = 38\n  E_POTENTIAL = 43\n  E_KINETIC = 44\n  CLOCK = 45\n  VELOCIMETER = 2\n  GYRO = 3\n  JOINTVEL = 10\n  TENDONVEL = 12\n  ACTUATORVEL = 14\n  BALLANGVEL = 19\n  JOINTLIMITVEL = 21\n  TENDONLIMITVEL = 24\n  FRAMELINVEL = 31\n  FRAMEANGVEL = 32\n  SUBTREELINVEL = 36\n  SUBTREEANGMOM = 37\n  TOUCH = 0\n  CONTACT = 42\n  ACCELEROMETER = 1\n  FORCE = 4\n  TORQUE = 5\n  ACTUATORFRC = 15\n  TENDONACTFRC = 17\n  JOINTACTFRC = 16\n  JOINTLIMITFRC = 22\n  TENDONLIMITFRC = 25\n  FRAMELINACC = 33\n  FRAMEANGACC = 34\n  TACTILE = 46\n  USER = 48\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  UNKNOWN = mujoco.mjtObj.mjOBJ_UNKNOWN\n  BODY = mujoco.mjtObj.mjOBJ_BODY\n  XBODY = mujoco.mjtObj.mjOBJ_XBODY\n  GEOM = mujoco.mjtObj.mjOBJ_GEOM\n  FLEX = mujoco.mjtObj.mjOBJ_FLEX\n  SITE = mujoco.mjtObj.mjOBJ_SITE\n  CAMERA = mujoco.mjtObj.mjOBJ_CAMERA\n\n\n",
+      "after": "  \"\"\"\n\n  UNKNOWN = 0\n  BODY = 1\n  XBODY = 2\n  GEOM = 5\n  FLEX = 9\n  SITE = 6\n  CAMERA = 7\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  CONNECT = mujoco.mjtEq.mjEQ_CONNECT\n  WELD = mujoco.mjtEq.mjEQ_WELD\n  JOINT = mujoco.mjtEq.mjEQ_JOINT\n  TENDON = mujoco.mjtEq.mjEQ_TENDON\n  FLEX = mujoco.mjtEq.mjEQ_FLEX\n  # unsupported: DISTANCE\n\n",
+      "after": "  \"\"\"\n\n  CONNECT = 0\n  WELD = 1\n  JOINT = 2\n  TENDON = 3\n  FLEX = 4\n  # unsupported: DISTANCE\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  JOINT = mujoco.mjtWrap.mjWRAP_JOINT\n  PULLEY = mujoco.mjtWrap.mjWRAP_PULLEY\n  SITE = mujoco.mjtWrap.mjWRAP_SITE\n  SPHERE = mujoco.mjtWrap.mjWRAP_SPHERE\n  CYLINDER = mujoco.mjtWrap.mjWRAP_CYLINDER\n\n\n",
+      "after": "  \"\"\"\n\n  JOINT = 1\n  PULLEY = 2\n  SITE = 3\n  SPHERE = 4\n  CYLINDER = 5\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Freeze scalar and enum values to the Host's 3.8.0 ABI so importing the frontend does not load CPU MuJoCo",
+      "count": 1,
+      "before": "  \"\"\"\n\n  TIME = mujoco.mjtState.mjSTATE_TIME\n  QPOS = mujoco.mjtState.mjSTATE_QPOS\n  QVEL = mujoco.mjtState.mjSTATE_QVEL\n  ACT = mujoco.mjtState.mjSTATE_ACT\n  WARMSTART = mujoco.mjtState.mjSTATE_WARMSTART\n  CTRL = mujoco.mjtState.mjSTATE_CTRL\n  QFRC_APPLIED = mujoco.mjtState.mjSTATE_QFRC_APPLIED\n  XFRC_APPLIED = mujoco.mjtState.mjSTATE_XFRC_APPLIED\n  EQ_ACTIVE = mujoco.mjtState.mjSTATE_EQ_ACTIVE\n  MOCAP_POS = mujoco.mjtState.mjSTATE_MOCAP_POS\n  MOCAP_QUAT = mujoco.mjtState.mjSTATE_MOCAP_QUAT\n  NSTATE = mujoco.mjtState.mjNSTATE\n  PHYSICS = mujoco.mjtState.mjSTATE_PHYSICS\n  FULLPHYSICS = mujoco.mjtState.mjSTATE_FULLPHYSICS\n  USER = mujoco.mjtState.mjSTATE_USER\n  INTEGRATION = mujoco.mjtState.mjSTATE_INTEGRATION\n  # unsupported: USERDATA, PLUGIN\n\n",
+      "after": "  \"\"\"\n\n  TIME = 1\n  QPOS = 2\n  QVEL = 4\n  ACT = 8\n  WARMSTART = 32\n  CTRL = 64\n  QFRC_APPLIED = 128\n  XFRC_APPLIED = 256\n  EQ_ACTIVE = 512\n  MOCAP_POS = 1024\n  MOCAP_QUAT = 2048\n  NSTATE = 14\n  PHYSICS = 30\n  FULLPHYSICS = 8223\n  USER = 8128\n  INTEGRATION = 16383\n  # unsupported: USERDATA, PLUGIN\n\n"
+    },
+    {
+      "source": "_src/io.py",
+      "reason": "Share the existing typed allocation helpers with the independent primitive compiler",
+      "count": 1,
+      "before": "import warp as wp\n\nfrom mujoco_warp._src import bvh\nfrom mujoco_warp._src import math as mjmath\n",
+      "after": "import warp as wp\n\nfrom phycore_tyx._arrays import _create_array, _is_array_spec\nfrom mujoco_warp._src import bvh\nfrom mujoco_warp._src import math as mjmath\n"
+    },
+    {
+      "source": "_src/io.py",
+      "reason": "Share the existing typed allocation helpers with the independent primitive compiler",
+      "count": 1,
+      "before": "from mujoco_warp._src.types import vec10\nfrom mujoco_warp._src.util_pkg import check_version\n\n\ndef _is_array_spec(typ) -> bool:\n  \"\"\"Check if a type annotation is an array spec (wp.array instance or bracket annotation).\"\"\"\n  from phycore_tyx.specs import is_array_spec\n\n  return is_array_spec(typ)\n\n\ndef _create_array(data: Any, spec, sizes: dict[str, int]) -> wp.array | None:\n  \"\"\"Creates a warp array and populates it with data.\n\n  The array shape is determined by a field spec referencing MjModel / MjData array sizes.\n  \"\"\"\n  spec_shape = getattr(spec, \"shape\", (0,))\n  shape = None\n  if spec_shape != (0,):\n    shape = tuple(sizes[dim] if isinstance(dim, str) else dim for dim in spec_shape)\n\n  if data is None and shape is None:\n    return None  # nothing to do\n  elif data is None:\n    array = wp.zeros(shape, dtype=spec.dtype)\n  else:\n    array = wp.array(np.array(data), dtype=spec.dtype, shape=shape)\n\n  if spec_shape and spec_shape[0] == \"*\":\n    # add private attribute for JAX to determine which fields are batched\n    array._is_batched = True\n    # also set stride 0 to 0 which is expected legacy behavior (but is deprecated)\n    from phycore_tyx.specs import batch_view\n\n    array = batch_view(array)\n  return array\n\n\n",
+      "after": "from mujoco_warp._src.types import vec10\nfrom mujoco_warp._src.util_pkg import check_version\n\n\n"
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Describe frontend metadata return rather than a mutable storage array",
+      "count": 1,
+      "before": "def array(*args) -> wp.array:\n  \"\"\"A wrapper around wp.array that adds extra metadata to ease type introspection.",
+      "after": "def array(*args):\n  \"\"\"Build immutable frontend shape metadata using public TYX element types."
+    },
+    {
+      "source": "_src/types.py",
+      "reason": "Frontend symbolic shape metadata is separate from immutable TYX ArrayType; no algorithm change",
+      "count": 1,
+      "before": "  arr = wp.array(ndim=len(shape), dtype=dtype)\n  arr.shape = shape\n\n  return arr",
+      "after": "  from phycore_tyx.specs import array_spec\n\n  return array_spec(shape, dtype)"
+    },
+    {
+      "source": "_src/io.py",
+      "reason": "Recognize public TYX ArrayType and explicit frontend metadata, without private class-name matching",
+      "count": 1,
+      "before": "  return isinstance(typ, wp.array) or type(typ).__name__ == \"_ArrayAnnotation\"",
+      "after": "  from phycore_tyx.specs import is_array_spec\n\n  return is_array_spec(typ)"
+    },
+    {
+      "source": "_src/io.py",
+      "reason": "Preserve legacy batch stride using a public owner-retaining view, not mutation of immutable layout",
+      "count": 1,
+      "before": "    array.strides = (0,) + array.strides[1:]",
+      "after": "    from phycore_tyx.specs import batch_view\n\n    array = batch_view(array)"
+    },
+    {
+      "source": "_src/io.py",
+      "reason": "Use public TYX scalar storage dtype for host initialization; values and physical layout unchanged",
+      "count": 1,
+      "before": "    val = np.zeros(shape, dtype=f.type.dtype)",
+      "after": "    val = np.zeros(shape, dtype=f.type.dtype.numpy_dtype)"
+    },
+    {
+      "source": "_src/collision_convex.py",
+      "reason": "TYX requires signed printf format for the int32 CCD atomic counter; no numerical change",
+      "count": 2,
+      "before": "      wp.printf(\"CCD overflow - please increase naccdmax to %u\\n\", ccdid)",
+      "after": "      # atomic_add 返回 int32；诊断格式必须与 TYX 的有符号类型一致。\n      wp.printf(\"CCD overflow - please increase naccdmax to %d\\n\", ccdid)"
+    },
+    {
+      "source": "_src/collision_driver.py",
+      "reason": "Per-Data prepared scratch; original allocation path retained without preparation; no kernel/numerical change",
+      "count": 1,
+      "before": "import warp as wp\n",
+      "after": "import warp as wp\n\nfrom phycore_tyx.workspace import get_workspace\n"
+    },
+    {
+      "source": "_src/smooth.py",
+      "reason": "Per-Data prepared scratch; original allocation path retained without preparation; no kernel/numerical change",
+      "count": 1,
+      "before": "import warp as wp\n",
+      "after": "import warp as wp\n\nfrom phycore_tyx.workspace import get_workspace\n"
+    },
+    {
+      "source": "_src/collision_driver.py",
+      "reason": "Per-Data prepared scratch; original allocation path retained without preparation; no kernel/numerical change",
+      "count": 1,
+      "before": "  ctx = create_collision_context(d.naconmax)",
+      "after": "  # 复用当前 Data bank 的工作区；有效计数限定读取，不清空整池。\n  workspace = get_workspace(m, d)\n  ctx = create_collision_context(d.naconmax) if workspace is None else workspace.collision"
+    },
+    {
+      "source": "_src/smooth.py",
+      "reason": "Per-Data prepared scratch; original allocation path retained without preparation; no kernel/numerical change",
+      "count": 1,
+      "before": "  moment_nnz = wp.zeros((d.nworld,), dtype=int)",
+      "after": "  workspace = get_workspace(m, d)\n  moment_nnz = wp.zeros((d.nworld,), dtype=int) if workspace is None else workspace.moment_nnz\n  if workspace is not None:\n    # transmission 使用 atomic_add；每次同 stream 清零，不能仅在准备时初始化。\n    moment_nnz.zero_()"
+    },
+    {
+      "source": "_src/sensor.py",
+      "reason": "No-output sensor fast return preserves callbacks and energy/RNE side effects",
+      "count": 1,
+      "before": "  \"\"\"Compute position-dependent sensor values.\"\"\"\n",
+      "after": "  \"\"\"Compute position-dependent sensor values.\"\"\"\n  # 没有输出且没有回调/派生副作用时，省去空传感器工作数组和调度。\n  if m.nsensor == 0 and not m.callback.sensor and not (m.sensor_e_potential or m.sensor_e_kinetic):\n    return\n"
+    },
+    {
+      "source": "_src/sensor.py",
+      "reason": "No-output sensor fast return preserves callbacks and energy/RNE side effects",
+      "count": 1,
+      "before": "  \"\"\"Compute acceleration-dependent sensor values.\"\"\"\n",
+      "after": "  \"\"\"Compute acceleration-dependent sensor values.\"\"\"\n  # 没有输出且没有回调/派生副作用时，省去空传感器工作数组和调度。\n  if m.nsensor == 0 and not m.callback.sensor and not (m.sensor_rne_postconstraint):\n    return\n"
+    }
+  ],
+  "files": {
+    "types": {
+      "source": "_src/types.py",
+      "sha256": "8f0b19d7b2bc039a419fa547ba6b732837327c0735f688ad34ace5afc4843e50"
+    },
+    "warp_util": {
+      "source": "_src/warp_util.py",
+      "sha256": "b0d156ddbced4848cd6cbcd70977f1e96c230fce0d746a6acfa911549afb447c"
+    },
+    "forward": {
+      "source": "_src/forward.py",
+      "sha256": "c764b6da0b55c05f97b9368f7c77d4826cbafafe93a15f682a878eef7f9e3de3"
+    },
+    "support": {
+      "source": "_src/support.py",
+      "sha256": "3ac8475d5e41318d8289601ad41493245d95d2138023d47e0462f04b6c67b94a"
+    },
+    "math": {
+      "source": "_src/math.py",
+      "sha256": "4c58d5e3864f7b841633d403d78e7702bb547359ee846d43810e3b31c63966c2"
+    },
+    "util_misc": {
+      "source": "_src/util_misc.py",
+      "sha256": "56879150a16a8d6f42b538a2d3e81ee8f292c3b0e4ec48188a624414ffda15a4"
+    },
+    "solver": {
+      "source": "_src/solver.py",
+      "sha256": "bba0c67182ade84f5375d6a066048e111edd3371b33d46a6f1246349f22bb30a"
+    },
+    "block_cholesky": {
+      "source": "_src/block_cholesky.py",
+      "sha256": "3220513e1a90f7499e0284180e2869af782989c9ff6e99c6bbd96e7e1386c5be"
+    },
+    "smooth": {
+      "source": "_src/smooth.py",
+      "sha256": "63b2d4093745762309bb335826a1f741a1baab26d93277ba92859fea1495880f"
+    },
+    "sensor": {
+      "source": "_src/sensor.py",
+      "sha256": "2ba411f182ba5fb7d88e85050c55ef4055fafefe2d26555f429ecd4e0d80c19e"
+    },
+    "collision_sdf": {
+      "source": "_src/collision_sdf.py",
+      "sha256": "d57b4b5844e4cb128afd4375c064aa50cee04ec75a4c9335bebf7232ad2b13d8"
+    },
+    "ray": {
+      "source": "_src/ray.py",
+      "sha256": "6815ed1057217fc2e3655b3e6add04c32e88ff8b0b3a536824d503fb6d44ccfa"
+    },
+    "collision_core": {
+      "source": "_src/collision_core.py",
+      "sha256": "3c12b154998af28e257ff80437ca4250546947a6b3bf2af7fa3f1210fdff7d74"
+    },
+    "passive": {
+      "source": "_src/passive.py",
+      "sha256": "4928d125d85deb57607d738fd40e2653ed4e4a9e690b88665d649adee8936ffb"
+    },
+    "island": {
+      "source": "_src/island.py",
+      "sha256": "11a535e684482e98061b0d08b4028f5673aec319e0ef4aad4a067ebf8869067c"
+    },
+    "derivative": {
+      "source": "_src/derivative.py",
+      "sha256": "fa09d9cc39d6ccb9447dda4daa107f64791e489709f92e39dc46c1cfe39f3e99"
+    },
+    "constraint": {
+      "source": "_src/constraint.py",
+      "sha256": "b69f15e5c7206b30bfe1af12b5ca6c0bdf3e37398116846643df73a2e8f8ef53"
+    },
+    "collision_driver": {
+      "source": "_src/collision_driver.py",
+      "sha256": "dcc32d3781e3201ff3c79e714f7b6bd854f36045c16068c8ac26a101eb652b8e"
+    },
+    "collision_primitive": {
+      "source": "_src/collision_primitive.py",
+      "sha256": "e515350dc6405494cdcf32b90ce32788fe7a5749c42439c877a426fce2bf9a72"
+    },
+    "collision_primitive_core": {
+      "source": "_src/collision_primitive_core.py",
+      "sha256": "4c2b67303f7b658479ea1ed0f67312dbe6861fc1599081ef1639867d2b000bb1"
+    },
+    "collision_flex": {
+      "source": "_src/collision_flex.py",
+      "sha256": "da1edd73918b81425aaedd85a973a13e1c403f200b3332544d1b77b02805d0af"
+    },
+    "collision_convex": {
+      "source": "_src/collision_convex.py",
+      "sha256": "1932c52be6867bed6ae3265ae683102f54099ae278ea93c3dcd25ff1f5e9c8bf"
+    },
+    "collision_gjk": {
+      "source": "_src/collision_gjk.py",
+      "sha256": "b91673337448db07a7e4ccda665d652a4eb84c2b9a770ed3b59d72c8818360b7"
+    },
+    "io": {
+      "source": "_src/io.py",
+      "sha256": "731a31f254274c6e04d9843b11bdcb0502cf9d49abf26aa1c82e52e1a13fa75a"
+    },
+    "util_pkg": {
+      "source": "_src/util_pkg.py",
+      "sha256": "35c49d4a0fb46c72616ded975f3b7e630b239d2c614e6bc2c7c79acf2eb33f3c"
+    },
+    "render_util": {
+      "source": "_src/render_util.py",
+      "sha256": "84725d11a10c6213f7cd3bd972c0c72f1530d8732d9a155e5d3326fdf667c927"
+    },
+    "bvh": {
+      "source": "_src/bvh.py",
+      "sha256": "e644964cf8608cc0d0cd9470ace2c19ac3ea6ab2e19857cc73c3790c966d1b00"
+    }
+  }
+}

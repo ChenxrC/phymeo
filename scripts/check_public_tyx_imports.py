@@ -53,7 +53,19 @@ def violations(source: str, *, in_adapter: bool, relative_path: str = "") -> lis
                     and bool(torch_names)
                     and named <= torch_names
                 )
-                if not (root_ok or torch_ok):
+                multibody_compat = (
+                    (path.startswith("_multibody/") or path == "backends/_phycore_owners.py")
+                    and node.module == "tyx.compat" and named == {"warp"}
+                )
+                multibody_aot = (
+                    path == "backends/_phycore_aot.py"
+                    and node.module == "tyx.aot_package" and named == {"KernelSet"}
+                )
+                cpu_mode = (
+                    path == "backends/_phycore_sites.py"
+                    and node.module == "tyx.runtime" and named == {"get_cpu_mode"}
+                )
+                if not (root_ok or torch_ok or multibody_compat or multibody_aot or cpu_mode):
                     errors.append(
                         f"line {node.lineno}: import named public tyx adapter exports only"
                     )
@@ -83,7 +95,7 @@ def main():
     for path in files:
         for error in violations(
             path.read_text(encoding="utf-8"),
-            in_adapter=path.is_relative_to(root / "backends"),
+            in_adapter=path.is_relative_to(root / "backends") or path.is_relative_to(root / "_multibody"),
             relative_path=path.relative_to(root).as_posix(),
         ):
             errors.append(f"{path.relative_to(root)}: {error}")

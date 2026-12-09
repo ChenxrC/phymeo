@@ -2,6 +2,8 @@
 
 本接口已实现于 `codex/p1-p2-runtime`；完整交付状态见 [进度](../progress.md)。它覆盖统一数据、阶段调度和现有刚柔算法，机器人关节、体积材料及通用 AI 模型属于后续阶段。
 
+本页描述 P1/P2 域注册与阶段运行器。实现 `phymeo.sim.solvers` 下的模型绑定和同步步进时，请使用[公共模型与求解器接入](../architecture/public-solver-path.md)。
+
 ## 责任划分
 
 | 对象 | 责任与数据 |

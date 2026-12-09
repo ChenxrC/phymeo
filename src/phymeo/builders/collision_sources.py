@@ -12,6 +12,15 @@ from hashlib import sha256
 from ..constraints.collision_shapes import CollisionKey
 
 
+def native_exclusion_arguments(frontend, pairs):
+    """Pass an optional exact-pair input to a frontend that supports it."""
+    if not pairs:
+        return {}
+    if getattr(frontend, "COLLISION_EXCLUSION_INPUT_CONTRACT", None) != 1:
+        raise ValueError("PhyCore collision exclusion input contract v1 is required")
+    return {"excluded_geom_pairs": pairs}
+
+
 def _digest(value):
     encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=True).encode()
     return sha256(encoded).hexdigest()

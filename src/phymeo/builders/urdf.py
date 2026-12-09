@@ -60,6 +60,8 @@ def _inertial(link, name, *, root=False):
 def _joint_data(joint, name, *, allow_continuous=False):
     where = f"joint {name!r}"
     kind = _name(joint, "type", where)
+    if kind == "floating":
+        raise ValueError(f"{where}: free joint can only be used on top level. Select a floating asset root.")
     if kind not in {"revolute", "prismatic"} and not (allow_continuous and kind == "continuous"):
         raise ValueError(f"{where}: unsupported joint type {kind!r}")
     _attributes(joint, {"name", "type"}, where)
@@ -93,7 +95,7 @@ def _joint_data(joint, name, *, allow_continuous=False):
     return kind, position, orientation, axis, bounds
 
 
-def _tree(robot, *, depth_first=False):
+def _tree(robot, *, depth_first=False, allow_root_only=False):
     links = {}
     for link in robot.findall("link"):
         name = _name(link, "name", "link")
@@ -140,7 +142,7 @@ def _tree(robot, *, depth_first=False):
             queue.extend(children[child])
     if len(order) != len(links) - 1:
         raise ValueError("URDF contains a disconnected cycle")
-    if not order:
+    if not order and not allow_root_only:
         raise ValueError("RobotModel requires at least one moving link")
     return root, links, order, inbound
 

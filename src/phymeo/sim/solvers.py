@@ -2,20 +2,15 @@
 
 from dataclasses import dataclass
 from threading import RLock
-from typing import overload
 
-from ._buffers import Control, State
 from ._host_worlds import SolverHostWorlds
 from ._model import Model
 from ._mujoco_model_runtime import SolverMuJoCo
+from ._phycore import SolverPhyCore
 from ._publication import FramePublisher
-from ._receipt import StepReceipt, StepStatus
-from ._solver import StepResult
 from ._xpbd import SolverXPBD
 
-__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions", "SolverXPBD"]
-
-_MISSING = object()
+__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,27 +70,7 @@ class SolverArticulation:
         if self._closed:
             raise RuntimeError("solver is closed")
 
-    @overload
-    def step(self, state: State, control: Control, *, dt: float) -> StepResult[State]: ...
-
-    @overload
-    def step(self, a: State, out: State, control: Control, contacts=None, *, dt: float) -> StepReceipt: ...
-
-    def step(self, a=_MISSING, out=_MISSING, control=_MISSING, contacts=None, *, dt, state=_MISSING):
-        """Return StepResult for (state, control), or StepReceipt for (a, out, control)."""
-        if state is not _MISSING:
-            if a is not _MISSING:
-                raise TypeError("supply the input state once")
-            a = state
-        if control is _MISSING and isinstance(out, Control):
-            control, out = out, _MISSING
-        if out is not _MISSING:
-            return self._step_into(a, out, control, contacts, dt)
-        candidate = self._model.state()
-        receipt = self._step_into(a, candidate, control, contacts, dt)
-        return StepResult(candidate if receipt.status is StepStatus.ACCEPTED else None, receipt)
-
-    def _step_into(self, a, out, control, contacts, dt):
+    def step(self, a, out, control, contacts=None, *, dt):
         with self._lock:
             self._check_open()
             if contacts is not None:

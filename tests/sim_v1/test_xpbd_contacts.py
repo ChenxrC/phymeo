@@ -23,20 +23,21 @@ def test_oblique_collision_against_impulse_law(device, mu, e, jn, jt):
     model = b.finalize(device=device)
     with sim.solvers.SolverXPBD(model) as solver:
         assert "particle_contact" in solver.capabilities.features
-        result = solver.step(model.state(), model.control(), dt=0.125)
-        assert result.report.accepted
-        contact, = result.contacts
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=0.125)
+        assert all(result.accepted)
+        contact, = result.diagnostics["contacts"]
         assert (contact.world, contact.particle_a, contact.particle_b) == (0, 0, 1)
         np.testing.assert_allclose(contact.normal, [-1, 0, 0])
         np.testing.assert_allclose(contact.separation, 0)
         np.testing.assert_allclose(contact.normal_impulse, jn)
         np.testing.assert_allclose(contact.tangent_impulse, [0, jt, 0])
-        np.testing.assert_allclose(result.state.position[:, 0], [-0.5, 0.5])
-        np.testing.assert_allclose(result.state.velocity, [[1-jn, 1+jt, 0], [-1+jn, -jt, 0]])
+        np.testing.assert_allclose(out.position[:, 0], [-0.5, 0.5])
+        np.testing.assert_allclose(out.velocity, [[1-jn, 1+jt, 0], [-1+jn, -jt, 0]])
         if e > 0:
-            next_step = solver.step(result.state, model.control(), dt=0.125)
-            assert next_step.report.accepted and next_step.contacts == ()
-            assert result.contacts == (contact,)
+            next_step = solver.step(out, model.state(), model.control(), dt=0.125)
+            assert all(next_step.accepted) and next_step.diagnostics["contacts"] == ()
+            assert result.diagnostics["contacts"] == (contact,)
 
 
 def test_sphere_floor_reports_only_its_world_and_applies_friction(device):
@@ -48,15 +49,16 @@ def test_sphere_floor_reports_only_its_world_and_applies_friction(device):
         b.add_particle((0, 0, 0.75), world=key, inverse_mass=0.5, radius=0.5, velocity=(1, 0, 0))
     model = b.finalize(device=device)
     with sim.solvers.SolverXPBD(model) as solver:
-        result = solver.step(model.state(), model.control(), dt=0.125)
-    assert result.report.accepted
-    contact, = result.contacts
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=0.125)
+    assert all(result.accepted)
+    contact, = result.diagnostics["contacts"]
     assert (contact.world, contact.particle_a, contact.particle_b) == (7, 0, None)
     np.testing.assert_allclose(contact.normal, [0, 0, 1])
     np.testing.assert_allclose(contact.normal_impulse, 2)
     np.testing.assert_allclose(contact.tangent_impulse, [-0.5, 0, 0])
-    np.testing.assert_allclose(result.state.velocity, [[0.75, 0, 0], [1, 0, -1]])
-    np.testing.assert_allclose(result.state.position[:, 2], [0.75, 0.625])
+    np.testing.assert_allclose(out.velocity, [[0.75, 0, 0], [1, 0, -1]])
+    np.testing.assert_allclose(out.position[:, 2], [0.75, 0.625])
 
 
 def test_second_world_rejection_discards_first_world_contacts(device):
@@ -68,10 +70,11 @@ def test_second_world_rejection_discards_first_world_contacts(device):
         b.add_particle((x, 0, 0), world=3, inverse_mass=0, radius=0.5)
     model = b.finalize(device=device)
     with sim.solvers.SolverXPBD(model, iterations=2) as solver:
-        result = solver.step(model.state(), model.control(), dt=0.125)
-    assert not result.report.accepted and result.contacts == ()
-    assert "world 3" in result.report.reason
-    assert result.state is None
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=0.125)
+    assert not all(result.accepted) and result.diagnostics["contacts"] == ()
+    assert "world 3" in result.reason
+    np.testing.assert_array_equal(out.position, model.state().position)
 
 
 def test_bad_particle_material_and_radius():

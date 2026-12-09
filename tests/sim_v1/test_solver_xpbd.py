@@ -34,10 +34,11 @@ def test_step_from_finalized_particle_scene(tyx_mode, tmp_path):
     builder.add_distance_constraint(left, right, rest_length=1)
     model = builder.finalize(device="cpu" if tyx_mode == "cpu_llvm" else "cuda:0")
     with SolverXPBD(model, cache_root=tmp_path) as solver:
-        result = solver.step(model.state(), model.control(), dt=0.125)
-    assert result.report.accepted and result.report.backend == f"tyx:{tyx_mode}"
-    np.testing.assert_allclose(result.state.position, [[0.125, 0, -0.125], [1.125, 0, -0.125]])
-    np.testing.assert_allclose(result.state.velocity, [[1, 0, -1], [-1, 0, -1]])
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=0.125)
+    assert all(result.accepted) and result.diagnostics["report"].backend == f"tyx:{tyx_mode}"
+    np.testing.assert_allclose(out.position, [[0.125, 0, -0.125], [1.125, 0, -0.125]])
+    np.testing.assert_allclose(out.velocity, [[1, 0, -1], [-1, 0, -1]])
 
 
 def test_binding_rejects_unsupported_precision_and_device():
@@ -78,9 +79,10 @@ def test_public_solver_runs_all_four_tyx_kernels(tyx_mode, tmp_path, monkeypatch
     device = "cpu" if tyx_mode == "cpu_llvm" else "cuda:0"
     with SolverXPBD(model, constraints=edges, plane=Plane(0), device=device,
                     iterations=1, cache_root=tmp_path) as solver:
-        result = solver.step(state, StepInputs.zeros(2, dtype=np.float32), dt=0.25)
-    assert result.report.accepted
-    assert result.report.backend == f"tyx:{tyx_mode}"
+        out = state.copy()
+        result = solver.step(state, out, StepInputs.zeros(2, dtype=np.float32), dt=0.25)
+    assert all(result.accepted)
+    assert result.diagnostics["report"].backend == f"tyx:{tyx_mode}"
     assert calls == [(name, tyx_mode) for name in names]
-    np.testing.assert_allclose(result.state.position, [[0.25, 0, 0], [1.25, 0, 0]])
-    np.testing.assert_allclose(result.state.velocity, [[1, 1, 0], [-3, 1, 0]])
+    np.testing.assert_allclose(out.position, [[0.25, 0, 0], [1.25, 0, 0]])
+    np.testing.assert_allclose(out.velocity, [[1, 1, 0], [-3, 1, 0]])

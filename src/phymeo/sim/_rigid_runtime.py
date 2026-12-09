@@ -162,7 +162,10 @@ class RigidHostSolver:
         h = finite_real(dt, "dt")
         if h <= 0 or not np.isfinite(state.time[0] + h) or state.time[0] + h <= state.time[0]:
             raise ValueError("dt must advance finite time")
-        return control.freeze(), h
+        packet = control.freeze()
+        if packet.external_joint_efforts:
+            raise ValueError("rigid solver does not support external joint effort")
+        return packet, h
 
     def _binding(self, state, packet, h):
         digest = sha256()

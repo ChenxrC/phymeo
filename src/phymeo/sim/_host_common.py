@@ -86,6 +86,8 @@ class HostSpec:
             or packet.world_drive_starts != self.model.world_drive_starts
         ):
             raise ValueError("control packet belongs to a different model or drive layout")
+        if packet.external_joint_efforts:
+            raise ValueError("this adapter does not support external joint effort")
         count = self.row.record.nd
         selected = self.model.drive_slice(self.row.handle)
         # ControlPacket already owns layout-checked FP64 bytes. Slice its views

@@ -1,10 +1,10 @@
-"""PhySolve-specific asset assembly; native-only, never a resident declaration.
+"""PhyCore-specific asset assembly; native-only, never a resident declaration.
 
 Uses the existing native compiler and runtime contracts. No P2PE objects or
 Newton compatibility model are introduced. All participants share one model.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from numbers import Integral, Real
 from pathlib import Path
 
@@ -94,6 +94,9 @@ class NativeAssetInstance:
     body_friction: tuple[tuple[str, float], ...] = ()
     # Opt-in zero-gain servo slots for cold runtime follower gain edits.
     prepare_follower_drives: bool = False
+    # Authored multidimensional q/qd in the public joint frame; checked against
+    # the compiled binding before publication. Quaternions are XYZW.
+    joint_coordinates: tuple = ()
 
     def __post_init__(self):
         if type(self.prepare_follower_drives) is not bool:
@@ -137,6 +140,22 @@ class NativeAssetInstance:
         if len({r.name for r in rows}) != len(rows):
             raise ValueError("duplicate joint input")
         object.__setattr__(self, "joints", rows)
+        coordinates = []
+        seen = set()
+        for name, position, velocity in self.joint_coordinates:
+            if not isinstance(name, str) or not name or "::" in name or name in seen:
+                raise ValueError("joint coordinates require a unique asset-local name")
+            seen.add(name)
+            values = []
+            for vector in (position, velocity):
+                if vector is None:
+                    values.append(None)
+                    continue
+                if not all(isinstance(v, Real) and not isinstance(v, (bool, np.bool_)) for v in vector):
+                    raise ValueError(f"{name}: expected real joint coordinates")
+                values.append(_vector(vector, len(vector), name))
+            coordinates.append((name, *values))
+        object.__setattr__(self, "joint_coordinates", tuple(coordinates))
         defaults = dict(self.joint_defaults)
         if len(defaults) != len(self.joint_defaults) or set(defaults) - {
             "kp",
@@ -173,11 +192,36 @@ class NativeStaticShape:
     orientation_xyzw: tuple = (0.0, 0.0, 0.0, 1.0)
     friction: tuple = (1.0, 0.005, 0.0001)
     contact_dim: int = 6
+    mesh: object = field(default=None, kw_only=True, repr=False)
+    heightfield: object = field(default=None, kw_only=True, repr=False)
+    visible: bool = field(default=True, kw_only=True)
 
     def __post_init__(self):
-        widths = {"sphere": 1, "box": 3, "capsule": 2, "cylinder": 2, "plane": 3, "ellipsoid": 3}
-        if self.kind not in widths or not self.name or "::" in self.name:
+        widths = {"sphere": 1, "box": 3, "capsule": 2, "cylinder": 2, "plane": 3,
+                  "ellipsoid": 3, "mesh": 3, "triangle_mesh": 3, "heightfield": 3}
+        if self.kind not in widths or not self.name:
             raise ValueError("native static requires a named primitive or plane")
+        if self.kind == "mesh":
+            from ._phycore_stl import ConvexSTL
+
+            if not isinstance(self.mesh, ConvexSTL):
+                raise TypeError("native convex mesh requires compiled surface data")
+        elif self.kind in {"triangle_mesh", "heightfield"}:
+            from ..geometry.visual import VisualMesh
+
+            if (self.kind == "triangle_mesh" or self.mesh is not None) and not isinstance(self.mesh, VisualMesh):
+                raise TypeError("native triangle mesh requires the authored surface")
+        elif self.mesh is not None:
+            raise ValueError("only mesh shapes accept mesh data")
+        if self.kind == "heightfield":
+            elevations = np.array(self.heightfield, dtype=np.float32, copy=True, order="C")
+            if (elevations.ndim != 2 or min(elevations.shape) < 2 or not np.isfinite(elevations).all()
+                    or np.any((elevations < 0) | (elevations > 1))):
+                raise ValueError("heightfield requires normalized finite elevations with two or more rows and columns")
+            elevations.setflags(write=False)
+            object.__setattr__(self, "heightfield", elevations)
+        elif self.heightfield is not None:
+            raise ValueError("elevations require a heightfield shape")
         object.__setattr__(self, "size", _vector(self.size, widths[self.kind], "size"))
         if self.kind == "plane":
             # MuJoCo planes are infinite collision surfaces. The first two
@@ -186,6 +230,9 @@ class NativeStaticShape:
                 raise ValueError("plane display extents must be nonnegative and spacing positive")
             if (self.size[0] == 0) != (self.size[1] == 0):
                 raise ValueError("partially infinite plane display is not qualified")
+        elif self.kind == "triangle_mesh" or (self.kind == "mesh" and self.mesh.planar):
+            if min(self.size) < 0:
+                raise ValueError("surface mesh extents must be nonnegative")
         elif min(self.size) <= 0:
             raise ValueError("shape dimensions must be positive")
         object.__setattr__(self, "position", _vector(self.position, 3, "position"))
@@ -226,6 +273,8 @@ class NativeRigidShape(NativeStaticShape):
             raise ValueError("only capsule and cylinder support body-local Y as the axial direction")
         if self.kind == "plane":
             raise ValueError("plane requires static world ownership")
+        if self.kind == "mesh":
+            raise ValueError("dynamic mesh requires the authored compound body contract")
         for name, value in (("mass", self.mass), ("density", self.density)):
             if value is not None and (
                 isinstance(value, (bool, np.bool_))
@@ -247,6 +296,41 @@ class NativeAssetIdentity:
     model_name: str
     # (original link name, scoped compiled body name, world-local native index).
     bodies: tuple
+
+
+@dataclass(frozen=True)
+class ContactShape:
+    """Shape identity in one compiled template. Body index -1 denotes the world."""
+    index: int
+    name: str
+    native_index: int
+    body_index: int
+    body_name: str | None
+    source_body_name: str | None
+    source_geom_name: str | None
+
+
+@dataclass(frozen=True)
+class JointEffortLayout:
+    """World-local storage columns in public joint/axis order for this compilation.
+
+    Applied loads add to actuator output and bypass actuator effort limits.
+    Constraint forces are generalized reactions from all constraint types.
+    Revolute coordinates use N m and prismatic coordinates use N.
+    """
+    # (scoped joint name, q address, DOF address, q count, DOF count)
+    joints: tuple[tuple[str, int, int, int, int], ...]
+    applied_field = "qfrc_applied"
+    actuator_field = "qfrc_actuator"
+    constraint_field = "qfrc_constraint"
+
+    @property
+    def dof_indices(self):
+        return tuple(i for _, _, start, _, width in self.joints for i in range(start, start + width))
+
+    @property
+    def scalar_coordinates(self):
+        return {name: (q, v) for name, q, v, nq, nv in self.joints if (nq, nv) == (1, 1)}
 
 
 @dataclass(frozen=True)
@@ -292,6 +376,37 @@ class NativeTemplate:
     complete_scene_contract_version: int = 0
     actuator_bindings: tuple = ()
     native_identity: tuple = ()
+    explicit_free_joints: tuple = ()
+    joint_axis_controls: tuple = ()
+
+    @property
+    def contact_shapes(self):
+        """Resolve authored and compiled owners, including shapes on fused bodies."""
+        bodies = {native: (i, name) for i, (name, native) in enumerate(self.body_bindings)}
+        sources = {row.native_geom_id: row for row in self.compilation.collision_source.geoms}
+        shapes = []
+        for i, (name, native) in enumerate(self.shape_bindings):
+            source = sources[native]
+            body_index, body_name = bodies.get(source.native_body_id, (-1, None))
+            shapes.append(ContactShape(i, name, native, body_index, body_name,
+                                       source.body_name, source.geom_name))
+        return tuple(shapes)
+
+    def resolve_contact_overrides(self, defaults, bodies, shapes):
+        """Merge authored defaults, scoped source-link edits, then individual shape edits."""
+        materials = {name: dict(fields) for name, fields in defaults.items()}
+        by_body = {}
+        if bodies:
+            for shape in self.contact_shapes:
+                by_body.setdefault(shape.source_body_name, []).append(shape.name)
+        for body, fields in bodies.items():
+            if body not in by_body:
+                raise ValueError(f"{body}: material requires collision geometry")
+            for name in by_body[body]:
+                materials.setdefault(name, {}).update(fields)
+        for name, fields in shapes.items():
+            materials.setdefault(name, {}).update(fields)
+        return materials
 
     @property
     def scalar_joint_bindings(self):
@@ -305,15 +420,105 @@ class NativeTemplate:
             row for row, width in zip(self.joint_bindings, self.joint_dimensions) if width == (1, 1)
         )
 
+    @property
+    def public_joint_bindings(self):
+        """Expose authored joints, including named FREE joints, and omit implicit free bodies."""
+        if self.coordinate_contract_version != 1:
+            raise ValueError("native coordinate binding contract v1 is required")
+        return tuple((row, width) for row, width in zip(
+            self.joint_bindings, self.joint_dimensions, strict=True
+        ) if width != (7, 6) or row[0] in self.explicit_free_joints)
+
+    @property
+    def fixed_joint_frames(self):
+        """Retained, uniquely named fixed joints with a measurable parent-child load."""
+        from collections import Counter
+
+        frames = self.frame_metadata.joints if self.frame_metadata else ()
+        names = Counter((f.instance, f.source_name) for f in frames)
+        return tuple(f for f in frames if f.kind == "fixed" and f.parent_body != "world"
+                     and f.child_body != f.parent_body and names[f.instance, f.source_name] == 1)
+
+    def prepare_fixed_joint_wrenches(self, runtime):
+        """Bind low-frequency reads to this compilation's accepted native measurements."""
+        from ..backends._phycore_sites import FixedJointWrenchReader
+
+        with runtime._scope():
+            return FixedJointWrenchReader(self, runtime)
+
+    def joint_effort_layout(self):
+        return JointEffortLayout(tuple((name, q, v, nq, nv)
+                                       for (name, _, q, v, _), (nq, nv) in self.public_joint_bindings))
+
+    def scalar_drive_catalog(self):
+        """Named scalar drive readback addresses, affine target mappings and joint limits."""
+        targets = {name: (index, ratio, offset) for name, index, ratio, offset in self.target_bindings}
+        limits = {name: (low, high, speed) for name, low, high, speed in self.joint_limits}
+        return {name: (joint, q, dof, actuator, targets[name], limits[name])
+                for (name, joint, q, dof, actuator), width in self.public_joint_bindings
+                if width == (1, 1) and name in targets and name in limits}
+
     def with_collision_exclusions(self, plan):
         """Return a separately compiled template with an exact explicit rule.
 
         Unsupported shape/body combinations fail closed. No default adjacency
         policy is inferred; an empty plan returns this unchanged template.
         """
+        from .collision_sources import CollisionExclusionPlan
+        from .primitive_phycore import PrimitiveCompilation
+        from .scalar_phycore import ScalarCompilation
+
+        if not isinstance(plan, CollisionExclusionPlan):
+            raise TypeError("native exclusions require a source-bound CollisionExclusionPlan")
+        if isinstance(self.compilation, (PrimitiveCompilation, ScalarCompilation)):
+            mapping = self.compilation.collision_source
+            validated = mapping.plan_exclusions(plan.excluded, source_identity=plan.source_identity)
+            if validated != plan:
+                raise ValueError("collision exclusion plan does not match source identity")
+            if not plan.native_geom_pairs:
+                return self
+            pairs = tuple(sorted(set(self.compilation.excluded_geom_pairs) | set(plan.native_geom_pairs)))
+            return replace(self, compilation=replace(self.compilation, excluded_geom_pairs=pairs),
+                           collision_plans=(*self.collision_plans, plan))
+
         from .native_exclusions import exclude_template_pairs
 
         return exclude_template_pairs(self, plan)
+
+    def with_source_body_exclusions(self, body_pairs):
+        """Resolve scoped source body names to the shapes owned by each endpoint."""
+        source = self.compilation.collision_source
+        if source is None:
+            raise ValueError("collision source identity is unavailable")
+        bodies = {}
+        for row in source.geoms:
+            if row.body_name is not None:
+                bodies.setdefault(row.body_name, []).append(row.key)
+        pairs = []
+        for a, b in body_pairs:
+            if a not in bodies or b not in bodies:
+                raise ValueError(f"collision source identity missing for body pair {a!r}, {b!r}")
+            if a == b:
+                raise ValueError("collision exclusion requires distinct source bodies")
+            pairs.extend((left, right) for left in bodies[a] for right in bodies[b])
+        return self.with_collision_exclusions(source.plan_exclusions(pairs, source_identity=source.identity))
+
+    def without_shape_collisions(self, names):
+        """Keep geometry and its identities while filtering its contact candidates."""
+        source = self.compilation.collision_source
+        shapes = {row.geom_name: row for row in source.geoms}
+        disabled = tuple(shapes[name] for name in names)
+        pairs = {
+            tuple(sorted((shape.key, other.key)))
+            for shape in disabled
+            for other in source.geoms
+            if other.native_body_id != shape.native_body_id
+        }
+        if not pairs:
+            return self
+        return self.with_collision_exclusions(
+            source.plan_exclusions(pairs, source_identity=source.identity)
+        )
 
     def bind(self, nworld):
         if isinstance(nworld, bool) or not isinstance(nworld, Integral) or nworld <= 0:
@@ -358,16 +563,49 @@ class HomogeneousNativeBinding:
         if type(self.nworld) is not int or self.nworld <= 0:
             raise ValueError("homogeneous binding requires positive integer nworld")
 
+    def with_geom_contacts(self, overrides, pairs=()):
+        from .primitive_phycore import native_contact_parameters
+
+        """Resolve public collision names in this template's frozen geom index space."""
+        geom_ids = dict(self.template.shape_bindings)
+        rows = []
+        for name, properties in overrides.items():
+            if name not in geom_ids:
+                raise ValueError(f"unknown autonomous collision shape {name!r}")
+            parameters = native_contact_parameters(properties)
+            if parameters:
+                rows.append((geom_ids[name], tuple(parameters.items())))
+        pair_rows = []
+        for first, second, fields in pairs:
+            if first not in geom_ids or second not in geom_ids:
+                raise ValueError(f"unknown shape in autonomous contact pair {first!r}, {second!r}")
+            left, right = sorted((geom_ids[first], geom_ids[second]))
+            if left == right:
+                raise ValueError("autonomous contact pair requires distinct native shapes")
+            pair_rows.append((left, right, tuple(fields.items())))
+        compilation = replace(self.template.compilation, geom_contacts=tuple(rows),
+                              contact_pairs=tuple(pair_rows))
+        template = replace(self.template, compilation=compilation)
+        return replace(self, template=template)
+
     def create_runtime(self, *, payload, **options):
         from ..backends.physolve_runtime import PhySolveRuntime
 
+        return self._create_runtime(PhySolveRuntime, payload, options)
+
+    def create_phycore_runtime(self, *, payload, **options):
+        from ..backends.phycore_runtime import PhyCoreRuntime
+
+        return self._create_runtime(PhyCoreRuntime, payload, options)
+
+    def _create_runtime(self, runtime_type, payload, options):
         if self.template.contract_version != 1:
             raise ValueError("unsupported native integration contract")
         if type(self.template.complete_scene_contract_version) is not int or self.template.complete_scene_contract_version not in (0, 1):
             raise ValueError("unsupported complete scene contract")
         if self.template.follower_drive_contract_version != 1:
             raise ValueError("unsupported follower drive contract")
-        return PhySolveRuntime(
+        return runtime_type(
             self.template.compilation,
             payload=payload,
             initial_state=self.template.initial_state,
@@ -376,6 +614,38 @@ class HomogeneousNativeBinding:
             nworld=self.nworld,
             complete_scene=self.template.complete_scene_contract_version == 1,
             **options,
+        )
+
+    def create_cpu_runtime(self, *, nconmax=64, njmax=None, body_measurements=False, substep_pd=None,
+                           joint_velocity_limit_scale=None, body_wrench_lifetime="persistent",
+                           initial_body_wrenches=None):
+        """Create the synchronous autonomous CPU profile with managed scalar controls."""
+        from ..backends.phycore_cpu_runtime import PhyCoreCpuRuntime
+        from .scalar_phycore import CUDA_DENSE_SCALAR_DOFS, ScalarCompilation
+
+        template = self.template
+        if (template.contract_version != 1 or template.initial_state is not None
+                or template.complete_scene_contract_version):
+            raise NotImplementedError("PhyCore CPU requires an autonomous template")
+        if template.follower_drive_contract_version != 1:
+            raise ValueError("unsupported follower drive contract")
+        compilation = template.compilation
+        if njmax is None:
+            njmax = 256
+            if isinstance(compilation, ScalarCompilation) and len(compilation.joints) > CUDA_DENSE_SCALAR_DOFS:
+                # A bounded joint and a friction loss can each contribute one
+                # row. Reserve model rows per world, independently of contacts.
+                njmax += sum((row.lower_limit is not None) or (row.upper_limit is not None)
+                             for row in compilation.joints)
+                njmax += sum(row.frictionloss > 0. for row in compilation.joints)
+        return PhyCoreCpuRuntime(
+            compilation, nworld=self.nworld, nconmax=nconmax, njmax=njmax,
+            scalar_controls=template.scalar_controls, follower_drives=template.follower_drives,
+            body_measurements=body_measurements,
+            substep_pd=substep_pd,
+            joint_velocity_limit_scale=joint_velocity_limit_scale,
+            body_wrench_lifetime=body_wrench_lifetime,
+            initial_body_wrenches=initial_body_wrenches,
         )
 
 
@@ -413,6 +683,8 @@ def compile_native_template(
         raise TypeError("static_shapes requires NativeStaticShape")
     if any(not isinstance(s, NativeRigidShape) for s in rigid_shapes):
         raise TypeError("rigid_shapes requires NativeRigidShape")
+    if any(s.mesh is not None for s in static_shapes):
+        raise NotImplementedError("MuJoCo assembly does not accept authored convex mesh data")
     names = [a.name for a in (*assets, *static_shapes, *rigid_shapes)]
     if len(set(names)) != len(names):
         raise ValueError("duplicate assembly instance name")
@@ -572,7 +844,7 @@ def compile_native_template(
             rows.append((source_name, compiled_name, int(body.id)))
         identities.append(NativeAssetIdentity(instance, source_format, model_name, tuple(rows)))
     if model.nsensor or model.nplugin or model.nflex or model.nuserdata:
-        raise NotImplementedError("PhySolve template excludes native sensors/plugins/flex/userdata")
+        raise NotImplementedError("PhyCore template excludes native sensors/plugins/flex/userdata")
     data = mj.MjData(model)
     actuator_ids = {}
     scalar_controls = []

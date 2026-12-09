@@ -85,7 +85,9 @@ def _choose_drives(record, joints):
     v_indices = tuple(record.drive_v_indices[i] for i in indices)
     if q_indices == record.drive_q_indices and v_indices == record.drive_v_indices:
         return record
-    return replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    selected = replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    object.__setattr__(selected, "_urdf_source", record._urdf_source)
+    return selected
 
 
 @dataclass

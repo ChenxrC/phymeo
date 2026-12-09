@@ -48,9 +48,11 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.per-file-ignores]
 # Preserve the verified 24cpustep solver sources, including overloads and import order.
+"src/phymeo/_multibody/_src/*.py" = ["I001", "E741", "F811", "F841"]
 "src/mujoco_tyx/**/*.py" = ["E402", "E731", "E741", "F541", "F811", "F841", "I001"]
 
 [tool.setuptools.package-data]
+"phymeo._multibody" = ["LICENSE", "AUTHORS", "UPSTREAM.json"]
 "phymeo.sim" = ["arm.urdf"]
 "mujoco_tyx" = ["LICENSE", "AUTHORS", "NOTICE", "test_data/**/*"]
 "phymeo.backends.mujoco_tyx" = ["LICENSE", "NOTICE", "AUTHORS"]

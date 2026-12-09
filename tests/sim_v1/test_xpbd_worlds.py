@@ -49,13 +49,13 @@ def test_overlapping_worlds_with_interleaved_particles(device):
     for a, c in pairs.values():
         b.add_distance_constraint(a, c, rest_length=1)
     model = b.finalize(device=device)
-    state, control = model.state(), model.control()
+    state, out, control = model.state(), model.state(), model.control()
     control.force[[0, 2], 1] = 2
     with sim.solvers.SolverXPBD(model) as solver:
         for i in range(8):
-            result = solver.step(state, control, dt=0.125)
-            assert result.report.accepted
-            state = result.state
+            result = solver.step(state, out, control, dt=0.125)
+            assert all(result.accepted)
+            state, out = out, state
             t = i + 1
             np.testing.assert_allclose(state.position[[1, 3], 2], 1.125 - 4 * 0.125**2*t*(t+1)/2)
             assert np.all(state.position[[0, 2], 2] >= 0.5)
@@ -73,11 +73,11 @@ def test_rejected_world_preserves_input_and_all_worlds_can_retry(device):
     b.add_ground_plane(world=42)
     fixed = b.add_particle((0, 0, -1), world=42, inverse_mass=0)
     model = b.finalize(device=device)
-    state, control = model.state(), model.control()
+    state, out, control = model.state(), model.state(), model.control()
     with sim.solvers.SolverXPBD(model, iterations=2) as solver:
-        result = solver.step(state, control, dt=0.125)
-        assert not result.report.accepted and "world 42" in result.report.reason
-        assert result.state is None
+        result = solver.step(state, out, control, dt=0.125)
+        assert not all(result.accepted) and "world 42" in result.reason
+        np.testing.assert_array_equal(out.position, model.state().position)
         np.testing.assert_array_equal(state.position, model.state().position)
         state.position[fixed.index, 2] = 0
-        assert solver.step(state, control, dt=0.125).report.accepted
+        assert solver.step(state, out, control, dt=0.125).accepted == (True, True)

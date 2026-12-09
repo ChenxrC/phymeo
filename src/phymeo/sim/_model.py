@@ -261,6 +261,7 @@ class AssetRecord(_HeaderIsolation):
     options: Mapping = field(default_factory=dict)
     dependencies: tuple = ()
     names: Mapping = field(default_factory=dict)
+    _urdf_source: bytes | None = field(default=None, init=False, repr=False, compare=False)
     identity: str = field(init=False)
 
     def __post_init__(self):
@@ -491,7 +492,7 @@ class Model(_HeaderIsolation):
     _sources: Mapping = field(init=False, repr=False)
 
     def __post_init__(self):
-        targets = ("cpu", "cuda", "cuda:0") if self.particles is not None else ("cpu", "cuda")
+        targets = ("cpu", "cuda", "cuda:0")
         if self.device not in targets:
             raise ValueError(f"E_DEVICE: supported model targets are {targets}")
         if type(self.builder_id) is not BuilderIdentity:

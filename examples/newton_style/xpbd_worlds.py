@@ -15,16 +15,16 @@ def run(device):
         builder.add_distance_constraint(left, right, rest_length=1)
 
     model = builder.finalize(device=device)
-    state, control = model.state(), model.control()
+    state, out, control = model.state(), model.state(), model.control()
     with sim.solvers.SolverXPBD(model) as solver:
         for _ in range(8):
-            result = solver.step(state, control, dt=0.125)
-            if not result.report.accepted:
-                raise RuntimeError(result.report.reason)
-            state = result.state
+            result = solver.step(state, out, control, dt=0.125)
+            if not all(result.accepted):
+                raise RuntimeError(result.reason)
+            state, out = out, state
     for key, ids in zip(model.world_keys, model.particles.world_indices):
         first = ids[0]
-        print(result.report.backend, "world", key, "position", state.position[first].tolist(),
+        print(result.diagnostics["report"].backend, "world", key, "position", state.position[first].tolist(),
               "velocity", state.velocity[first].tolist())
 
 

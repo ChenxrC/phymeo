@@ -63,10 +63,11 @@ def test_floor_projection_creates_particle_contact_outside_original_grid(mode):
         b.add_particle((0, 0, z), inverse_mass=1, radius=0.5)
     model = b.finalize(device="cpu" if mode == "cpu_llvm" else "cuda:0")
     with sim.solvers.SolverXPBD(model) as solver:
-        result = solver.step(model.state(), model.control(), dt=0.125)
-    assert result.report.accepted
-    assert {(c.particle_a, c.particle_b) for c in result.contacts} == {(0, None), (0, 1)}
-    np.testing.assert_array_equal(result.state.position[:, 2], [0.5, 1.5])
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=0.125)
+    assert all(result.accepted)
+    assert {(c.particle_a, c.particle_b) for c in result.diagnostics["contacts"]} == {(0, None), (0, 1)}
+    np.testing.assert_array_equal(out.position[:, 2], [0.5, 1.5])
 
 
 def test_sparse_sphere_schedule_preserves_exhaustive_color_order():
@@ -95,10 +96,11 @@ def test_two_simultaneous_impacts_preserve_impulse_order(mode):
         b.add_particle((x, 0, 0), velocity=(vx, 0, 0), inverse_mass=1, radius=0.5)
     model = b.finalize(device="cpu" if mode == "cpu_llvm" else "cuda:0")
     with sim.solvers.SolverXPBD(model, iterations=4) as solver:
-        result = solver.step(model.state(), model.control(), dt=1 / 32)
+        out = model.state()
+        result = solver.step(model.state(), out, model.control(), dt=1 / 32)
     # Exhaustive broad phase, four projected velocity sweeps.
-    assert result.report.accepted
-    assert {(c.particle_a, c.particle_b): c.normal_impulse for c in result.contacts} == {
+    assert all(result.accepted)
+    assert {(c.particle_a, c.particle_b): c.normal_impulse for c in result.diagnostics["contacts"]} == {
         (1, 2): 1.494140625, (1, 3): 1.48828125,
     }
 
@@ -139,11 +141,13 @@ def test_point_between_two_touching_spheres_matches_exhaustive_impulses(mode):
         builder.add_particle((x, 0, 0), velocity=(vx, 0, 0), radius=radius, inverse_mass=1)
     model = builder.finalize(device="cpu" if mode == "cpu_llvm" else "cuda:0")
     with sim.solvers.SolverXPBD(model, iterations=4) as solver:
-        hit = solver.step(model.state(), model.control(), dt=1 / 32)
-        assert hit.report.accepted
-        assert {(c.particle_a, c.particle_b): c.normal_impulse for c in hit.contacts} == {
+        out = model.state()
+        hit = solver.step(model.state(), out, model.control(), dt=1 / 32)
+        assert all(hit.accepted)
+        assert {(c.particle_a, c.particle_b): c.normal_impulse for c in hit.diagnostics["contacts"]} == {
             (1, 2): 0, (1, 3): 0, (2, 3): 1.5,
         }
-        separated = solver.step(hit.state, model.control(), dt=1 / 32)
-    assert separated.report.accepted and not separated.contacts
-    np.testing.assert_array_equal(separated.state.velocity[:, 0], [0, 0, -0.5, 0.5])
+        target = model.state()
+        separated = solver.step(out, target, model.control(), dt=1 / 32)
+    assert all(separated.accepted) and not separated.diagnostics["contacts"]
+    np.testing.assert_array_equal(target.velocity[:, 0], [0, 0, -0.5, 0.5])

@@ -24,7 +24,6 @@ from mujoco_tyx._src.types import Data as Data
 # isort: on
 
 
-from mujoco_tyx._src.bvh import refit_bvh as refit_bvh
 from mujoco_tyx._src.collision_driver import collision as collision
 from mujoco_tyx._src.collision_driver import nxn_broadphase as nxn_broadphase
 from mujoco_tyx._src.collision_driver import sap_broadphase as sap_broadphase
@@ -43,24 +42,10 @@ from mujoco_tyx._src.forward import rungekutta4 as rungekutta4
 from mujoco_tyx._src.forward import step1 as step1
 from mujoco_tyx._src.forward import step2 as step2
 from mujoco_tyx._src.inverse import inverse as inverse
-from mujoco_tyx._src.io import create_render_context as create_render_context
-from mujoco_tyx._src.io import get_data_into as get_data_into
-from mujoco_tyx._src.io import make_data as make_data
-from mujoco_tyx._src.io import put_data as put_data
-from mujoco_tyx._src.io import put_model as put_model
-from mujoco_tyx._src.io import reset_data as reset_data
-from mujoco_tyx._src.io import set_const as set_const
-from mujoco_tyx._src.io import set_const_0 as set_const_0
-from mujoco_tyx._src.io import set_const_fixed as set_const_fixed
-from mujoco_tyx._src.io import set_length_range as set_length_range
 from mujoco_tyx._src.island import island as island
 from mujoco_tyx._src.passive import passive as passive
 from mujoco_tyx._src.ray import ray as ray
 from mujoco_tyx._src.ray import rays as rays
-from mujoco_tyx._src.render import render as render
-from mujoco_tyx._src.render_util import get_depth as get_depth
-from mujoco_tyx._src.render_util import get_rgb as get_rgb
-from mujoco_tyx._src.render_util import get_segmentation as get_segmentation
 from mujoco_tyx._src.sensor import energy_pos as energy_pos
 from mujoco_tyx._src.sensor import energy_vel as energy_vel
 from mujoco_tyx._src.sensor import sensor_acc as sensor_acc
@@ -79,6 +64,7 @@ from mujoco_tyx._src.smooth import solve_m as solve_m
 from mujoco_tyx._src.smooth import subtree_vel as subtree_vel
 from mujoco_tyx._src.smooth import tendon as tendon
 from mujoco_tyx._src.smooth import transmission as transmission
+from mujoco_tyx._src.reset import reset_data as reset_data
 from mujoco_tyx._src.solver import solve as solve
 from mujoco_tyx._src.support import contact_force as contact_force
 from mujoco_tyx._src.support import get_state as get_state
@@ -109,3 +95,41 @@ from mujoco_tyx._src.types import Statistic as Statistic
 from mujoco_tyx._src.types import TrnType as TrnType
 
 from .fixed_model import prepare_fixed_model as prepare_fixed_model
+
+
+# These compatibility utilities consume native MuJoCo objects. Import them on
+# demand so the dynamics kernels can also consume independently prepared data.
+_NATIVE_EXPORTS = {
+    "render": "render",
+    "refit_bvh": "bvh",
+    "create_render_context": "io",
+    "get_data_into": "io",
+    "make_data": "io",
+    "put_data": "io",
+    "put_model": "io",
+    "set_const": "io",
+    "set_const_0": "io",
+    "set_const_fixed": "io",
+    "set_length_range": "io",
+    "get_depth": "render_util",
+    "get_rgb": "render_util",
+    "get_segmentation": "render_util",
+}
+
+
+def __getattr__(name):
+    if name not in _NATIVE_EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from importlib import import_module
+
+    module = import_module(f".{_NATIVE_EXPORTS[name]}", f"{__name__}._src")
+    value = getattr(module, name)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(globals().keys() | _NATIVE_EXPORTS.keys())
+
+
+__all__ = [name for name in __dir__() if not name.startswith("_")]

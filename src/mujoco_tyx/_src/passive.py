@@ -868,7 +868,7 @@ def passive(m: Model, d: Data):
       outputs=[d.qfrc_spring],
     )
 
-  gravcomp = m.ngravcomp and not (m.opt.disableflags & DisableBit.GRAVITY)
+  gravcomp = m.ngravcomp > 0 and not (m.opt.disableflags & DisableBit.GRAVITY)
 
   if gravcomp:
     d.qfrc_gravcomp.zero_()

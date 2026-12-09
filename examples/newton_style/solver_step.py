@@ -17,47 +17,69 @@ def particles(device):
     return model, model.control()
 
 
-def arm():
+def arm(device="cpu"):
     builder = sim.ModelBuilder(world_key=17)
     robot = builder.add_urdf(Path(arm_host.__file__).with_name("arm.urdf"), name="arm")
     builder.set_drive(robot, kp=10, kd=1, effort_limit=[12, 8])
-    model = builder.finalize()
+    model = builder.finalize(device=device)
     control = model.control()
     control.set_joint_targets(robot, q=[0, 0], feedforward=[1, 2])
     return model, control
 
 
-def run_steps(solver: sim.Solver, state, control, *, dt, steps):
-    """Return the last accepted state (or the initial input) and the last outcome."""
+def run_steps(solver: sim.Solver, state, out, control, *, dt, steps):
+    """Swap the two caller-owned buffers only after a complete accepted step."""
     if steps < 1:
         raise ValueError("steps must be positive")
     for _ in range(steps):
-        result = solver.step(state, control, dt=dt)
-        if result.status is not sim.StepStatus.ACCEPTED:
+        receipt = solver.step(state, out, control, None, dt=dt)
+        if receipt.status is not sim.StepStatus.ACCEPTED:
             break
-        state = result.state
-    return state, result
+        state, out = out, state
+    return state, out, receipt
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--particle-device", choices=("cpu", "cuda:0"), default="cpu")
+    parser.add_argument("--phycore", choices=("cpu", "cuda", "tyx-cuda"))
     args = parser.parse_args()
+    if args.phycore:
+        from contextlib import nullcontext
+
+        from tyx.compat import warp as wp
+
+        device = "cpu" if args.phycore == "cpu" else "cuda:0"
+        model, control = arm(device)
+        solver_type = sim.solvers.SolverPhyCore
+        with wp.use_cpu_mode("cpu_llvm") if device == "cpu" else nullcontext():
+            with solver_type(model, use_mujoco_tyx=args.phycore != "cuda") as solver:
+                a, out, rejected = run_steps(solver, model.state(), model.state(), control, dt=.002, steps=1)
+                if rejected.status is not sim.StepStatus.REJECTED:
+                    raise RuntimeError("expected compiled timestep rejection")
+                a, out, receipt = run_steps(solver, a, out, control, dt=.001, steps=2)
+                if receipt.status is not sim.StepStatus.ACCEPTED:
+                    raise RuntimeError(receipt.reason)
+                print(solver.backend, device, receipt.status, a.joint_q)
+        return
+
     model, control = particles(args.particle_device)
     with sim.solvers.SolverXPBD(model, iterations=1) as solver:
-        initial = model.state()
-        state, rejected = run_steps(solver, initial, control, dt=0.125, steps=1)
-        if rejected.status is not sim.StepStatus.REJECTED or state is not initial:
+        initial, target = model.state(), model.state()
+        a, out, receipt = run_steps(solver, initial, target, control, dt=.125, steps=1)
+        if receipt.status is not sim.StepStatus.REJECTED or a is not initial or out is not target:
             raise RuntimeError("expected a retryable rejection at dt=0.125")
-        print(rejected.report.backend, rejected.status, rejected.reason)
-        state, result = run_steps(solver, state, control, dt=0.001, steps=2)
-        if result.status is not sim.StepStatus.ACCEPTED:
-            raise RuntimeError(result.reason)
-        print(result.report.backend, result.status, "particle z (m)", state.position[:, 2])
+        print(solver.capabilities.backend, receipt.status, receipt.reason)
+        a, out, receipt = run_steps(solver, a, out, control, dt=.001, steps=2)
+        if receipt.status is not sim.StepStatus.ACCEPTED:
+            raise RuntimeError(receipt.reason)
+        print(solver.capabilities.backend, receipt.status, "particle z (m)", a.position[:, 2])
     model, control = arm()
     with sim.solvers.SolverArticulation(model) as solver:
-        state, result = run_steps(solver, model.state(), control, dt=0.001, steps=2)
-        print("host_robot", result.status, "time (s)", state.time, "joint q (rad)", state.joint_q)
+        a, out, receipt = run_steps(solver, model.state(), model.state(), control, dt=.001, steps=2)
+        if receipt.status is not sim.StepStatus.ACCEPTED:
+            raise RuntimeError(receipt.reason)
+        print("host_robot", receipt.status, "time (s)", a.time, "joint q", a.joint_q)
 
 
 if __name__ == "__main__":

@@ -16,16 +16,16 @@ import dataclasses
 import enum
 from typing import Callable
 
-import mujoco
 import numpy as np
 from tyx.compat import warp as wp
 
-MJ_MINVAL = mujoco.mjMINVAL
-MJ_MAXVAL = mujoco.mjMAXVAL
-MJ_MINIMP = mujoco.mjMINIMP  # minimum constraint impedance
-MJ_MAXIMP = mujoco.mjMAXIMP  # maximum constraint impedance
-MJ_MAXCONPAIR = mujoco.mjMAXCONPAIR
-MJ_MINMU = mujoco.mjMINMU  # minimum friction
+# Numeric constants and enum values follow the MuJoCo 3.8 ABI.
+MJ_MINVAL = 1e-15
+MJ_MAXVAL = 10000000000.0
+MJ_MINIMP = 0.0001  # minimum constraint impedance
+MJ_MAXIMP = 0.9999  # maximum constraint impedance
+MJ_MAXCONPAIR = 50
+MJ_MINMU = 1e-05  # minimum friction
 # maximum size (by number of edges) of an horizon in EPA algorithm
 MJ_MAX_EPAHORIZON = 24
 # maximum average number of trianglarfaces EPA can insert at each iteration
@@ -113,11 +113,11 @@ class CamLightType(enum.IntEnum):
     TARGETBODYCOM: pos fixed in body, rot tracks target subtree com
   """
 
-  FIXED = mujoco.mjtCamLight.mjCAMLIGHT_FIXED
-  TRACK = mujoco.mjtCamLight.mjCAMLIGHT_TRACK
-  TRACKCOM = mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM
-  TARGETBODY = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODY
-  TARGETBODYCOM = mujoco.mjtCamLight.mjCAMLIGHT_TARGETBODYCOM
+  FIXED = 0
+  TRACK = 1
+  TRACKCOM = 2
+  TARGETBODY = 3
+  TARGETBODYCOM = 4
 
 
 class ProjectionType(enum.IntEnum):
@@ -128,13 +128,8 @@ class ProjectionType(enum.IntEnum):
     ORTHOGRAPHIC: orthographic projection
   """
 
-  # TODO(team): remove after mjwarp depends on mujoco > 3.4.0 in pyproject.toml
-  if hasattr(mujoco, "mjtProjection"):
-    PERSPECTIVE = mujoco.mjtProjection.mjPROJ_PERSPECTIVE
-    ORTHOGRAPHIC = mujoco.mjtProjection.mjPROJ_ORTHOGRAPHIC
-  else:
-    PERSPECTIVE = 0
-    ORTHOGRAPHIC = 1
+  PERSPECTIVE = 0
+  ORTHOGRAPHIC = 1
 
 
 class Stage(enum.IntEnum):
@@ -146,9 +141,9 @@ class Stage(enum.IntEnum):
     ACC: acceleration/force-dependent
   """
 
-  POS = mujoco.mjtStage.mjSTAGE_POS
-  VEL = mujoco.mjtStage.mjSTAGE_VEL
-  ACC = mujoco.mjtStage.mjSTAGE_ACC
+  POS = 1
+  VEL = 2
+  ACC = 3
 
 
 class DataType(enum.IntFlag):
@@ -159,8 +154,8 @@ class DataType(enum.IntFlag):
     POSITIVE: positive values, 0 or negative: inactive
   """
 
-  REAL = mujoco.mjtDataType.mjDATATYPE_REAL
-  POSITIVE = mujoco.mjtDataType.mjDATATYPE_POSITIVE
+  REAL = 0
+  POSITIVE = 1
   # unsupported: AXIS, QUATERNION
 
 
@@ -187,24 +182,24 @@ class DisableBit(enum.IntFlag):
     ISLAND:       constraint islands
   """
 
-  CONSTRAINT = mujoco.mjtDisableBit.mjDSBL_CONSTRAINT
-  EQUALITY = mujoco.mjtDisableBit.mjDSBL_EQUALITY
-  FRICTIONLOSS = mujoco.mjtDisableBit.mjDSBL_FRICTIONLOSS
-  LIMIT = mujoco.mjtDisableBit.mjDSBL_LIMIT
-  CONTACT = mujoco.mjtDisableBit.mjDSBL_CONTACT
-  SPRING = mujoco.mjtDisableBit.mjDSBL_SPRING
-  DAMPER = mujoco.mjtDisableBit.mjDSBL_DAMPER
-  GRAVITY = mujoco.mjtDisableBit.mjDSBL_GRAVITY
-  CLAMPCTRL = mujoco.mjtDisableBit.mjDSBL_CLAMPCTRL
-  WARMSTART = mujoco.mjtDisableBit.mjDSBL_WARMSTART
-  FILTERPARENT = mujoco.mjtDisableBit.mjDSBL_FILTERPARENT
-  ACTUATION = mujoco.mjtDisableBit.mjDSBL_ACTUATION
-  REFSAFE = mujoco.mjtDisableBit.mjDSBL_REFSAFE
-  SENSOR = mujoco.mjtDisableBit.mjDSBL_SENSOR
-  EULERDAMP = mujoco.mjtDisableBit.mjDSBL_EULERDAMP
-  NATIVECCD = mujoco.mjtDisableBit.mjDSBL_NATIVECCD
-  ISLAND = mujoco.mjtDisableBit.mjDSBL_ISLAND
-  MULTICCD = mujoco.mjtDisableBit.mjDSBL_MULTICCD
+  CONSTRAINT = 1
+  EQUALITY = 2
+  FRICTIONLOSS = 4
+  LIMIT = 8
+  CONTACT = 16
+  SPRING = 32
+  DAMPER = 64
+  GRAVITY = 128
+  CLAMPCTRL = 256
+  WARMSTART = 512
+  FILTERPARENT = 1024
+  ACTUATION = 2048
+  REFSAFE = 4096
+  SENSOR = 8192
+  EULERDAMP = 32768
+  NATIVECCD = 131072
+  ISLAND = 262144
+  MULTICCD = 524288
   # unsupported: MIDPHASE, AUTORESET
 
 
@@ -217,8 +212,8 @@ class EnableBit(enum.IntFlag):
     MULTICCD: multiple contacts with CCD
   """
 
-  ENERGY = mujoco.mjtEnableBit.mjENBL_ENERGY
-  INVDISCRETE = mujoco.mjtEnableBit.mjENBL_INVDISCRETE
+  ENERGY = 2
+  INVDISCRETE = 8
   # unsupported: OVERRIDE, FWDINV, ISLAND
 
 
@@ -234,12 +229,12 @@ class TrnType(enum.IntEnum):
     SITE: force on site
   """
 
-  JOINT = mujoco.mjtTrn.mjTRN_JOINT
-  JOINTINPARENT = mujoco.mjtTrn.mjTRN_JOINTINPARENT
-  SLIDERCRANK = mujoco.mjtTrn.mjTRN_SLIDERCRANK
-  TENDON = mujoco.mjtTrn.mjTRN_TENDON
-  BODY = mujoco.mjtTrn.mjTRN_BODY
-  SITE = mujoco.mjtTrn.mjTRN_SITE
+  JOINT = 0
+  JOINTINPARENT = 1
+  SLIDERCRANK = 2
+  TENDON = 3
+  BODY = 5
+  SITE = 4
 
 
 class DynType(enum.IntEnum):
@@ -255,13 +250,13 @@ class DynType(enum.IntEnum):
     DCMOTOR: DC motor dynamics
   """
 
-  NONE = mujoco.mjtDyn.mjDYN_NONE
-  INTEGRATOR = mujoco.mjtDyn.mjDYN_INTEGRATOR
-  FILTER = mujoco.mjtDyn.mjDYN_FILTER
-  FILTEREXACT = mujoco.mjtDyn.mjDYN_FILTEREXACT
-  MUSCLE = mujoco.mjtDyn.mjDYN_MUSCLE
-  USER = mujoco.mjtDyn.mjDYN_USER
-  DCMOTOR = mujoco.mjtDyn.mjDYN_DCMOTOR
+  NONE = 0
+  INTEGRATOR = 1
+  FILTER = 2
+  FILTEREXACT = 3
+  MUSCLE = 4
+  USER = 6
+  DCMOTOR = 5
 
 
 class GainType(enum.IntEnum):
@@ -275,11 +270,11 @@ class GainType(enum.IntEnum):
     DCMOTOR: DC motor gain
   """
 
-  FIXED = mujoco.mjtGain.mjGAIN_FIXED
-  AFFINE = mujoco.mjtGain.mjGAIN_AFFINE
-  MUSCLE = mujoco.mjtGain.mjGAIN_MUSCLE
-  USER = mujoco.mjtGain.mjGAIN_USER
-  DCMOTOR = mujoco.mjtGain.mjGAIN_DCMOTOR
+  FIXED = 0
+  AFFINE = 1
+  MUSCLE = 2
+  USER = 4
+  DCMOTOR = 3
 
 
 class BiasType(enum.IntEnum):
@@ -293,11 +288,11 @@ class BiasType(enum.IntEnum):
     DCMOTOR: DC motor back-EMF bias
   """
 
-  NONE = mujoco.mjtBias.mjBIAS_NONE
-  AFFINE = mujoco.mjtBias.mjBIAS_AFFINE
-  MUSCLE = mujoco.mjtBias.mjBIAS_MUSCLE
-  USER = mujoco.mjtBias.mjBIAS_USER
-  DCMOTOR = mujoco.mjtBias.mjBIAS_DCMOTOR
+  NONE = 0
+  AFFINE = 1
+  MUSCLE = 2
+  USER = 4
+  DCMOTOR = 3
 
 
 class JointType(enum.IntEnum):
@@ -310,10 +305,10 @@ class JointType(enum.IntEnum):
     HINGE: rotation angle (rad) around body-fixed axis  (1,)
   """
 
-  FREE = mujoco.mjtJoint.mjJNT_FREE
-  BALL = mujoco.mjtJoint.mjJNT_BALL
-  SLIDE = mujoco.mjtJoint.mjJNT_SLIDE
-  HINGE = mujoco.mjtJoint.mjJNT_HINGE
+  FREE = 0
+  BALL = 1
+  SLIDE = 2
+  HINGE = 3
 
 
 class ConeType(enum.IntEnum):
@@ -324,8 +319,8 @@ class ConeType(enum.IntEnum):
     ELLIPTIC: elliptic
   """
 
-  PYRAMIDAL = mujoco.mjtCone.mjCONE_PYRAMIDAL
-  ELLIPTIC = mujoco.mjtCone.mjCONE_ELLIPTIC
+  PYRAMIDAL = 0
+  ELLIPTIC = 1
 
 
 class IntegratorType(enum.IntEnum):
@@ -337,9 +332,9 @@ class IntegratorType(enum.IntEnum):
     IMPLICITFAST: implicit in velocity, no rne derivative
   """
 
-  EULER = mujoco.mjtIntegrator.mjINT_EULER
-  RK4 = mujoco.mjtIntegrator.mjINT_RK4
-  IMPLICITFAST = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+  EULER = 0
+  RK4 = 1
+  IMPLICITFAST = 3
   # unsupported: IMPLICIT
 
 
@@ -359,16 +354,16 @@ class GeomType(enum.IntEnum):
     FLEX: flex
   """
 
-  PLANE = mujoco.mjtGeom.mjGEOM_PLANE
-  HFIELD = mujoco.mjtGeom.mjGEOM_HFIELD
-  SPHERE = mujoco.mjtGeom.mjGEOM_SPHERE
-  CAPSULE = mujoco.mjtGeom.mjGEOM_CAPSULE
-  ELLIPSOID = mujoco.mjtGeom.mjGEOM_ELLIPSOID
-  CYLINDER = mujoco.mjtGeom.mjGEOM_CYLINDER
-  BOX = mujoco.mjtGeom.mjGEOM_BOX
-  MESH = mujoco.mjtGeom.mjGEOM_MESH
-  SDF = mujoco.mjtGeom.mjGEOM_SDF
-  FLEX = mujoco.mjtGeom.mjGEOM_FLEX
+  PLANE = 0
+  HFIELD = 1
+  SPHERE = 2
+  CAPSULE = 3
+  ELLIPSOID = 4
+  CYLINDER = 5
+  BOX = 6
+  MESH = 7
+  SDF = 8
+  FLEX = 105
   # unsupported: NGEOMTYPES, ARROW*, LINE, SKIN, LABEL, NONE
 
 
@@ -394,8 +389,8 @@ class SolverType(enum.IntEnum):
     NEWTON: Newton (primal)
   """
 
-  CG = mujoco.mjtSolver.mjSOL_CG
-  NEWTON = mujoco.mjtSolver.mjSOL_NEWTON
+  CG = 1
+  NEWTON = 2
   # unsupported: PGS
 
 
@@ -410,11 +405,11 @@ class ConstraintState(enum.IntEnum):
     CONE: square distance to cone cost (elliptic contact)
   """
 
-  SATISFIED = mujoco.mjtConstraintState.mjCNSTRSTATE_SATISFIED
-  QUADRATIC = mujoco.mjtConstraintState.mjCNSTRSTATE_QUADRATIC
-  LINEARNEG = mujoco.mjtConstraintState.mjCNSTRSTATE_LINEARNEG
-  LINEARPOS = mujoco.mjtConstraintState.mjCNSTRSTATE_LINEARPOS
-  CONE = mujoco.mjtConstraintState.mjCNSTRSTATE_CONE
+  SATISFIED = 0
+  QUADRATIC = 1
+  LINEARNEG = 2
+  LINEARPOS = 3
+  CONE = 4
 
 
 class ConstraintType(enum.IntEnum):
@@ -431,14 +426,14 @@ class ConstraintType(enum.IntEnum):
     CONTACT_ELLIPTIC: frictional contact, elliptic friction cone
   """
 
-  EQUALITY = mujoco.mjtConstraint.mjCNSTR_EQUALITY
-  FRICTION_DOF = mujoco.mjtConstraint.mjCNSTR_FRICTION_DOF
-  FRICTION_TENDON = mujoco.mjtConstraint.mjCNSTR_FRICTION_TENDON
-  LIMIT_JOINT = mujoco.mjtConstraint.mjCNSTR_LIMIT_JOINT
-  LIMIT_TENDON = mujoco.mjtConstraint.mjCNSTR_LIMIT_TENDON
-  CONTACT_FRICTIONLESS = mujoco.mjtConstraint.mjCNSTR_CONTACT_FRICTIONLESS
-  CONTACT_PYRAMIDAL = mujoco.mjtConstraint.mjCNSTR_CONTACT_PYRAMIDAL
-  CONTACT_ELLIPTIC = mujoco.mjtConstraint.mjCNSTR_CONTACT_ELLIPTIC
+  EQUALITY = 0
+  FRICTION_DOF = 1
+  FRICTION_TENDON = 2
+  LIMIT_JOINT = 3
+  LIMIT_TENDON = 4
+  CONTACT_FRICTIONLESS = 5
+  CONTACT_PYRAMIDAL = 6
+  CONTACT_ELLIPTIC = 7
 
 
 class SensorType(enum.IntEnum):
@@ -495,54 +490,54 @@ class SensorType(enum.IntEnum):
     USER: user-defined sensor via sensor_callback
   """
 
-  MAGNETOMETER = mujoco.mjtSensor.mjSENS_MAGNETOMETER
-  CAMPROJECTION = mujoco.mjtSensor.mjSENS_CAMPROJECTION
-  RANGEFINDER = mujoco.mjtSensor.mjSENS_RANGEFINDER
-  JOINTPOS = mujoco.mjtSensor.mjSENS_JOINTPOS
-  TENDONPOS = mujoco.mjtSensor.mjSENS_TENDONPOS
-  ACTUATORPOS = mujoco.mjtSensor.mjSENS_ACTUATORPOS
-  BALLQUAT = mujoco.mjtSensor.mjSENS_BALLQUAT
-  JOINTLIMITPOS = mujoco.mjtSensor.mjSENS_JOINTLIMITPOS
-  TENDONLIMITPOS = mujoco.mjtSensor.mjSENS_TENDONLIMITPOS
-  FRAMEPOS = mujoco.mjtSensor.mjSENS_FRAMEPOS
-  FRAMEXAXIS = mujoco.mjtSensor.mjSENS_FRAMEXAXIS
-  FRAMEYAXIS = mujoco.mjtSensor.mjSENS_FRAMEYAXIS
-  FRAMEZAXIS = mujoco.mjtSensor.mjSENS_FRAMEZAXIS
-  FRAMEQUAT = mujoco.mjtSensor.mjSENS_FRAMEQUAT
-  SUBTREECOM = mujoco.mjtSensor.mjSENS_SUBTREECOM
-  GEOMDIST = mujoco.mjtSensor.mjSENS_GEOMDIST
-  GEOMNORMAL = mujoco.mjtSensor.mjSENS_GEOMNORMAL
-  GEOMFROMTO = mujoco.mjtSensor.mjSENS_GEOMFROMTO
-  INSIDESITE = mujoco.mjtSensor.mjSENS_INSIDESITE
-  E_POTENTIAL = mujoco.mjtSensor.mjSENS_E_POTENTIAL
-  E_KINETIC = mujoco.mjtSensor.mjSENS_E_KINETIC
-  CLOCK = mujoco.mjtSensor.mjSENS_CLOCK
-  VELOCIMETER = mujoco.mjtSensor.mjSENS_VELOCIMETER
-  GYRO = mujoco.mjtSensor.mjSENS_GYRO
-  JOINTVEL = mujoco.mjtSensor.mjSENS_JOINTVEL
-  TENDONVEL = mujoco.mjtSensor.mjSENS_TENDONVEL
-  ACTUATORVEL = mujoco.mjtSensor.mjSENS_ACTUATORVEL
-  BALLANGVEL = mujoco.mjtSensor.mjSENS_BALLANGVEL
-  JOINTLIMITVEL = mujoco.mjtSensor.mjSENS_JOINTLIMITVEL
-  TENDONLIMITVEL = mujoco.mjtSensor.mjSENS_TENDONLIMITVEL
-  FRAMELINVEL = mujoco.mjtSensor.mjSENS_FRAMELINVEL
-  FRAMEANGVEL = mujoco.mjtSensor.mjSENS_FRAMEANGVEL
-  SUBTREELINVEL = mujoco.mjtSensor.mjSENS_SUBTREELINVEL
-  SUBTREEANGMOM = mujoco.mjtSensor.mjSENS_SUBTREEANGMOM
-  TOUCH = mujoco.mjtSensor.mjSENS_TOUCH
-  CONTACT = mujoco.mjtSensor.mjSENS_CONTACT
-  ACCELEROMETER = mujoco.mjtSensor.mjSENS_ACCELEROMETER
-  FORCE = mujoco.mjtSensor.mjSENS_FORCE
-  TORQUE = mujoco.mjtSensor.mjSENS_TORQUE
-  ACTUATORFRC = mujoco.mjtSensor.mjSENS_ACTUATORFRC
-  TENDONACTFRC = mujoco.mjtSensor.mjSENS_TENDONACTFRC
-  JOINTACTFRC = mujoco.mjtSensor.mjSENS_JOINTACTFRC
-  JOINTLIMITFRC = mujoco.mjtSensor.mjSENS_JOINTLIMITFRC
-  TENDONLIMITFRC = mujoco.mjtSensor.mjSENS_TENDONLIMITFRC
-  FRAMELINACC = mujoco.mjtSensor.mjSENS_FRAMELINACC
-  FRAMEANGACC = mujoco.mjtSensor.mjSENS_FRAMEANGACC
-  TACTILE = mujoco.mjtSensor.mjSENS_TACTILE
-  USER = mujoco.mjtSensor.mjSENS_USER
+  MAGNETOMETER = 6
+  CAMPROJECTION = 8
+  RANGEFINDER = 7
+  JOINTPOS = 9
+  TENDONPOS = 11
+  ACTUATORPOS = 13
+  BALLQUAT = 18
+  JOINTLIMITPOS = 20
+  TENDONLIMITPOS = 23
+  FRAMEPOS = 26
+  FRAMEXAXIS = 28
+  FRAMEYAXIS = 29
+  FRAMEZAXIS = 30
+  FRAMEQUAT = 27
+  SUBTREECOM = 35
+  GEOMDIST = 39
+  GEOMNORMAL = 40
+  GEOMFROMTO = 41
+  INSIDESITE = 38
+  E_POTENTIAL = 43
+  E_KINETIC = 44
+  CLOCK = 45
+  VELOCIMETER = 2
+  GYRO = 3
+  JOINTVEL = 10
+  TENDONVEL = 12
+  ACTUATORVEL = 14
+  BALLANGVEL = 19
+  JOINTLIMITVEL = 21
+  TENDONLIMITVEL = 24
+  FRAMELINVEL = 31
+  FRAMEANGVEL = 32
+  SUBTREELINVEL = 36
+  SUBTREEANGMOM = 37
+  TOUCH = 0
+  CONTACT = 42
+  ACCELEROMETER = 1
+  FORCE = 4
+  TORQUE = 5
+  ACTUATORFRC = 15
+  TENDONACTFRC = 17
+  JOINTACTFRC = 16
+  JOINTLIMITFRC = 22
+  TENDONLIMITFRC = 25
+  FRAMELINACC = 33
+  FRAMEANGACC = 34
+  TACTILE = 46
+  USER = 48
 
 
 class ObjType(enum.IntEnum):
@@ -558,13 +553,13 @@ class ObjType(enum.IntEnum):
     CAMERA: camera
   """
 
-  UNKNOWN = mujoco.mjtObj.mjOBJ_UNKNOWN
-  BODY = mujoco.mjtObj.mjOBJ_BODY
-  XBODY = mujoco.mjtObj.mjOBJ_XBODY
-  GEOM = mujoco.mjtObj.mjOBJ_GEOM
-  FLEX = mujoco.mjtObj.mjOBJ_FLEX
-  SITE = mujoco.mjtObj.mjOBJ_SITE
-  CAMERA = mujoco.mjtObj.mjOBJ_CAMERA
+  UNKNOWN = 0
+  BODY = 1
+  XBODY = 2
+  GEOM = 5
+  FLEX = 9
+  SITE = 6
+  CAMERA = 7
 
 
 class EqType(enum.IntEnum):
@@ -578,11 +573,11 @@ class EqType(enum.IntEnum):
     FLEX: couple the edge lengths of a flex
   """
 
-  CONNECT = mujoco.mjtEq.mjEQ_CONNECT
-  WELD = mujoco.mjtEq.mjEQ_WELD
-  JOINT = mujoco.mjtEq.mjEQ_JOINT
-  TENDON = mujoco.mjtEq.mjEQ_TENDON
-  FLEX = mujoco.mjtEq.mjEQ_FLEX
+  CONNECT = 0
+  WELD = 1
+  JOINT = 2
+  TENDON = 3
+  FLEX = 4
   # unsupported: DISTANCE
 
 
@@ -597,11 +592,11 @@ class WrapType(enum.IntEnum):
     CYLINDER: wrap around (infinite) cylinder
   """
 
-  JOINT = mujoco.mjtWrap.mjWRAP_JOINT
-  PULLEY = mujoco.mjtWrap.mjWRAP_PULLEY
-  SITE = mujoco.mjtWrap.mjWRAP_SITE
-  SPHERE = mujoco.mjtWrap.mjWRAP_SPHERE
-  CYLINDER = mujoco.mjtWrap.mjWRAP_CYLINDER
+  JOINT = 1
+  PULLEY = 2
+  SITE = 3
+  SPHERE = 4
+  CYLINDER = 5
 
 
 class State(enum.IntEnum):
@@ -628,22 +623,22 @@ class State(enum.IntEnum):
     INTEGRATION: FULLPHYSICS | USER | WARMSTART
   """
 
-  TIME = mujoco.mjtState.mjSTATE_TIME
-  QPOS = mujoco.mjtState.mjSTATE_QPOS
-  QVEL = mujoco.mjtState.mjSTATE_QVEL
-  ACT = mujoco.mjtState.mjSTATE_ACT
-  WARMSTART = mujoco.mjtState.mjSTATE_WARMSTART
-  CTRL = mujoco.mjtState.mjSTATE_CTRL
-  QFRC_APPLIED = mujoco.mjtState.mjSTATE_QFRC_APPLIED
-  XFRC_APPLIED = mujoco.mjtState.mjSTATE_XFRC_APPLIED
-  EQ_ACTIVE = mujoco.mjtState.mjSTATE_EQ_ACTIVE
-  MOCAP_POS = mujoco.mjtState.mjSTATE_MOCAP_POS
-  MOCAP_QUAT = mujoco.mjtState.mjSTATE_MOCAP_QUAT
-  NSTATE = mujoco.mjtState.mjNSTATE
-  PHYSICS = mujoco.mjtState.mjSTATE_PHYSICS
-  FULLPHYSICS = mujoco.mjtState.mjSTATE_FULLPHYSICS
-  USER = mujoco.mjtState.mjSTATE_USER
-  INTEGRATION = mujoco.mjtState.mjSTATE_INTEGRATION
+  TIME = 1
+  QPOS = 2
+  QVEL = 4
+  ACT = 8
+  WARMSTART = 32
+  CTRL = 64
+  QFRC_APPLIED = 128
+  XFRC_APPLIED = 256
+  EQ_ACTIVE = 512
+  MOCAP_POS = 1024
+  MOCAP_QUAT = 2048
+  NSTATE = 14
+  PHYSICS = 30
+  FULLPHYSICS = 8223
+  USER = 8128
+  INTEGRATION = 16383
   # unsupported: USERDATA, PLUGIN
 
 

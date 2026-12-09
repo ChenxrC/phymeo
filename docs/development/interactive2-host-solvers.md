@@ -40,17 +40,28 @@ with sim.solvers.SolverArticulation(model, adapter="host_robot") as solver:
 
 ### 公共步进接口
 
-`sim.solvers.SolverArticulation` 支持上面的显式输出缓冲区写法，也支持
-`result = solver.step(state, control, dt=dt)`。两种调用共用同一个状态发布过程。
-显式传入 `out` 时返回 `StepReceipt`，成功后可以交换缓冲区。省略 `out` 时返回
-`sim.StepResult`，成功后从 `result.state` 取下一状态。确认拒步时它为 `None`，
-调用方可用原输入重试。结果为 `PARTIAL` 或 `UNKNOWN` 时须先恢复运行时。
+`sim.Solver` 的同步协议是 `solver.step(a, out, control, contacts=None, *, dt) -> StepReceipt`。
+`a` 和 `out` 由调用方通过同一个模型创建。确认全部接受后交换两个缓冲区。
+确认拒步时保留原输入，可以调整命令或步长重试。`PARTIAL` 和 `UNKNOWN`
+按回执恢复后再推进。以下三个绑定使用这个协议。
 
-`sim.solvers.SolverXPBD` 接受 `ModelBuilder.finalize()` 得到的 FP32 粒子模型，
-执行相同的 `sim.Solver` 协议。下面的例子使用同一对粒子和同一条距离约束，
-在一次拒步后从原状态缩短步长重试，并打印接受后的粒子高度。
+| 求解器 | 从冻结模型到步进 |
+| --- | --- |
+| `sim.solvers.SolverArticulation` | FP64 机械臂 → HOST → 发布到 `out` |
+| `sim.solvers.SolverXPBD` | FP32 粒子和距离约束 → TYX CPU LLVM 或 CUDA → 校验候选状态 → 发布到 `out` |
+| `sim.solvers.SolverPhyCore` | 自包含固定基座标量 URDF → PHYMEO 多体模型编译器 → 原生 PhyCore CUDA 或 `mujoco_tyx` CPU/CUDA → 发布到 `out` |
+
+XPBD 的接触冲量在 `receipt.diagnostics["contacts"]` 中。PhyCore 用编译时的固定步长，
+可通过 `observe_joint_effort(out, joint)` 读取已接受的关节采样。
+当前 PhyCore CPU 使用 `mujoco_tyx`，`device="cuda:0"` 默认使用原生 CUDA，
+传入 `use_mujoco_tyx=True` 可在同一 GPU 模型上切换。原生执行需要匹配硬件的
+codedev 载荷，通过 `PHYMEO_PHYCORE_SOURCES` 指定清单，schema 4 清单校验并加载随包 Host。
+原生绑定支持一个世界，TYX 绑定支持同构世界。
 
 ```bash
 python examples/newton_style/solver_step.py --particle-device cpu
 python examples/newton_style/solver_step.py --particle-device cuda:0
+python examples/newton_style/solver_step.py --phycore cpu
+python examples/newton_style/solver_step.py --phycore cuda
+python examples/newton_style/solver_step.py --phycore tyx-cuda
 ```

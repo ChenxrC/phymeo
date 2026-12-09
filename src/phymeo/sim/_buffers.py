@@ -1,12 +1,13 @@
 """Host buffers for the joint-only scene contract. Arrays use independent FP64 storage."""
 
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import RLock
 
 import numpy as np
 
-from ._model import Model, _integer, _vector
+from ..core.validation import finite_real
+from ._model import Model, SourceHandle, _integer, _vector
 from ._receipt import CommitStamp
 
 
@@ -221,6 +222,7 @@ class ControlPacket:
     _qd: bytes
     _effort: bytes
     _limit: bytes
+    external_joint_efforts: tuple[tuple[SourceHandle, float], ...] = ()
 
     def __post_init__(self):
         worlds = tuple(self.world_keys)
@@ -247,6 +249,15 @@ class ControlPacket:
             if len(data) != starts[-1] * np.dtype(np.float64).itemsize:
                 raise ValueError("control packet fields must match the drive layout")
             object.__setattr__(self, name, data)
+
+        loads = tuple((joint, finite_real(value, "external joint effort"))
+                      for joint, value in self.external_joint_efforts)
+        if any(not isinstance(joint, SourceHandle) or joint.kind != "joint"
+               or joint.asset.world not in worlds for joint, _ in loads):
+            raise ValueError("external effort must reference a joint in a packet world")
+        if len({joint for joint, _ in loads}) != len(loads):
+            raise ValueError("duplicate external joint effort")
+        object.__setattr__(self, "external_joint_efforts", loads)
 
     def world_slice(self, world_key):
         if isinstance(world_key, (bool, np.bool_)) or not isinstance(world_key, (int, np.integer)):
@@ -303,13 +314,34 @@ class Control:
     def freeze(self):
         return self._packet
 
-    def _pack(self, arrays):
+    def _pack(self, arrays, external_joint_efforts):
         return ControlPacket(
             self.model_id,
             self._model.world_keys,
             self._model.world_drive_starts,
             *(array.tobytes() for array in arrays),
+            external_joint_efforts=external_joint_efforts,
         )
+
+    def set_external_joint_effort(self, joint: SourceHandle, value: float):
+        """Hold an external load on a fixed-base scalar URDF joint; zero clears this joint."""
+        from ..builders._robot_asset import RobotAsset
+
+        if not isinstance(joint, SourceHandle) or joint.kind != "joint":
+            raise TypeError("external joint effort requires a joint source handle")
+        if self._model.lookup(joint.asset, "joint", joint.source_name) != joint:
+            raise ValueError("joint source does not match the model")
+        record = self._model.instance(joint.asset).record
+        if not isinstance(record.asset, RobotAsset) or record.nv != len(record.names["joint"]):
+            raise ValueError("external joint effort requires a fixed-base scalar robot joint")
+        value = finite_real(value, "external joint effort")
+        with self._lock:
+            loads = dict(self._packet.external_joint_efforts)
+            if value:
+                loads[joint] = value
+            else:
+                loads.pop(joint, None)
+            self._packet = replace(self._packet, external_joint_efforts=tuple(loads.items()))
 
     def set_joint_targets(self, handle, *, q=None, qd=None, feedforward=None, effort_limit=None):
         dest = self._model.drive_slice(handle)
@@ -346,7 +378,7 @@ class Control:
             for array, value in zip(arrays, updates):
                 if value is not None:
                     array[dest] = value
-            self._packet = self._pack(arrays)
+            self._packet = self._pack(arrays, held.external_joint_efforts)
 
     def clear(self, *, worlds=None):
         keys = self._model.world_keys if worlds is None else tuple(worlds)
@@ -362,4 +394,5 @@ class Control:
                 defaults = getattr(self._defaults, name)
                 for dest in slices:
                     array[dest] = defaults[dest]
-            self._packet = self._pack(arrays)
+            loads = tuple(row for row in self._packet.external_joint_efforts if row[0].asset.world not in keys)
+            self._packet = self._pack(arrays, loads)

@@ -30,12 +30,21 @@ def _urdf_joint_rows(root):
     return tuple(rows)
 
 
-def read_native_joint_catalog(asset):
-    """Cold source catalog: URDF logical joints or compiled MJCF scalar joints."""
+def read_native_joint_catalog(asset, *, autonomous=False):
+    """Cold joint catalog using the selected autonomous or legacy MJCF profile."""
     raw = asset.urdf_xml if asset.urdf_xml is not None else Path(asset.path).read_bytes()
     root = ET.fromstring(raw)
     if root.tag == "robot":
         return _urdf_joint_rows(root)
+    if autonomous:
+        from ._phycore_mjcf import read_mjcf_scalar_joint_catalog
+        from .mjcf_tree_phycore import read_mjcf_tree_catalog, uses_mjcf_joint_tree
+
+        if root.tag != "mujoco":
+            raise NotImplementedError("autonomous source joint catalog requires URDF or MJCF")
+        if uses_mjcf_joint_tree(root):
+            return read_mjcf_tree_catalog(root)
+        return read_mjcf_scalar_joint_catalog(root)
     import mujoco as mj
     spec, _, _ = load_asset_source(asset)
     model = spec.compile()

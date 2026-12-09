@@ -68,6 +68,8 @@ class InteractionBinding:
             or packet.world_drive_starts != self.model.world_drive_starts
         ):
             raise ValueError("interaction control belongs to another Model/layout")
+        if packet.external_joint_efforts:
+            raise ValueError("interaction solver does not support external joint effort")
         ctrl = np.zeros(self.compilation.mj_model.nu)
         for handle, actor_ids in self.drives:
             row = self.model.instance(handle)

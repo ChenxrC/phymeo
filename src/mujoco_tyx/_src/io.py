@@ -26,6 +26,7 @@ from mujoco_tyx._src import math as mjmath
 from mujoco_tyx._src import render_util
 from mujoco_tyx._src.reset import reset_data as reset_data
 from mujoco_tyx._src import smooth
+from mujoco_tyx._src import solver_condition
 from mujoco_tyx._src import types
 from mujoco_tyx._src import warp_util
 from mujoco_tyx._src.types import MJ_MINVAL
@@ -196,7 +197,8 @@ def put_model(mjm: mujoco.MjModel) -> types.Model:
   opt.ls_parallel_min_step = 1.0e-6  # TODO(team): determine good default setting
   opt.broadphase = types.BroadphaseType.NXN
   opt.broadphase_filter = types.BroadphaseFilter.PLANE | types.BroadphaseFilter.SPHERE | types.BroadphaseFilter.OBB
-  opt.graph_conditional = hasattr(wp, "capture_while") and wp.is_conditional_graph_supported()
+  conditional_api = solver_condition.conditional_api(wp)
+  opt.graph_conditional = conditional_api is not None
   opt.run_collision_detection = True
   contact_sensor_maxmatch_id = mujoco.mj_name2id(mjm, mujoco.mjtObj.mjOBJ_NUMERIC, "contact_sensor_maxmatch")
   if contact_sensor_maxmatch_id > -1:
@@ -699,6 +701,13 @@ def put_model(mjm: mujoco.MjModel) -> types.Model:
     if _is_array_spec(f.type):
       setattr(m, f.name, _create_array(getattr(m, f.name), f.type, sizes))
 
+  if conditional_api == "device_predicate":
+    try:
+      # Load before stream capture; a graph also retains this library owner.
+      m._public_solver_condition = solver_condition.SolverCondition(wp.get_device().ordinal)
+    except (ImportError, OSError, RuntimeError) as exc:
+      warnings.warn(f"CUDA solver WHILE unavailable; using bounded iterations: {exc}", RuntimeWarning, stacklevel=2)
+      m.opt.graph_conditional = False
   return m
 
 

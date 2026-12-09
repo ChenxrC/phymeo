@@ -2741,7 +2741,7 @@ def transmission(m: Model, d: Data):
 def _solve_LD_sparse_fused(nv: int, nlevels: int):
   """Fused sparse backsubstitution: UP + diag + DOWN in one kernel."""
 
-  @wp.func_native(snippet="WP_TILE_SYNC();")
+  @wp.func_native("__syncthreads();")
   def _syncthreads():
     pass
 

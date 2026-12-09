@@ -359,6 +359,17 @@ def _euler_damp_qfrc_sparse(
   qM_integration_out[worldid, 0, adr] += timestep * damp_deriv[worldid, tid]
 
 
+@wp.kernel
+def _euler_add_dense_damping(
+  opt_timestep: wp.array[float],
+  damp_deriv: wp.array2d[float],
+  mass: wp.array3d[float],
+):
+  worldid, dofid = wp.tid()
+  timestep = opt_timestep[worldid % opt_timestep.shape[0]]
+  mass[worldid, dofid, dofid] += timestep * damp_deriv[worldid, dofid]
+
+
 @cache_kernel
 def _tile_euler_dense(tile: TileSet):
   @wp.kernel(module="unique", enable_backward=False)
@@ -419,6 +430,18 @@ def euler(m: Model, d: Data):
         outputs=[qM],
       )
       smooth.factor_solve_i(m, d, qM, qLD, qLDiagInv, qacc, d.efc.Ma)
+    elif not callable(getattr(wp, "tile_diag_add", None)) or not hasattr(wp, "tile_broadcast"):
+      # The public TYX tile API can factor and solve a dense block. Form the
+      # damped diagonal on the device before submitting those same blocks.
+      qM = wp.clone(d.qM)
+      qLD = wp.empty_like(d.qLD)
+      wp.launch(
+        _euler_add_dense_damping,
+        dim=(d.nworld, m.nv),
+        inputs=[m.opt.timestep, damp_deriv],
+        outputs=[qM],
+      )
+      smooth.factor_solve_i(m, d, qM, qLD, None, qacc, d.efc.Ma)
     else:
       for tile in m.qM_tiles:
         wp.launch_tiled(

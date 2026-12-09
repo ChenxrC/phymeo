@@ -21,6 +21,7 @@ from tyx.compat import warp as wp
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import smooth
+from mujoco_tyx._src import solver_condition
 from mujoco_tyx._src import support
 from mujoco_tyx._src import types
 from mujoco_tyx._src.block_cholesky import create_blocked_cholesky_func
@@ -898,8 +899,8 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
   FUSE_JV = fuse_jv
   IS_SPARSE = is_sparse
 
-  # Native snippet for CUDA __syncthreads()
-  @wp.func_native(snippet="WP_TILE_SYNC();")
+  # TYX recognizes this zero-argument native intrinsic as a block barrier.
+  @wp.func_native("__syncthreads();")
   def _syncthreads():
     pass
 
@@ -2987,7 +2988,7 @@ def _update_gradient(m: types.Model, d: types.Data, ctx: SolverContext):
         inputs=[m.qM_fullm_i, m.qM_fullm_j, d.qM, ctx.done],
         outputs=[ctx.h],
       )
-    elif m.nv <= types.TILE_SIZE_JTDAJ_DENSE:
+    elif m.nv <= types.TILE_SIZE_JTDAJ_DENSE or not callable(getattr(wp, "tile_broadcast", None)):
       wp.launch(_dense_hessian_entries, dim=(d.nworld, m.nv, m.nv),
                 inputs=[d.nefc, d.qM, d.efc.J, d.efc.D, d.efc.state, ctx.done], outputs=[ctx.h])
     else:
@@ -3405,7 +3406,13 @@ def _solve(m: types.Model, d: types.Data, ctx: SolverContext):
   step_size_cost = wp.empty((d.nworld, m.opt.ls_iterations if m.opt.ls_parallel else 0), dtype=float)
 
   nsolving = wp.full(shape=(1,), value=d.nworld, dtype=int)
-  if m.opt.iterations != 0 and m.opt.graph_conditional:
+  condition = getattr(m, "_public_solver_condition", None)
+  if m.opt.graph_conditional and condition is not None:
+    solver_condition.run_device_while(
+      wp, condition, nsolving, m.opt.iterations, lambda: _solver_iteration(m, d, ctx, step_size_cost, nsolving),
+      (m, d, ctx, step_size_cost),
+    )
+  elif m.opt.iterations != 0 and m.opt.graph_conditional and solver_condition.conditional_api(wp) == "warp":
     # Note: the iteration kernel (indicated by while_body) is repeatedly launched
     # as long as condition_iteration is not zero.
     # condition_iteration is a warp array of size 1 and type int, it counts the number

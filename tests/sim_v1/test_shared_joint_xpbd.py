@@ -11,6 +11,19 @@ pytestmark = pytest.mark.tyx
 DT = 0.001
 
 
+def require_cuda():
+    tx = pytest.importorskip("tyx")
+    if not tx.cuda.is_available():
+        pytest.skip("requires a CUDA device")
+
+
+@pytest.fixture(params=["cpu", pytest.param("cuda:0", marks=pytest.mark.cuda)])
+def joint_device(request):
+    if request.param == "cuda:0":
+        require_cuda()
+    return request.param
+
+
 def arm_builder():
     builder = sim.ModelBuilder(gravity=(0, 0, 0))
     arm = builder.add_urdf(
@@ -76,14 +89,37 @@ def test_same_cpu_model_yaw_drive_and_tool_pose():
                 np.testing.assert_allclose(sign * np.asarray(xyzw), rotation, atol=2e-12, rtol=0)
 
 
+@pytest.mark.cuda
+def test_joint_xpbd_same_loop_on_cpu_and_cuda():
+    require_cuda()
+    builder, arm = arm_builder()
+    readings = []
+    for device in ("cpu", "cuda:0"):
+        model = builder.finalize(device=device)
+        tool = model.lookup(arm, "link", "tool")
+        control = model.control()
+        control.set_joint_targets(arm, feedforward=(2.0,))
+        with sim.solvers.SolverXPBD(model) as solver:
+            assert (
+                solver.capabilities.backend == {"cpu": "tyx:cpu_llvm", "cuda:0": "tyx:cuda"}[device]
+            )
+            frame = advance(model, solver, control)
+            xyz, xyzw = sim.link_pose(model, frame, tool)
+            readings.append((frame.joint_q, frame.joint_qd, xyz, xyzw))
+            np.testing.assert_array_equal(frame.drive_effort, [2.0, 0.0])
+    assert readings[0][0][0] > 0 and readings[0][0][1] < 0
+    for cpu, cuda in zip(*readings, strict=True):
+        np.testing.assert_allclose(cuda, cpu, rtol=0, atol=2e-12)
+
+
 @pytest.mark.parametrize("bound, direction", [(-0.1, -1.0), (0.25, 1.0)])
 @pytest.mark.parametrize("compliance", [0.0, 1e-6])
-def test_joint_xpbd_projects_coupled_stops(bound, direction, compliance):
+def test_joint_xpbd_projects_coupled_stops(bound, direction, compliance, joint_device):
     pytest.importorskip("tyx")
     builder = sim.ModelBuilder(gravity=(0, 0, 0))
     arm = builder.add_urdf(Path(sim.__file__).with_name("arm.urdf"), actuated_joints=("slide",))
     builder.set_initial_state(arm, q=(0.0, bound), qd=(0.0, 0.0))
-    model = builder.finalize(device="cpu")
+    model = builder.finalize(device=joint_device)
     control = model.control()
     control.set_joint_targets(arm, feedforward=(direction * 2.0,))
     with sim.solvers.SolverXPBD(model, joint_limit_compliance=compliance) as solver:
@@ -100,12 +136,35 @@ def test_joint_xpbd_projects_coupled_stops(bound, direction, compliance):
         assert direction * state.joint_qd[1] > 0 and direction * state.joint_qd[0] < 0
 
 
-def test_joint_stop_iteration_rejection_can_retry_from_same_buffer():
+def test_yaw_effort_drives_slide_into_lower_stop(joint_device):
+    pytest.importorskip("tyx")
+    builder, arm = arm_builder()
+    lower = -0.1
+    clearance = 1e-6
+    builder.set_initial_state(arm, q=(0.0, lower + clearance), qd=(0.0, 0.0))
+    model = builder.finalize(device=joint_device)
+    control = model.control()
+    control.set_joint_targets(arm, feedforward=(2.0,))
+    with sim.solvers.SolverXPBD(model) as solver:
+        state = advance(model, solver, control)
+    np.testing.assert_allclose(state.joint_q[1], lower, atol=2e-14, rtol=0)
+    np.testing.assert_allclose(state.joint_qd[1], -clearance / DT, atol=2e-14, rtol=0)
+    assert state.joint_q[0] > 0
+    # M(q)*qdd = [2, reaction]. The hard stop fixes the slide displacement.
+    m00 = 0.1 + 0.25**2 + 0.1 + 0.5 * (0.5625**2 + (0.125 + lower + clearance) ** 2)
+    m01 = 0.5 * 0.5625
+    slide_acc = -clearance / DT**2
+    yaw_acc = (2.0 - m01 * slide_acc) / m00
+    expected_reaction = m01 * yaw_acc + 0.5 * slide_acc
+    np.testing.assert_allclose(state.contact_effort, [0.0, expected_reaction], rtol=0, atol=2e-12)
+
+
+def test_joint_stop_iteration_rejection_can_retry_from_same_buffer(joint_device):
     pytest.importorskip("tyx")
     builder = sim.ModelBuilder(gravity=(0, 0, 0))
     arm = builder.add_urdf(Path(sim.__file__).with_name("arm.urdf"))
     builder.set_initial_state(arm, q=(2 * np.pi / 3, 0.25), qd=(0.0, 0.0))
-    model = builder.finalize(device="cpu")
+    model = builder.finalize(device=joint_device)
     control = model.control()
     control.set_joint_targets(arm, feedforward=(2.0, 2.0))
     a, out = model.state(), model.state()
@@ -113,9 +172,16 @@ def test_joint_stop_iteration_rejection_can_retry_from_same_buffer():
         rejected = solver.step(a, out, control, None, dt=DT)
         assert rejected.status is sim.StepStatus.REJECTED, rejected.reason
         np.testing.assert_array_equal(a.joint_q, model.initial_q)
-        assert out.stamps == ()
-        control.set_joint_targets(arm, feedforward=(0.0, 0.0))
+        np.testing.assert_array_equal(a.joint_qd, model.initial_qd)
+        np.testing.assert_array_equal(out.joint_q, model.initial_q)
+        np.testing.assert_array_equal(out.joint_qd, model.initial_qd)
+        assert a.stamps[0].tick == 0 and out.stamps == ()
+        control.set_joint_targets(arm, feedforward=(-2.0, -2.0))
         accepted = solver.step(a, out, control, None, dt=DT)
         assert accepted.status is sim.StepStatus.ACCEPTED, accepted.reason
         assert out.stamps[0].tick == 1
-        np.testing.assert_array_equal(out.joint_q, model.initial_q)
+        assert np.all(out.joint_q < model.initial_q)
+    with sim.solvers.SolverXPBD(model, iterations=1, tolerance=1e-13) as fresh:
+        baseline = advance(model, fresh, control)
+    np.testing.assert_array_equal(out.joint_q, baseline.joint_q)
+    np.testing.assert_array_equal(out.joint_qd, baseline.joint_qd)

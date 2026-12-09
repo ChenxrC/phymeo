@@ -48,7 +48,7 @@ with sim.solvers.SolverArticulation(model, adapter="host_robot") as solver:
 | 求解器 | 从冻结模型到步进 |
 | --- | --- |
 | `sim.solvers.SolverArticulation` | FP64 机械臂 → HOST → 发布到 `out` |
-| `sim.solvers.SolverXPBD` | FP32 粒子 → TYX CPU LLVM 或 CUDA；固定基座标量关节树 → FP64 TYX CPU LLVM |
+| `sim.solvers.SolverXPBD` | FP32 粒子 → TYX CPU LLVM 或 CUDA；固定基座标量关节树 → FP64 TYX CPU LLVM 或 CUDA |
 | `sim.solvers.SolverPhyCore` | 自包含固定基座标量 URDF → PHYMEO 多体模型编译器 → 原生 PhyCore CUDA 或 `mujoco_tyx` CPU/CUDA → 发布到 `out` |
 
 粒子 XPBD 的接触冲量在 `receipt.diagnostics["contacts"]` 中。PhyCore 用编译时的固定步长，
@@ -59,6 +59,8 @@ codedev 载荷，通过 `PHYMEO_PHYCORE_SOURCES` 指定清单，schema 4 清单�
 原生绑定支持一个世界，TYX 绑定支持同构世界。
 
 ```bash
+python examples/newton_style/solver_step.py --joint-device cpu
+python examples/newton_style/solver_step.py --joint-device cuda:0
 python examples/newton_style/solver_step.py --particle-device cpu
 python examples/newton_style/solver_step.py --particle-device cuda:0
 python examples/newton_style/solver_step.py --phycore cpu
@@ -74,9 +76,11 @@ python examples/newton_style/solver_step.py --phycore tyx-cuda
 在零重力下施加 2 N·m，推进 1 ms，交换缓冲区后读取两个关节和 tool 连杆的世界位姿。
 测试以 URDF 质量、惯量、质心和关节轴独立计算期望值，位姿采样使用已提交的关节位置。
 
-关节 XPBD 当前支持 CPU LLVM、单世界、单棵固定基座且带有限上下界的转动/移动关节树。
+关节 XPBD 在 CPU LLVM 和 CUDA 上均支持单世界、单棵固定基座且带有限上下界的转动/移动关节树。
 它以关节坐标表示运动，在主机组装广义质量矩阵和偏置力，由 TYX 预测位移并按关节顺序投影限位。
 每次投影都通过广义逆质量矩阵修正整棵树。每步重置限位乘子。
 `joint_limit_compliance` 默认为零（硬限位），正值的单位为转动关节 rad/(N·m)
-或移动关节 m/N。柔顺限位使用 compliance / dt²。关节路径当前只处理关节限位，
-粒子碰撞与 CUDA 仍由粒子 XPBD 路径提供。
+或移动关节 m/N。柔顺限位使用 compliance / dt²。关节路径当前只处理关节限位。CPU 和 GPU 使用同一组 FP64 内核；
+切换时只需把 `builder.finalize(device="cpu")` 改为 `builder.finalize(device="cuda:0")`。
+CUDA 路径在一次步进内保留设备工作数组，每轮投影后读回位移和乘子，由主机判断收敛。
+两端均在主机组装并求逆广义质量矩阵，通过已接受状态的关节坐标计算工具世界位姿。

@@ -1,4 +1,6 @@
-"""CPU LLVM reduced-coordinate XPBD for bounded scalar joints."""
+"""TYX CPU/CUDA reduced-coordinate XPBD for bounded scalar joints."""
+
+from contextlib import ExitStack
 
 import numpy as np
 import tyx as tx
@@ -51,18 +53,20 @@ def project_joint_stops(
 class JointXPBD:
     """Solve in generalized coordinates. Revolute and prismatic axes are exact by construction."""
 
-    capabilities = SolverCapabilities(
-        backend="tyx:cpu_llvm",
-        dtypes=frozenset({"float64"}),
-        state_kind="articulation",
-        features=frozenset({"scalar_joints", "joint_limits"}),
-    )
-
-    def __init__(self, iterations, tolerance, compliance, cache_root):
+    def __init__(self, mode, iterations, tolerance, compliance, cache_root):
+        self.mode = mode
+        self.capabilities = SolverCapabilities(
+            backend=f"tyx:{mode}",
+            dtypes=frozenset({"float64"}),
+            state_kind="articulation",
+            features=frozenset({"scalar_joints", "joint_limits"}),
+        )
         self.iterations = iterations
         self.tolerance = tolerance
         self.compliance = compliance
-        self.runtime = tx.Runtime(backend="cpu", cache_root=cache_root)
+        self.runtime = tx.Runtime(
+            backend="cuda" if mode == "cuda" else "cpu", cache_root=cache_root
+        )
 
     def problem_signature(self):
         return ProblemSignature(
@@ -75,12 +79,26 @@ class JointXPBD:
         displacement = np.empty_like(v)
         multipliers = np.zeros((count, 2))
         alpha = self.compliance / dt / dt
-        with tx.use_runtime(self.runtime):
-            predict_displacement(count, dt, inverse_mass, load, v, displacement, mode="cpu_llvm")
+        with tx.use_runtime(self.runtime), ExitStack() as resources:
+
+            def upload(host):
+                array = tx.cuda_array(np.ascontiguousarray(host))
+                resources.callback(array.free)
+                return array
+
+            metric, effort, velocity, stops = inverse_mass, load, v, bounds
+            delta, lambdas = displacement, multipliers
+            if self.mode == "cuda":
+                metric, effort, velocity, stops = map(upload, (inverse_mass, load, v, bounds))
+                delta = tx.cuda_empty(displacement.shape, np.float64)
+                resources.callback(delta.free)
+                lambdas = upload(multipliers)
+            predict_displacement(count, dt, metric, effort, velocity, delta, mode=self.mode)
             for _ in range(self.iterations):
-                project_joint_stops(
-                    count, alpha, inverse_mass, bounds, displacement, multipliers, mode="cpu_llvm"
-                )
+                project_joint_stops(count, alpha, metric, stops, delta, lambdas, mode=self.mode)
+                if self.mode == "cuda":
+                    delta.copy_to_host(displacement)
+                    lambdas.copy_to_host(multipliers)
                 gaps = np.column_stack((displacement - bounds[:, 0], bounds[:, 1] - displacement))
                 effective = gaps + alpha * multipliers
                 residual = np.where(multipliers > 0, np.abs(effective), np.maximum(-effective, 0))

@@ -17,7 +17,7 @@ from ._xpbd_worlds import ParticleWorldsXPBD
 
 
 class SolverXPBD:
-    """Bind particles on TYX CPU/CUDA, or one bounded scalar robot on CPU LLVM.
+    """Bind particles on TYX CPU/CUDA, or one bounded scalar robot on TYX CPU LLVM/CUDA.
 
     step(a, out, control, dt=...) publishes into out on acceptance. Constraints
     and state use FP32 for particles and FP64 for joints. Residual checks run on the host on both devices.

@@ -39,11 +39,31 @@ def run_steps(solver: sim.Solver, state, out, control, *, dt, steps):
     return state, out, receipt
 
 
+def run_joint_xpbd(device):
+    builder = sim.ModelBuilder(gravity=(0, 0, 0))
+    robot = builder.add_urdf(Path(arm_host.__file__).with_name("arm.urdf"), actuated_joints=("yaw",))
+    model = builder.finalize(device=device)
+    tool = model.lookup(robot, "link", "tool")
+    control = model.control()
+    control.set_joint_targets(robot, feedforward=(2.0,))
+    with sim.solvers.SolverXPBD(model) as solver:
+        a, _, receipt = run_steps(solver, model.state(), model.state(), control, dt=0.001, steps=1)
+        if receipt.status is not sim.StepStatus.ACCEPTED:
+            raise RuntimeError(receipt.reason)
+        xyz, xyzw = sim.link_pose(model, a.snapshot(), tool)
+        print(solver.capabilities.backend, receipt.status, "q", a.joint_q, "qd", a.joint_qd)
+        print("tool xyz (m)", tuple(map(float, xyz)), "xyzw", tuple(map(float, xyzw)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--joint-device", choices=("cpu", "cuda:0"))
     parser.add_argument("--particle-device", choices=("cpu", "cuda:0"), default="cpu")
     parser.add_argument("--phycore", choices=("cpu", "cuda", "tyx-cuda"))
     args = parser.parse_args()
+    if args.joint_device:
+        run_joint_xpbd(args.joint_device)
+        return
     if args.phycore:
         from contextlib import nullcontext
 

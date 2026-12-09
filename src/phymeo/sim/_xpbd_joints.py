@@ -17,16 +17,15 @@ class JointWorldXPBD:
         tolerance = finite_real(tolerance, "tolerance")
         if iterations == 0 or tolerance < 0:
             raise ValueError("joint XPBD needs positive iterations and nonnegative tolerance")
-        if model.device != "cpu":
-            raise ValueError("joint XPBD currently requires the CPU LLVM target")
-        self.spec = prepare_host(model)
+        mode = "cpu_llvm" if model.device == "cpu" else "cuda"
+        self.spec = prepare_host(model, target=model.device)
         self.bounds = np.column_stack((self.spec.asset.lower, self.spec.asset.upper))
         self.publisher = FramePublisher(model)
         self.publisher.bind_initial(HostFrame(model.initial_q, model.initial_qd, 0.0, 0))
 
         from ..backends.tyx_joint_xpbd import JointXPBD
 
-        self.backend = JointXPBD(iterations, tolerance, compliance, cache_root)
+        self.backend = JointXPBD(mode, iterations, tolerance, compliance, cache_root)
 
     def step(self, a, out, control, dt):
         if (

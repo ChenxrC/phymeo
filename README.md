@@ -2,13 +2,43 @@
 
 面向机器人、刚体接触、布料与柔性体的物理仿真引擎设计与首版开发。
 
-当前能力与尚缺模块见[2026-11-11功能全景](docs/development/phymeo-newton-panorama-2026-11-11.md)和[已实现连接图](docs/architecture/phymeo-newton-parity-2026-11-11.html)。新接口入口：[统一场景/CPU MuJoCo编译](docs/architecture/unified-scene-compilation.md)、[物理中途恢复](docs/development/mujoco-tyx-checkpoint.md)、[设备观测/奖励](docs/development/mujoco-tyx-task-workspace.md)、[设备控制输入](docs/development/mujoco-tyx-device-controls.md)、[resident设备接触](docs/development/resident-device-contact.md)。各页明确区分已验范围、待验组合与安装包状态。
+## 用公共 Python 接口推进一步
+
+新场景从 `phymeo.sim.ModelBuilder` 开始。用 `finalize(device=...)` 冻结模型，选择能处理该模型的求解器，再用 `solver.step(a, out, control, contacts, dt=...)` 推进。应用持有两个状态缓冲区，收到 `ACCEPTED` 后交换，读到的就是已提交状态。
+
+在仓库根目录用 Python 3.11 或更新版本执行 `python -m pip install -e .`。以下例子使用随包的固定基座机械臂和 HOST 求解器。只驱动 `yaw`，从静止施加 2 N·m，推进 1 ms，再读取工具连杆的世界位姿。
+
+```python
+from pathlib import Path
+from phymeo import sim
+
+builder = sim.ModelBuilder(gravity=(0, 0, 0))
+arm = builder.add_urdf(Path(sim.__file__).with_name("arm.urdf"), actuated_joints=("yaw",))
+model = builder.finalize(device="cpu")
+tool = model.lookup(arm, "link", "tool")
+a, out, control = model.state(), model.state(), model.control()
+control.set_joint_targets(arm, feedforward=(2.0,))
+
+with sim.solvers.SolverArticulation(model) as solver:
+    receipt = solver.step(a, out, control, None, dt=0.001)
+    if receipt.status is not sim.StepStatus.ACCEPTED:
+        raise RuntimeError((receipt.status, receipt.reason))
+    a, out = out, a
+    xyz, xyzw = sim.link_pose(model, a.snapshot(), tool)
+    print(a.joint_q, a.joint_qd, xyz, xyzw)
+```
+
+在安装了对应 TYX 后端的环境里，同一 CPU 模型可以直接交给 `sim.solvers.SolverXPBD(model)` 或 `sim.solvers.SolverPhyCore(model)`。GPU 则从 `device="cuda:0"` 的模型开始。可运行的 CPU/CUDA 示例和各后端依赖见[机械臂与粒子示例](docs/development/interactive2-host-solvers.md)。新增求解器、接入执行后端和优化内核都沿用这条公共路径，具体职责、步进契约和验收标准见[公共模型与求解器接入](docs/architecture/public-solver-path.md)。
+
+## 专项场景与后端
+
+2026 年 11 月的能力盘点见[2026-11-11功能全景](docs/development/phymeo-newton-panorama-2026-11-11.md)和[已实现连接图](docs/architecture/phymeo-newton-parity-2026-11-11.html)。专项接口文档包括[统一场景/CPU MuJoCo编译](docs/architecture/unified-scene-compilation.md)、[物理中途恢复](docs/development/mujoco-tyx-checkpoint.md)、[设备观测/奖励](docs/development/mujoco-tyx-task-workspace.md)、[设备控制输入](docs/development/mujoco-tyx-device-controls.md)、[resident设备接触](docs/development/resident-device-contact.md)。各页明确区分已验范围、待验组合与安装包状态。
 
 MuJoCo 3.8.0 模型通过 `MuJoCoTyxSolver` 在 TYX 上执行。求解内核随 Phymeo 源码和 wheel 交付。安装与步进示例见 [tyx-core-solver](docs/development/external-mujoco-tyx.md)。
 
 摩尔线程 GPU 的动力学入口、可运行示例和 S4000 逐步对照结果见[在 MUSA 上运行双世界滑块](docs/development/mujoco-tyx-musa-slider.md)。
 
-## 从一个可运行的场景开始
+### 抓取、接触与渲染示例
 
 仿真场景的相机标定、Vulkan 离屏渲染和回放录制见[渲染快速入门](rendering/docs/quickstart-zh.md)。
 
@@ -46,6 +76,7 @@ P6 已接通新机器人、布料、体积材料与联合接触的真实 tyx 路
 
 | 内容 | 入口 |
 | --- | --- |
+| 公共 Python 路径、求解器职责、提交与重试、开发验收 | [公共模型与求解器接入](docs/architecture/public-solver-path.md) |
 | 机器人＋布料＋最小体积软体及后续设备链路的范围与里程碑 | [集成框架行动大纲](docs/superpowers/plans/2026-10-27-integrated-framework-outline.md) |
 | P6 后新增：A 夹起软布→交给 B→平台放置，Three.js 三维回放 | [P6.5 综合案例目标](docs/superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md) |
 | 新机器人/软体核心真实 tyx 执行、明确 FP32 门槛 | [P6 设计](docs/superpowers/specs/2026-10-28-p6-tyx-chain-design.md)与[实施计划](docs/superpowers/plans/2026-10-28-p6-tyx-chain.md) |

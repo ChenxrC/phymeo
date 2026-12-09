@@ -1,7 +1,7 @@
 # 外部接口层与多求解器集成
 
 本页是 `feature/wh/phymeo-engine-integration` 的集成合同，仅文中明确标记的接口已实现。
-现有公共入口和支持范围见 [场景编译](unified-scene-compilation.md)，原生实验缺口见
+当前同步 Python 求解器的职责与接入规范见[公共模型与求解器接入](public-solver-path.md)。声明式场景的编译范围见[场景编译](unified-scene-compilation.md)，原生实验缺口见
 [PhySolve 运行时](../development/physolve-runtime.md)。P2PE 的 ABI/schema/handle 不进入本仓库。
 
 使用 Phymeo 随包交付的求解内核推进 MuJoCo 3.8.0 模型，见 [tyx-core-solver](../development/external-mujoco-tyx.md)。

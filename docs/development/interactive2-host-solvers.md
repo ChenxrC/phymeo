@@ -1,4 +1,8 @@
-# 用冻结场景运行机械臂
+# 公共求解器的机械臂与粒子示例
+
+从 [README 最小示例](../../README.md) 可直接运行一个 1 ms 的机械臂步进。求解器实现者请参阅[公共模型与求解器接入](../architecture/public-solver-path.md)。
+
+## 复现原版 HOST 机械臂
 
 安装 Phymeo 后，从任意目录运行以下命令。随包附带的两关节机械臂与 PR00 对照资产具有相同的 SHA-256。
 
@@ -38,7 +42,7 @@ with sim.solvers.SolverArticulation(model, adapter="host_robot") as solver:
 
 每次接受只推进一次。确认拒步时，入步状态继续有效。下层可能已经推进而读回失败时，回执为 `UNKNOWN`，保留最后的完整观测，需重置后用新代次的状态继续。世界键与机器人刚体编号分别映射；示例的世界 17 与内部刚体 1 可以区分。旧编译批在中间世界失败时，三个帧号实测为 `[11, 10, 10]`，须整批重置。
 
-### 公共步进接口
+## 用同一个循环运行不同求解器
 
 `sim.Solver` 的同步协议是 `solver.step(a, out, control, contacts=None, *, dt) -> StepReceipt`。
 `a` 和 `out` 由调用方通过同一个模型创建。确认全部接受后交换两个缓冲区。

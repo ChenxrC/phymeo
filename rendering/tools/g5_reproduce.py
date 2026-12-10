@@ -98,7 +98,8 @@ def inspect_wheel(path, rendering_root=None):
     allowed = {("sapien==3.0.3", "sapien"), ("numpy==1.26.4", "sapien"),
                ("pillow==12.2.0", "textures"), ("numpy==1.26.4", "ibl"),
                ("pillow==12.2.0", "prepare"), ("vtk<10,>=9.3", "prepare"),
-               ("numpy<3,>=1.26", "prepare")}
+               ("numpy<3,>=1.26", "prepare"), ("numpy<3,>=1.26", "temporal"),
+               ("opencv-python-headless<5,>=4.8", "temporal"), ("openexr<4,>=3.3", "cycles-exr")}
     observed = set()
     for row in dependencies:
         matched = optional.fullmatch(row)
@@ -111,7 +112,7 @@ def inspect_wheel(path, rendering_root=None):
             raise ValueError("base dependencies or undeclared optional dependency in rendering wheel")
         observed.add(pair)
     if observed != allowed or set(metadata.get_all("Provides-Extra", [])) != {extra for _, extra in allowed}:
-        raise ValueError("wheel must preserve the reference, texture, IBL and preparation dependencies")
+        raise ValueError("wheel must preserve all declared optional rendering dependencies")
 
     def require(name, digest=None):
         _safe_name(name)

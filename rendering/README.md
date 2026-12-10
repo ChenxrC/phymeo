@@ -14,6 +14,52 @@
 
 这个目录是一个独立 Python 项目，发行名为 `phymeo-rendering`，导入名为 `phymeo_rendering`。基础包仅依赖 Python 3.11+ 标准库，可读取程序场景、规划一次曝光，并校验后端返回的帧包。G3 已接通三条真实离屏路径。可并排查看[标定桌原图、测量结果与复现步骤](results/g3/README.md)。
 
+## 运镜时稳定木纹与清漆高光
+
+`install_specular_antialiasing` 在 Cycles 着色时估算像素覆盖的法线变化，并相应调整平均法线和 GGX 粗糙度。对已经采集的序列，`denoise_specular` 单独跟踪相邻帧的镜面反射，拒绝遮挡、切镜和不可信的运动历史。前者接入 Blender 材质图，后者是独立的 Python 后处理器。Phymeo 原生 Vulkan 的 `StudioRenderer` 拍摄会话目前没有导出这套独立的镜面、位置及材质引导通道；下列示例使用 Blender 4.5 的 Cycles 生成输入。
+
+**第一步，在 Blender 里采集单个连续镜头。** 示例处理不透明刚体和单目相机。将下段保存为 `capture.py`，从仓库根目录执行 `blender -b table.blend --python-exit-code 1 --python capture.py -- rendering/src Wood captures`。用场景中实际的材质名替换 `Wood`。该材质须用 Principled BSDF，法线连接切线空间 Normal Map，贴图为 Non-Color，使用 Object 坐标的平面或盒式投影。自定义 UV 映射可通过 `coordinate_differentials` 传入两个纹理坐标微分插槽。采集会在内存中替换合成器、为网格分配独立 ID，并添加粗糙度通道，运行脚本时使用场景副本。
+
+```python
+# capture.py • Blender Python
+import json
+import sys
+from pathlib import Path
+
+import bpy
+
+src, material_name, target = sys.argv[sys.argv.index("--") + 1:]
+sys.path.insert(0, str(Path(src).resolve()))
+from phymeo_rendering.adapters.cycles_specular import install_specular_antialiasing
+from phymeo_rendering.adapters.cycles_passes import camera_pose, configure_specular_capture
+
+out = Path(target).resolve()
+out.mkdir(parents=True, exist_ok=True)
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.render.use_compositing = True
+handle = install_specular_antialiasing(bpy.data.materials[material_name], scene=scene)
+objects = configure_specular_capture(scene, out, replace_compositor=True, reindex_objects=True)
+for index in range(scene.frame_start, scene.frame_end + 1):
+    scene.frame_set(index)
+    bpy.context.view_layer.update()
+    handle.update_camera(scene)
+    pose = camera_pose(scene, objects)
+    bpy.ops.render.render()
+    (out / f"pose-{index:04d}.json").write_text(json.dumps(pose), encoding="utf-8")
+```
+
+**第二步，在普通 Python 中处理整个镜头。** 从仓库根目录执行以下命令。第一条安装主机所需的 OpenEXR、NumPy 和 OpenCV。第二条读取同一镜头的 EXR 与相机姿态，按帧号匹配相邻原图，在 `filtered` 目录逐帧写出 32 位场景线性 RGB。需要统一显示变换后再编码。
+
+```shell
+python -m pip install "./rendering[temporal,cycles-exr]"
+python -m phymeo_rendering.adapters.cycles_sequence captures filtered
+```
+
+检查单帧可在第二条命令末尾加 `--frame 197`。用 `--strength 0` 可输出相同采集结果中关闭时域层的对照。每个连续镜头使用一个独立的采集目录；时域处理仅使用紧邻帧，遇到序号缺口会断开历史。直接集成到其他渲染器时，将线性总光照、独立镜面分量和引导通道构造成 `SpecularFrame`，再用 `denoise_specular` 合成。
+
+采集器分别降噪独立的镜面和其余光照通道，后处理只把合成图中的镜面贡献替换为时间滤波结果。屏幕运动以像素为单位，由当前帧指向邻帧，横轴向右、纵轴向下。几何运动用于剔除遮挡；反射运动可由调用方传入 `SpecularNeighbor.reflection_motion`，默认从线性反射图估算。骨骼或顶点变形的镜头需要由渲染端提供对应的表面运动矢量。
+
 ## 摄影渲染 API
 
 `StudioRenderer` 默认拍摄 1440 × 810 图像，每盏矩形灯 16 个采样点。它在所选 Vulkan GPU 上优先使用硬件光线查询和 4× 颜色 MSAA。设备缺少光线查询时，同一块 GPU 改用着色器遍历 BVH 计算阴影；颜色采样能力独立检查。工作室 HDR、两盏软箱、曝光 7.0 和 `pbr-neutral` 显示变换沿用同一套设置。运行需要配套的原生库、SPIR-V 和 `phymeo-rendering[ibl]`。带纹理的场景还需 `textures` 依赖。换设备后可先运行 `python -m phymeo_rendering.doctor --library <原生库路径> --device-index 0`。[驱动检查与三种摄影档](docs/quickstart-zh.md#在新设备上检查驱动)

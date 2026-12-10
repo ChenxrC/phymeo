@@ -34,6 +34,8 @@ with sim.solvers.SolverArticulation(model) as solver:
 
 ## 专项场景与后端
 
+颗粒和连续体可通过 `sim.solvers.create_solver("mpm_tyx", model)` 使用随包交付的 MPM-TYX 求解器。见 [CUDA 沙块案例与依赖](docs/development/implicit-mpm-tyx.md)。
+
 2026 年 11 月的能力盘点见[2026-11-11功能全景](docs/development/phymeo-newton-panorama-2026-11-11.md)和[已实现连接图](docs/architecture/phymeo-newton-parity-2026-11-11.html)。专项接口文档包括[统一场景/CPU MuJoCo编译](docs/architecture/unified-scene-compilation.md)、[物理中途恢复](docs/development/mujoco-tyx-checkpoint.md)、[设备观测/奖励](docs/development/mujoco-tyx-task-workspace.md)、[设备控制输入](docs/development/mujoco-tyx-device-controls.md)、[resident设备接触](docs/development/resident-device-contact.md)。各页明确区分已验范围、待验组合与安装包状态。
 
 MuJoCo 3.8.0 模型通过 `MuJoCoTyxSolver` 在 TYX 上执行。求解内核随 Phymeo 源码和 wheel 交付。安装与步进示例见 [tyx-core-solver](docs/development/external-mujoco-tyx.md)。

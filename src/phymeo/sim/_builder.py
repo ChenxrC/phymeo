@@ -24,7 +24,7 @@ from ._model import (
     _orientation,
     _vector,
 )
-from ._particles import ParticleHandle, ParticleLayout
+from ._particles import ParticleHandle, ParticleLayout, mpm_material_parameters
 
 _UNSET = object()
 
@@ -157,6 +157,7 @@ class ModelBuilder:
         self._names = {key: set() for key in self._world_keys}
         self._asset_cache = {}
         self._particles = {}
+        self._mpm_parameters = {}
         self._world_gravity = dict.fromkeys(self.world_keys, self._gravity)
         self._ground_heights = {}
         self._contact_materials = {}
@@ -613,8 +614,10 @@ class ModelBuilder:
         with self._lock:
             self._contact_materials[self._particle_world(world)] = (mu, e)
 
-    def add_particle(self, position, *, inverse_mass, velocity=(0, 0, 0), world=None, radius=0.0):
-        """Register a particle in world coordinates. Zero inverse mass fixes it."""
+    def add_particle(self, position, *, inverse_mass, velocity=(0, 0, 0), world=None, radius=0.0,
+                     mpm_material=None):
+        """Register a particle, optionally with per-particle MPM constitutive parameters."""
+        material = mpm_material_parameters(mpm_material)
         weight = finite_real(inverse_mass, "inverse_mass")
         if weight < 0:
             raise ValueError("inverse_mass must be nonnegative")
@@ -625,6 +628,8 @@ class ModelBuilder:
         with self._lock:
             handle = ParticleHandle(len(self._particles), self._particle_world(world))
             self._particles[handle] = row
+            if material:
+                self._mpm_parameters[handle.index] = material
             return handle
 
     def add_distance_constraint(self, first, second, *, rest_length, compliance=0.0):
@@ -663,7 +668,7 @@ class ModelBuilder:
                             materials.setdefault(world, (mat.friction, mat.restitution))
                 particles = ParticleLayout.compile(
                     self._particles, self._distance_constraints, self.gravity,
-                    self._world_gravity, heights, materials,
+                    self._world_gravity, heights, materials, tuple(self._mpm_parameters.items()),
                 )
             else:
                 rows = (*tuple(p.row for p in self._rows.values()),

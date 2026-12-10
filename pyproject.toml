@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = ["numpy>=2,<3"]
 
 [project.optional-dependencies]
+mpm-tyx = ["newton==1.2.0rc3", "warp-lang==1.13.0", "tyx-compute[cuda]==0.2.0a2"]
 usd = ["usd-core==26.8"]
 mujoco = ["mujoco==3.3.7"]
 mujoco-warp = ["mujoco==3.3.7", "mujoco-warp==0.0.2", "warp-lang==1.17.0"]
@@ -47,11 +48,14 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.per-file-ignores]
+# Keep import order in the verified MPM source snapshot; tests check the eight source hashes.
+"src/mpm_tyx/[!_]*.py" = ["I001"]
 # Preserve the verified 24cpustep solver sources, including overloads and import order.
 "src/phymeo/_multibody/_src/*.py" = ["I001", "E741", "F811", "F841"]
 "src/mujoco_tyx/**/*.py" = ["E402", "E731", "E741", "F541", "F811", "F841", "I001"]
 
 [tool.setuptools.package-data]
+"mpm_tyx" = ["LICENSE", "NOTICE", "SOURCE.json"]
 "phymeo._multibody" = ["LICENSE", "AUTHORS", "UPSTREAM.json"]
 "phymeo.sim" = ["arm.urdf"]
 "mujoco_tyx" = ["LICENSE", "AUTHORS", "NOTICE", "test_data/**/*"]

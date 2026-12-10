@@ -40,6 +40,7 @@ from .backends._resident_slider_binding import ResidentSliderBinding
 from .backends._resident_tree_binding import ResidentTreeBinding
 from .backends.deformable_dissipation import DistanceDissipation, DistanceDissipationStep
 from .backends.external_mujoco_tyx import MuJoCoTyxSolver
+from .backends.implicit_mpm_tyx import ImplicitMPMTyxSession
 from .backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,
     MuJoCoTyxHeterogeneousBoundaryReceipt,
@@ -455,6 +456,7 @@ from .validation.terminal_impulse import TerminalImpulseLedger
 from .validation.thick_contact_mapping import ThickContactMappingLedger
 
 __all__ = [
+    "ImplicitMPMTyxSession",
     "MuJoCoTyxSolver",
     "ArticulationModel",
     "ArticulationState",

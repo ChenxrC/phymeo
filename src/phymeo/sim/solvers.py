@@ -2,15 +2,20 @@
 
 from dataclasses import dataclass
 from threading import RLock
+from types import MappingProxyType
 
 from ._host_worlds import SolverHostWorlds
+from ._implicit_mpm import SolverImplicitMPM
 from ._model import Model
 from ._mujoco_model_runtime import SolverMuJoCo
 from ._phycore import SolverPhyCore
 from ._publication import FramePublisher
 from ._xpbd import SolverXPBD
 
-__all__ = ["SolverArticulation", "SolverHostWorlds", "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD"]
+__all__ = [
+    "SOLVER_REGISTRY", "SolverArticulation", "SolverHostWorlds", "SolverImplicitMPM",
+    "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD", "create_solver",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,3 +111,23 @@ class SolverArticulation:
 
     def __exit__(self, *_):
         self.close()
+
+
+# Constructors have no device or runtime side effects until a model is bound.
+SOLVER_REGISTRY = MappingProxyType({
+    "articulation": SolverArticulation,
+    "host_worlds": SolverHostWorlds,
+    "mpm_tyx": SolverImplicitMPM,
+    "mujoco": SolverMuJoCo,
+    "phycore": SolverPhyCore,
+    "xpbd": SolverXPBD,
+})
+
+
+def create_solver(name, model, **options):
+    """Bind a registered solver using the same options as direct construction."""
+    try:
+        factory = SOLVER_REGISTRY[name]
+    except KeyError:
+        raise ValueError(f"unknown solver {name!r}; available: {', '.join(SOLVER_REGISTRY)}") from None
+    return factory(model, **options)

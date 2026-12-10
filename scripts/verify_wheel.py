@@ -22,12 +22,18 @@ def check_source_parity(wheel, root):
     for path in solver.rglob("*"):
         if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
             expected[path.relative_to(source).as_posix()] = path
+    mpm = source / "mpm_tyx"
+    if not (mpm / "solver_implicit_mpm.py").is_file():
+        raise SystemExit("Missing MPM-TYX solver source")
+    for path in mpm.iterdir():
+        if path.is_file():
+            expected[path.relative_to(source).as_posix()] = path
     with ZipFile(wheel) as archive:
         names = [
             name
             for name in archive.namelist()
             if not name.endswith("/") and (
-                name.startswith("mujoco_tyx/") or (name.startswith("phymeo/") and name.endswith(".py"))
+                name.startswith(("mujoco_tyx/", "mpm_tyx/")) or (name.startswith("phymeo/") and name.endswith(".py"))
             )
         ]
         if len(names) != len(set(names)) or set(names) != set(expected):

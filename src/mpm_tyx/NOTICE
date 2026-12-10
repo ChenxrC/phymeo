@@ -1,0 +1,5 @@
+MPM-TYX incorporates the implicit Material Point Method solver from Newton 1.2.0rc3.
+Copyright (c) 2025 The Newton Developers. Licensed under the Apache License, Version 2.0.
+The Phymeo distribution carries the Newton-TYX migration of the solver.
+The eight solver modules retain their migrated source apart from package imports.
+SOURCE.json identifies the original files and their normalized SHA-256 digests.

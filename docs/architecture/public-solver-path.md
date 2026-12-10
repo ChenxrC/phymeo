@@ -33,9 +33,12 @@ solver.step(a, out, control, contacts, dt=...) → StepReceipt
 | --- | --- | --- |
 | `SolverArticulation(model)` | 两关节机械臂 → HOST CPU / FP64 | 本页机械臂案例使用默认 `host_robot` 适配器，无接触动力学。 |
 | `SolverXPBD(model)` | 粒子、距离约束和粒子接触 → TYX CPU LLVM / CUDA，FP32；有界转动和移动关节 → TYX CPU LLVM / CUDA，FP64 | 当前关节路径支持单世界固定基座树和关节限位；质量矩阵与偏置力在主机组装，位移预测及限位投影走 TYX。 |
+| `SolverImplicitMPM(model)`，注册名 `mpm_tyx` | 单世界粒子连续体 → MPM-TYX / CUDA FP32 | 稠密或固定网格、地面和逐粒子本构。同步入口发布位置与速度，材料历史留在设备。[示例与运行范围](../development/implicit-mpm-tyx.md) |
 | `SolverPhyCore(model)` | 固定基座标量关节场景 → PHYMEO 的 `MultibodyModelCompiler` → 后端模型和初态 | CPU 默认 `mujoco_tyx`；CUDA 默认原生 PhyCore，需匹配的 codedev 载荷。对同一个 CUDA 模型传 `use_mujoco_tyx=True` 切换到 TYX。原生绑定目前为单世界，TYX 支持同构批次。 |
 
 PHYMEO 维护公共物理语义、多体模型准备、后端绑定和结果映射。TYX 提供编译、数组和设备执行；codedev 的原生载荷提供匹配的 Host 和 CUDA 内核。应用与 P2PE 等消费方应通过物理对象和公开读回取得结果。[多体编译器](../../src/phymeo/sim/_multibody_compiler.py) · [后端绑定](../../src/phymeo/backends/_phycore_owners.py) · [消费方集成边界](engine-integration.md)
+
+可按名称调用 `sim.solvers.create_solver("mpm_tyx", model, **options)`。内置求解器名和构造器统一在 `sim.solvers.SOLVER_REGISTRY` 登记。
 
 ## 同步步进契约
 

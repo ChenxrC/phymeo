@@ -1,0 +1,21 @@
+{
+  "source": "Newton-TYX, newton/_src/solvers/implicit_mpm, Newton 1.2.0rc3",
+  "normalization": "UTF-8 with LF; restore the original import paths before hashing",
+  "import_replacements": {
+    "from newton._mpm_backend import": "from ._compute import",
+    "from ...core.types import": "from newton._src.core.types import",
+    "from ..flags import": "from newton._src.solvers.flags import",
+    "from ..solver import": "from newton._src.solvers.solver import",
+    "from newton.backend import wp": "from ._storage import wp"
+  },
+  "sha256": {
+    "contact_solver_kernels.py": "5aba4e7ebaedf3030aa8dd7d04217322b2f5cec8e030b0568be046c7e2d3dd8f",
+    "implicit_mpm_model.py": "f27321ec1de531196412afcfe5371c360b71bcbcb2a08b471235f25a7fef9034",
+    "implicit_mpm_solver_kernels.py": "6bfb8b46a8f123628c0815489dd1c203d6ce73dbc1a9c5dcc718b99f9412007b",
+    "rasterized_collisions.py": "ce9afde3dddd01896dc8051d31b52dc60006456e4ed6cfd7f3bb4511bc05c69d",
+    "render_grains.py": "d7201eef060dc38c8eb4877b964ec5b45efe5f622dec4d6a8d845b7e3afdc1a9",
+    "rheology_solver_kernels.py": "3c7e1b2169c7dc2e5965705ce9c521bf7bb4c4561980f16ba00c037893be1326",
+    "solve_rheology.py": "be07cee6732614e752341e4ad9e9d83a37d1ec16b779ee32ff510c4dec7e5789",
+    "solver_implicit_mpm.py": "52055a351bafe6406bce7fbad1ab767dcf6bdb281daf4b48209b95f2313944cd"
+  }
+}

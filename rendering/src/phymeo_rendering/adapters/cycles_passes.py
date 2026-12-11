@@ -10,7 +10,8 @@ from pathlib import Path
 import numpy as np
 
 
-def configure_specular_capture(scene, directory, *, replace_compositor=False, reindex_objects=False):
+def configure_specular_capture(scene, directory, *, replace_compositor=False, reindex_objects=False,
+                              raw_direct=False):
     """Install a layered RGB EXR output and use the split-sum for opaque display.
 
     Use a dedicated scene and local single-user copies of its material data:
@@ -22,6 +23,16 @@ def configure_specular_capture(scene, directory, *, replace_compositor=False, re
     The capture is for opaque, rigid, single-view scenes. Render Result alpha,
     transparent surfaces, skinned motion, and arbitrary material graphs require
     additional passes or a different capture adapter.
+
+    Set raw_direct=True to also export the colored, scene-linear RawDirect
+    and RawIndirect glossy lobes before denoising, denoising guides
+    DenoisingAlbedo and DenoisingNormal, and OIDN-filtered SpatialIndirect.
+    The original Beauty and Specular remain the joint-lobe OIDN baseline.
+    To test temporal filtering of direct light before OIDN with matching
+    spatial processing, use Residual + OIDN(filtered RawDirect + RawIndirect).
+    For independently filtered lobes use Residual + SpatialIndirect +
+    OIDN(filtered RawDirect), and compare to the same split without temporal
+    filtering. OIDN of a sum is not the sum of separately denoised inputs.
     """
     import bpy
 
@@ -107,10 +118,17 @@ def configure_specular_capture(scene, directory, *, replace_compositor=False, re
     output.format.exr_codec = 'ZIP'
     output.base_path = str(Path(directory) / 'capture-')
     output.layer_slots.clear()
-    for name, socket in [('Beauty', beauty), ('Specular', spec), ('Residual', residual),
-                         ('Position', src['Position']), ('Object', src['IndexOB']),
-                         ('Depth', src['Depth']), ('Normal', src['Normal']),
-                         ('Roughness', src[attr])]:
+    passes = [('Beauty', beauty), ('Specular', spec), ('Residual', residual),
+              ('Position', src['Position']), ('Object', src['IndexOB']),
+              ('Depth', src['Depth']), ('Normal', src['Normal']), ('Roughness', src[attr])]
+    if raw_direct:
+        direct = binary('MULTIPLY', src['GlossDir'], src['GlossCol'])
+        indirect = binary('MULTIPLY', src['GlossInd'], src['GlossCol'])
+        passes.extend([('RawDirect', direct), ('RawIndirect', indirect),
+                       ('DenoisingAlbedo', src['Denoising Albedo']),
+                       ('DenoisingNormal', src['Denoising Normal']),
+                       ('SpatialIndirect', denoise(indirect))])
+    for name, socket in passes:
         output.layer_slots.new(name)
         tree.links.new(socket, output.inputs[-1])
     return objects
@@ -131,9 +149,29 @@ def camera_pose(scene, objects):
     proj = camera.calc_matrix_camera(graph, x=w, y=h, scale_x=render.pixel_aspect_x,
                                      scale_y=render.pixel_aspect_y)
     view = camera.matrix_world.inverted()
-    return dict(size=[w,h], world_to_clip=np.asarray(proj @ view).tolist(),
+    pose = dict(size=[w,h], world_to_clip=np.asarray(proj @ view).tolist(),
                 world_to_camera=np.asarray(view).tolist(), projection=camera.data.type,
                 world={str(o.pass_index):np.asarray(o.evaluated_get(graph).matrix_world).tolist() for o in objects})
+    if render.use_border and render.use_crop_to_border:
+        # Blender truncates the float32 border coordinates in lower-left
+        # image space. EXR arrays are top-down; the projection stays full-frame.
+        w32, h32 = np.float32(w), np.float32(h)
+        pose['top_down_crop_xyxy'] = [
+            int(w32 * np.float32(render.border_min_x)), h - int(h32 * np.float32(render.border_max_y)),
+            int(w32 * np.float32(render.border_max_x)), h - int(h32 * np.float32(render.border_min_y))]
+    return pose
+
+
+def _crop_origin(pose, width, height):
+    full_w, full_h = pose['size']
+    rect = pose.get('top_down_crop_xyxy', [0, 0, full_w, full_h])
+    if len(rect) != 4 or any(not isinstance(v, (int, np.integer)) for v in rect):
+        raise ValueError('pose crop must contain four integer pixel edges')
+    x0, y0, x1, y1 = rect
+    if not (0 <= x0 < x1 <= full_w and 0 <= y0 < y1 <= full_h
+            and x1 - x0 == width and y1 - y0 == height):
+        raise ValueError('pose crop and pass dimensions must agree')
+    return np.array([x0, y0], np.float32)
 
 
 def rigid_screen_motion(position, object_id, current_pose, neighbor_pose, *, return_depth=False):
@@ -145,12 +183,19 @@ def rigid_screen_motion(position, object_id, current_pose, neighbor_pose, *, ret
     With return_depth=True also return the predicted neighbor camera-space Z
     (positive forward, in scene units). Orthographic snapshots require the
     world_to_camera matrix as well; clip.w by itself contains no depth.
+    For cropped frames keep the original full sensor size in each pose's
+    size field, and record half-open, top-down pixel edges in top_down_crop_xyxy.
+    Both passes must cover the same number of pixels on the same size sensor.
+    The origin of a moving crop is included in the returned displacement.
     """
     pos = np.asarray(position, dtype=np.float32)
     ids = np.asarray(object_id)
     height, width = ids.shape
-    if pos.shape != (height,width,3) or current_pose['size'] != [width,height] or neighbor_pose['size'] != [width,height]:
+    if pos.shape != (height,width,3) or current_pose['size'] != neighbor_pose['size']:
         raise ValueError('position, IDs and pose camera sizes must agree')
+    full_w, full_h = current_pose['size']
+    origin_delta = _crop_origin(current_pose, width, height) - _crop_origin(neighbor_pose, width, height)
+    pixel_scale = np.array([.5*full_w, -.5*full_h], np.float32)
     dest = np.full((height,width,2),np.nan,np.float32)
     pred_z = np.full((height,width),np.nan,np.float32) if return_depth else None
     view = np.asarray(neighbor_pose['world_to_clip'],np.float64)
@@ -182,7 +227,7 @@ def rigid_screen_motion(position, object_id, current_pose, neighbor_pose, *, ret
         # Both projections use the same sample hit. Subtracting the integer
         # pixel center here would turn subpixel jitter and DOF into motion.
         delta = clip[ok,:2]/clip[ok,3:4] - anchor[ok,:2]/anchor[ok,3:4]
-        dest[iy[ok],ix[ok]] = delta * np.array([.5*width,-.5*height],np.float32)
+        dest[iy[ok],ix[ok]] = delta * pixel_scale + origin_delta
         if return_depth:
             pred_z[iy[ok],ix[ok]] = depth[ok]
     return (dest, pred_z) if return_depth else dest

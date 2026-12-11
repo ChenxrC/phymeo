@@ -69,3 +69,23 @@ def test_ortho_depth_is_not_homogeneous_w():
     del pose['world_to_camera']
     with pytest.raises(ValueError,match='orthographic reprojection'):
         rigid_screen_motion(pos,ids,pose,pose,return_depth=True)
+
+
+def test_cropped_motion_uses_full_sensor_scale_and_local_origins():
+    clip = np.eye(4)
+    clip[3] = [0,0,1,0]
+    cur = dict(size=[10,8], world_to_clip=clip.tolist(), world={'1':np.eye(4).tolist()})
+    shifted = np.eye(4)
+    shifted[:2,3] = [.4,.5]
+    other = dict(cur, world={'1':shifted.tolist()})
+    positions = np.zeros((8,10,3),np.float32)
+    positions[:,:,2] = 1
+    ids = np.ones((8,10),int)
+    full = rigid_screen_motion(positions, ids, cur, other)
+    src = dict(cur, top_down_crop_xyxy=[2,1,7,5])
+    dst = dict(other, top_down_crop_xyxy=[3,3,8,7])
+    crop = positions[1:5,2:7]
+    got = rigid_screen_motion(crop, ids[1:5,2:7], src, dst)
+    np.testing.assert_allclose(got, full[1:5,2:7] - [1,2])
+    with pytest.raises(ValueError, match='crop'):
+        rigid_screen_motion(crop, ids[1:5,2:7], src, dict(dst, top_down_crop_xyxy=[3,3,9,7]))

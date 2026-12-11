@@ -17,18 +17,24 @@ def run(directory):
     import bpy
     from phymeo_rendering.adapters.cycles_passes import configure_specular_capture, camera_pose
 
-    for raw in (False, True):
+    for raw, coverage in ((False, False), (True, False), (True, True)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene=bpy.context.scene
         scene.render.engine='CYCLES'
         bpy.ops.object.camera_add()
         scene.camera=bpy.context.object
-        objects=configure_specular_capture(scene, directory, raw_direct=raw)
+        objects=configure_specular_capture(scene, directory, raw_direct=raw, object_cryptomatte=coverage)
         output=next(n for n in scene.node_tree.nodes if n.type=='OUTPUT_FILE')
         ports={slot.name:socket.links[0].from_socket for slot,socket in zip(output.layer_slots,output.inputs)}
         usual={'Beauty','Specular','Residual','Position','Object','Depth','Normal','Roughness'}
         extra={'RawDirect','RawIndirect','SpatialIndirect','DenoisingAlbedo','DenoisingNormal'}
-        assert set(ports)==(usual | extra if raw else usual)
+        expected = usual | extra if raw else usual
+        if coverage:
+            crypto = {'CryptoObject00', 'CryptoObject01', 'CryptoObject02'}
+            expected |= crypto
+            assert output.format.color_depth == '32'
+            assert all(ports[key].name == key for key in crypto)
+        assert set(ports) == expected
         if raw:
             for key,pass_name in [('RawDirect','GlossDir'),('RawIndirect','GlossInd')]:
                 node=ports[key].node

@@ -6,12 +6,13 @@ For node materials whose surface is a Principled BSDF, the base roughness AOV
 follows the evaluated shader input. Other shader graphs get a guide of 1.0.
 Non-node materials and the world use the Cycles default for an unwritten AOV.
 """
+import json
 from pathlib import Path
 import numpy as np
 
 
 def configure_specular_capture(scene, directory, *, replace_compositor=False, reindex_objects=False,
-                              raw_direct=False):
+                              raw_direct=False, object_cryptomatte=False):
     """Install a layered RGB EXR output and use the split-sum for opaque display.
 
     Use a dedicated scene and local single-user copies of its material data:
@@ -27,6 +28,8 @@ def configure_specular_capture(scene, directory, *, replace_compositor=False, re
     Set raw_direct=True to also export the colored, scene-linear RawDirect
     and RawIndirect glossy lobes before denoising, denoising guides
     DenoisingAlbedo and DenoisingNormal, and OIDN-filtered SpatialIndirect.
+    Set object_cryptomatte=True to capture six ranked object coverage samples
+    per pixel in three 32-bit Cryptomatte layers, including lens blur.
     The original Beauty and Specular remain the joint-lobe OIDN baseline.
     To test temporal filtering of direct light before OIDN with matching
     spatial processing, use Residual + OIDN(filtered RawDirect + RawIndirect).
@@ -49,6 +52,9 @@ def configure_specular_capture(scene, directory, *, replace_compositor=False, re
         raise ValueError('duplicate mesh pass indices; use a dedicated scene and reindex_objects=True')
     unused = iter(i for i in range(1, 32768) if i not in occupied)
     layer = scene.view_layers[0]
+    if object_cryptomatte:
+        layer.use_pass_cryptomatte_object = True
+        layer.pass_cryptomatte_depth = 6
     for prop in ('use_pass_glossy_color', 'use_pass_glossy_direct',
                  'use_pass_glossy_indirect', 'use_pass_z', 'use_pass_normal',
                  'use_pass_position', 'use_pass_object_index'):
@@ -128,10 +134,48 @@ def configure_specular_capture(scene, directory, *, replace_compositor=False, re
                        ('DenoisingAlbedo', src['Denoising Albedo']),
                        ('DenoisingNormal', src['Denoising Normal']),
                        ('SpatialIndirect', denoise(indirect))])
+    if object_cryptomatte:
+        bpy.context.view_layer.update()
+        for name in ('CryptoObject00', 'CryptoObject01', 'CryptoObject02'):
+            passes.append((name, src[name]))
     for name, socket in passes:
         output.layer_slots.new(name)
         tree.links.new(socket, output.inputs[-1])
     return objects
+
+
+def read_object_coverage(path, object_name):
+    """Read one object's fractional coverage from this adapter's 32-bit EXR.
+
+    Requires the embedded Cycles object manifest and six retained ranks. A
+    known object outside the crop returns zeros. An unknown name raises
+    KeyError, preserving the distinction from a misspelled object name.
+    """
+    import OpenEXR
+
+    with OpenEXR.File(str(path), separate_channels=True) as image:
+        header = image.header()
+        prefix = next((key[:-len('name')] for key, value in header.items()
+                       if key.startswith('cryptomatte/') and key.endswith('/name')
+                       and value == 'CryptoObject'), None)
+        if prefix is None or prefix + 'manifest' not in header:
+            raise ValueError('EXR lacks the embedded CryptoObject manifest')
+        manifest = json.loads(header[prefix + 'manifest'])
+        bits = int(manifest[object_name], 16)
+        # Cycles manifests can contain the original Murmur hash. The on-pixel
+        # float encoding reserves zero and all-ones exponents.
+        if ((bits >> 23) & 255) in (0, 255):
+            bits ^= 1 << 23
+        channels = image.channels()
+        coverage = np.zeros(channels['CryptoObject00.r'].pixels.shape, np.float32)
+        for rank in ('CryptoObject00', 'CryptoObject01', 'CryptoObject02'):
+            for ident, weight in (('r', 'g'), ('b', 'a')):
+                ids = channels[f'{rank}.{ident}'].pixels
+                if ids.dtype != np.float32:
+                    raise ValueError('Cryptomatte requires 32-bit float ID channels')
+                weights = channels[f'{rank}.{weight}'].pixels
+                np.add(coverage, weights, out=coverage, where=(ids.view(np.uint32) == bits))
+        return np.clip(coverage, 0, 1, out=coverage)
 
 
 def camera_pose(scene, objects):

@@ -81,6 +81,24 @@ python -m phymeo_rendering.adapters.cycles_sequence captures spatial-only --mode
 
 第二条命令使用相同的原始光线和同一个空间降噪器，便于查看关闭跨帧累积的效果。用 `--history-radius` 指定每侧最多借用几帧。没有原始直接镜面和辅助通道的已有采集可继续使用默认的 `post-first` 模式。
 
+### 在景深轮廓上稳定单个物体的直接镜面高光
+
+镜头使桌面轮廓虚化时，一个像素可以同时覆盖木面和背景。调用 `configure_specular_capture(..., object_cryptomatte=True)` 可在 EXR 中记录每像素占比最高的六个物体。对单个目标使用 `read_object_coverage(path, object_name)` 读取其覆盖率。超过六层重叠时，更低排名的贡献可能缺失。
+
+```python
+from phymeo_rendering.adapters.cycles_passes import read_object_coverage
+from phymeo_rendering.coverage_specular import filter_coverage_specular
+
+coverage = read_object_coverage(path, object_name)
+# direct 是已按像素覆盖率预乘的目标物体线性直接镜面，可由独立的物体光照层提供。
+# 将同一镜头邻帧的预乘反射和覆盖率用相同坐标重投影到当前帧。
+neighbors = [(aligned_direct, aligned_coverage, visibility_mask, 1.0)]
+filtered = filter_coverage_specular(direct, coverage, neighbors, support=edge_band)
+corrected_beauty = beauty + (filtered - direct)
+```
+
+`visibility_mask` 标记邻帧里仍看得见同一表面的像素，需剔除出画、被遮挡、新露出和跨镜头的历史。`edge_band` 是当前画面中需处理的边带，取值 0 到 1。混合像素中，其他物体也可能有反光，输入时须先分离目标物体的反射贡献。把整幅镜面图乘上物体覆盖率会混入其他反光，并使已经预乘的目标反光再次衰减。将结果加回线性底图后再做显示变换。
+
 ## 摄影渲染 API
 
 `StudioRenderer` 默认拍摄 1440 × 810 图像，每盏矩形灯 16 个采样点。它在所选 Vulkan GPU 上优先使用硬件光线查询和 4× 颜色 MSAA。设备缺少光线查询时，同一块 GPU 改用着色器遍历 BVH 计算阴影；颜色采样能力独立检查。工作室 HDR、两盏软箱、曝光 7.0 和 `pbr-neutral` 显示变换沿用同一套设置。运行需要配套的原生库、SPIR-V 和 `phymeo-rendering[ibl]`。带纹理的场景还需 `textures` 依赖。换设备后可先运行 `python -m phymeo_rendering.doctor --library <原生库路径> --device-index 0`。[驱动检查与三种摄影档](docs/quickstart-zh.md#在新设备上检查驱动)

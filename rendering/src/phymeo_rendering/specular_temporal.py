@@ -66,6 +66,61 @@ class SpecularFrame:
     def _luma(self):
         return np.maximum(self._base @ np.float32([.2126, .7152, .0722]), 0)
 
+    def _match(self, other, sl, xy, sampled_base):
+        return _confidence(self._base[sl], sampled_base)
+
+
+class RawDirectFrame(SpecularFrame):
+    """Primary geometry and raw additive direct specular radiance.
+
+    Use the same raw radiance array for beauty and specular in this guide frame.
+    Spatially averaged raw light drives correspondence; only the unfiltered
+    radiance is accumulated. No denoised image is used to estimate motion.
+    """
+
+    @cached_property
+    def _base(self):
+        return cv2.GaussianBlur(self.specular, (0, 0), 3.)
+
+    @cached_property
+    def _local_error(self):
+        # Spatial estimate of the standard error of the local Gaussian mean.
+        # Compute squared residuals in float64 to keep finite HDR input finite.
+        residual = np.abs(self.specular.astype(np.float64) - self._base).max(axis=2)
+        variance = cv2.GaussianBlur(residual**2, (0, 0), 3.)
+        return np.sqrt(variance / (4*np.pi*3.**2)).astype(np.float32)
+
+    def _match(self, other, sl, xy, sampled_base):
+        current = self._base[sl]
+        error = np.abs(current-sampled_base).max(axis=2)
+        signal = np.maximum(np.abs(current).max(axis=2), np.abs(sampled_base).max(axis=2))
+        sigma = np.hypot(self._local_error[sl], _sample(other._local_error, xy))
+        # Permit independently sampled noise, reject incompatible lighting even
+        # when a very noisy patch would suggest unbounded reuse.
+        scale = .15*signal + np.minimum(2*sigma, .23*signal) + 1e-8
+        ratio = error / scale
+        return np.where(ratio < 3., np.exp(-.5*ratio**2), 0.)
+
+    @cached_property
+    def _footprint_support(self):
+        # A projected mean straddling a primary-surface edge cannot safely
+        # supply a gain. Fade to identity within two Gaussian sigmas.
+        z = self.depth
+        interior = np.isfinite(z) & (z > 0)
+        for dy, dx in ((1, 0), (0, 1)):
+            a = (slice(None, -1) if dy else slice(None), slice(None, -1) if dx else slice(None))
+            b = (slice(1, None) if dy else slice(None), slice(1, None) if dx else slice(None))
+            with np.errstate(invalid="ignore"):
+                same = (np.abs(z[a]-z[b]) <= .035*np.minimum(z[a], z[b]))
+            same &= (self.normal[a]*self.normal[b]).sum(axis=2) > .866
+            same &= np.abs(self.roughness[a]-self.roughness[b]) <= .12
+            if self.material_id is not None:
+                same &= self.material_id[a] == self.material_id[b]
+            interior[a] &= same
+            interior[b] &= same
+        distance = cv2.distanceTransform(interior.astype(np.uint8), cv2.DIST_L2, 3)
+        return np.minimum(distance/4., 1.)
+
 
 @dataclass(frozen=True, eq=False)
 class SpecularNeighbor:
@@ -176,12 +231,27 @@ def denoise_specular(current, neighbors, *, strength=1., estimate_reflection_mot
     history_weight is the effective fractional weight of valid neighbor samples.
     Output RGB can exceed one. Alpha and non-radiance channels are caller-owned.
     """
+    result, weight = _accumulate(current, neighbors, strength, estimate_reflection_motion,
+                                 preserve_current_lobe=True)
+    return SpecularResult(current.beauty + (result-current.specular), result, weight)
+
+
+def _accumulate(current, neighbors, strength, estimate_reflection_motion, *, preserve_current_lobe, values=None):
     if not isfinite(strength) or not 0 <= strength <= 1:
         raise ValueError("strength must be between zero and one")
     h, w = current.depth.shape
     vector_shape = (h, w, 2)
-    correction = np.zeros_like(current.specular)
-    nonnegative = current.specular >= 0
+    def signal(frame):
+        if values is None:
+            return frame.specular
+        value = _array(values[frame], frame.specular.shape, "radiance")
+        if not np.isfinite(value).all():
+            raise ValueError("radiance must be finite")
+        return value
+
+    current_signal = signal(current)
+    correction = np.zeros_like(current_signal)
+    nonnegative = current_signal >= 0
     weight_sum = np.zeros((h, w), dtype=np.float32)
     for record in neighbors:
         other = record.frame
@@ -189,6 +259,7 @@ def denoise_specular(current, neighbors, *, strength=1., estimate_reflection_mot
             continue
         if other.depth.shape != (h, w) or (current.material_id is None) != (other.material_id is None):
             raise ValueError("neighbor dimensions and presence of material IDs must match")
+        other_signal = signal(other)
         motion = _array(record.motion, vector_shape, "motion")
         reverse = None if record.reverse_motion is None else _array(record.reverse_motion, vector_shape, "reverse_motion")
         expected_z = current.depth if record.projected_depth is None else _array(record.projected_depth, (h,w), "projected_depth")
@@ -210,11 +281,11 @@ def denoise_specular(current, neighbors, *, strength=1., estimate_reflection_mot
                 continue
             chosen = surface
             base = _sample(other._base, surface)
-            confidence = _confidence(current._base[sl], base)
+            confidence = current._match(other, sl, surface, base)
             if reflection is not None:
                 reflected, valid = _positions(grid, reflection[sl], w, h)
                 candidate = _sample(other._base, reflected)
-                score = _confidence(current._base[sl], candidate)
+                score = current._match(other, sl, reflected, candidate)
                 valid = _visible(current, other, sl, reflected, valid & visible, expected_z)
                 if reflection_back is not None:
                     roundtrip = reflection[sl] + _sample(reflection_back, reflected)
@@ -225,17 +296,96 @@ def denoise_specular(current, neighbors, *, strength=1., estimate_reflection_mot
                 base = np.where(use[..., None], candidate, base)
                 confidence = np.where(use, score, confidence)
             weight = strength * confidence * visible
-            raw = _sample(other.specular, chosen)
+            raw = _sample(other_signal, chosen)
             nonnegative[sl] &= (raw >= 0) | (weight[..., None] == 0)
             # Retain most of the current wide lobe so a moving illumination
             # gradient does not acquire a long tail. Accumulate aligned detail.
-            delta = raw - current.specular[sl] + .75*(current._base[sl] - base)
+            delta = raw - current_signal[sl]
+            if preserve_current_lobe:
+                delta += .75*(current._base[sl] - base)
             correction[sl] += weight[..., None] * delta
             weight_sum[sl] += weight
     correction /= 1 + weight_sum[..., None]
     # Nonnegative radiance stays nonnegative. Signed working RGB is permitted
     # and does not get unconditionally clamped to the display gamut.
-    result = current.specular + correction
+    result = current_signal + correction
     np.maximum(result, 0., out=result, where=nonnegative)
-    output = current.beauty + (result-current.specular)
-    return SpecularResult(output, result, weight_sum/(1+weight_sum))
+    return result, weight_sum/(1+weight_sum)
+
+
+@dataclass(frozen=True, eq=False)
+class RawSpecularFrame:
+    """A same-sample raw direct/indirect reflection split and spatial OIDN guides.
+
+    direct is a RawDirectFrame; neighbors point to each other frame's direct.
+    residual is the current frame's already spatially filtered non-specular
+    radiance. All RGB is scene-linear; albedo and normal are the renderer's
+    denoising guides, which can differ from primary-hit reprojection guides.
+    """
+    direct: RawDirectFrame
+    indirect: object
+    residual: object
+    albedo: object
+    denoising_normal: object
+
+    def __post_init__(self):
+        if not isinstance(self.direct, RawDirectFrame):
+            raise TypeError("direct must contain raw radiance and primary geometry in a RawDirectFrame")
+        for name in ("indirect", "residual", "albedo", "denoising_normal"):
+            image = _array(getattr(self, name), self.direct.specular.shape, name)
+            if not np.isfinite(image).all():
+                raise ValueError(f"{name} must be finite")
+            object.__setattr__(self, name, image)
+        if (self.direct.specular < 0).any() or (self.indirect < 0).any():
+            raise ValueError("OIDN requires nonnegative raw specular radiance")
+
+
+def denoise_raw_specular(current, neighbors, *, denoiser, strength=1., estimate_reflection_motion=True):
+    """Accumulate raw direct light across a shot, then spatially filter total specular once.
+
+    Supply an open OIDNDenoiser shared across a shot. A singleton/cut or
+    strength=0 uses exactly the same spatial filter with the current raw data.
+    No current-frame indirect contribution or residual is transported in time.
+    """
+    if strength == 0:
+        direct = current.direct.specular
+        weight = np.zeros(current.direct.depth.shape, dtype=np.float32)
+    else:
+        direct, weight = accumulate_raw_direct(current.direct, neighbors, strength=strength,
+                                              estimate_reflection_motion=estimate_reflection_motion)
+    raw = direct + current.indirect
+    # Cycles' denoising albedo can contain environment/emissive values >1.
+    # Bound only OIDN's auxiliary input; preserve physical HDR light and residual.
+    filtered = denoiser.denoise(raw, albedo=np.clip(current.albedo, 0., 1.),
+                                normal=np.clip(current.denoising_normal, -1., 1.),
+                                prefilter_aux=True).rgb
+    miss = ~np.isfinite(current.direct.depth) | (current.direct.depth <= 0)
+    filtered[miss & (raw == 0).all(axis=2)] = 0
+    return SpecularResult(current.residual + filtered, filtered, weight)
+
+
+def accumulate_raw_direct(current, neighbors, *, strength=1., estimate_reflection_motion=True, values=None):
+    """Transfer aligned local mean radiance to the current raw sampling footprint.
+
+    current and each SpecularNeighbor.frame must be RawDirectFrame instances.
+    Optional values maps each frame object to alternate, co-registered RGB;
+    correspondence and weights still use the original raw direct measurements.
+    Only the low-frequency luminance correction is transferred. Applying it as
+    one bounded gain retains sparse zero samples, RGB hue and the original
+    high-frequency noise pattern seen by OIDN. The returned weights account
+    for the support lost next to primary-surface discontinuities.
+    """
+    if not isinstance(current, RawDirectFrame):
+        raise TypeError("current must be a RawDirectFrame")
+    estimate, weight = _accumulate(current, neighbors, strength, estimate_reflection_motion,
+                                   preserve_current_lobe=False, values=values)
+    raw = current.specular if values is None else _array(values[current], current.specular.shape, "radiance")
+    if not weight.any():
+        return raw.copy(), weight
+    luma = np.float32([.2126, .7152, .0722])
+    local = cv2.GaussianBlur(raw @ luma, (0, 0), 2.)
+    aligned = cv2.GaussianBlur(estimate @ luma, (0, 0), 2.)
+    floor = np.maximum(.08*local, 1e-5)
+    gain = np.clip((aligned+floor)/(local+floor), .5, 2.)
+    support = current._footprint_support * (weight > 0)
+    return raw * (1.+support*(gain-1.))[..., None], weight*support

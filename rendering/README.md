@@ -60,6 +60,27 @@ python -m phymeo_rendering.adapters.cycles_sequence captures filtered
 
 采集器分别降噪独立的镜面和其余光照通道，后处理只把合成图中的镜面贡献替换为时间滤波结果。屏幕运动以像素为单位，由当前帧指向邻帧，横轴向右、纵轴向下。几何运动用于剔除遮挡；反射运动可由调用方传入 `SpecularNeighbor.reflection_motion`，默认从线性反射图估算。骨骼或顶点变形的镜头需要由渲染端提供对应的表面运动矢量。
 
+### 先累积直接镜面，再做空间降噪
+
+反光随相机移动时，单帧降噪可能把随机光线样本变成逐帧变形的亮斑。要启用原始镜面处理，把上面采集脚本中的配置调用改为：
+
+```python
+objects = configure_specular_capture(
+    scene, out, raw_direct=True, replace_compositor=True, reindex_objects=True
+)
+```
+
+从这批新采集的分层 EXR 处理同一个连续镜头：
+
+```shell
+python -m phymeo_rendering.adapters.cycles_sequence captures filtered --mode raw-first
+python -m phymeo_rendering.adapters.cycles_sequence captures spatial-only --mode raw-first --strength 0
+```
+
+宿主程序需要 OIDN 2.x 的 CPU 运行库，将环境变量 `PHYMEO_OIDN_LIBRARY` 指向本机库文件，并确保同版本的 CPU 插件和依赖可加载。第一条命令默认取当前帧和前后各两帧。它使用深度、法线、物体编号、粗糙度和反射运动检查相邻帧中的匹配点，用局部亮度波动估计可信度，跨帧估计线性 HDR 直接镜面的局部亮度。把对齐后的亮度变化作为增益施加到当前帧的原始镜面，保留单帧采样的高频分布，以免空间降噪把混合产生的亮点误当成纹理。物体边缘与深度、法线或粗糙度突变处会降低增益权重。之后加入当前帧的原始间接镜面，一起进行带辅助通道的 OIDN 空间降噪，最后加回当前帧的其余光照。缺帧和切镜会中断历史。
+
+第二条命令使用相同的原始光线和同一个空间降噪器，便于查看关闭跨帧累积的效果。用 `--history-radius` 指定每侧最多借用几帧。没有原始直接镜面和辅助通道的已有采集可继续使用默认的 `post-first` 模式。
+
 ## 摄影渲染 API
 
 `StudioRenderer` 默认拍摄 1440 × 810 图像，每盏矩形灯 16 个采样点。它在所选 Vulkan GPU 上优先使用硬件光线查询和 4× 颜色 MSAA。设备缺少光线查询时，同一块 GPU 改用着色器遍历 BVH 计算阴影；颜色采样能力独立检查。工作室 HDR、两盏软箱、曝光 7.0 和 `pbr-neutral` 显示变换沿用同一套设置。运行需要配套的原生库、SPIR-V 和 `phymeo-rendering[ibl]`。带纹理的场景还需 `textures` 依赖。换设备后可先运行 `python -m phymeo_rendering.doctor --library <原生库路径> --device-index 0`。[驱动检查与三种摄影档](docs/quickstart-zh.md#在新设备上检查驱动)

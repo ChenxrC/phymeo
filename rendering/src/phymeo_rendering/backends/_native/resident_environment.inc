@@ -150,7 +150,8 @@ void resident_set_environment(Context& c,const PrResidentEnvironment& config,con
     const uint32_t* vert,size_t vert_bytes,const uint32_t* frag,size_t frag_bytes) {
     require(c.resident && c.resident_state && !c.poisoned,"resident geometry must precede environment upload");
     auto& info=c.environment_info;
-    require(c.properties.captures==0 && info.loaded==0,"resident environment is immutable after upload or capture");
+    require(c.properties.captures==0 && info.loaded==0 && !c.resident_state->lighting,
+            "resident environment is immutable after upload, lighting setup or capture");
     require(info.supported,"resident RGBA32F cube filtering or independentBlend unavailable");
     require(info.shader_compatible,"resident main SPIR-V lacks directional environment interface");
     require(config.side>=2 && config.side<=info.max_side && !(config.side&(config.side-1)),

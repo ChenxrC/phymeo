@@ -65,9 +65,18 @@ struct MsaaState {
     }
 };
 
+constexpr uint32_t MSAA_MAX_MRT=5;
+enum class MsaaDepthPass { Standard, Visibility, ShadeVisible };
+
 void msaa_pipeline(Context& c,VkPipeline& output,VkShaderModule vertex,VkShaderModule fragment,
-                   VkRenderPass pass,VkPipelineLayout layout,uint32_t kind) {
+                   VkRenderPass pass,VkPipelineLayout layout,uint32_t kind,
+                   const VkSpecializationInfo* fragment_options=nullptr,
+                   MsaaDepthPass depth_pass=MsaaDepthPass::Standard,uint32_t mrt_count=4) {
     // kind: 0 indexed opaque geometry, 1 fullscreen sky, 2 final OETF.
+    const bool depth_only=depth_pass==MsaaDepthPass::Visibility;
+    const bool shade_visible=depth_pass==MsaaDepthPass::ShadeVisible;
+    require(mrt_count>0 && mrt_count<=MSAA_MAX_MRT &&
+            (kind==0 || depth_pass==MsaaDepthPass::Standard),"invalid MSAA pass configuration");
     uint32_t linear=1;
     VkSpecializationMapEntry entry{60,0,sizeof(linear)};
     VkSpecializationInfo specialization{1,&entry,sizeof(linear),&linear};
@@ -75,7 +84,7 @@ void msaa_pipeline(Context& c,VkPipeline& output,VkShaderModule vertex,VkShaderM
     for(auto& stage:stages) { stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; stage.pName="main"; }
     stages[0].stage=VK_SHADER_STAGE_VERTEX_BIT; stages[0].module=vertex;
     stages[1].stage=VK_SHADER_STAGE_FRAGMENT_BIT; stages[1].module=fragment;
-    if(kind!=2) stages[1].pSpecializationInfo=&specialization;
+    if(kind!=2) stages[1].pSpecializationInfo=fragment_options ? fragment_options : &specialization;
     VkVertexInputBindingDescription binding{0,sizeof(PrResidentVertex),VK_VERTEX_INPUT_RATE_VERTEX};
     std::array<VkVertexInputAttributeDescription,2> attributes{{
         {0,0,VK_FORMAT_R32G32B32A32_SFLOAT,0},{1,0,VK_FORMAT_R32G32B32A32_SFLOAT,16}}};
@@ -96,17 +105,30 @@ void msaa_pipeline(Context& c,VkPipeline& output,VkShaderModule vertex,VkShaderM
     // Ordinary MSAA coverage and per-sample depth, no hidden supersampling or
     // sample-rate-shading feature requirement. Shading rate remains per fragment.
     VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-    depth.depthTestEnable=depth.depthWriteEnable=kind==0 ? VK_TRUE : VK_FALSE;
-    depth.depthCompareOp=VK_COMPARE_OP_LESS;
-    std::array<VkPipelineColorBlendAttachmentState,4> blends{};
-    for(auto& blend:blends) blend.colorWriteMask=15;
+    depth.depthTestEnable=kind==0 ? VK_TRUE : VK_FALSE;
+    depth.depthWriteEnable=kind==0 && !shade_visible ? VK_TRUE : VK_FALSE;
+    depth.depthCompareOp=shade_visible ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS;
+    if(depth_only || shade_visible) {
+        // A LESS winner marks its sample. The first matching fragment in
+        // original draw order consumes that mark. This also excludes depth
+        // equal to the clear value and preserves first-wins coplanar ties.
+        depth.stencilTestEnable=VK_TRUE;
+        VkStencilOpState stencil{};
+        stencil.compareOp=depth_only ? VK_COMPARE_OP_ALWAYS : VK_COMPARE_OP_EQUAL;
+        stencil.passOp=depth_only ? VK_STENCIL_OP_REPLACE : VK_STENCIL_OP_ZERO;
+        stencil.failOp=stencil.depthFailOp=VK_STENCIL_OP_KEEP;
+        stencil.compareMask=stencil.writeMask=stencil.reference=1;
+        depth.front=depth.back=stencil;
+    }
+    std::array<VkPipelineColorBlendAttachmentState,MSAA_MAX_MRT> blends{};
+    for(auto& blend:blends) blend.colorWriteMask=depth_only ? 0u : 15u;
     VkPipelineColorBlendStateCreateInfo blending{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-    blending.attachmentCount=kind==2 ? 1u : 4u; blending.pAttachments=blends.data();
+    blending.attachmentCount=kind==2 ? 1u : mrt_count; blending.pAttachments=blends.data();
     const std::array<VkDynamicState,2> states{VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR};
     VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
     dynamic.dynamicStateCount=2; dynamic.pDynamicStates=states.data();
     VkGraphicsPipelineCreateInfo pipeline{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    pipeline.stageCount=2; pipeline.pStages=stages.data(); pipeline.pVertexInputState=&vertices;
+    pipeline.stageCount=depth_only ? 1u : 2u; pipeline.pStages=stages.data(); pipeline.pVertexInputState=&vertices;
     pipeline.pInputAssemblyState=&assembly; pipeline.pViewportState=&viewport;
     pipeline.pRasterizationState=&raster; pipeline.pMultisampleState=&samples;
     pipeline.pDepthStencilState=&depth; pipeline.pColorBlendState=&blending;

@@ -4,6 +4,7 @@ layout(set=0,binding=14) uniform sampler2DArray normalMaps;
 layout(set=0,binding=15,std430) readonly buffer NormalMetadata { uint words[]; } normalData;
 
 bool normalFinite(vec3 value) { return !any(isnan(value)) && !any(isinf(value)); }
+#ifndef PR_LIGHTING_TRACE
 vec3 residentShadingNormal(vec3 geometricNormal) {
     if(PR_NORMAL_MAPS_ABI!=1u || u.counts.z==0u) return geometricNormal;
     uint slot=normalData.words[4u+ids.y];
@@ -32,8 +33,8 @@ vec3 residentShadingNormal(vec3 geometricNormal) {
     uint dimensions=4u+u.counts.w+2u*slot;
     vec2 size=vec2(normalData.words[dimensions],normalData.words[dimensions+1u]);
     vec2 coordinate=(fract(meshUV)*size+vec2(1.0))/vec2(textureSize(normalMaps,0).xy);
-#ifdef PR_RESIDENT_FOOTPRINT
-    vec3 sampled=fpSampleNormal(slot,meshUV,mat2(dFdx(meshUV),dFdy(meshUV))).xyz;
+#if defined(PR_RESIDENT_FOOTPRINT) || defined(PR_RASTER_FOOTPRINT)
+    vec3 sampled=fpSampleNormal(slot,meshUV,mat2(ux,uy)).xyz;
 #else
     vec3 sampled=2.0*textureLod(normalMaps,vec3(coordinate,float(slot)),0.0).rgb-vec3(1.0);
 #endif
@@ -44,3 +45,4 @@ vec3 residentShadingNormal(vec3 geometricNormal) {
     float result2=dot(result,result);
     return normalFinite(result) && result2>1e-20 ? result*inversesqrt(result2) : geometricNormal;
 }
+#endif

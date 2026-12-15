@@ -1,0 +1,5 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(constant_id=133) const uint PR_LIGHTING_QUEUE_RESOLVE_ABI=1u;
+#define PR_QUEUED_SAMPLES
+#include "lighting_resolve.glsl"

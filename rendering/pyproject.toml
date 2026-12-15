@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 readme = "README.md"
 
 [project.optional-dependencies]
+color-management = ["opencolorio>=2.3,<3", "numpy>=1.26,<3"]
 temporal = ["numpy>=1.26,<3", "opencv-python-headless>=4.8,<5"]
 cycles-exr = ["OpenEXR>=3.3,<4"]
 sapien = ["sapien==3.0.3", "numpy==1.26.4"]

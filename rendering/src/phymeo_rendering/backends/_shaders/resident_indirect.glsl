@@ -212,10 +212,103 @@ vec3 progressiveFirstHit(vec3 P,vec3 faceN,vec3 direction,uint key) {
     return radiance;
 }
 #endif
+#ifdef PR_RESIDENT_TRANSPORT
+#ifdef PR_LIGHTING_WAVE
+#ifdef PR_LIGHTING_CACHE
+void enqueueDiffuseTerminal(uint ray,vec3 P,vec3 direction,uvec4 record,vec2 gain);
+#endif
+vec3 completeDiffuseHit(BounceSurface h,uint key,uint ray,out float gainB) {
+    gainB=0.;
+#else
+vec3 occludedFirstHit(vec3 P,vec3 faceN,vec3 direction,uint key,vec3 sky) {
+    vec3 unused;BounceSurface h;
+    if(!residentTraceSurface(P,faceN,direction,false,unused,h
+#ifdef PR_LIGHTING_MRT
+        ,lightingDiffuseGrid
+#endif
+    ))return sky;
+#endif
+    if(!h.valid)return vec3(0.0);
+    vec3 second=vec3(0.0);
+    bool traceSecond=h.metal<1.0 && any(greaterThan(h.albedo,vec3(0.0)));
+#ifdef PR_LIGHTING_WAVE
+    vec3 rho=(1.-h.metal)*h.albedo*(1.-mix(vec3(.04),h.albedo,h.metal));
+    float survival=1.;
+    if(lightingAdaptiveIndirect()) {
+        // The seed belongs to the original pixel and angular stratum. Neither
+        // queue order nor the refresh phase can change the selected nodes.
+        diffusePairMask=indirectHash(key^0xdbc184d5u);
+        // Bound the roulette gain to 2 and leave bright paths intact. Use the
+        // strongest diffuse channel so saturated color bleeding is protected.
+        survival=clamp(max(max(rho.x,rho.y),rho.z)/.04,.5,1.);
+        traceSecond=traceSecond && indirectOpen(indirectHash(key^0x68e3d1afu))<survival;
+    }
+#endif
+    if(traceSecond) {
+        vec2 q=vec2(indirectOpen(indirectHash(key^0x94d049bbu)),indirectOpen(indirectHash(key^0x369dea0fu)));
+        vec3 next=cosineDirection(h.N,q);
+        if(dot(next,h.Ng)>0.) {
+#ifdef PR_LIGHTING_CACHE
+            if(splitDiffuse()) {
+                uvec4 record;
+                if(residentIntersection(h.P,h.Ng,next,record)) {
+                    // transportLighting is affine in diffuseIncoming. Keep
+                    // the local term here and add only the diffuse response
+                    // to the terminal radiance after its compact dispatch.
+                    vec3 gain=rho/survival;
+                    if(h.coat.x>0. && PR_CLEARCOAT_ABI==1u)
+                        gain=layeredClearcoat(gain,vec3(0.),dot(h.N,h.V),h.coat.x);
+                    enqueueDiffuseTerminal(ray,h.P,next,record,gain.xy);
+                    gainB=gain.z;
+                } else second=transportSky(h.N);
+            } else
+#endif
+            {
+#ifdef PR_LIGHTING_MRT
+                BounceSurface terminal;
+                if(!residentTraceSurface(h.P,h.Ng,next,true,second,terminal,lightingDiffuseGrid))
+#else
+                if(!residentTraceTerminal(h.P,h.Ng,next,second))
+#endif
+                    second=transportSky(h.N);
+            }
+        }
+    }
+#ifdef PR_LIGHTING_WAVE
+    if(lightingAdaptiveIndirect()) {
+        // Weight only the continuation, not this hit's local direct light.
+        second/=survival;
+        diffusePairMask>>=16u;
+    }
+#endif
+    return transportLighting(h,second
+#ifdef PR_LIGHTING_MRT
+        ,lightingDiffuseGrid
+#endif
+    );
+}
+#endif
+#define DIFFUSE_PIXEL_SEED(pixel) indirectHash(u.counts.y^indirectHash(pixel.x+0x9e3779b9u)^indirectHash(pixel.y+0x85ebca6bu))
+#define DIFFUSE_JITTER(key) vec2(indirectOpen(indirectHash(key^0x68bc21ebu)),indirectOpen(indirectHash(key^0x02e5be93u)))
+#ifndef PR_LIGHTING_WAVE
 vec3 residentDiffuseIncoming(vec3 P,vec3 N,vec3 faceN) {
     if(PR_INDIRECT_ABI!=1u)return vec3(0.0);
+#ifdef PR_RESIDENT_CONTACT
+    if(PR_CONTACT_VISIBILITY_ABI!=1u)return vec3(0.0);
+#elif defined(PR_RESIDENT_TRANSPORT)
+    if(PR_OCCLUDED_BOUNCE_ABI!=1u)return vec3(0.0);
+#endif
+#if defined(PR_RESIDENT_CONTACT) || defined(PR_RESIDENT_TRANSPORT)
+    // Use diffuse SH times visibility rather than resampling rare HDR
+    // peaks. On an open hemisphere the original diffuse fill is preserved.
+    vec3 sky=transportSky(N);
+#endif
+#ifdef PR_LIGHTING_TRACE
+    uvec2 pixel=uvec2(traceCenter);
+#else
     uvec2 pixel=uvec2(gl_FragCoord.xy);
-    uint base=indirectHash(u.counts.y^indirectHash(pixel.x+0x9e3779b9u)^indirectHash(pixel.y+0x85ebca6bu));
+#endif
+    uint base=DIFFUSE_PIXEL_SEED(pixel);
 #ifdef PR_RESIDENT_PROGRESSIVE
     uint batch=uint(u.options.w)>>1u;
     if(batch!=0u)base=indirectHash(base^indirectHash(batch^0xa511e9b3u));
@@ -228,13 +321,17 @@ vec3 residentDiffuseIncoming(vec3 P,vec3 N,vec3 faceN) {
 #endif
     for(uint i=0u;i<16u;++i) {
         uint key=indirectHash(base^(i*0x9e3779b9u));
-        vec2 jitter=vec2(indirectOpen(indirectHash(key^0x68bc21ebu)),indirectOpen(indirectHash(key^0x02e5be93u)));
+        vec2 jitter=DIFFUSE_JITTER(key);
         vec2 q=(vec2(i&3u,i>>2u)+jitter)*.25;
 #ifdef PR_RESIDENT_PROGRESSIVE
         if(environmentMIS)q=(vec2(i&3u,(i&7u)>>2u)+jitter)*vec2(0.25,0.5);
 #endif
+#if defined(PR_RESIDENT_CONTACT) || defined(PR_RESIDENT_TRANSPORT)
+        vec3 direction=cosineDirection(N,q);
+#else
         float r=sqrt(q.x),phi=2.0*PI*q.y;
         vec3 direction=basis*vec3(r*cos(phi),r*sin(phi),sqrt(max(0.0,1.0-q.x)));
+#endif
 #ifdef PR_RESIDENT_PROGRESSIVE
         float sampledPdf=0.0;
         bool fromEnvironment=environmentMIS && i>=8u;
@@ -246,6 +343,11 @@ vec3 residentDiffuseIncoming(vec3 P,vec3 N,vec3 faceN) {
         // Do not renormalize surviving samples: clipping means zero contribution
         // from directions below the actual triangle's geometric hemisphere.
         if(dot(direction,faceN)<=0.0)continue;
+#ifdef PR_RESIDENT_CONTACT
+        if(!occluded(P+faceN*u.options.y,direction,3.402823466e38))sum+=sky;
+#elif defined(PR_RESIDENT_TRANSPORT)
+        sum+=occludedFirstHit(P,faceN,direction,key,sky);
+#else
 #ifdef PR_RESIDENT_PROGRESSIVE
         if((uint(u.options.w)&1u)!=0u) {
             vec3 value=progressiveFirstHit(P,faceN,direction,key);
@@ -262,6 +364,8 @@ vec3 residentDiffuseIncoming(vec3 P,vec3 N,vec3 faceN) {
 #else
         sum+=incoming;
 #endif
+#endif
     }
     return sum*(1.0/16.0);
 }
+#endif

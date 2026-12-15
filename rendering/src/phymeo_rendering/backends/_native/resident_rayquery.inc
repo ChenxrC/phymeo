@@ -162,7 +162,8 @@ void upload_ray_instances(Context& c,ResidentState& state,const std::vector<GpuT
     if (!instances.empty()) c.upload(state.acceleration->instances,instances.data(),instances.size()*sizeof(instances[0]));
     c.ray_info.instance_upload_bytes+=instances.size()*sizeof(VkAccelerationStructureInstanceKHR);
 }
-void record_ray_update(Context& c,ResidentState& state,VkCommandBuffer commands) {
+void record_ray_update(Context& c,ResidentState& state,VkCommandBuffer commands,bool trace_compute=false) {
+    const VkPipelineStageFlags traversal=trace_compute ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     auto& acceleration=*state.acceleration;
     // Order previous traversal and scratch use. On the shared path the compute
     // pass wrote the matrices, and a transfer initialized the fixed instance fields.
@@ -171,7 +172,7 @@ void record_ray_update(Context& c,ResidentState& state,VkCommandBuffer commands)
     VkAccessFlags input_access=c.shared_input ? VK_ACCESS_SHADER_WRITE_BIT|VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_HOST_WRITE_BIT;
     before.srcAccessMask=input_access | VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     before.dstAccessMask=VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
-    vkCmdPipelineBarrier(commands,input_stage | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+    vkCmdPipelineBarrier(commands,input_stage | traversal |
         VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
         0,1,&before,0,nullptr,0,nullptr);
     auto geometry=ray_instances_geometry(acceleration.instances_address);
@@ -187,6 +188,6 @@ void record_ray_update(Context& c,ResidentState& state,VkCommandBuffer commands)
     VkMemoryBarrier after{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     after.srcAccessMask=VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     after.dstAccessMask=VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
-    vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+    vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,traversal,
         0,1,&after,0,nullptr,0,nullptr);
 }

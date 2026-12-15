@@ -965,6 +965,14 @@ class NativeBackend:
     separate shader ABI. Only uploaded metallic>=.99 / roughness factor<=.10
     surfaces emit ideal mirror rays; zero receivers is legal. Hits use terminal
     lighting, misses keep the environment. No rough reflection or recursion.
+    reflection_mode='rough_specular' traces bounded, deterministic GGX lobe
+    samples on opaque surfaces, including nonmetals. rough_reflection_samples
+    is 1..16 per lobe (default 4). Clearcoat has its own incident-light estimate.
+    For opaque ray-query footprint captures, indirect_mode='ambient_occlusion'
+    replaces diffuse fill with visible sky. 'occluded_bounce' also returns
+    hit radiance with up to two diffuse bounces and secondary sky visibility.
+    texture_prefilter_sigma widens the periodic material prefilter in source
+    texels (0..4). Use zero for the unmodified sample footprint.
     indirect_mode='diffuse_bounce' replaces diffuse IBL with sixteen stratified
     cosine samples of terminal nearest-hit light / raw environment. uint32 seed
     is stable at pixel XY, with no frame accumulation. Compatible progressive
@@ -1001,7 +1009,10 @@ class NativeBackend:
     Explicit dielectric_mode=smooth instead uses ray_query and the same HDR output.
     read_linear_frame() explicitly copies the last accepted RGB exposure.
     Sensor-only captures preserve it; failed RGB publication invalidates it.
-    texture_filtering='footprint' uses separate versioned FP32 field shaders.
+    texture_filtering='footprint' on opaque resident scenes uses per-pixel UV
+    derivatives, anisotropic semantic mips, normal variance for base and coat,
+    and centroid interpolation at MSAA edges. Single-bounce texture footprints
+    use a projected pixel cone. The dielectric path uses FP32 field shaders.
     This path uses fullscreen camera rays in smooth or GGX dielectric mode.
     Ray differentials describe the original camera stratum, never shrink with
     accumulation batches, and project through smooth reflection/refraction.
@@ -1141,11 +1152,13 @@ class NativeBackend:
         display_transform='clip',
         msaa_samples=1,
         reflection_mode='environment',
+        rough_reflection_samples=None,
         indirect_mode='none',
         indirect_seed=0,
         progressive=False,
         linear_output=False,
         texture_filtering='legacy',
+        texture_prefilter_sigma=0.0,
         texture_max_anisotropy=8,
         texture_field_samples=16,
         texture_field_sampling='stratified',
@@ -1210,22 +1223,36 @@ class NativeBackend:
         if shadow_mode=='ray_query' and not resident:
             raise UnsupportedRequestError('hardware ray query shadows require resident=True')
         if not isinstance(reflection_mode,str):
-            raise TypeError('reflection_mode must be environment or single_bounce')
-        if reflection_mode not in ('environment','single_bounce'):
-            raise ValueError('reflection_mode must be environment or single_bounce')
-        if reflection_mode=='single_bounce' and (not resident or shadow_mode!='ray_query'):
-            raise UnsupportedRequestError('single_bounce reflection requires resident=True and shadow_mode=ray_query')
+            raise TypeError('reflection_mode must be environment, single_bounce or rough_specular')
+        if reflection_mode not in ('environment','single_bounce','rough_specular'):
+            raise ValueError('reflection_mode must be environment, single_bounce or rough_specular')
+        if reflection_mode!='environment' and (not resident or shadow_mode!='ray_query'):
+            raise UnsupportedRequestError(f'{reflection_mode} reflection requires resident=True and shadow_mode=ray_query')
+        if rough_reflection_samples is not None:
+            if reflection_mode!='rough_specular' or type(rough_reflection_samples) is not int or not 1<=rough_reflection_samples<=16:
+                raise ValueError('rough_reflection_samples requires rough_specular and an integer from 1 to 16')
+        self.rough_reflection_samples=4 if rough_reflection_samples is None else rough_reflection_samples
         self.reflection_mode=reflection_mode
-        if not isinstance(indirect_mode,str):raise TypeError('indirect_mode must be none or diffuse_bounce')
-        if indirect_mode not in ('none','diffuse_bounce'):raise ValueError('indirect_mode must be none or diffuse_bounce')
+        from ._native_indirect import TRANSPORT_SHADERS
+        if not isinstance(indirect_mode, str):
+            raise TypeError('indirect_mode must be a string')
+        if indirect_mode not in ('none', 'diffuse_bounce', *TRANSPORT_SHADERS):
+            raise ValueError('indirect_mode must be none, diffuse_bounce, ambient_occlusion or occluded_bounce')
+        if indirect_mode in TRANSPORT_SHADERS and texture_filtering != 'footprint':
+            raise UnsupportedRequestError('indirect visibility requires texture_filtering=footprint')
+        from ..texture_filtering import validate_prefilter_sigma
+        texture_prefilter_sigma = validate_prefilter_sigma(texture_prefilter_sigma)
+        if texture_prefilter_sigma and (texture_filtering != 'footprint' or dielectric_mode in ('smooth', 'ggx')):
+            raise UnsupportedRequestError('material prefilter requires opaque footprint textures')
+        self.texture_prefilter_sigma = float(texture_prefilter_sigma)
         if type(indirect_seed) is not int:raise TypeError('indirect_seed must be a uint32 integer, not bool')
         if not 0<=indirect_seed<=2**32-1:raise ValueError('indirect_seed outside uint32')
         if indirect_mode!='none' and (not resident or shadow_mode!='ray_query'):
             raise UnsupportedRequestError('diffuse_bounce requires resident=True and shadow_mode=ray_query')
         self.indirect_mode,self.indirect_seed=indirect_mode,indirect_seed
         validate_filtering(texture_filtering,texture_max_anisotropy)
-        if texture_filtering=="footprint" and dielectric_mode not in ("smooth","ggx"):
-            raise UnsupportedRequestError("footprint filtering requires dielectric_mode=smooth or ggx")
+        if texture_filtering == 'footprint' and not resident:
+            raise UnsupportedRequestError("footprint filtering requires resident=True (opaque, smooth or ggx)")
         self.texture_filtering=texture_filtering
         self.texture_max_anisotropy=texture_max_anisotropy
         if type(texture_field_samples) is not int or texture_field_samples not in (4,16,64):
@@ -1361,10 +1388,13 @@ class NativeBackend:
         if not isinstance(scene, VisualScene):
             raise TypeError("scene must be VisualScene")
         bound_materials={item.material_id for item in scene.instances}
+        if any(m.id in bound_materials and m.coat_weight for m in scene.materials):
+            if not self.resident or self.dielectric_mode != 'none':
+                raise UnsupportedRequestError('clearcoat requires the native opaque resident renderer')
         validate_scene_declaration(scene,self.dielectric_mode,self.dielectric_camera_media)
-        if not self.resident and any(isinstance(m,TexturedMaterial) for m in scene.materials):
+        if not self.resident and any(isinstance(m,TexturedMaterial) and m.has_maps for m in scene.materials):
             raise UnsupportedRequestError('native base-color textures require resident=True; no legacy approximation')
-        reflection = reflection_declaration(scene,self.reflection_mode)
+        reflection = reflection_declaration(scene,self.reflection_mode,self.rough_reflection_samples)
         indirect=indirect_declaration(self.indirect_mode,self.indirect_seed)
         require_library(self.library_path)
         if len(scene.lights) > 4:
@@ -1394,11 +1424,16 @@ class NativeBackend:
             if self.resident:
                 device.upload(*pack_scene(scene, meshes, device.info()))
             texture_info = None
+            filter_options = dict(max_anisotropy=self.texture_max_anisotropy)
+            if self.texture_prefilter_sigma:
+                filter_options.update(prefilter_sigma=self.texture_prefilter_sigma)
+            if dielectric_upload is not None:
+                filter_options.update(field_samples=self.texture_field_samples, field_sampling=self.texture_field_sampling)
             if self.resident:
                 textures = pack_textures(scene,meshes,device.info())
                 if textures is not None:
                     if self.texture_filtering=="footprint":
-                        textures=filtered_upload(textures,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples,field_sampling=self.texture_field_sampling)
+                        textures = filtered_upload(textures, **filter_options)
                         set_filtered_maps(device,textures)
                     else:device.set_textures(textures)
                     texture_info = textures.diagnostics
@@ -1416,7 +1451,7 @@ class NativeBackend:
                     environment = pack_environment(public_environment)
                     device.set_environment(environment)
                     environment_info = environment.diagnostics
-                    if self.texture_filtering=='footprint' and self.texture_field_sampling=='stratified':
+                    if dielectric_upload is not None and self.texture_filtering=='footprint' and self.texture_field_sampling=='stratified':
                         if getattr(device,'_panorama_footprint_requested',False):
                             from ..panorama_footprint import panorama_environment_mips
                             from ._native_panorama import set_panorama
@@ -1432,7 +1467,7 @@ class NativeBackend:
                     studio_info['environment']['replaced_by'] = 'directional environment map'
             normals=pack_normal_maps(scene, meshes, device.info()) if self.resident else None
             if self.texture_filtering=="footprint" and normals is not None:
-                normals=filtered_upload(normals,normals=True,max_anisotropy=self.texture_max_anisotropy,field_samples=self.texture_field_samples,field_sampling=self.texture_field_sampling)
+                normals = filtered_upload(normals, normals=True, **filter_options)
                 set_filtered_maps(device,normals);normal_info=normals.diagnostics
             else:normal_info=configure_normal_maps(device,normals) if self.resident else None
             reflection_info=configure_reflection(device,reflection)
@@ -1485,6 +1520,16 @@ class NativeBackend:
         bound_materials={instance.material_id for instance in scene.instances}
         has_normal_maps=any(isinstance(material,TexturedMaterial) and material.normal_map is not None
                             and material.id in bound_materials for material in scene.materials)
+        from ._native_indirect import TRANSPORT_SHADERS
+        sampling = {}
+        if self.indirect_mode in TRANSPORT_SHADERS:
+            sampling['transport'] = TRANSPORT_SHADERS[self.indirect_mode]
+        if self.texture_filtering == 'footprint':
+            sampling['footprint'] = True
+            if self.dielectric_mode in ('smooth', 'ggx'):
+                stratified = self.texture_field_sampling == 'stratified'
+                sampling.update(field_filtering=True, field_sampling=self.texture_field_sampling,
+                                full_footprint=stratified, panorama_footprint=stratified)
         return device_type(
             self.library_path, self.shader_directory, self.device_index, self.validation,
             **({'shared_cuda_device': self.shared_cuda_device} if self.shared_cuda_device is not None else {}),
@@ -1492,7 +1537,7 @@ class NativeBackend:
             **({'area_light_grid': self.area_light_grid} if self.area_light_grid != 2 else {}),
             **({'secondary_area_light_grid': self.secondary_area_light_grid} if self.secondary_area_light_grid != self.area_light_grid else {}),
             **({'normal_maps': True} if has_normal_maps else {}),
-            **({'reflection': True} if self.reflection_mode=='single_bounce' else {}),
+            **({'reflection': True} if self.reflection_mode!='environment' else {}),
             **({'indirect': True} if self.indirect_mode!='none' else {}),
             **({'progressive': True} if self.progressive else {}),
             **({'linear_output': True} if self.linear_output else {}),
@@ -1501,7 +1546,7 @@ class NativeBackend:
             **({'work_schedule': True,'work_schedule_tile_size': self.dielectric_tile_size} if self.dielectric_tile_size else {}),
             **({'camera_samples_per_submit': self.dielectric_camera_samples_per_submit} if self.dielectric_camera_samples_per_submit else {}),
             **({'stage_timing': True} if self.stage_timing else {}),
-            **({'footprint': True,'field_filtering':True,'field_sampling':self.texture_field_sampling,'full_footprint':self.texture_field_sampling=='stratified','panorama_footprint':self.texture_field_sampling=='stratified'} if self.texture_filtering=='footprint' else {}),
+            **sampling,
             **({'spatial': True} if self.spatial_filter != 'none' else {}),
             **({'settling': True} if self.spatial_filter == 'guided_settling' else {})
         )

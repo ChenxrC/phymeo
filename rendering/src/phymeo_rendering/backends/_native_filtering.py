@@ -8,7 +8,8 @@ from dataclasses import dataclass
 import hashlib
 
 from ..texture_data import TextureData
-from ..texture_filtering import color_mips, normal_mips, field_color_mips, field_normal_mips, mip_atlas
+from ..texture_filtering import (color_mips, normal_mips, field_color_mips, field_normal_mips, mip_atlas,
+                                 validate_prefilter_sigma, _MAX_RASTER_ATLAS_BYTES)
 from . import BackendUnavailableError, UnsupportedRequestError
 from ._native_texture import ResidentUV
 
@@ -50,9 +51,16 @@ def validate_filtering(mode, anisotropy):
         raise UnsupportedRequestError('texture_max_anisotropy must be 1/2/4/8/16')
 
 
-def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=None, field_sampling='gauss'):
+def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=None, field_sampling='gauss',
+                    prefilter_sigma=0.0):
     """Convert validated legacy cold-source texels; returned upload owns all data."""
     validate_filtering('footprint', max_anisotropy)
+    try:
+        sigma = validate_prefilter_sigma(prefilter_sigma)
+    except ValueError as e:
+        raise UnsupportedRequestError(str(e)) from e
+    if sigma and field_samples is not None:
+        raise UnsupportedRequestError('prefilter_sigma requires opaque ABI1 maps')
     if source is None:
         return None
     if field_samples is not None and (type(field_samples) is not int or field_samples not in (4,16,64)):
@@ -62,19 +70,26 @@ def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=No
     chains = []
     for record in source.records:
         start, size = record.first_byte, record.width * record.height * 4
-        raw = bytes(source.rgba[start:start + size])
-        rgb = bytes(v for p in range(record.width * record.height) for v in raw[4 * p:4 * p + 3])
+        raw = memoryview(source.rgba).cast('B')[start:start + size].tobytes()
+        pixels = bytearray(raw)
+        del pixels[3::4]
+        rgb = bytes(pixels)
         image = TextureData(record.width, record.height, rgb, hashlib.sha256(rgb).hexdigest())
         if normals:
-            chains.append((field_normal_mips if field_samples is not None else normal_mips)(image))
+            chains.append(field_normal_mips(image) if field_samples is not None
+                          else normal_mips(image, prefilter_sigma=sigma))
         else:
             rough = None
             if record.reserved:
-                rr = bytes(v for p in range(record.width * record.height) for v in (raw[4 * p + 3],) * 3)
+                alpha = raw[3::4]
+                for channel in range(3):
+                    pixels[channel::3] = alpha
+                rr = bytes(pixels)
                 rough = TextureData(record.width, record.height, rr, hashlib.sha256(rr).hexdigest())
-            chains.append((field_color_mips if field_samples is not None else color_mips)(image, rough, channel='g'))
+            chains.append(field_color_mips(image, rough, channel='g') if field_samples is not None
+                          else color_mips(image, rough, channel='g', prefilter_sigma=sigma))
     try:
-        atlas = mip_atlas(chains)
+        atlas = mip_atlas(chains, max_bytes=_MAX_RASTER_ATLAS_BYTES) if field_samples is None else mip_atlas(chains)
     except ValueError as e:
         raise UnsupportedRequestError(str(e)) from e
     count = sum(len(c.levels) for c in chains)
@@ -99,7 +114,7 @@ def filtered_upload(source, *, normals=False, max_anisotropy=8, field_samples=No
         image_encoding='RGBA32F linear semantic data; no hardware sRGB transfer',
         sampler='explicit logical trilinear mip rectangles with independent periodic guards',
         roughness=('L0 A=raw linear r; coarse A=integral of bilinear r^4; complete joint BRDF quadrature uses L0' if field_samples is not None else 'A = mean linear roughness-map factor^4; alpha-squared parameter moment, not a GGX second moment'),
-        max_anisotropy=max_anisotropy)
+        max_anisotropy=max_anisotropy, prefilter_sigma=sigma)
     return FilteredUpload(config, records, mips, rgba, source.uv, source.slots, diagnostics)
 
 

@@ -11,6 +11,22 @@ from test_native_resident import fixture, Recorder
 
 
 class ReflectionContract(unittest.TestCase):
+    def test_rough_budget_and_nonmetal_admission(self):
+        from phymeo_rendering.backends._native_reflection import reflection_declaration
+        opts=dict(resident=True,shadow_mode='ray_query',reflection_mode='rough_specular')
+        self.assertEqual(NativeBackend(**opts).rough_reflection_samples,4)
+        for count in (0,17,True,2.5):
+            with self.assertRaises(ValueError): NativeBackend(**opts,rough_reflection_samples=count)
+        with self.assertRaises(ValueError): NativeBackend(rough_reflection_samples=2)
+        with self.assertRaisesRegex(UnsupportedRequestError,'ray_query'):
+            NativeBackend(reflection_mode='rough_specular')
+        scene,_=fixture()
+        scene=replace(scene,materials=(Material('paint',(.25,)*3,0.,.32),))
+        self.assertEqual(reflection_declaration(scene,'single_bounce')['receiver_instances'],[])
+        receipt=reflection_declaration(scene,'rough_specular',8)
+        self.assertEqual(receipt['samples_per_lobe'],8)
+        self.assertEqual([row['instance_id'] for row in receipt['receiver_instances']],[11,12])
+
     def test_explicit_mode_requires_resident_hardware_and_strict_enum(self):
         self.assertEqual(NativeBackend().reflection_mode,'environment')
         for value in (None,True,1):

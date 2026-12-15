@@ -32,6 +32,37 @@ def _finite(value, name, *, minimum=None, maximum=1e6):
 
 
 @dataclass(frozen=True, slots=True)
+class AreaEmitter:
+    """Finite, one-sided emitter. U cross V is the emitted direction.
+
+    The world-space orthogonal half-axes are in metres. A disk is the ellipse
+    inscribed in the axes' rectangle. RGB is emitted linear radiance.
+    """
+    position_m: tuple[float, float, float]
+    half_u_m: tuple[float, float, float]
+    half_v_m: tuple[float, float, float]
+    radiance: tuple[float, float, float]
+    shape: str = "rectangle"
+    name: str = ""
+
+    def __post_init__(self):
+        if self.shape not in ("rectangle", "disk"):
+            raise ValueError("area emitter shape must be rectangle or disk")
+        if not isinstance(self.name, str):
+            raise TypeError("area emitter name must be a string")
+        for name in ("position_m", "half_u_m", "half_v_m", "radiance"):
+            vector = getattr(self, name)
+            if not isinstance(vector, tuple) or len(vector) != 3:
+                raise ValueError(f"{name} must be a three-component tuple")
+            for value in vector:
+                _finite(value, name, minimum=0 if name=="radiance" else None)
+        width, height = hypot(*self.half_u_m), hypot(*self.half_v_m)
+        dot = sum(u*v for u,v in zip(self.half_u_m,self.half_v_m))
+        if min(width,height) < 1e-7 or abs(dot) > 1e-6*width*height:
+            raise ValueError("area emitter half axes must be nondegenerate and orthogonal")
+
+
+@dataclass(frozen=True, slots=True)
 class SapienStudio:
     """World-Z-up, metre-scale neutral studio for the PT reference path.
 
@@ -49,8 +80,15 @@ class SapienStudio:
     panel_strength: float = 1.0
     environment_radiance: float = 0.125
     environment_map: RadianceEnvironment | None = None
+    # None selects the neutral two-light preset; an empty tuple selects sky only.
+    emitters: tuple[AreaEmitter, ...] | None = None
 
     def __post_init__(self):
+        if self.emitters is not None:
+            if not isinstance(self.emitters,tuple) or not all(isinstance(e,AreaEmitter) for e in self.emitters):
+                raise TypeError("emitters must be a tuple of AreaEmitter values")
+            if len(self.emitters)>8:
+                raise ValueError("the native studio supports at most eight explicit emitters")
         if not isinstance(self.center_m, tuple):
             raise TypeError("center_m must be an immutable xyz tuple")
         if len(self.center_m) != 3:
@@ -165,6 +203,8 @@ def geometry_budget(counts, *, mesh_slots):
 class StudioResources:
     """Per-scene resources; no modification of process-global light defaults."""
     def __init__(self, sapien, scene, studio):
+        if studio.emitters is not None:
+            raise UnsupportedRequestError("explicit area emitter rigs require the native studio backend")
         self.directory = None
         self.directory_path = None
         self.cubemap = None

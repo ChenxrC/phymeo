@@ -1,0 +1,475 @@
+#version 450
+// Motion-compensated signed lighting and full-color temporal AA. Keep the
+// lobes on the jittered grid and history color on the nominal sensor grid.
+layout(local_size_x=8, local_size_y=8) in;
+layout(constant_id=125) const uint PR_LIGHTING_TEMPORAL_ABI=1u;
+layout(constant_id=139) const uint PR_LIGHTING_BUDGET=0u;
+struct Pixel { vec4 base; vec4 diffuse; vec4 specular; vec4 guide; };
+layout(set=0,binding=5,std430) readonly buffer Spatial { Pixel spatial[]; };
+layout(set=0,binding=6,std430) readonly buffer Previous { Pixel previous[]; };
+layout(set=0,binding=7,std430) writeonly buffer Next { Pixel nextHistory[]; };
+layout(set=0,binding=8,std430) writeonly buffer Result { vec4 result[]; };
+layout(set=0,binding=9,std430) readonly buffer Motion { mat4 reprojection[]; };
+#ifdef PR_REFLECTION_MOTION
+layout(constant_id=148) const uint PR_REFLECTION_MOTION_ABI=1u;
+layout(set=0,binding=13,std430) buffer ReflectionHistory {
+    uvec4 counts,totals;
+    uvec4 data[];
+} reflections;
+bool steerReflections() {return (PR_LIGHTING_BUDGET&128u)!=0u;}
+#endif
+layout(push_constant) uniform Options {
+    uvec4 frame;
+    vec4 strengths;
+    vec4 jitter;
+    uvec4 tile;
+} pc;
+
+// Three-pixel halo for the lobe envelope, subpixel gather and AA envelope.
+// Retain the intermediate color only in shared memory (<16 KiB in total).
+shared Pixel filtered[14*14];
+shared vec4 color[12*12];
+
+int indexOf(ivec2 p, int side) {
+    p += ivec2((side-8)/2);
+    return p.x+p.y*side;
+}
+ivec2 localXY(int i, int side) {
+    return ivec2(i%side,i/side)-ivec2((side-8)/2);
+}
+float peak(vec3 v) { return max(v.r,max(v.g,v.b)); }
+float confidence(vec3 a, vec3 b) {
+    float error=peak(abs(a-b))/(.22*max(peak(max(abs(a),abs(b))),1e-7));
+    return exp(-.5*error*error);
+}
+vec3 beauty(Pixel a) {
+    return max(a.base.rgb+a.diffuse.rgb+a.specular.rgb,vec3(0.));
+}
+
+bool stabilizeContours() {
+    return (PR_LIGHTING_BUDGET&32u)!=0u && any(notEqual(pc.jitter.xy,pc.jitter.zw));
+}
+
+// Coordinates map pixel centers, including both principal point shifts.
+// A non-positive Z is the invalid projection sentinel.
+vec3 projectPrevious(ivec2 p, Pixel a) {
+    if (a.guide.w<=0. || !(a.specular.w>=1. && a.specular.w<=float(pc.frame.w)))
+        return vec3(0.);
+    vec4 h=reprojection[int(a.specular.w)-1]*vec4((vec2(p)+.5)*a.base.w,a.base.w,1.);
+    if (!(h.z>0.) || any(isinf(h.xyz)) || any(isnan(h.xyz))) return vec3(0.);
+    return vec3(h.xy/h.z-.5,h.z);
+}
+
+struct History { vec3 rgb; vec3 diffuse; vec3 specular; float count; };
+// The lobes require a matching normal at the exact hit. For nominal-grid
+// color a subpixel bevel may have shifted to an adjacent sample on the
+// same surface. Require local evidence for that direction, not just an ID.
+bool directionVisible(Pixel a, Pixel b, ivec2 xy, bool nominalGrid) {
+    if (dot(a.guide.xyz,b.guide.xyz)>.866) return true;
+    if (!nominalGrid || all(equal(pc.jitter.xy,pc.jitter.zw))) return false;
+    for (int j=-1;j<=1;++j) for (int i=-1;i<=1;++i) {
+        Pixel n=filtered[indexOf(xy+ivec2(i,j),14)];
+        if(n.guide.w>0. && n.specular.w==a.specular.w &&
+           abs(n.base.w-a.base.w)<=.015*a.base.w && dot(n.guide.xyz,b.guide.xyz)>.866)
+            return true;
+    }
+    return false;
+}
+bool gatherPrevious(vec3 pos, Pixel a, out History h, ivec2 xy, bool nominalGrid) {
+    // Perspective division can push an identity projection just outside the
+    // first row or activate a neighboring tap across a silhouette.
+    vec2 centers=round(pos.xy);
+    vec2 epsilon=min(vec2(.001),4.76837158e-7*max(abs(centers),vec2(1.)));
+    pos.xy=mix(pos.xy,centers,lessThanEqual(abs(pos.xy-centers),epsilon));
+    if (!(pos.z>0.) || !all(greaterThanEqual(pos.xy,vec2(0.))) ||
+        !all(lessThanEqual(pos.xy,vec2(pc.frame.xy)-1.))) return false;
+    ivec2 p=ivec2(pos.xy);
+    vec2 f=fract(pos.xy);
+    h=History(vec3(0.),vec3(0.),vec3(0.),0.);
+    float sum=0.;
+    for (int y=0; y<=1; ++y) for (int x=0; x<=1; ++x) {
+        float w=(x==0 ? 1.-f.x : f.x)*(y==0 ? 1.-f.y : f.y);
+        if (w<=1e-6) continue;
+        Pixel b=previous[p.x+x+(p.y+y)*int(pc.frame.x)];
+        // Never average an ID, normal or depth into a phantom visible surface.
+        if (!(b.guide.w>0. && b.specular.w==a.specular.w && b.base.w>0. &&
+              abs(b.base.w-pos.z)<=max(1e-5,.035*pos.z) &&
+              directionVisible(a,b,xy,nominalGrid) && abs(a.diffuse.w-b.diffuse.w)<=.12))
+            return false;
+        h.rgb+=w*b.base.rgb;
+        h.diffuse+=w*b.diffuse.rgb;
+        h.specular+=w*b.specular.rgb;
+        h.count+=w*b.guide.w;
+        sum+=w;
+    }
+    h.rgb/=sum;
+    h.diffuse/=sum;
+    h.specular/=sum;
+    h.count/=sum;
+    return true;
+}
+
+float accumulate(inout vec3 signal, vec3 old, vec3 base, vec3 oldBase,
+                 vec3 lo, vec3 hi, float support) {
+    float guide=confidence(base,oldBase);
+    if (guide<=.1 || support<=0.) return 0.;
+    float amplitude=peak(max(abs(signal),abs(old)));
+    float tolerance=.24*amplitude+.09*peak(base)+min(.25*peak(hi-lo),.17*amplitude);
+    float error=peak(abs(signal-old))/max(tolerance,1e-7);
+    if (error>2.2) return 0.;  // moving light on a stationary surface
+    vec3 margin=.06*abs(signal)+.005*base;
+    float weight=pc.strengths.y*support*guide*exp(-.5*error*error);
+    signal=max(-base,mix(signal,clamp(old,lo-margin,hi+margin),weight));
+    return weight;
+}
+
+#ifdef PR_REFLECTION_MOTION
+// Keep combined signed reflection history. A single motion can transport
+// it only if the base and clear layer agree or one layer dominates.
+struct Match {
+    vec2 delta;
+    uint id,reason;
+    vec3 oldSignal;
+    float support,weight,aa;
+    bool follow;
+};
+uint hitID(uvec4 g) {return g.x&65535u;}
+float trust(uvec4 g) {return float((g.x>>16u)&255u)/255.;}
+float lobeWidth(uvec4 g) {return float(g.x>>28u)/30.;}
+bool splitPeak(uvec4 g) {
+    return lobeWidth(g)<=.10 && ((g.x>>24u)&15u)<15u;
+}
+float energy(uvec4 g) {return unpackHalf2x16(g.w).y;}
+uint address(ivec2 p) {return uint(p.y)*pc.frame.x+uint(p.x);}
+uint recordBase(ivec2 p,uint phase) {
+    return 2u*(phase*pc.frame.x*pc.frame.y+address(p));
+}
+bool inside(vec2 p) {
+    return all(greaterThanEqual(p,vec2(0.))) && all(lessThanEqual(p,vec2(pc.frame.xy)-1.));
+}
+bool conflict(uvec4 a,uvec4 b) {
+    return energy(b)>.2*energy(a) && (hitID(a)!=hitID(b) || trust(b)<.12 ||
+        distance(unpackHalf2x16(a.y),unpackHalf2x16(b.y))>.65);
+}
+Match matchReflection(ivec2 p,Pixel a,vec3 pos) {
+    Match s=Match(vec2(0.),0u,1u,vec3(0.),0.,0.,1.,false);
+    uint phase=pc.tile.x;
+    uint at=recordBase(p,1u-phase);
+    uvec4 base=reflections.data[at],coat=reflections.data[at+1u];
+    bool top=energy(coat)>energy(base) || (hitID(base)==0u && hitID(coat)!=0u);
+    uvec4 g=top?coat:base;
+    s.id=hitID(g);
+    if(pc.frame.z==0u)return s;
+    if(a.guide.w<=0. || !(pos.z>0.) || !inside(pos.xy)){s.reason=2u;return s;}
+    uint priorAt=recordBase(ivec2(round(pos.xy)),phase);
+    uvec4 oldBase=reflections.data[priorAt],oldCoat=reflections.data[priorAt+1u];
+    uvec4 oldReceiver=energy(oldCoat)>energy(oldBase)?oldCoat:oldBase;
+    // Full-color AA samples the receiver, never the virtual point. A
+    // visible layer that changed objects there must not come back via AA.
+    float strength=max(energy(g),energy(oldReceiver));
+    float scale=max(peak(a.base.rgb+a.diffuse.rgb),1.e-6);
+    // A weak clear layer can have a discontinuous hit even though the
+    // underlying color is stable. Only a dominant sharp reflection may
+    // invalidate both histories on a change of visibility alone.
+    float impact=smoothstep(.12,.48,strength/scale);
+    if(s.id==0u) {
+        s.reason=hitID(oldReceiver)==0u ? 3u : 5u;
+        s.follow=s.reason==5u && lobeWidth(oldReceiver)<=.10 && impact>=1.;
+        if(s.follow)s.aa=1.-impact;
+        return s;
+    }
+    s.delta=unpackHalf2x16(g.y);
+    vec2 target=vec2(p)+s.delta;
+    float slip=length(target-pos.xy);
+    // A broad rough lobe sees many objects. Its strongest hit regularly
+    // changes even on a static table. Retain receiver-space filtering
+    // unless coherent relative motion exceeds the lobe's projected blur.
+    float r=lobeWidth(g);
+    bool mirror=r<=.10 && impact>=1.;
+    bool moving=trust(g)>.60 && slip>max(.5,r*r*float(min(pc.frame.x,pc.frame.y))*.1);
+    if(!mirror && !moving) {
+        s.reason=10u;
+        // On a static glossy surface the jittered reflection and nominal
+        // RGB are on different grids. A consistent hit at rest can support
+        // accumulation without inferring base color from their difference.
+        if(slip<.05 && length(pos.xy-vec2(p)+pc.jitter.xy-pc.jitter.zw)<.05 &&
+           hitID(oldReceiver)==s.id && trust(g)>.8 && trust(oldReceiver)>.8 &&
+           abs(unpackHalf2x16(g.z).y-unpackHalf2x16(oldReceiver.z).x)<.04)
+            s.support=min(trust(g),trust(oldReceiver));
+        return s;
+    }
+    s.follow=mirror;
+    if(mirror)s.aa=0.;
+    if(trust(g)<.12 || splitPeak(g) || conflict(g,top?base:coat)) {s.reason=4u;return s;}
+    if(!inside(target)){s.reason=6u;return s;}
+    vec2 f=fract(target);
+    vec2 depths=unpackHalf2x16(g.z);
+    float depth=exp2(unpackHalf2x16(g.w).x);
+    float quality=trust(g);
+    vec3 sum=vec3(0.);
+    float total=0.;
+    for(int y=0;y<=1;++y)for(int x=0;x<=1;++x) {
+        float w=(x==0 ? 1.-f.x : f.x)*(y==0 ? 1.-f.y : f.y);
+        if(w<1.e-5)continue;
+        ivec2 tap=ivec2(target)+ivec2(x,y);
+        uint j=recordBase(tap,phase);
+        uvec4 b=reflections.data[j+(top?1u:0u)];
+        if(hitID(b)!=s.id){s.reason=5u;return s;}
+        if(trust(b)<.12 || splitPeak(b) || conflict(b,reflections.data[j+(top?0u:1u)])){s.reason=4u;return s;}
+        Pixel prior=previous[address(tap)];
+        if(prior.guide.w<=0. || a.specular.w!=prior.specular.w ||
+           dot(a.guide.xyz,prior.guide.xyz)<.985 ||
+           abs(prior.base.w-depth)>max(.018*depth,1.e-5)) {s.reason=6u;return s;}
+        if(abs(a.diffuse.w-prior.diffuse.w)>.06 ||
+           abs(unpackHalf2x16(b.z).x-depths.y)>.055+.16*a.diffuse.w) {s.reason=7u;return s;}
+        quality=min(quality,trust(b));
+        sum+=w*prior.specular.rgb;
+        total+=w;
+    }
+    if(!(total>0.)){s.reason=6u;return s;}
+    s.reason=0u;
+    s.follow=true;
+    s.aa=1.-impact;
+    s.oldSignal=sum/total;
+    s.support=quality/(1.+.08*slip);
+    if(hitID(oldReceiver)==s.id)
+        s.aa=1.-impact*smoothstep(.10,1.,slip);
+    return s;
+}
+#endif
+
+float filterHistory(ivec2 xy, inout Pixel a, History h
+#ifdef PR_REFLECTION_MOTION
+                    ,inout Match link
+#endif
+                    ) {
+    vec3 dLo=a.diffuse.rgb, dHi=dLo;
+    vec3 sLo=a.specular.rgb, sHi=sLo;
+    vec3 lit=a.base.rgb+a.diffuse.rgb;
+    // The spatial pass already removed isolated peaks. Use this cleaner
+    // envelope rather than recirculating the raw outlier for another frame.
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        if (x==0 && y==0) continue;
+        Pixel b=filtered[indexOf(xy+ivec2(x,y),14)];
+        if (b.guide.w<=0. || a.specular.w!=b.specular.w ||
+            abs(a.base.w-b.base.w)>.015*min(a.base.w,b.base.w) ||
+            dot(a.guide.xyz,b.guide.xyz)<=.87) continue;
+        if (confidence(a.base.rgb,b.base.rgb)>.1) {
+            dLo=min(dLo,b.diffuse.rgb);
+            dHi=max(dHi,b.diffuse.rgb);
+        }
+        if (abs(a.diffuse.w-b.diffuse.w)<=.12 && b.diffuse.w>.04 &&
+            confidence(lit,b.base.rgb+b.diffuse.rgb)>.1) {
+            sLo=min(sLo,b.specular.rgb);
+            sHi=max(sHi,b.specular.rgb);
+        }
+    }
+    // Previous RGB includes AA. Derive its guides from the two signed
+    // histories instead of allocating two more full-frame HDR surfaces.
+    vec3 oldLit=max(h.rgb-h.specular,vec3(0.));
+    vec3 oldBase=max(oldLit-h.diffuse,vec3(0.));
+    float dw=accumulate(a.diffuse.rgb,h.diffuse,a.base.rgb,oldBase,dLo,dHi,1.);
+    lit=a.base.rgb+a.diffuse.rgb;
+    a.specular.rgb=max(-lit,a.specular.rgb);
+    float support=clamp((a.diffuse.w-.04)/.20,0.,1.);
+    vec3 previousSignal=h.specular;
+#ifdef PR_REFLECTION_MOTION
+    if(steerReflections() && (link.follow || link.support>0.)) {
+        if(link.follow) {
+            support=link.support;
+            previousSignal=link.oldSignal;
+        } else support=max(support,link.support);
+        // RGB lives on the nominal grid; subtracting its jittered
+        // reflection can leave a false nonzero base on a black mirror.
+        // The reflected tap already passed receiver and hit checks.
+        oldLit=lit;
+    }
+#endif
+    float sw=accumulate(a.specular.rgb,previousSignal,lit,oldLit,sLo,sHi,support);
+#ifdef PR_REFLECTION_MOTION
+    link.weight=sw;
+    if(link.reason==0u && sw==0.) {
+        link.reason=8u;
+        if(peak(abs(a.specular.rgb-link.oldSignal))>.03*peak(lit))link.aa=0.;
+    }
+#endif
+    return max(dw,sw);
+}
+
+// Positive principal-point displacement moves the captured image right/down.
+// Only color is resampled. The guides retain their nearest, original samples.
+vec3 nominal(ivec2 p) {
+    ivec2 origin=ivec2(gl_WorkGroupID.xy)*8;
+    ivec2 end=ivec2(pc.frame.xy)-1-origin;
+    p=clamp(p,-origin,end);
+    ivec2 d=clamp(p+ivec2(sign(pc.jitter.xy)),-origin,end)-p;
+    vec2 f=abs(pc.jitter.xy);
+    int i=indexOf(p,12);
+    vec3 a=mix(color[i].rgb,color[i+d.x].rgb,f.x);
+    i+=d.y*12;
+    vec3 b=mix(color[i].rgb,color[i+d.x].rgb,f.x);
+    return mix(a,b,f.y);
+}
+
+// A subpixel seam between meshes on the same rigid node has no single
+// reliable lobe history. Allow nominal color only if a whole neighborhood
+// of depth winners agrees about the rigid node and motion is negligible.
+bool atRest(ivec2 pixel,ivec2 xy,Pixel a,out History h) {
+    if(!stabilizeContours() || !(a.specular.w>=1. && a.specular.w<=float(pc.frame.w)))return false;
+    // Flat interiors can use the regular history. Check shared samples
+    // before loading any transforms or previous pixels.
+    bool seam=a.guide.w<=0.;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x) {
+        Pixel n=filtered[indexOf(xy+ivec2(x,y),14)];
+        seam=seam || n.guide.w<=0. || n.specular.w!=a.specular.w ||
+             dot(n.guide.xyz,a.guide.xyz)<.98;
+    }
+    if(!seam)return false;
+    mat4 transform=reprojection[int(a.specular.w)-1];
+    float group=transform[0].w;
+    if(!(group>0. && a.base.w>0.))return false;
+    vec3 q=(transform*vec4((vec2(pixel)+.5)*a.base.w,a.base.w,1.)).xyz;
+    if(!(q.z>0. && length(q.xy/q.z-.5+pc.jitter.xy-pc.jitter.zw-vec2(pixel))<.045))return false;
+    Pixel old=previous[pixel.x+int(pc.frame.x)*pixel.y];
+    if(!(old.specular.w>=1. && old.specular.w<=float(pc.frame.w)) ||
+       reprojection[int(old.specular.w)-1][0].w!=group ||
+       abs(old.base.w-q.z)>.01*q.z || abs(old.diffuse.w-a.diffuse.w)>.12)return false;
+    if(any(lessThan(pixel,ivec2(1))) || any(greaterThanEqual(pixel,ivec2(pc.frame.xy)-1)))return false;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x) {
+        Pixel n=filtered[indexOf(xy+ivec2(x,y),14)];
+        Pixel b=previous[pixel.x+x+int(pc.frame.x)*(pixel.y+y)];
+        if(abs(b.base.w-q.z)>.015*q.z || !(b.specular.w>=1. && b.specular.w<=float(pc.frame.w)) ||
+           reprojection[int(b.specular.w)-1][0].w!=group ||
+           abs(n.base.w-a.base.w)>.015*a.base.w ||
+           !(n.specular.w>=1. && n.specular.w<=float(pc.frame.w)) ||
+           reprojection[int(n.specular.w)-1][0].w!=group)return false;
+    }
+    h=History(old.base.rgb,old.diffuse.rgb,old.specular.rgb,max(1.,abs(old.guide.w)));
+    return true;
+}
+
+// Intersect the RGB segment with the current local envelope. One common
+// fraction preserves hue along narrow chromatic edges and moving glints.
+float aaWeight(ivec2 xy, vec3 rgb, History h, vec2 projected,bool stationary) {
+    vec3 lo=rgb, hi=rgb;
+    // Compare a small footprint, so a bright line alternating between
+    // adjacent subpixels is not mistaken for an abrupt lighting change.
+    // This changes only confidence. History color is still sampled at
+    // the reprojected center and bounded by the current RGB envelope.
+    vec3 before=vec3(0.), now=vec3(0.);
+    ivec2 center=ivec2(round(projected));
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        vec3 b=nominal(xy+ivec2(x,y));
+        ivec2 tap=clamp(center+ivec2(x,y),ivec2(0),ivec2(pc.frame.xy)-1);
+        before+=previous[tap.x+tap.y*int(pc.frame.x)].base.rgb;
+        now+=b;
+        lo=min(lo,b);
+        hi=max(hi,b);
+    }
+    float guide=confidence(now,before);
+    if(stationary)guide=1.-smoothstep(.35,.75,peak(abs(now-before))/max(peak(max(now,before)),1.e-7));
+    if (guide<=.1) return 0.;
+    vec3 delta=h.rgb-rgb;
+    vec3 limit=mix(rgb-lo,hi-rgb,greaterThan(delta,vec3(0.)));
+    float fraction=1.;
+    for (int c=0; c<3; ++c) {
+        if (abs(delta[c])>limit[c]+9.53674316e-7*rgb[c])
+            fraction=min(fraction,limit[c]/abs(delta[c]));
+    }
+    return min(pc.strengths.z,h.count/(1.+h.count))*guide*fraction;
+}
+
+void main() {
+    if (PR_LIGHTING_TEMPORAL_ABI!=1u) return;
+#ifdef PR_REFLECTION_MOTION
+    if(PR_REFLECTION_MOTION_ABI!=1u)return;
+#endif
+    ivec2 origin=ivec2(gl_WorkGroupID.xy)*8;
+    ivec2 dims=ivec2(pc.frame.xy);
+    ivec2 xy=ivec2(gl_LocalInvocationID.xy);
+    ivec2 pixel=origin+xy;
+    int lane=int(gl_LocalInvocationIndex);
+    bool temporal=pc.frame.z!=0u && pc.strengths.y>0.;
+    bool aa=pc.frame.z!=0u && pc.strengths.z>0.;
+    bool dither=any(notEqual(pc.jitter.xy,vec2(0.)));
+    for (int i=lane; i<14*14; i+=64) {
+        ivec2 p=clamp(origin+localXY(i,14),ivec2(0),dims-1);
+        filtered[i]=spatial[p.x+p.y*dims.x];
+    }
+    barrier();
+
+    Pixel a=filtered[indexOf(xy,14)];
+    vec3 pos=vec3(0.);
+    float weight=0.;
+    History h;
+    if (temporal || aa) pos=projectPrevious(min(pixel,dims-1),a);
+#ifdef PR_REFLECTION_MOTION
+    Match link=matchReflection(min(pixel,dims-1),a,pos);
+    vec2 receiver=pos.z>0.?pos.xy-vec2(pixel):vec2(0.);
+    float aaUsed=0.;
+    if(temporal) {
+        if(gatherPrevious(pos,a,h,xy,false))weight=filterHistory(xy,a,h,link);
+        else {link.reason=2u;if(link.follow)link.aa=0.;}
+    } else if(link.reason==0u)link.reason=9u;
+    color[indexOf(xy,12)]=vec4(beauty(a),link.aa);
+#else
+    if (temporal && gatherPrevious(pos,a,h,xy,false)) weight=filterHistory(xy,a,h);
+    color[indexOf(xy,12)]=vec4(beauty(a),1.);
+#endif
+    // Extra work only for the neighboring pixels consumed by AA and jitter.
+    int side=8+(aa ? 2 : 0)+(dither ? 2 : 0);
+    for (int i=lane; i<side*side; i+=64) {
+        ivec2 q=localXY(i,side);
+        if (all(greaterThanEqual(q,ivec2(0))) && all(lessThan(q,ivec2(8)))) continue;
+        ivec2 p=origin+q;
+        if (any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,dims))) continue;
+        Pixel b=filtered[indexOf(q,14)];
+#ifdef PR_REFLECTION_MOTION
+        vec3 projected=(temporal || aa)?projectPrevious(p,b):vec3(0.);
+        Match halo=matchReflection(p,b,projected);
+        if(temporal) {
+            if(gatherPrevious(projected,b,h,q,false))filterHistory(q,b,h,halo);
+            else if(halo.follow)halo.aa=0.;
+        }
+        color[indexOf(q,12)]=vec4(beauty(b),halo.aa);
+#else
+        if (temporal && gatherPrevious(projectPrevious(p,b),b,h,q,false)) filterHistory(q,b,h);
+        color[indexOf(q,12)]=vec4(beauty(b),1.);
+#endif
+    }
+    barrier();
+    if (any(greaterThanEqual(pixel,dims))) return;
+
+    vec3 rgb=nominal(xy);
+    // The transform already includes the jitter of both cameras. Remove that
+    // component only when reading the nominal-grid full-color history.
+    pos.xy+=pc.jitter.xy-pc.jitter.zw;
+    bool stationary=aa && atRest(pixel,xy,a,h);
+    if (stationary || (aa && gatherPrevious(pos,a,h,xy,true))) {
+        float w=aaWeight(xy,rgb,h,stationary?vec2(pixel):pos.xy,stationary);
+#ifdef PR_REFLECTION_MOTION
+        if(steerReflections()) {
+            // The nominal footprint can touch four jittered samples.
+            ivec2 d=clamp(pixel+ivec2(sign(pc.jitter.xy)),ivec2(0),dims-1)-pixel;
+            int j=indexOf(xy,12);
+            w*=min(min(color[j].w,color[j+d.x].w),
+                   min(color[j+d.y*12].w,color[j+d.y*12+d.x].w));
+        }
+        aaUsed=w;
+#endif
+        rgb=mix(rgb,h.rgb,w);
+        // Negative count records AA age without making mixed coverage
+        // eligible for subsequent diffuse or specular history lookups.
+        a.guide.w=(a.guide.w>0.?1.:-1.)/max(1.-w,1./32.);
+        weight=max(weight,w);
+    }
+    a.base.rgb=rgb;
+    int index=pixel.x+pixel.y*dims.x;
+    nextHistory[index]=a;
+    result[index]=vec4(rgb,weight);
+#ifdef PR_REFLECTION_MOTION
+    uint dst=4u*pc.frame.x*pc.frame.y+2u*uint(index);
+    reflections.data[dst]=floatBitsToUint(vec4(receiver,link.delta));
+    reflections.data[dst+1u]=floatBitsToUint(vec4(link.weight,aaUsed,float(link.reason),float(link.id)));
+#endif
+}

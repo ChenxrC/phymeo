@@ -1,0 +1,7 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(constant_id=123) const uint PR_LIGHTING_ACCUMULATE_ABI=1u;
+#ifdef PR_RESIDENT_REUSE
+layout(constant_id=130) const uint PR_LIGHTING_RESOLVE_REUSE_ABI=1u;
+#endif
+#include "lighting_resolve.glsl"

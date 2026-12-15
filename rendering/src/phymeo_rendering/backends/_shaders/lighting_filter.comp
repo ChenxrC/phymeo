@@ -1,0 +1,306 @@
+#version 450
+// Paired edge diffusion in scene-linear HDR. Only indirect and reflection
+// replacements are transported. In particular, a blocked bright sky is negative.
+layout(local_size_x=8, local_size_y=8) in;
+layout(constant_id=124) const uint PR_LIGHTING_FILTER_ABI=1u;
+layout(constant_id=142) const uint PR_GLOSSY_FILTER=0u;
+layout(constant_id=145) const uint PR_ISOLATED_GLOSSY_ABI=1u;
+struct Pixel { vec4 base; vec4 diffuse; vec4 specular; vec4 guide; };
+layout(set=0,binding=4,std430) readonly buffer Current { Pixel current[]; };
+layout(set=0,binding=5,std430) writeonly buffer Spatial { Pixel spatial[]; };
+layout(push_constant) uniform Options {
+    uvec4 frame;
+    vec4 strengths;
+    vec4 jitter;
+    uvec4 tile;
+} pc;
+
+// Three rings suffice to classify the neighbors of the diffuse filter that
+// supplies the reflection guide. No cross-workgroup reads of filtered output.
+shared Pixel raw[14*14];
+shared uint diffuseFlags[12*12];
+shared vec4 clean[10*10];   // diffuse-lit base + reflection flags
+shared float glossyMean[10*10];
+shared float isolatedFraction[12*12];
+shared uint hasIsolated;
+
+int indexOf(ivec2 p, int side) {
+    p += ivec2((side-8)/2);
+    return p.x + p.y*side;
+}
+ivec2 localXY(int i, int side) {
+    return ivec2(i%side, i/side) - ivec2((side-8)/2);
+}
+float peak(vec3 v) { return max(v.r, max(v.g, v.b)); }
+float support(Pixel p, bool glossy) {
+    return p.guide.w * (glossy ? clamp((p.diffuse.w-.04)/.20, 0., 1.) : 1.);
+}
+
+// A continuous bright line and a single outlier need opposite treatment.
+// Classify both ends of every pair before exchanging radiance.
+const uint ISOLATED=1u, COHERENT=2u, UNSUPPORTED=4u;
+// An indirect path can see a very bright return next to an occluding
+// edge. Test only the visible side of the surface. A mixed-coverage
+// neighbor cannot corroborate that return, or receive any of its energy.
+bool sameSurface(Pixel a,Pixel b) {
+    return b.guide.w>0. && b.specular.w==a.specular.w &&
+           dot(a.guide.xyz,b.guide.xyz)>=.975 &&
+           abs(a.base.w-b.base.w)<.015*min(a.base.w,b.base.w) &&
+           peak(abs(a.base.rgb-b.base.rgb))<.32*max(peak(a.base.rgb),1.e-7);
+}
+bool unsupportedPeak(ivec2 xy,Pixel a,float v,bool glossy) {
+    if(v<=max((glossy?.35:1.)*peak(a.base.rgb),1.e-7) || a.guide.w<=0.)return false;
+    if(glossy && (a.diffuse.w<.25 || isolatedFraction[indexOf(xy,12)]>0.))return false;
+    uint peers=0u;
+    bool boundary=false;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x) {
+        if(x==0 && y==0)continue;
+        Pixel b=raw[indexOf(xy+ivec2(x,y),14)];
+        boundary=boundary || b.guide.w<=0. || b.specular.w!=a.specular.w;
+        if(!sameSurface(a,b))continue;
+        if(glossy && abs(a.diffuse.w-b.diffuse.w)>.10)continue;
+        if(peak(glossy?b.specular.rgb:b.diffuse.rgb)>(glossy?.12:.25)*v)return false;
+        peers|=1u<<uint((y+1)*3+x+1);
+    }
+    // Interior impulses already exchange energy symmetrically. Replacing
+    // them here would systematically darken real diffuse color bleeding.
+    if(!boundary)return false;
+    if(!glossy)return bitCount(peers)>=3;
+    // Dense glossy support is handled by the energy exchange below.
+    // A thin visible strip needs two opposed, agreeing samples.
+    return bitCount(peers)<4 && (peers&(bitfieldReverse(peers)>>23u))!=0u;
+}
+uint classify(ivec2 xy, vec3 base, bool glossy) {
+    Pixel a=raw[indexOf(xy,14)];
+    float v=peak(glossy ? a.specular.rgb : a.diffuse.rgb);
+    if(PR_GLOSSY_FILTER==1u && unsupportedPeak(xy,a,v,glossy))return UNSUPPORTED;
+    bool adaptive=glossy && PR_GLOSSY_FILTER==1u;
+    if (v <= (adaptive?.12:.75)*peak(base) || support(a,glossy) <= 0.) return 0u;
+    bool interior=support(a,glossy) > .5;
+    float neighbor=0.;
+    uint nearby=0u;
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        if (x==0 && y==0) continue;
+        Pixel b=raw[indexOf(xy+ivec2(x,y),14)];
+        interior = interior && b.guide.w > 0. && b.specular.w == a.specular.w;
+        float value=peak(glossy ? b.specular.rgb : b.diffuse.rgb);
+        if(adaptive && value>=.65*v && b.specular.w==a.specular.w)
+            nearby|=1u<<uint((y+1)*3+x+1);
+        neighbor=max(neighbor,value);
+    }
+    if (interior && v > (adaptive?2.:3.)*neighbor) return ISOLATED;
+    if (adaptive) {
+        // Suppress isolated peaks but preserve a line across opposite taps.
+        bool line=(nearby&(bitfieldReverse(nearby)>>23u))!=0u;
+        return line && v>.75*peak(base) && bitCount(nearby)<=4 ? COHERENT : 0u;
+    }
+    return neighbor >= .67*v ? COHERENT : 0u;
+}
+
+// A single bright GGX return must not acquire the spatial frequency
+// of a patterned albedo. Split out just the positive, unsupported part.
+// Use raw samples throughout the halo so adjacent tiles agree.
+float separatePeak(ivec2 xy) {
+    Pixel a=raw[indexOf(xy,14)];
+    float v=peak(a.specular.rgb);
+    if (a.guide.w<=0. || a.diffuse.w<=.18 || v<=max(.16*peak(a.base.rgb),1e-7)) return 0.;
+    float adjacent=0.,second=0.,third=0.;
+    uint sides=0u,valid=0u;
+    for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x) {
+        if(x==0 && y==0)continue;
+        Pixel b=raw[indexOf(xy+ivec2(x,y),14)];
+        if(b.guide.w==0. || b.specular.w!=a.specular.w ||
+           abs(b.base.w-a.base.w)>.015*min(a.base.w,b.base.w) ||
+           dot(a.guide.xyz,b.guide.xyz)<.975)continue;
+        ++valid;
+        float tap=peak(b.specular.rgb);
+        if(tap>.35*v)sides|=1u<<uint((y+1)*3+x+1);
+        third=max(third,min(second,tap));
+        second=max(second,min(adjacent,tap));
+        adjacent=max(adjacent,tap);
+    }
+    // Sharing rays two pixels apart can produce a three-tap line. Only
+    // keep a narrow bright ridge when it continues outside that group.
+    if(valid<4u)return 0.;
+    float pair=smoothstep(.24,.32,a.diffuse.w)*smoothstep(.14,.30,v/max(peak(a.base.rgb),1e-7));
+    uint axes=sides&(bitfieldReverse(sides)>>23u)&15u;
+    bool line=false;
+    if(axes!=0u && bitCount(sides)<=3) {
+        ivec2 p=ivec2(gl_WorkGroupID.xy)*8+xy;
+        while(axes!=0u) {
+            int axis=findLSB(axes);
+            axes&=axes-1u;
+            ivec2 d=2*ivec2(axis%3-1,axis/3-1);
+            if(any(lessThan(p-abs(d),ivec2(0))) || any(greaterThanEqual(p+abs(d),ivec2(pc.frame.xy))))continue;
+            int index=p.y*int(pc.frame.x)+p.x, off=d.y*int(pc.frame.x)+d.x;
+            vec4 c=current[index-off].specular, e=current[index+off].specular;
+            line=line || (c.w==a.specular.w && e.w==a.specular.w &&
+                           min(peak(c.rgb),peak(e.rgb))>.25*v);
+        }
+    }
+    float confirmed=line?second:(bitCount(sides)>=4?third:0.);
+    float f=1.-smoothstep(.15,.50,mix(adjacent,confirmed,pair)/v);
+    return f*min(1.,1.1*pc.strengths.x)*smoothstep(.18,.30,a.diffuse.w);
+}
+
+vec3 excess(ivec2 p, Pixel a) {
+    return isolatedFraction[indexOf(p,12)]*max(a.specular.rgb,vec3(0.));
+}
+
+// Shared packets sit two pixels apart on the axes. Give these four taps
+// half weight so one return cannot reinforce itself at its origin. Pairs
+// remain symmetric; missing taps retain their share at the source.
+vec3 redistribute(ivec2 xy, Pixel a) {
+    vec3 e=excess(xy,a);
+    vec3 sum=vec3(0.);
+    for(int y=-2;y<=2;++y) for(int x=-2;x<=2;++x) {
+        ivec2 q=xy+ivec2(x,y);
+        Pixel b=raw[indexOf(q,14)];
+        if(b.guide.w==0. || b.specular.w!=a.specular.w ||
+           abs(b.base.w-a.base.w)>.025*min(a.base.w,b.base.w) ||
+           abs(b.diffuse.w-a.diffuse.w)>.14 || dot(a.guide.xyz,b.guide.xyz)<.975)continue;
+        float kernel=x*x+y*y==4?.5:1.;
+        sum+=kernel*(excess(q,b)-e);
+    }
+    return e+sum/23.;
+}
+
+float reflectionWeight(ivec2 xy, ivec2 q, Pixel a, Pixel b, vec3 diff, uint pair);
+
+vec3 filterLobe(ivec2 xy, bool glossy) {
+    Pixel a=raw[indexOf(xy,14)];
+    vec3 base=glossy ? clean[indexOf(xy,10)].rgb : a.base.rgb;
+    vec3 signal=glossy ? max(-base,a.specular.rgb) : a.diffuse.rgb;
+    float sa=support(a,glossy);
+    bool adaptive=glossy && PR_GLOSSY_FILTER==1u;
+    if (sa<=0.) return signal;
+    if (adaptive) signal-=excess(xy,a);
+    uint flags=glossy ? uint(clean[indexOf(xy,10)].w) : diffuseFlags[indexOf(xy,12)];
+    vec3 beauty=max(vec3(0.),base+signal);
+    vec3 flux=vec3(0.);
+    float peerWeight=0.;
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        if (x==0 && y==0) continue;
+        ivec2 q=xy+ivec2(x,y);
+        Pixel b=raw[indexOf(q,14)];
+        float s=min(sa,support(b,glossy));
+        if (s<=0. || a.specular.w!=b.specular.w ||
+            abs(a.base.w-b.base.w)>.015*min(a.base.w,b.base.w) ||
+            (glossy && abs(a.diffuse.w-b.diffuse.w)>(adaptive?.10:.12))) continue;
+        vec3 otherBase=glossy ? clean[indexOf(q,10)].rgb : b.base.rgb;
+        vec3 otherSignal=glossy ? max(-otherBase,b.specular.rgb) : b.diffuse.rgb;
+        if (adaptive) otherSignal-=excess(q,b);
+        vec3 otherBeauty=max(vec3(0.),otherBase+otherSignal);
+        vec3 diff=otherSignal-signal;
+        uint pair=flags | (glossy ? uint(clean[indexOf(q,10)].w) : diffuseFlags[indexOf(q,12)]);
+        if((pair&UNSUPPORTED)!=0u) {
+            if(flags==UNSUPPORTED) {
+                if(sameSurface(a,b)) {
+                    flux+=diff;
+                    peerWeight+=1.;
+                }
+            }
+            continue;
+        }
+        float kernel=(x==0 || y==0) ? 1./6. : 1./12.;
+        if (adaptive) {
+            kernel=(x==0 || y==0) ? .225 : .025;
+            float weight=kernel*reflectionWeight(xy,q,a,b,diff,pair);
+            flux+=clamp(diff,-beauty,otherBeauty)*weight;
+            continue;
+        }
+        float angular=clamp((dot(a.guide.xyz,b.guide.xyz)-.87)/.13,0.,1.);
+        if (angular<=0.) continue;
+        float error=peak(abs(base-otherBase))/(.22*max(peak(max(base,otherBase)),1e-7));
+        float guide=exp(-.5*error*error);
+        if (guide<=.1) continue;
+        float contrast=peak(abs(diff))/max(peak(max(beauty,otherBeauty)),1e-7);
+        float edge=clamp((1.-contrast)/.55,0.,1.);
+        if ((pair&COHERENT)!=0u && contrast>.7) edge=0.;
+        if ((pair&ISOLATED)!=0u) edge=1.;
+        // The weights sum to at most one. Missing neighbors give zero flux.
+        // Symmetric limits keep each channel positive without clipping energy.
+        float weight=pc.strengths.x*kernel*angular*guide*s*edge;
+        flux+=clamp(diff,-beauty,otherBeauty)*weight;
+    }
+    if(peerWeight>0.)flux*=pc.strengths.x/peerWeight;
+    return max(-base,signal+flux);
+}
+
+float meanReflection(ivec2 xy) {
+    Pixel a=raw[indexOf(xy,14)];
+    float sum=0., count=0.;
+    for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x) {
+        Pixel b=raw[indexOf(xy+ivec2(x,y),14)];
+        if(b.guide.w==0. || b.specular.w!=a.specular.w || dot(a.guide.xyz,b.guide.xyz)<.95 ||
+           abs(a.base.w-b.base.w)>.015*min(a.base.w,b.base.w))continue;
+        sum+=dot(b.specular.rgb,vec3(.2126,.7152,.0722));
+        count+=1.;
+    }
+    return sum/max(count,1.);
+}
+
+// A large change across two adjacent local means indicates a broad
+// highlight edge. Reduce diffusion in that direction. Missing support
+// stays at the center, without amplifying narrow one-sided reflections.
+float reflectionWeight(ivec2 xy, ivec2 q, Pixel a, Pixel b, vec3 diff, uint pair) {
+    float angular=smoothstep(.90,.992,dot(a.guide.xyz,b.guide.xyz));
+    float scale=max(1.e-7,peak(max(a.base.rgb,b.base.rgb)));
+    float guide=peak(abs(a.base.rgb-b.base.rgb))/scale;
+    float weight=angular*(1.-smoothstep(.08,.38,guide))*smoothstep(.06,.18,min(a.diffuse.w,b.diffuse.w));
+    if ((pair&ISOLATED)!=0u) return weight*min(1.,1.12*pc.strengths.x);
+    if ((pair&COHERENT)!=0u) weight*=.32;
+    float trend=glossyMean[indexOf(q,10)]-glossyMean[indexOf(xy,10)];
+    float dy=dot(diff,vec3(.2126,.7152,.0722));
+    float aligned=trend*sign(dy)-.004*scale;
+    return weight*pc.strengths.x*(1.-smoothstep(0.,.12,aligned/max(1.e-7,abs(dy))));
+}
+
+void main() {
+    if (PR_LIGHTING_FILTER_ABI!=1u || PR_ISOLATED_GLOSSY_ABI!=1u) return;
+    ivec2 origin=ivec2(gl_WorkGroupID.xy)*8;
+    ivec2 dims=ivec2(pc.frame.xy);
+    int lane=int(gl_LocalInvocationIndex);
+    if (PR_GLOSSY_FILTER==1u && lane==0) hasIsolated=0u;
+    for (int i=lane; i<14*14; i+=64) {
+        ivec2 xy=origin+localXY(i,14);
+        ivec2 p=clamp(xy,ivec2(0),dims-1);
+        Pixel a=current[p.x+p.y*dims.x];
+        float n2=dot(a.guide.xyz,a.guide.xyz);
+        bool valid=all(equal(xy,p)) && a.guide.w>0. && n2>1e-12 && !isinf(n2) &&
+                   a.base.w>0. && !isinf(a.base.w) && a.specular.w>=1. &&
+                   a.specular.w<=float(pc.frame.w);
+        a.guide=valid ? vec4(a.guide.xyz*inversesqrt(n2),1.) : vec4(0.);
+        raw[i]=a;
+    }
+    barrier();
+    ivec2 xy=ivec2(gl_LocalInvocationID.xy);
+    ivec2 pixel=origin+xy;
+    Pixel a=raw[indexOf(xy,14)];
+    if (pc.strengths.x>0.) {
+        for (int i=lane; i<12*12; i+=64) {
+            ivec2 p=localXY(i,12);
+            diffuseFlags[i]=classify(p,raw[indexOf(p,14)].base.rgb,false);
+            if(PR_GLOSSY_FILTER==1u) {
+                float f=separatePeak(p);
+                isolatedFraction[i]=f;
+                if(f>0.)atomicOr(hasIsolated,1u);
+            }
+        }
+        barrier();
+        for (int i=lane; i<10*10; i+=64) {
+            ivec2 p=localXY(i,10);
+            vec3 base=raw[indexOf(p,14)].base.rgb+filterLobe(p,false);
+            clean[i]=vec4(base,float(classify(p,base,true)));
+            if(PR_GLOSSY_FILTER==1u)glossyMean[i]=meanReflection(p);
+        }
+        barrier();
+        if (a.guide.w>0.) {
+            a.diffuse.rgb=clean[indexOf(xy,10)].rgb-a.base.rgb;
+            a.specular.rgb=filterLobe(xy,true);
+            if(PR_GLOSSY_FILTER==1u && hasIsolated!=0u)
+                a.specular.rgb+=redistribute(xy,raw[indexOf(xy,14)]);
+        }
+    }
+    if (all(lessThan(pixel,dims))) spatial[pixel.x+pixel.y*dims.x]=a;
+}

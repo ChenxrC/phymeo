@@ -65,7 +65,7 @@ struct PrResidentMesh {
 struct PrResidentInstance {
     uint32_t mesh_index, instance_id, reserved[2];
     float color_roughness[4]; // linear RGB, perceptual roughness
-    float material[4]; // metallic, 0, 0, 0
+    float material[4]; // metallic, clearcoat weight, clearcoat roughness (zero if uncoated), reserved
 };
 // All input pointers are borrowed only for the duration of a call. Static data
 // is copied into owned device-local buffers; captures never reread host geometry.
@@ -106,6 +106,67 @@ PR_API int pr_resident_upload(void* context,
 // Matrices contain 16 floats per instance, in the immutable upload order.
 // C++ derives the inverse; GPU transform bytes include forward and inverse.
 // Output packing is identical to pr_render; pr_info/pr_destroy/pr_counts apply.
+// Optional lighting ABI. The five modules are geometry, sky, MSAA/lens,
+// spatial and temporal respectively. History is private to a resident scene.
+struct PrLightingCode { const uint32_t* code; size_t bytes; };
+struct PrLightingSettings { uint32_t reset; float spatial, temporal, aa, jitter_x, jitter_y; };
+struct PrLightingStats { uint32_t samples, tiles, history_used, readback_bytes; };
+PR_API int pr_resident_lighting_setup(void*, const PrLightingCode*, uint32_t);
+// Pass the expected primary grid side (4 or 8) to specialize diffuse hits to 2x2.
+PR_API int pr_resident_lighting_setup_adaptive(void*, const PrLightingCode*, uint32_t, uint32_t primary_grid);
+// Reuse the last resolved raw lobes. A zero grid keeps the full sampling policy.
+PR_API int pr_resident_lighting_setup_reuse(void*, const PrLightingCode*, uint32_t, uint32_t adaptive_grid);
+// Opt-in scheduling. 1: depth/stencil prepass, 2: compact,
+// 3: secondary wavefront, 4: wavefront with adaptive diffuse resolution.
+PR_API int pr_resident_lighting_setup_scheduled(void*,const PrLightingCode*,uint32_t,uint32_t adaptive_grid,
+                                               uint32_t reuse,uint32_t scheduling);
+// Wavefront, unsplit primary grid. Bit 0 budgets glossy hits, bit 1 indirect.
+PR_API int pr_resident_lighting_setup_budget(void*, const PrLightingCode*, uint32_t, uint32_t primary_grid,
+                                            uint32_t reuse, uint32_t scheduling, uint32_t budget);
+// Requires reuse=1. 1 temporal, 2 hit shading, 3 combined, 4 queue without history.
+// Cache 4 also accepts budget 7 (balanced with paired glossy panel samples)
+// and budgets 15 (variance-guided glossy rays) and 31 (realtime paired
+// transport). Both require exactly 4 rough reflection samples per lobe.
+// Only 15 and 31 may add flag 32 for adaptive specular AA at standard 4x locations.
+// They can independently add 64 (record reflection motion) or 128 (apply it).
+PR_API int pr_resident_lighting_setup_cache(void*, const PrLightingCode*, uint32_t, uint32_t grid,
+                                           uint32_t reuse, uint32_t scheduling, uint32_t budget, uint32_t cache);
+// Same requirements as setup_cache. Nonzero diffuse bit mask, 1 split the
+// second bounce, 2 reuse first-lens diffuse, 4 extend the reprojection gate,
+// 8 interleave low-contribution angular strata for two lenses. Allowed
+// reuse masks are 0, 2, 6, 14, independently combined with the split bit.
+PR_API int pr_resident_lighting_setup_diffuse(void*, const PrLightingCode*, uint32_t, uint32_t grid,
+        uint32_t reuse, uint32_t scheduling, uint32_t budget, uint32_t cache, uint32_t diffuse);
+// Last capture, uint64_t[10]. Packet checks/reuses, partial hit checks/reuses,
+// total reflection rays, saved traversals, triangle hits, saved shades, lenses, SSBO bytes.
+// Budgets 15 and 31 instead use entries 0..3 for low/high variance job counts and
+// saved/added reflection ray counts, summed over all lenses in this capture.
+// With flag 32, entries 5 and 7 count two-point and four-point shading jobs.
+PR_API int pr_resident_lighting_cache_info(void*, uint64_t* out, size_t bytes);
+// Returns 1 when capture itself rejects all nonfinite RGBA components.
+PR_API int pr_resident_lighting_checks_finite();
+PR_API int pr_resident_lighting_capture(void*, const float* matrices, uint32_t instances,
+    const PrParams* cameras, uint32_t samples, uint32_t width, uint32_t height,
+    const PrLightingSettings*, const float* reprojection, float* rgba, size_t bytes, PrLightingStats*);
+PR_API int pr_resident_lighting_layers(void*, float* layers, size_t bytes);
+// Optional diagnostic readback of two float4 records per pixel.
+PR_API int pr_resident_lighting_reflection_motion(void*, float* records, size_t bytes);
+// Optional per-session profiling. Set after lighting setup. Modes are 0 off
+// (default), 1 submission spans only, 2 stage intervals. All times are ns.
+// Read after a successful capture; layers() does not update this snapshot.
+// Interval order: scene, sky, depth, surface, queue, direct, glossy, intersect,
+// shade, gather, resolve, spatial, temporal, copy, fused, span. Zero calls
+// means absent. GPU spans overlap host wait, and do not include inter-tile gaps.
+struct PrLightingTiming {
+    double ns[16];
+    uint64_t calls[16];
+    double gpu, submit, wait, query, hostcopy, capture, record, upload, period;
+    uint32_t bits, mode;
+    uint64_t submissions, stamps;
+};
+static_assert(sizeof(PrLightingTiming)==352,"lighting timing ABI");
+PR_API int pr_resident_lighting_set_timing(void*, uint32_t mode);
+PR_API int pr_resident_lighting_timing(void*, PrLightingTiming*, size_t bytes);
 PR_API int pr_resident_render(void* context, const float* world_from_mesh,
     uint32_t instance_count, const PrParams* params,
     uint32_t width, uint32_t height, uint8_t* output, size_t output_bytes);
@@ -138,6 +199,9 @@ struct PrStudioPanel { float position[4], half_u[4], half_v[4], radiance[4]; };
 struct PrStudio { float environment[4]; PrStudioPanel panels[2]; };
 static_assert(sizeof(PrStudio) == 144, "studio ABI");
 PR_API int pr_resident_set_studio(void* context, const PrStudio* studio);
+struct PrStudioRig { float environment[4]; PrStudioPanel panels[8]; };
+static_assert(sizeof(PrStudioRig)==528,"studio rig ABI");
+PR_API int pr_resident_set_studio_rig(void* context, const PrStudioRig* studio);
 
 // Optional per-capture cumulative profile, excluding initial static upload.
 // HOST upload includes target allocation on first use/resize. GPU timestamps
@@ -394,8 +458,11 @@ static_assert(sizeof(PrResidentReflectionInfo)==64,"reflection info ABI");
 PR_API uint32_t pr_resident_reflection_abi_version();
 PR_API int pr_resident_reflection_info(void* context,PrResidentReflectionInfo* output);
 PR_API int pr_resident_set_reflection(void* context,uint32_t mode);
+PR_API int pr_resident_set_rough_reflection(void* context,uint32_t samples_per_lobe);
 
-// Fixed sixteen stratified cosine samples for one diffuse bounce. uint32 seed
+// Sixteen stratified cosine samples. Mode 1: legacy diffuse bounce.
+// Mode 2: visibility only. Mode 3: occluded two-bounce transport.
+// Shader variants must match the requested mode. The uint32 seed
 // is retained in context; only explicit indirect shaders interpret uploaded
 // resident counts.y as that seed (caller triangle-count validation is unchanged).
 struct PrResidentIndirectInfo {

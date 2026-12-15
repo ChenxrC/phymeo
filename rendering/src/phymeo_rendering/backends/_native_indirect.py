@@ -1,8 +1,12 @@
-"""Explicit fixed-budget one-bounce diffuse estimator and optional C ABI."""
+"""Explicit resident visibility and diffuse transport estimators."""
+
 
 import ctypes as ct
 
 from . import BackendUnavailableError
+
+
+TRANSPORT_SHADERS = {'ambient_occlusion': 'contact', 'occluded_bounce': 'transport'}
 
 
 class ResidentIndirectInfo(ct.Structure):
@@ -45,6 +49,18 @@ def indirect_info(value):
 def indirect_declaration(mode, seed):
     if mode == 'none':
         return dict(mode=mode, seed=seed, samples_per_pixel=0, bounces=0)
+    if mode in TRANSPORT_SHADERS:
+        ao = mode == 'ambient_occlusion'
+        return dict(
+            mode=mode, seed=seed, samples_per_pixel=16, bounces=0 if ao else 2,
+            estimator='4x4 cosine strata with geometric horizon clipping',
+            environment_policy='cosine visibility times unoccluded diffuse SH or uniform sky, replacing IBL once',
+            hit_policy=('blocked directions return zero' if ao else
+                        'first-hit direct and coated response with one cosine continuation to a terminal hit'),
+            secondary_visibility=('unchanged reflection path' if ao else
+                                  '4 cosine probes at terminal diffuse hits and central specular visibility'),
+            limitations='approximate directional visibility; finite opaque scene; no transmission',
+        )
     return dict(
         mode=mode, seed=seed, samples_per_pixel=16, bounces=1,
         estimator=(
@@ -101,13 +117,16 @@ def configure_indirect(device, declaration):
     query.restype = ct.c_int
     if version() != 1:
         raise BackendUnavailableError('unsupported indirect ABI')
-    if setter(device._handle, 1, declaration['seed']):
+    mode = {'diffuse_bounce': 1, 'ambient_occlusion': 2, 'occluded_bounce': 3}[declaration['mode']]
+    if setter(device._handle, mode, declaration['seed']):
         raise BackendUnavailableError(device._error())
     value = ResidentIndirectInfo()
     if query(device._handle, ct.byref(value)):
         raise BackendUnavailableError(device._error())
     if not value.enabled or value.samples_per_pixel != 16 or value.seed != declaration['seed']:
         raise BackendUnavailableError('device indirect configuration disagrees')
+    if mode != 1 and value.max_bounces != declaration['bounces']:
+        raise BackendUnavailableError('native transport bounce budget disagrees')
     device._indirect_info_function = query
     device._indirect_info = indirect_info(value)
     return declaration

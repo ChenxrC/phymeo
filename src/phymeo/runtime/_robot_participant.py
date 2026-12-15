@@ -9,8 +9,8 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..constraints.collision_shapes import CollisionKey
-from ..control.bounded_pd import solve_bounded_pd
 from ..core.robot import RobotState
 from ..dynamics.joint_mimic import MimicRobotAsset
 from ..dynamics.robot_dynamics import _solve_mass_matrix, robot_dynamics_terms

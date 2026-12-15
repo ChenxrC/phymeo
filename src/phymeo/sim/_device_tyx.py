@@ -131,7 +131,7 @@ class DeviceTyx:
             raise ValueError("DeviceTyx currently requires contact_mode='none'")
         if precompile is not False:
             raise ValueError("DeviceTyx uses JIT/cache; an AOT/precompile artifact is not supported")
-        spec = prepare_host(model)
+        spec = prepare_host(model, resident=True)
         if model.rigid_pairs:
             raise ValueError("DeviceTyx cannot discard declared contact pairs")
         self._model, self._spec = model, spec

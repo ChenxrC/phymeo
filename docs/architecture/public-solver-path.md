@@ -18,6 +18,8 @@ solver.step(a, out, control, contacts, dt=...) → StepReceipt
 
 ## 模型、求解和读回分别归谁
 
+执行器模型、传动和驱动状态的分工见[执行器与传动](actuation.md)。
+
 | 环节 | 维护者应放在这里的内容 |
 | --- | --- |
 | 建模与冻结 | `ModelBuilder` 登记资产、实例、初态、驱动、约束或接触对。`finalize` 确定设备、模型布局和句柄映射。上层通过模型查找关节、连杆等物理对象。 |

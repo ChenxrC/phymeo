@@ -3,18 +3,19 @@
 import json
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 import pytest
-import tyx as tx
 
-from phymeo.backends.mujoco_tyx import _mesh_contact_kernels as k
 from phymeo.backends.mujoco_tyx._contact_material import compile_materials
 
-C = (mj.mjMINVAL, mj.mjMINIMP, mj.mjMAXIMP, mj.mjMINMU)
 CASES = json.loads(
     (Path(__file__).parent / "fixtures/m16_contact_frame_precision.json").read_text()
 )
+
+
+def material_constants():
+    mj = pytest.importorskip("mujoco")
+    return (mj.mjMINVAL, mj.mjMINIMP, mj.mjMAXIMP, mj.mjMINMU)
 
 
 def split(x):
@@ -24,6 +25,11 @@ def split(x):
 
 
 def assemble(case, mode, cache):
+    import tyx as tx
+
+    from phymeo.backends.mujoco_tyx import _mesh_contact_kernels as k
+
+    C = material_constants()
     n = len(case["qvel"])
     kinds = np.asarray(case["kinds"], np.int32)
     ids, materials = compile_materials(kinds, case["params"], case["h"], case["impratio"], C, 2**26)
@@ -137,6 +143,7 @@ def test_saved_frame_and_reference_preserve_precision(tyx_mode, tmp_path, index,
 
 
 def test_material_deduplication_budget_and_original_low_bits():
+    C = material_constants()
     case = CASES[0]
     kinds = np.asarray(case["kinds"])
     params = np.asarray(case["params"])
@@ -157,6 +164,10 @@ def test_material_deduplication_budget_and_original_low_bits():
 @pytest.mark.tyx
 @pytest.mark.parametrize("capacity", [3, 4])
 def test_compaction_axis_provenance_box_fallback_and_overflow(tyx_mode, tmp_path, capacity):
+    import tyx as tx
+
+    from phymeo.backends.mujoco_tyx import _mesh_contact_kernels as k
+
     normal = np.tile([0.0, 0.0, 1.0], (3, 1)).astype(np.float32)
     axis = np.full((3, 3, 2), np.nan, np.float32)
     axis[0] = np.stack(split([0.25, -0.125, 0.75]), axis=-1)

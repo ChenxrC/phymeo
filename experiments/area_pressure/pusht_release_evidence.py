@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-import mujoco
 import numpy as np
 
 from phymeo.backends.mujoco_tyx._constraint_model import constraint_pairs
@@ -23,6 +22,8 @@ class NativePose:
 
 def native_release_poses(model, q, v, pairs):
     """MuJoCo position-stage geometry only. Velocities use both point Jacobians."""
+    import mujoco
+
     data = mujoco.MjData(model)
     data.qpos[:] = q
     data.qvel[:] = v

@@ -11,10 +11,8 @@ from dataclasses import asdict, replace
 from shutil import copyfile
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
-from test_manipulation_push_planner import load_driver
 
 from experiments.area_pressure import pusht_public_feedback as feedback
 from experiments.area_pressure.pusht_entry_rows import load_entries
@@ -31,6 +29,10 @@ from phymeo.backends.mujoco_tyx_state import MuJoCoTyxIntegrationState
 from phymeo.control.manipulation_diagnostic import NativeJointPD
 from phymeo.control.manipulation_push import enumerate_native_planar_push_contacts
 from phymeo.training.manipulation_tasks import manipulation_scenes
+from scripts.run_manipulation_control import reference
+from scripts.run_manipulation_push import model_digest
+
+mj = pytest.importorskip("mujoco")
 
 
 @pytest.fixture
@@ -43,8 +45,7 @@ def case(tmp_path, monkeypatch):
         object_geom_names=original.object_geom_names,
         pusher_geom_name="pusher",
     )
-    legacy = load_driver()
-    saved = dict(summary=dict(model_sha256=legacy.model_digest(model)), query=asdict(query))
+    saved = dict(summary=dict(model_sha256=model_digest(model)), query=asdict(query))
 
     def forbidden(*args, **kwargs):
         raise AssertionError("CPU MuJoCo stepping is not a feedback or physics oracle")
@@ -52,7 +53,7 @@ def case(tmp_path, monkeypatch):
     for name in ("mj_step", "mj_step1", "mj_step2"):
         monkeypatch.setattr(mj, name, forbidden)
     return SimpleNamespace(
-        original=original, model=model, legacy=legacy, saved=saved, path=tmp_path
+        original=original, model=model, saved=saved, path=tmp_path
     )
 
 
@@ -252,7 +253,7 @@ def test_feedback_boundary_transports_current_object_pose_under_the_same_goal(ca
     # genuinely replanned references midway through the first .25 s phase.
     controls = []
     for state, driver, pd, _, route, _ in cases:
-        desired, desired_v, _ = case.legacy.reference(route.nodes, 0.125)
+        desired, desired_v, _ = reference(route.nodes, 0.125)
         control, _ = pd.command(state.q, state.v, desired, desired_v)
         controls.append(control)
     assert np.max(np.abs(controls[1] - controls[0])) > 1e-6

@@ -2,10 +2,15 @@
 
 import json
 from contextlib import closing
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
 import pytest
+
+if find_spec("tyx") is None:
+    pytest.skip("optional tyx package is not installed", allow_module_level=True)
+
 import tyx as tx
 
 from phymeo.backends.mujoco_tyx._elliptic_contact import EllipticContactWorkspace

@@ -171,7 +171,8 @@ def compile_area_plan(mj, model, pairs, friction_laws=()):
             )
         ):
             raise ValueError(
-                "mixed area friction requires a supported scalar joint limit and dry-friction layout"
+                "mixed area friction requires a supported scalar joint limit and dry-friction layout "
+                "with one or two scalar joints and at most one dry row"
             )
         if not np.isfinite(model.dof_damping).all() or np.any(model.dof_damping < 0):
             raise ValueError("live area friction requires nonnegative finite damping")
@@ -180,7 +181,8 @@ def compile_area_plan(mj, model, pairs, friction_laws=()):
         # Native geometry is independently checked against the same entry at publication.
         if base.kind != 3 or np.any(base.pair_condim[: base.npair] != 3):
             raise ValueError(
-                "resident mixed contacts require a free root and native condim-3 pairs"
+                "resident mixed contacts require a free root and native condim-3 pairs, "
+                "otherwise use area-only constraints"
             )
         if not np.isin(model.geom_type[np.array(remaining)], (0, 2, 3, 6)).all():
             raise ValueError(

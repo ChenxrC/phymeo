@@ -8,15 +8,14 @@ import argparse
 import gzip
 import hashlib
 import json
+import sys
 import time
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from pathlib import Path
 from unittest.mock import patch
 
-import mujoco as mj
 import numpy as np
-import torch
 
 from phymeo.backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,
@@ -33,7 +32,9 @@ from phymeo.training.mujoco_tyx_env import MuJoCoTyxActionSpec
 
 
 def plain(x):
-    if isinstance(x, torch.Tensor):
+    # A live tensor already has Torch loaded. Plain CPU records need no Torch import.
+    torch = sys.modules.get("torch")
+    if torch is not None and isinstance(x, torch.Tensor):
         return x.detach().cpu().numpy().tolist()
     if isinstance(x, np.ndarray):
         return x.tolist()
@@ -65,6 +66,8 @@ def sha(path):
 
 
 def point(model, q, local):
+    import mujoco as mj
+
     data = mj.MjData(model)
     data.qpos[:] = q
     mj.mj_kinematics(model, data)
@@ -191,6 +194,9 @@ def run(
     record_entry=False,
     reference_driver_factory=None,
 ):
+    import mujoco as mj
+    import torch
+
     if type(record_entry) is not bool:
         raise ValueError("record_entry must be a bool")
     if output.exists() or not output.is_absolute():

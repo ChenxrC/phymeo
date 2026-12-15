@@ -17,7 +17,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from time import perf_counter
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch, MuJoCoTyxWorldSpec
@@ -482,6 +481,8 @@ def _check_pair(states, prior):
 
 
 def run_window(trajectory, source, output, *, start=1699, steps=69, cache_root=None):
+    import mujoco as mj
+
     _require(
         type(start) is int
         and 0 <= start < 12000

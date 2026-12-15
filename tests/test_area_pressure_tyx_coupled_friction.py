@@ -18,6 +18,8 @@ from experiments.area_pressure.coupled_friction_reference import (
     CoupledFrictionSample,
 )
 
+tx = pytest.importorskip("tyx")
+
 H = 0.001
 PROBLEM_ARRAYS = ("mass_matrix", "damping", "input_velocity", "applied_force")
 SAMPLE_ARRAYS = ("point_world", "normal_world", "jacobian_a", "jacobian_b")
@@ -537,8 +539,6 @@ def test_late_download_keeps_old_results_and_faults_workspace(tmp_path, monkeypa
 
 
 def test_constructor_bounds_and_unknown_release_use_existing_ledger(monkeypatch):
-    import tyx as tx
-
     from phymeo.backends.mujoco_tyx._resources import DeviceResources
 
     calls, buffers = [], []

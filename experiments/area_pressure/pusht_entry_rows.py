@@ -19,7 +19,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.mujoco_area_pressure import area_collision_ownership
@@ -68,6 +67,8 @@ def _array(value, shape, name):
 
 
 def _context(poses_path=DEFAULT_POSES):
+    import mujoco as mj
+
     poses = _read_json(poses_path)
     scene = next(s for s in manipulation_scenes() if s.key == "pusht-planar")
     _require(
@@ -85,6 +86,8 @@ def _context(poses_path=DEFAULT_POSES):
 
 def _check_pose(model, entry, expected):
     """Reproduce the shipped pose transform from saved FP32 body fields only."""
+    import mujoco as mj
+
     positions = _array(entry["saved_body_position"], (model.nbody, 3), "saved body positions")
     rotations = _array(entry["saved_body_rotation"], (model.nbody, 3, 3), "saved body rotations")
     pusher = model.geom("pusher").id
@@ -432,6 +435,8 @@ def assemble_entry(model, entry):
     data is fresh original-model MjData for geometry; its solved native forces
     are not an oracle for the replacement contact problem.
     """
+    import mujoco as mj
+
     _require(int(model.opt.cone) == int(mj.mjtCone.mjCONE_PYRAMIDAL), "pyramidal cone required")
     _require(model.na == 0, "stateful actuators require an explicit activation entry")
     data = mj.MjData(model)

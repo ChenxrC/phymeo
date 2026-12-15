@@ -4,11 +4,12 @@ import importlib
 import inspect
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
 from phymeo.control.manipulation_push_planner import NativePushRoutePlanner
+
+mj = pytest.importorskip("mujoco")
 
 
 def _release():

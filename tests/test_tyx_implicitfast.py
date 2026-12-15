@@ -2,13 +2,14 @@
 
 from contextlib import contextmanager
 
-import mujoco as mj
 import numpy as np
 import pytest
 
 from phymeo.backends.mujoco_tyx._implicitfast import ImplicitWorkspace, compile_implicit_model
 from phymeo.backends.mujoco_tyx._rigid_terms import _split, compile_rigid_model
 from phymeo.backends.mujoco_tyx._smooth_terms import compile_smooth_model
+
+mj = pytest.importorskip("mujoco")
 
 
 def scene():
@@ -213,6 +214,7 @@ def test_model_domain(bad):
     if bad == "identity":
         m.opt.timestep *= 2
     if bad == "resource":
+        pytest.importorskip("tyx")
         with pytest.raises(MemoryError):
             ImplicitWorkspace(compile_implicit_model(mj, m, sm), memory_limit_bytes=1)
     else:
@@ -344,6 +346,7 @@ def test_one_bad_world_keeps_entire_batch(tyx_mode, tmp_path):
 def test_coupled_capacity_mismatch_fails_before_access(tmp_path, field):
     from types import SimpleNamespace as NS
 
+    pytest.importorskip("tyx")
     m = scene()
     model = compiled(m)
     with ImplicitWorkspace(model, mode="interpret", cache_root=tmp_path) as work:

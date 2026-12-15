@@ -16,7 +16,6 @@ from test_mujoco_area_friction_wide import _wide
 
 import phymeo.backends.mujoco_area_pressure_scene as scene_geometry
 from experiments.area_pressure import moving_jaw_grasp as jaws
-from experiments.area_pressure.scene_step_timing import measure_scene_step
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch
 from phymeo.backends.mujoco_heterogeneous_area_scene import MuJoCoTyxHeterogeneousAreaPressureScene
 from phymeo.backends.mujoco_resource_budget import MuJoCoTyxResourceBudget
@@ -56,7 +55,9 @@ def _workload(case):
 @pytest.mark.cuda
 @pytest.mark.parametrize("case", [1, 4, 32, "jaws", "independent"])
 def test_profile_complete_scene_steps(case, tmp_path, monkeypatch):
-    import mujoco
+    mujoco = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
+    from experiments.area_pressure.scene_step_timing import measure_scene_step
 
     def reject_cpu_step(*args, **kwargs):
         pytest.fail("only the CUDA Scene may step")

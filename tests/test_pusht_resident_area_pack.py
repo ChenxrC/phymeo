@@ -7,16 +7,16 @@ triangle-surface substitute, or complete RR Scene behavior is exercised here.
 
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 from test_tyx_area_friction_entry_pack import INPUT_NAMES, SOURCE_NAMES, _device_source
 
 from experiments.area_pressure.pusht_entry_area import build_area
 from experiments.area_pressure.pusht_entry_rows import assemble_entry, load_entries
-from phymeo.backends._tyx_area_friction_entry import pack_entry
 from phymeo.backends.mujoco_tyx._resources import DeviceResources
 from phymeo.training.manipulation_tasks import manipulation_scenes
+
+mj = pytest.importorskip("mujoco")
 
 SAMPLE_CAPACITY = 256
 
@@ -73,6 +73,8 @@ def _source(model, entry):
 
 def _launch(runtime, resident, output, status, h, monkeypatch):
     import tyx as tx
+
+    from phymeo.backends._tyx_area_friction_entry import pack_entry
 
     def forbidden(*args, **kwargs):
         raise AssertionError("production pack attempted an intermediate HOST readback")

@@ -40,6 +40,7 @@ from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
 @pytest.fixture(scope="module")
 def declarations():
+    pytest.importorskip("mujoco")
     return _cases()
 
 
@@ -116,6 +117,7 @@ def test_live_domain_refused_before_device_allocation(declarations, monkeypatch,
 
 @pytest.mark.parametrize("invalid", ("two-dry-rows", "three-slides", "three-with-hinge", "damped"))
 def test_mixed_guide_refuses_out_of_domain_before_allocation(monkeypatch, invalid):
+    pytest.importorskip("mujoco")
     base, _, _ = guide_declarations(0.25, 41)
     tree = ET.fromstring(base.compilation.source.primary_xml)
     parent = tree.find("./worldbody/body[@name='pressure']")

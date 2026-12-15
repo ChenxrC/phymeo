@@ -3,7 +3,6 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -22,6 +21,8 @@ from phymeo.geometry.area_pressure_intersection import (
     intersect_area_pressure,
 )
 from phymeo.training.manipulation_tasks import manipulation_scenes
+
+mj = pytest.importorskip("mujoco")
 
 
 def _fixture():

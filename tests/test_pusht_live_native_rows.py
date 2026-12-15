@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 import test_mujoco_tyx_constraints as mixed
@@ -12,6 +11,8 @@ from experiments.area_pressure.pusht_entry_rows import assemble_entry, load_entr
 from phymeo.backends.mujoco_area_pressure import compile_area_native_rows
 from phymeo.backends.mujoco_tyx._constraint_device import TyxConstraintDevice
 from phymeo.training.manipulation_tasks import manipulation_scenes
+
+mj = pytest.importorskip("mujoco")
 
 LABELS = ("initial", "first_load", "peak", "last_push_entry", "withdrawn")
 SOURCE_FIELDS = (

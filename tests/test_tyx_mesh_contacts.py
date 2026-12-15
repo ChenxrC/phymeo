@@ -1,14 +1,19 @@
 """Actual device manifold assembly; no integration or learning samples."""
 
+from importlib.util import find_spec
 from itertools import product
 
-import mujoco as mj
 import numpy as np
 import pytest
+
+if find_spec("tyx") is None:
+    pytest.skip("optional tyx package is not installed", allow_module_level=True)
 
 from phymeo.backends.mujoco_tyx._mesh_catalog import compile_mesh_query_catalog
 from phymeo.backends.mujoco_tyx._mesh_contacts import MeshContactWorkspace
 from phymeo.backends.mujoco_tyx._mesh_query import MeshQueryWorkspace
+
+mj = pytest.importorskip("mujoco")
 
 
 def scene(mesh=False, variation=0):

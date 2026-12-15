@@ -8,7 +8,6 @@ from pathlib import Path
 from shutil import copyfile, copytree
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -43,6 +42,7 @@ def source():
     )
     if not all(path.is_file() for path in dependencies):
         pytest.skip("the local saved run is incomplete; portable restoration test still runs")
+    pytest.importorskip("mujoco")
     return report
 
 
@@ -53,6 +53,8 @@ def _forbidden(*args, **kwargs):
 def test_saved_route02_resumes_at_64ms_with_both_impulses_and_exact_state(
     source, tmp_path, monkeypatch
 ):
+    import mujoco as mj
+
     final = source["controller_final"]
     with monkeypatch.context() as guard:
         for name in ("mj_forward", "mj_inverse", "mj_step", "mj_step1", "mj_step2"):

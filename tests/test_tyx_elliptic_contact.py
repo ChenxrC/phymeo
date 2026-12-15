@@ -1,13 +1,18 @@
 """Actual CUDA constitutive force/cost/Hessian against the native cone operator."""
 
-import mujoco as mj
+from importlib.util import find_spec
+
 import numpy as np
 import pytest
+
+if find_spec("tyx") is None:
+    pytest.skip("optional tyx package is not installed", allow_module_level=True)
 
 from phymeo.backends.mujoco_tyx._elliptic_contact import EllipticContactWorkspace
 
 
 def native_inputs():
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string("""<mujoco><option cone="elliptic" impratio="2"/>
       <worldbody><geom type="plane" size="1 1 .1" friction=".8 .01 .01"/>
       <body pos="0 0 .095"><freejoint/><geom type="sphere" size=".1" mass="1" friction=".8 .01 .01"/></body>

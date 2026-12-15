@@ -1,11 +1,15 @@
 """Saved moving-state contact sign and force-lever precision regressions."""
 
 import json
+from importlib.util import find_spec
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 import pytest
+
+if find_spec("tyx") is None:
+    pytest.skip("optional tyx package is not installed", allow_module_level=True)
+
 import tyx as tx
 
 from phymeo.backends.mujoco_tyx import _mesh_contact_kernels as kernels
@@ -62,6 +66,7 @@ def test_signed_feature_can_disprove_rounded_overlap(tyx_mode, tmp_path, variant
 @pytest.mark.tyx
 @pytest.mark.parametrize("index", range(3))
 def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index):
+    mj = pytest.importorskip("mujoco")
     case = json.loads((FIXTURES / "m16_contact_motion_precision.json").read_text())[index]
     n = len(case["qvel"])
     ids, materials = compile_materials(
@@ -159,6 +164,7 @@ def test_saved_contact_lever_consumes_rigid_low_lanes(tyx_mode, tmp_path, index)
 
 @pytest.mark.tyx
 def test_motion_precision_schema_device_reuse_and_nonfinite_rejection(tyx_mode, tmp_path):
+    mj = pytest.importorskip("mujoco")
     m = mj.MjModel.from_xml_string("""<mujoco><option cone="elliptic"/>
       <worldbody><body><freejoint/><geom type="box" size=".1 .1 .1"/></body>
       <body pos="1 0 0"><freejoint/><geom type="box" size=".1 .1 .1"/></body>

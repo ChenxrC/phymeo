@@ -159,7 +159,7 @@ def _assert_model(mj, model):
 
 
 def test_registered_free_fixture_preserves_full_pressure_and_unconstrained_motion():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     specs, worlds, assets, manifest = experiment.case_declarations()
     assert len(specs) == 1 and len(worlds) == 3 and set(assets) == {MODEL}
@@ -755,6 +755,8 @@ def _audit(payload, summary):
 
 @pytest.mark.cuda
 def test_one_saved_free_body_window_has_independent_native_dynamics_and_wrenches(tmp_path):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     trajectory = tmp_path / "free-body-support.json.gz"
     checked_path = tmp_path / "checked-summary.json"
     summary = dict(

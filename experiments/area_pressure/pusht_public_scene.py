@@ -17,7 +17,6 @@ from itertools import product
 from pathlib import Path
 from time import perf_counter
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.area_friction_law import AreaFrictionPairLaw
@@ -105,6 +104,8 @@ def _lateral_box_bounds(model, *, provenance=None):
     frames must be unrotated in their own bodies (either quaternion sign).
     Child-body geometry and non-box object geoms are unsupported, not omitted.
     """
+    import mujoco as mj
+
     tool, body = int(model.body("tool").id), int(model.body("object").id)
     pusher = int(model.geom("pusher").id)
 
@@ -500,6 +501,8 @@ def _error_chain(error):
 
 def run_window(trajectory, output, *, steps=MAX_STEPS, cache_root=None):
     """Write a new bounded JSON artifact after each accepted public Scene step."""
+    import mujoco as mj
+
     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
         raise ValueError(f"steps must be an integer in 1..{MAX_STEPS}")
     trajectory, output = Path(trajectory).resolve(), Path(output).resolve()

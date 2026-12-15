@@ -20,7 +20,6 @@ import pytest
 from test_pusht_public_mixed_area import _audit
 from test_resident_native_receipt_forgery import _solver_receipt
 
-from experiments.area_pressure.pusht_public_scene import H, build_scene_spec, build_side_asset
 from phymeo.backends.mujoco_area_friction_state import validate_friction_receipt
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch, MuJoCoTyxWorldSpec
 from phymeo.backends.mujoco_heterogeneous_area_scene import MuJoCoTyxHeterogeneousAreaPressureScene
@@ -107,7 +106,8 @@ def _legal_initial(model, source, *, time=TIME):
 
 
 def test_real_rr_oscillatory_entry_closes_both_lanes_with_original_gates(record_property):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    from experiments.area_pressure.pusht_public_scene import H, build_scene_spec, build_side_asset
 
     original = next(scene for scene in manipulation_scenes() if scene.key == "pusht-planar")
     assert original.source_sha256 == SOURCE_SHA
@@ -226,7 +226,8 @@ def test_real_rr_oscillatory_entry_closes_both_lanes_with_original_gates(record_
 
 def test_loaded_rr_entry_closes_with_existing_budget_and_gates():
     """Portable public initialization from the first rejected half-compensation step."""
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    from experiments.area_pressure.pusht_public_scene import H, build_scene_spec, build_side_asset
 
     original = next(scene for scene in manipulation_scenes() if scene.key == "pusht-planar")
     assert original.source_sha256 == SOURCE_SHA

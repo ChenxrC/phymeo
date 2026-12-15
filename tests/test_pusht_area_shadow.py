@@ -68,7 +68,7 @@ def test_round_side_and_concave_corner_are_not_union_aabb():
 
 
 def test_portable_poses_and_full_model_admission():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     from experiments.area_pressure.pusht_saved_contact import compare_saved_poses
     from phymeo.backends.area_friction_law import AreaFrictionPairLaw
@@ -85,6 +85,12 @@ def test_portable_poses_and_full_model_admission():
     assert len(ownership.native_geometry_pairs) == 9
     law = AreaFrictionPairLaw(AreaPressureIdentity(*pair, "capsule", "compound-box"), 0.7, 0.01)
     assert model.nv == 8 and sum(model.jnt_limited) == 2
+    plan = compile_area_plan(mj, model, (pair,), (law,))
+    assert plan.resident_native_contacts and plan.area_pair_names == (pair,)
+    assert (plan.npair, plan.nlimit, plan.nfriction) == (9, 2, 0)
+
+    # Mixed free-root support admits this model, but not additional dry friction.
+    model.dof_frictionloss[0] = 0.1
     with pytest.raises(ValueError, match="damped area route cannot mix native constraints"):
         compile_area_plan(mj, model, (pair,), (law,))
     assert not any(s["compatible"] for s in report["peak_fit"]["holdout"].values())
@@ -103,11 +109,13 @@ def test_portable_poses_and_full_model_admission():
 def test_saved_native_push_compared_at_same_poses(monkeypatch, tmp_path):
     from experiments.area_pressure import pusht_saved_contact as run
 
+    mj = pytest.importorskip("mujoco")
+
     def forbidden(*args, **kwargs):
         pytest.fail("saved reference must not advance physics")
 
     for name in ("mj_step", "mj_step1", "mj_step2"):
-        monkeypatch.setattr(run.mj, name, forbidden)
+        monkeypatch.setattr(mj, name, forbidden)
     output = tmp_path / "rr-contact.json"
     monkeypatch.setattr("sys.argv", ["pusht_saved_contact", str(SOURCE), "--output", str(output)])
     run.main()

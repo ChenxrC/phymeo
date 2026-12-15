@@ -12,7 +12,6 @@ import sys
 from dataclasses import fields, is_dataclass
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.control.manipulation_diagnostic import NativeJointPD, solve_native_point_ik
@@ -58,6 +57,8 @@ def digest(path):
 
 
 def model_digest(model):
+    import mujoco as mj
+
     binary = np.empty(mj.mj_sizeModel(model), dtype=np.uint8)
     mj.mj_saveModel(model, None, binary)
     return hashlib.sha256(binary.tobytes()).hexdigest()
@@ -90,6 +91,8 @@ def write(path, value):
 
 
 def qualify(source, output):
+    import mujoco as mj
+
     require(source.is_file() and digest(source) == SOURCE_SHA, "candidate source binding differs")
     require(output.is_absolute() and not output.exists(), "fresh absolute qualification output")
     saved = json.loads(source.read_text(encoding="utf-8"))

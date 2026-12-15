@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -91,6 +90,7 @@ def test_capture_corruption_cannot_reach_reference(kind):
 
 
 def native_scene():
+    mj = pytest.importorskip("mujoco")
     m = mj.MjModel.from_xml_string("""<mujoco><option cone="elliptic" gravity="0 0 0"/>
     <worldbody><body><freejoint/><geom type="box" size=".1 .1 .1"/></body>
     <body pos=".195 .01 .01"><freejoint/><geom type="box" size=".1 .1 .1"/></body>
@@ -122,11 +122,11 @@ def native_scene():
                 ),
             )
         )
-    return m, d, certs
+    return mj, m, d, certs
 
 
 def test_reference_rebuilds_islands_and_preserves_material_mass_and_force_state():
-    m, d, certs = native_scene()
+    mj, m, d, certs = native_scene()
     mass = d.qM.copy()
     material = np.array([np.r_[c.friction, c.solref, c.solimp] for c in d.contact])
     install_certified_geometry(mj, m, d, certs)
@@ -146,13 +146,13 @@ def test_reference_rebuilds_islands_and_preserves_material_mass_and_force_state(
 
 
 def test_partial_geometry_installation_rejected():
-    m, d, certs = native_scene()
+    mj, m, d, certs = native_scene()
     with pytest.raises(ValueError, match="complete"):
         install_certified_geometry(mj, m, d, certs[:-1])
 
 
 def test_stale_island_jacobians_fail_reference_self_balance(monkeypatch):
-    m, d, certs = native_scene()
+    mj, m, d, certs = native_scene()
     monkeypatch.setattr(mj, "mj_island", lambda *args: None)
     with pytest.raises(ValueError, match="own force balance"):
         install_certified_geometry(mj, m, d, certs)

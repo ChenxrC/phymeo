@@ -1,10 +1,13 @@
 """Acceleration operator tests; they do not qualify the original M16 engine."""
 
+from importlib.util import find_spec
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 import pytest
+
+if find_spec("tyx") is None:
+    pytest.skip("optional tyx package is not installed", allow_module_level=True)
 
 from phymeo.backends.mujoco_tyx._elliptic_dynamics import EllipticDynamicsWorkspace
 
@@ -47,6 +50,7 @@ def test_scalar_equality_friction_loss_and_limit(tyx_mode, tmp_path):
 
 @pytest.mark.tyx
 def test_native_sphere_contact_coupled_acceleration(tyx_mode, tmp_path):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string("""<mujoco><option cone="elliptic" tolerance="1e-12"/>
     <worldbody><geom type="plane" size="1 1 .1"/>
     <body pos="0 0 .099"><freejoint/><geom type="sphere" size=".1" mass="1"/></body>

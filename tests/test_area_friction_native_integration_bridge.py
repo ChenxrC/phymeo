@@ -21,7 +21,6 @@ from test_tyx_area_friction_entry_pack import (
     _problem,
 )
 
-from phymeo.backends.mujoco_tyx import _floating_kernels, _tree_kernels
 from phymeo.backends.tyx_area_friction import TyxAreaFrictionWorkspace
 
 PACK_SHA = "883dc7603c69d5789ea1e697ec8d64be33cb85c998bd244e4e05aba1a6b235a0"
@@ -121,6 +120,8 @@ def _native_inputs(mj, original, pipeline, free):
 
 def _launch(workspace, host, model, h, free):
     import tyx as tx
+
+    from phymeo.backends.mujoco_tyx import _floating_kernels, _tree_kernels
 
     count = len(host["q"])
     buffers = {}
@@ -311,7 +312,8 @@ def _audit(mj, model, pipeline, host, generalized, h, record, free):
 
 @pytest.mark.cuda
 def test_saved_forces_through_two_native_integrators(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     evidence = dict(
         schema="area-friction-native-integration-bridge-v1",

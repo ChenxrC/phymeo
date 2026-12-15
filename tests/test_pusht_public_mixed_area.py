@@ -16,10 +16,6 @@ from test_mujoco_area_friction_live import _surface
 from test_mujoco_tyx_constraints import ROW_TOL, match_contacts
 
 from experiments.area_pressure.capsule_box_reference import axis_box_clearance
-from experiments.area_pressure.pusht_entry_rows import LABELS, assemble_entry, load_entries
-from experiments.area_pressure.pusht_public_scene import IDENTITY, MU, SLIP, H, build_scene_spec
-from experiments.area_pressure.pusht_public_scene import build_side_asset as _asset
-from experiments.area_pressure.pusht_public_scene import legal_initial_q as _legal_q
 from phymeo.backends.area_friction_readback import AreaFrictionEntryReader
 from phymeo.backends.mujoco_area_pressure import area_collision_ownership
 from phymeo.backends.mujoco_heterogeneous import (
@@ -37,8 +33,16 @@ pytestmark = pytest.mark.cuda
 KEYS = (91, 7, 41, 11, 305)
 
 
+def _asset(model):
+    from experiments.area_pressure.pusht_public_scene import build_side_asset
+
+    return build_side_asset(model)
+
+
 def _declaration():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    from experiments.area_pressure.pusht_entry_rows import LABELS, load_entries
+    from experiments.area_pressure.pusht_public_scene import build_scene_spec, legal_initial_q
 
     original = next(s for s in manipulation_scenes() if s.key == "pusht-planar")
     model = mj.MjModel.from_xml_string(original.mjcf)
@@ -50,7 +54,7 @@ def _declaration():
             key,
             spec.key,
             MuJoCoInitialState(
-                _legal_q(model, entries[label]["q"]),
+                legal_initial_q(model, entries[label]["q"]),
                 entries[label]["v"],
                 time=entries[label]["time"],
             ),
@@ -61,6 +65,8 @@ def _declaration():
 
 
 def _controls(entries):
+    from experiments.area_pressure.pusht_entry_rows import LABELS
+
     return {
         key: MuJoCoControl(
             entries[label]["ctrl"],
@@ -72,6 +78,8 @@ def _controls(entries):
 
 
 def _native(model, before):
+    from experiments.area_pressure.pusht_entry_rows import assemble_entry
+
     packet = before.held_control
     return assemble_entry(
         model,
@@ -241,6 +249,8 @@ def _material(asset, receipt, geometry, pair):
 
 def _audit(model, asset, before, after, geometry):
     import mujoco as mj
+
+    from experiments.area_pressure.pusht_public_scene import IDENTITY, MU, SLIP, H
 
     receipt, source = after.last_step, _native(model, before)
     data, dyn = source["data"], receipt.dynamics
@@ -419,6 +429,8 @@ def _audit(model, asset, before, after, geometry):
 
 
 def _observe(workspace, batch, spec, states):
+    from experiments.area_pressure.pusht_public_scene import IDENTITY
+
     frame = workspace.refresh(expected_revision=batch.checkpoint_revision)
     arrays = workspace.readback(frame)
     decoded = AreaFrictionEntryReader(workspace, {spec.key: (IDENTITY,)}).validate(arrays, frame)
@@ -439,7 +451,9 @@ def _observe(workspace, batch, spec, states):
 def test_rr_five_public_worlds_commit_mixed_entry_and_replay(
     record_property, monkeypatch, tmp_path
 ):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    from experiments.area_pressure.pusht_entry_rows import LABELS
+    from experiments.area_pressure.pusht_public_scene import H
 
     model, spec, worlds, entries = _declaration()
     asset = _asset(model)
@@ -520,6 +534,8 @@ def test_rr_five_public_worlds_commit_mixed_entry_and_replay(
 
 def test_rr_public_failure_after_candidate_preserves_entry_and_retries(monkeypatch):
     model, spec, worlds, entries = _declaration()
+    from experiments.area_pressure.pusht_public_scene import H
+
     asset = _asset(model)
     with MuJoCoTyxHeterogeneousBatch((spec,), worlds, mode="cuda") as batch:
         scene = MuJoCoTyxHeterogeneousAreaPressureScene(batch, {spec.key: (asset,)})
@@ -607,6 +623,8 @@ def test_rr_only_loaded_lane_exceeds_combined_capacity_and_same_owner_retries(re
     from phymeo.backends.mujoco_area_pressure_scene import _geometry_requests, _intersect_requests
 
     model, original_spec, all_worlds, entries = _declaration()
+    from experiments.area_pressure.pusht_public_scene import H
+
     bad, good = KEYS[2], KEYS[4]  # Peak and truly withdrawn; one shared model/owner.
     keys, capacity = (bad, good), 56
     spec = replace(original_spec, constraint_capacity=capacity)

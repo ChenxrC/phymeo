@@ -10,7 +10,6 @@ original accepted step's input geometry and are never moved to its endpoint.
 from collections.abc import Mapping
 from dataclasses import replace
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.mujoco_area_pressure_scene import (
@@ -85,6 +84,8 @@ def _same_state(a, b):
 
 
 def _data(model, state):
+    import mujoco as mj
+
     data = mj.MjData(model)
     data.qpos[:] = state["q"]
     data.qvel[:] = state["v"]
@@ -118,6 +119,8 @@ def _cpu_geometry(asset, data, bodies, publication_frame):
 
 
 def _phase(model, asset, data, bodies, geometry, *, transformed=None):
+    import mujoco as mj
+
     _require(
         isinstance(geometry, AreaPressureIntersection)
         and geometry.surface.identity == asset.identity,
@@ -334,6 +337,8 @@ def material_evidence(
     Apart from that optional output dict, inputs are not mutated. No dynamics
     stepping, q normalization or positive numerical tolerance is introduced.
     """
+    import mujoco as mj
+
     _require(diagnostics is None or type(diagnostics) is dict, "diagnostics output must be a dict")
     if diagnostics is not None:
         diagnostics.clear()

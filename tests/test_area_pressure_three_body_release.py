@@ -323,7 +323,7 @@ def _audit(payload):
 
 
 def test_fixed_declarations_geometry_and_four_set_oracle_are_independent():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     specs, worlds, assets, manifest = experiment.case_declarations()
     assert manifest["h"] == H and manifest["steps"] == 40 and manifest["constraint_capacity"] == 64
@@ -471,6 +471,8 @@ def test_fresh_output_preflight_and_late_export_failure_preserve_accepted_prefix
 
 @pytest.mark.cuda
 def test_forty_step_release_and_one_reversed_step_match_coupled_oracle(tmp_path):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     normal_path, reversed_path = tmp_path / "release.json.gz", tmp_path / "reverse-first.json.gz"
     normal = experiment.run_case(normal_path)
     reversed_case = experiment.run_case(reversed_path, reverse_first_step=True)

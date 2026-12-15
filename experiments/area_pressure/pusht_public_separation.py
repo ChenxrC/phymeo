@@ -12,7 +12,6 @@ import json
 from itertools import combinations
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.mujoco_heterogeneous_area_scene import _asset_digest
@@ -65,6 +64,8 @@ def _checked_state(state, tick, address):
 
 
 def _validate(window, trajectory):
+    import mujoco as mj
+
     rows = window["steps"]
     n = len(rows)
     _require(window["schema"] == "phymeo-pusht-public-scene-window-v1", "window schema")
@@ -286,6 +287,8 @@ def _pair_witness(tet, tri, tet_lo, tet_hi, tri_lo, tri_hi):
 
 
 def _sample(model, data, asset, tick, phase, state):
+    import mujoco as mj
+
     data.qpos[:] = state["q"]
     data.qvel[:] = state["v"]
     data.time = state["time"]
@@ -343,6 +346,8 @@ def _sample(model, data, asset, tick, phase, state):
 
 
 def verify_window(input_path, output, trajectory=None):
+    import mujoco as mj
+
     input_path, output = Path(input_path).resolve(), Path(output).resolve()
     report = dict(
         schema="phymeo-pusht-public-sampled-separation-v1",

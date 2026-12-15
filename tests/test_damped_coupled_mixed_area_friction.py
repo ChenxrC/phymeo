@@ -92,7 +92,7 @@ def _declaration(mu=0.5, key=41, *, capacity=64, ground=True):
     ],
 )
 def test_damped_coupled_contact_admission_limits(restriction):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     from phymeo.backends.mujoco_area_pressure import compile_area_plan
 
@@ -146,7 +146,7 @@ def test_damped_coupled_contact_admission_limits(restriction):
 
 
 def test_damped_ground_and_area_compile_two_supports():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     from phymeo.backends.mujoco_area_pressure import compile_area_plan
 
@@ -163,7 +163,7 @@ def test_damped_ground_and_area_compile_two_supports():
 
 
 def test_damped_ground_and_area_compile_each_joint_limit():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     from phymeo.backends.mujoco_area_pressure import compile_area_plan
 

@@ -1,10 +1,11 @@
 """Original tree terms against native forward, including moving free roots."""
 
-import mujoco as mj
 import numpy as np
 import pytest
 
 from phymeo.backends.mujoco_tyx._rigid_terms import RigidWorkspace, compile_rigid_model
+
+mj = pytest.importorskip("mujoco")
 
 
 def scene():
@@ -183,6 +184,7 @@ def test_resource_and_static_copy():
     np.testing.assert_array_equal(cm.static["gravity"], old)
     with pytest.raises(ValueError):
         cm.static["gravity"][0] = 99
+    pytest.importorskip("tyx")
     with pytest.raises(MemoryError):
         RigidWorkspace(cm, memory_limit_bytes=1)
 

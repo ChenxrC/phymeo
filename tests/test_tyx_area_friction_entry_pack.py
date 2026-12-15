@@ -14,8 +14,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import phymeo.backends._tyx_area_friction_entry as entry_module
-from phymeo.backends._tyx_area_friction_entry import pack_entry
 from phymeo.backends.tyx_area_friction import TyxAreaFrictionWorkspace
 
 FIXTURE_SHA = "50583f6e9f6875a77e09c3c3fa645588aa30c33b7b7d4b6113b1d1731bccd1b6"
@@ -220,6 +218,8 @@ def _call(workspace, resident, pack_status, constants, monkeypatch):
     """No D2H or HOST repack is permitted between pack and the original solve."""
     import tyx as tx
 
+    from phymeo.backends._tyx_area_friction_entry import pack_entry
+
     output = workspace._buffers
     arguments = tuple(
         constants[name]
@@ -421,7 +421,7 @@ def _check_pipeline(record, source, constants):
     record.update(expected_pack=expected, certificates=certificates)
 
 
-def test_fixed_entry_fixture_binding_and_independent_layout(monkeypatch):
+def test_fixed_entry_fixture_binding_and_independent_layout():
     fixture = _fixture()
     source, constants, labels = _source(fixture, True)
     assert constants["nv"] == 6 and constants["width"] == 8 and len(labels) == 4
@@ -431,6 +431,14 @@ def test_fixed_entry_fixture_binding_and_independent_layout(monkeypatch):
     slider, one, _ = _source(fixture, False)
     assert one["nv"] == 1 and slider["area_sizes"].tolist() == [0]
     assert slider["source_vectors"][1, 0] == 40
+
+
+def test_invalid_entry_metadata_never_reaches_pack_kernel(monkeypatch):
+    pytest.importorskip("tyx")
+    import phymeo.backends._tyx_area_friction_entry as entry_module
+
+    source, constants, _ = _source(_fixture(), True)
+    expected = _expected_pack(source, constants)
     # Metadata admission must precede the private kernel; these HOST calls
     # deliberately never execute an interpret kernel or a numerical solve.
     calls = []
@@ -464,7 +472,7 @@ def test_fixed_entry_fixture_binding_and_independent_layout(monkeypatch):
         before = {name: value.tobytes() for name, value in target.items()}
         before_status = status.tobytes()
         with pytest.raises(ValueError):
-            pack_entry(
+            entry_module.pack_entry(
                 *(
                     dims[name]
                     for name in (
@@ -489,6 +497,7 @@ def test_fixed_entry_fixture_binding_and_independent_layout(monkeypatch):
 
 @pytest.mark.cuda
 def test_two_resident_pipelines_without_intermediate_host(tmp_path, monkeypatch):
+    pytest.importorskip("tyx")
     fixture = _fixture()
     evidence = dict(schema="area-friction-entry-pack-v1", fixture_sha256=FIXTURE_SHA, pipelines=[])
     try:
@@ -528,7 +537,7 @@ def test_two_resident_pipelines_without_intermediate_host(tmp_path, monkeypatch)
 
 @pytest.mark.cuda
 def test_last_lane_pack_errors_survive_solver_metadata_reset(tmp_path, monkeypatch):
-    import tyx as tx
+    tx = pytest.importorskip("tyx")
 
     base, constants, labels = _source(_fixture(), True)
     evidence = dict(

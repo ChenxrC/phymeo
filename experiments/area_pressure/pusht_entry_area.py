@@ -9,7 +9,6 @@ import heapq
 from itertools import product
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 
 from experiments.area_pressure.capsule_box_reference import (
@@ -172,6 +171,8 @@ def build_area(model, data):
     a geometric bound, not a convergence claim or a final-velocity error bound.
     Initial exterior points are frozen: newly touching regions require a new build.
     """
+    import mujoco as mj
+
     scene = SimpleNamespace(object_geom_names=("object-0", "object-1"), support_geom_name="support")
     geometry = PushGeometry(model, scene)
     if geometry.body == geometry.tool or model.nv < 1:

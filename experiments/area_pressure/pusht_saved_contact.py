@@ -5,7 +5,6 @@ import gzip
 import json
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from experiments.area_pressure.capsule_box_reference import axis_box_clearance, integrate
@@ -18,6 +17,8 @@ CLEAR_STEPS = 20
 
 class PushGeometry:
     def __init__(self, model, scene):
+        import mujoco as mj
+
         self.pusher = model.geom("pusher").id
         self.objects = tuple(model.geom(name).id for name in scene.object_geom_names)
         self.support = model.geom(scene.support_geom_name).id
@@ -93,6 +94,8 @@ class PushGeometry:
 
 
 def compare(directory):
+    import mujoco as mj
+
     manifest = json.loads((directory / "manifest.json").read_text("utf-8-sig"))
     (world,) = manifest["worlds"]
     scene = next(s for s in manipulation_scenes() if s.key == "pusht-planar")
@@ -199,6 +202,8 @@ def evaluate_poses(geometry, samples):
 
 def compare_saved_poses():
     """Recompute the five shipped pose comparisons without requiring the full motion archive."""
+    import mujoco as mj
+
     source = Path(__file__).with_name("pusht_reference_poses.json")
     report = json.loads(source.read_text("utf-8"))
     scene = next(s for s in manipulation_scenes() if s.key == report["scene"])

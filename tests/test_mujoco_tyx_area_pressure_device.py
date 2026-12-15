@@ -6,7 +6,6 @@ from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 import pytest
-import tyx as tx
 from test_mujoco_tyx_area_pressure_lifecycle import H, _advance, _load, _readonly, _two_worlds
 
 from experiments.area_pressure.loaded_support import DUAL, build_support
@@ -29,10 +28,18 @@ FIELDS = {
 }
 
 
+@pytest.fixture(scope="module")
+def tx():
+    pytest.importorskip("mujoco")
+    return pytest.importorskip("tyx")
+
+
 def _array(stack, mode, values):
     values = np.array(values, copy=True)
     if mode == "interpret":
         return values
+    import tyx as tx
+
     result = tx.CudaArray(values)
     stack.callback(result.free)
     return result
@@ -161,7 +168,7 @@ def _check_values(runtime, binding, arrays, observations):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_full_batch_device_fields_and_no_host_numeric_producer(mode, monkeypatch):
+def test_full_batch_device_fields_and_no_host_numeric_producer(mode, monkeypatch, tx):
     runtime, scene = _two_worlds(mode)
     with runtime, ExitStack() as stack:
         _load(runtime, -3.0)
@@ -233,7 +240,7 @@ def test_full_batch_device_fields_and_no_host_numeric_producer(mode, monkeypatch
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_initial_invalid_successful_empty_and_copy_storage_ownership(mode):
+def test_initial_invalid_successful_empty_and_copy_storage_ownership(mode, tx):
     runtime, scene = build_support(mode, H, DUAL, initial_q=0.0)
     with runtime, ExitStack() as stack:
         outputs = _outputs(stack, runtime, mode, sentinel=23)
@@ -272,7 +279,7 @@ def test_initial_invalid_successful_empty_and_copy_storage_ownership(mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_device_banks_roundtrip_reordered_subset_clone_and_continuation(mode):
+def test_device_banks_roundtrip_reordered_subset_clone_and_continuation(mode, tx):
     import phymeo.backends.mujoco_checkpoint as checkpoints
 
     runtime, scene = _two_worlds(mode)
@@ -352,7 +359,7 @@ def test_device_banks_roundtrip_reordered_subset_clone_and_continuation(mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_output_preflight_rejects_every_destination_before_any_write(mode, monkeypatch):
+def test_output_preflight_rejects_every_destination_before_any_write(mode, monkeypatch, tx):
     runtime, scene = _two_worlds(mode)
     with runtime, ExitStack() as stack:
         _advance(scene, 1)
@@ -432,7 +439,7 @@ def test_output_preflight_rejects_every_destination_before_any_write(mode, monke
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_late_download_and_capacity_failures_preserve_accepted_device_banks(mode, monkeypatch):
+def test_late_download_and_capacity_failures_preserve_accepted_device_banks(mode, monkeypatch, tx):
     runtime, scene = _two_worlds(mode)
     with runtime, ExitStack() as stack:
         _advance(scene, 1)
@@ -475,7 +482,7 @@ def test_late_download_and_capacity_failures_preserve_accepted_device_banks(mode
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_stage_bounds_and_unavailable_world_moment_are_not_physics_failure(mode):
+def test_stage_bounds_and_unavailable_world_moment_are_not_physics_failure(mode, tx):
     from phymeo.backends.mujoco_tyx._area_entry_kernels import stage
 
     runtime, _ = build_support(mode, H, DUAL)

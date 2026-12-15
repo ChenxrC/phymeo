@@ -172,6 +172,7 @@ def _timing_summary(timings):
 @pytest.mark.cuda
 @pytest.mark.parametrize("world_count", (5, 20, 32))
 def test_fixed_cuda_batch_scale_complete_step_cost_and_host_parity(world_count, tmp_path):
+    pytest.importorskip("tyx")
     timings = {name: [] for name in ROUTES}
     payload = dict(
         schema="area-pressure-batch-scale-v1",

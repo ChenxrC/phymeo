@@ -4,7 +4,6 @@ import json
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -20,6 +19,8 @@ from phymeo.geometry.area_pressure import (
     quadrature_area_pressure,
 )
 from phymeo.solvers.area_friction import LAW
+
+mj = pytest.importorskip("mujoco")
 
 
 def _case(*, force=(0.0, -12.0, 0.0), raw=(1.0, 2.0), stage="push", swap_motors=False):

@@ -9,7 +9,6 @@ This HOST controller does no integration, planning or CUDA action transport.
 from collections.abc import Mapping
 from dataclasses import asdict
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.control.manipulation_diagnostic import NativeJointPD
@@ -40,6 +39,8 @@ def _array(value, shape, name):
 
 def _layout(entry):
     """Prove the original PD's two scalar efforts map to unit direct motors."""
+    import mujoco as mj
+
     model, pd = entry.model, entry.pd
     _require(
         isinstance(model, mj.MjModel)
@@ -108,6 +109,8 @@ class PushLoadCompensation:
     """
 
     def __init__(self, entry, *, identity=IDENTITY):
+        import mujoco as mj
+
         _require(isinstance(identity, AreaPressureIdentity), "registered area material identity")
         self._identity = identity
         self._entry, self._driver = entry, entry.driver
@@ -194,6 +197,8 @@ class PushLoadCompensation:
         return receipt, quad, force
 
     def __call__(self, entry, snapshot, diagnostic):
+        import mujoco as mj
+
         _require(
             entry is self._entry
             and entry.model is self._model

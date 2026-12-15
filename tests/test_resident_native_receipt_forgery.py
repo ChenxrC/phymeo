@@ -8,7 +8,6 @@ import pytest
 from test_mujoco_area_friction_lifecycle import _same
 from test_pusht_public_mixed_area import (
     KEYS,
-    H,
     _asset,
     _controls,
     _declaration,
@@ -26,6 +25,9 @@ pytestmark = pytest.mark.cuda
 
 @pytest.fixture(scope="module")
 def accepted_peak():
+    pytest.importorskip("mujoco")
+    from experiments.area_pressure.pusht_public_scene import H
+
     model, spec, worlds, entries = _declaration()
     key = KEYS[2]
     world = next(world for world in worlds if world.world == key)

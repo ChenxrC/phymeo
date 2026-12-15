@@ -1,11 +1,12 @@
 """Native fixed-state force/scalar reference; no integration or learned data."""
 
-import mujoco as mj
 import numpy as np
 import pytest
 
 from phymeo.backends.mujoco_tyx._rigid_terms import RigidWorkspace, compile_rigid_model
 from phymeo.backends.mujoco_tyx._smooth_terms import SmoothWorkspace, compile_smooth_model
+
+mj = pytest.importorskip("mujoco")
 
 
 def scene(direct=False, constant=False):
@@ -312,5 +313,6 @@ def test_static_copy_resource():
     np.testing.assert_array_equal(sm.static["params"], saved)
     with pytest.raises(ValueError):
         sm.static["params"][0, 0, 0] = 99
+    pytest.importorskip("tyx")
     with pytest.raises(MemoryError):
         SmoothWorkspace(sm, memory_limit_bytes=1)

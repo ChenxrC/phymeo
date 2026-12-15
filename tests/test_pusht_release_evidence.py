@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import mujoco
 import numpy as np
 import pytest
 
@@ -8,6 +7,7 @@ from experiments.area_pressure.pusht_release_evidence import native_loads, nativ
 
 
 def sphere_floor():
+    mujoco = pytest.importorskip("mujoco")
     return mujoco.MjModel.from_xml_string("""<mujoco><worldbody>
       <geom name="support" type="plane" size="1 1 .01"/>
       <body><joint name="height" type="slide" axis="0 0 1"/>

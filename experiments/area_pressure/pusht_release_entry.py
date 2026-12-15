@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from shutil import copyfile
 
-import mujoco
 import numpy as np
 
 from phymeo.backends.mujoco_runtime import MuJoCoInitialState
@@ -122,6 +121,8 @@ def prepare_release_entry(summary_path, route_output_dir):
     The old owner and its checkpoint were not archived. Restore q/v and scalar
     time by public initialization; local revisions start at zero on the new owner.
     """
+    import mujoco
+
     path = Path(summary_path).resolve()
     old = json.loads(path.read_text(encoding="utf-8"))
     comparison = json.loads(path.with_name(path.stem + "-comparison.json").read_text("utf-8"))

@@ -1,6 +1,5 @@
 """Finite body-local box-union sides; no physics integration or GPU needed."""
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -118,6 +117,7 @@ def test_invalid_face_direction_catalog_fails_explicitly(bad):
 
 
 def test_legacy_default_material_identity_order_and_asset_hash_are_unchanged(original):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     implicit = public.build_side_asset(model)
     # This literal is the accepted pre-extension scene asset SHA, independent
@@ -135,6 +135,7 @@ def test_legacy_default_material_identity_order_and_asset_hash_are_unchanged(ori
 
 
 def test_all_lateral_keeps_pressure_material_and_binds_distinct_complete_scene_law(original):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     old = public.build_side_asset(model)
     asset = public.build_side_asset(model, side_coverage="all-lateral")
@@ -158,6 +159,7 @@ def test_all_lateral_keeps_pressure_material_and_binds_distinct_complete_scene_l
 
 
 def test_body_pose_does_not_rotate_or_translate_body_local_material(original):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     first = public.build_side_asset(model, side_coverage="all-lateral")
     body = model.body("object").id
@@ -172,6 +174,7 @@ def test_body_pose_does_not_rotate_or_translate_body_local_material(original):
 
 @pytest.mark.parametrize("fault", ("box-rotation", "tool-rotation", "box-owner", "box-type"))
 def test_unsupported_local_geometry_is_rejected_instead_of_silently_axis_aligning(original, fault):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     box, tool = model.geom("object-0").id, model.geom("pusher").id
     if fault.endswith("rotation"):
@@ -186,6 +189,7 @@ def test_unsupported_local_geometry_is_rejected_instead_of_silently_axis_alignin
 
 @pytest.mark.parametrize("bad", (None, "all", "positive-y", 3))
 def test_unknown_coverage_is_not_silently_defaulted(original, bad):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     with pytest.raises(ValueError, match="side_coverage"):
         public.build_side_asset(model, side_coverage=bad)
@@ -194,6 +198,7 @@ def test_unknown_coverage_is_not_silently_defaulted(original, bad):
 
 
 def test_declared_decimal_material_join_survives_actual_world_transform(original):
+    mj = pytest.importorskip("mujoco")
     from dataclasses import replace
 
     model = mj.MjModel.from_xml_string(original.mjcf)
@@ -220,6 +225,7 @@ def test_declared_decimal_material_join_survives_actual_world_transform(original
 
 
 def test_named_material_coordinate_policy_records_shared_join_and_every_delta(original):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     evidence = public.side_geometry_provenance(model, side_coverage="all-lateral")
     assert evidence["coordinate_policy"] == "shortest-decimal-center-halfsize-single-round-v1"
@@ -257,6 +263,7 @@ def test_named_material_coordinate_policy_records_shared_join_and_every_delta(or
 
 
 def test_explicit_distinct_decimal_coordinates_remain_a_real_material_gap(original):
+    mj = pytest.importorskip("mujoco")
     model = mj.MjModel.from_xml_string(original.mjcf)
     model.geom_pos[model.geom("object-1").id, 1] = 0.03800000000000001
     evidence = public.side_geometry_provenance(model, side_coverage="all-lateral")

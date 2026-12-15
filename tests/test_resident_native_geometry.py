@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 
-import mujoco as mj
 import numpy as np
 import pytest
 
@@ -28,6 +27,7 @@ def test_free_body_native_support_without_area_at_smaller_widths(nv):
     from phymeo.backends.mujoco_runtime import MuJoCoInitialState
     from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
+    pytest.importorskip("mujoco")
     if nv == 7:
         spec, world, assets, _ = _wide(7)
     else:
@@ -61,6 +61,7 @@ def test_free_body_native_support_without_area_at_smaller_widths(nv):
 
 
 def test_floating_native_manifest_is_budgeted_for_each_world():
+    mj = pytest.importorskip("mujoco")
     scene = next(s for s in manipulation_scenes() if s.key == "pusht-planar")
     model = mj.MjModel.from_xml_string(scene.mjcf)
     identity = AreaPressureIdentity("tool", "object", "elastic", "rigid")
@@ -75,6 +76,7 @@ def test_floating_native_manifest_is_budgeted_for_each_world():
         "area_native_meta": (5, 4),
         "area_native_trace_meta": (5, 25, 3),
         "area_native_trace": (5, 25, 30),
+        "area_native_publication": (5, 25, 1 + 8 + 512),
     }
 
 

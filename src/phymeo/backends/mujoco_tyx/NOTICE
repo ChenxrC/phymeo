@@ -1,5 +1,16 @@
 MuJoCo algorithms ported to Phymeo TYX
 
+The condim=3 elliptic constitutive operator in _elliptic_contact.py is adapted
+from MuJoCo 3.3.7 src/engine/engine_core_constraint.c::mj_constraintUpdate_impl,
+Copyright 2021 DeepMind Technologies Limited, Apache License 2.0.
+Phymeo changes: explicit device batches, original-parameter compatibility and
+finite-value checks, row eligibility, owned reusable buffers and result lifetimes.
+This operator is not the complete native Newton solver or dynamics integrator.
+The scalar equality/friction-loss/limit and elliptic directional costs in
+_elliptic_dynamics_kernels.py follow the same MuJoCo constitutive source.
+The bounded Newton/bisection algorithm and paired-FP32 state representation are
+independent Phymeo implementations, not native iteration-order equivalence.
+
 This package includes modified algorithms from mujoco-warp v0.0.2,
 Copyright 2025 The Newton Developers, licensed under Apache License 2.0.
 The upstream AUTHORS attribution list and full license are retained here.
@@ -74,3 +85,35 @@ MuJoCo-Warp 0.0.2 constraint.py; CPU semantics take precedence where they differ
 Phymeo supplies an independent TYX primal-face box-QP solver and stable active
 row compaction. It preserves the full physical mass coupling and separately
 integrates implicit Euler damping. No native CPU/Warp solver executes per step.
+
+Instantaneous rigid terms (_rigid_*): the transform, FREE/HINGE/SLIDE,
+quaternion, COM Jacobian, physical mass and gravity/Coriolis semantics follow
+MuJoCo 3.3.7 engine_core_smooth.c and engine_util_spatial.c (Copyright 2021
+DeepMind Technologies Limited), and the world-coordinate RNE/CRB rewrite in
+_floating_kernels.py above. Phymeo provides an independent compensated FP32
+transform-node implementation and bounded device workspace. This component
+does not admit equality, actuation, passive forces or integrator semantics.
+
+Instantaneous smooth/scalar terms (_smooth_force_kernels.py,
+_scalar_terms_kernels.py, _smooth_terms.py): fixed-gain scalar-joint
+actuation, clamp ordering, passive scalar springs/damping and COM applied
+wrenches follow MuJoCo 3.3.7 engine_forward.c and engine_passive.c.
+Polynomial joint equality, DOF dry friction and scalar limits follow
+engine_core_constraint.c, Copyright 2021 DeepMind Technologies Limited.
+Phymeo supplies independent bounded TYX CUDA kernels and scoped device
+workspaces; native functions only compile static model fields or serve in
+independent tests. The physical mass solve uses compensated residual
+refinement without an implicit damping diagonal. _rigid_precision_kernels.py
+retains low lanes in COM Jacobians, mass and gravity projection; velocity
+dependent body wrenches retain the FP32 RNE implementation above.
+Neither this component nor its fixed-state tests admit integration/training.
+
+Experimental IMPLICITFAST (_implicitfast.py, _implicitfast_kernels.py):
+velocity derivative, modified mass, semi-implicit advance and quaternion
+integration semantics follow MuJoCo 3.3.7 engine_forward.c,
+engine_util_spatial.c (Copyright 2021 DeepMind Technologies Limited) and
+engine_derivative.c (Copyright 2022 DeepMind Technologies Limited).
+Phymeo implements compensated FP32 kernels, a bounded local quaternion series,
+actual force assembly and a process-local prepare/commit workspace. It does not
+port native sparse factorization, iterative warmstart or persistent recovery.
+The integrator component is not a whole-engine or learning admission.

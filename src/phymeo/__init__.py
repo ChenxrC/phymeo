@@ -1,7 +1,5 @@
 """Explicit physical models and independently implemented simulation solvers."""
 
-from . import actuation
-from .actuation.controllers.bounded_pd import BoundedPDResult, solve_bounded_pd
 from .backends._deformable_boundary_source import (
     DeformableBoundaryModel,
     DeformableBoundarySurface,
@@ -168,6 +166,7 @@ from .constraints.robot_finite_patch_collider import RobotFinitePatchCollider
 from .constraints.robot_node_plane import RobotNodePlaneContacts
 from .constraints.robot_plane import RobotPlaneContacts
 from .constraints.robot_plane_collider import RobotPlaneCollider
+from .control.bounded_pd import BoundedPDResult, solve_bounded_pd
 from .control.gripper_acquisition import AcquisitionProposal, GripperAcquisition
 from .control.point_ik import PointIKResult, solve_point_ik
 from .control.site_ik import MultiSiteIKResult, SiteIKResidual, SiteIKTarget, solve_multi_site_ik
@@ -723,7 +722,6 @@ __all__ = [
     "make_coupled_runtime",
     "PointPort",
     "PointCandidateAudit",
-    "actuation",
     "BoundedPDResult",
     "solve_bounded_pd",
     "ParticlePointPort",

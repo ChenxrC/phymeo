@@ -5,8 +5,8 @@ from numbers import Integral
 
 import numpy as np
 
-from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..constraints.robot_contact import JointLimits
+from ..control.bounded_pd import solve_bounded_pd
 from ..core.robot import RobotInputs, RobotModel, RobotState, robot_array, validate_robot_step
 from ..core.scene import (
     DomainBinding,

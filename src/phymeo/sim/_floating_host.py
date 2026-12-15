@@ -11,7 +11,6 @@ from threading import RLock
 
 import numpy as np
 
-from ..actuation.transmissions.coordinates import expand_command, expand_gains
 from ..builders._floating_fixed_asset import FoldedFloatingRobotAsset
 from ..builders.floating_urdf import FloatingRobotAsset
 from ..builders.scene_compiler import ArticulationWorld, SceneDeclaration, compile_scene
@@ -73,7 +72,9 @@ class FloatingHost:
         self._model, self._row, self._asset = model, row, asset
         self._world, self._body, self._n = world, 1, n
         self._lock = RLock()
-        kp, kd, cap = expand_gains(row, n, v_offset=6)
+        indices = [i - 6 for i in record.drive_v_indices]
+        kp, kd, cap = np.zeros(n), np.zeros(n), np.zeros(n)
+        kp[indices], kd[indices], cap[indices] = row.kp, row.kd, row.effort_limit
         declaration = ArticulationWorld(
             world, asset, FloatingRobotState(row.q, row.qd), robot_body=self._body,
             kp=kp, kd=kd, effort_limit=cap,
@@ -101,9 +102,12 @@ class FloatingHost:
             raise KnownRejection("E_EFFORT_CAP: compiled floating HOST requires frozen effort caps")
         if not self._n:
             return FloatingRobotCommand(None)
-        q, qd, effort, cap = expand_command(
-            self._row, target, rate, feedforward, limits, q_offset=7, v_offset=6
-        )
+        q = self._row.q[7:].copy()
+        qd, effort, cap = np.zeros(self._n), np.zeros(self._n), np.zeros(self._n)
+        q_indices = [i - 7 for i in self._row.record.drive_q_indices]
+        v_indices = [i - 6 for i in self._row.record.drive_v_indices]
+        q[q_indices], qd[v_indices] = target, rate
+        effort[v_indices], cap[v_indices] = feedforward, limits
         # Explicit zeros keep passive motors off and avoid implicit bias compensation.
         return FloatingRobotCommand(RobotCommand(
             q, target_velocity=qd, effort_limit=cap, feedforward=effort,

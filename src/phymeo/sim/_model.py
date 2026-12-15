@@ -3,27 +3,14 @@
 import posixpath
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
-from enum import StrEnum
 from numbers import Integral
 from types import MappingProxyType
 from uuid import uuid4
 
 import numpy as np
 
-from ..actuation import ActuatorHandle
-from ..actuation.system import ActuationPlan
 from ..core.scene import fingerprint
 from ._particles import ParticleLayout
-
-
-class JointTargetMode(StrEnum):
-    """Effective target channels of the built-in scalar joint drive."""
-
-    NONE = "none"
-    POSITION = "position"
-    VELOCITY = "velocity"
-    POSITION_VELOCITY = "position_velocity"
-    EFFORT = "effort"
 
 
 def _name(value, label):
@@ -482,8 +469,6 @@ class Model(_HeaderIsolation):
     coupled_pairs: tuple = field(default=(), kw_only=True)
     particles: ParticleLayout | None = field(default=None, kw_only=True)
     terrain_colliders: tuple = field(default=(), kw_only=True)
-    actuators: tuple[ActuatorHandle, ...] = field(default=(), kw_only=True)
-    actuation: ActuationPlan = field(init=False, repr=False)
     device: str = field(default="cpu", kw_only=True)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
@@ -621,10 +606,6 @@ class Model(_HeaderIsolation):
             self, "drive_effort_limit", _vector(efforts, len(efforts), "effort_limit")
         )
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
-        object.__setattr__(self, "actuators", tuple(self.actuators))
-        object.__setattr__(self, "actuation", ActuationPlan.compile(self))
-        if self.actuators:
-            identity = fingerprint(("phymeo-actuation-v2", identity, self.actuation.signature))
         if self.particles is not None:
             if rows or self.rigid_pairs or self.coupled_pairs or self.terrain_colliders:
                 raise ValueError("E_SCENE: particles require particle-only worlds")
@@ -688,22 +669,6 @@ class Model(_HeaderIsolation):
         if handle.builder_id is not self.builder_id or handle not in self._slices:
             raise ValueError("foreign or unregistered asset handle")
         return self._slices[handle]
-
-    def joint_target_mode(self, joint):
-        """Read the mechanical target channels. Executed actuator chains provide effort."""
-        if type(joint) is not SourceHandle or joint.kind != "joint":
-            raise TypeError("expected a joint source handle")
-        if self.lookup(joint.asset, joint.kind, joint.source_name) != joint:
-            raise ValueError("joint does not belong to this model")
-        instance = self.instance(joint.asset)
-        record = instance.record
-        v = record.nv - len(record.names["joint"]) + joint.local_index
-        if v not in record.drive_v_indices:
-            return JointTargetMode.NONE
-        i = record.drive_v_indices.index(v)
-        if instance.kp[i]:
-            return JointTargetMode.POSITION_VELOCITY if instance.kd[i] else JointTargetMode.POSITION
-        return JointTargetMode.VELOCITY if instance.kd[i] else JointTargetMode.EFFORT
 
     def q_slice(self, handle):
         return self._handle_slices(handle)[0]

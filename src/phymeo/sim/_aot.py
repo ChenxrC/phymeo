@@ -20,7 +20,7 @@ from ._publication import KnownRejection
 
 def validate_model(model, *, joint_limits):
     require(joint_limits == "metadata_only", "explicit joint_limits='metadata_only' is required")
-    spec = prepare_host(model, resident=True)
+    spec = prepare_host(model)
     require(
         not model.rigid_pairs and not model.coupled_pairs, "contact declarations are unsupported"
     )

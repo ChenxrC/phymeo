@@ -10,9 +10,9 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..builders.floating_urdf import FloatingRobotAsset, load_floating_urdf
 from ..constraints.collision_shapes import CollisionKey
+from ..control.bounded_pd import solve_bounded_pd
 from ..core.validation import validate_dt
 from ..dynamics.floating_mimic import FloatingMimicRobotAsset
 from ..dynamics.floating_robot import (

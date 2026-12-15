@@ -39,8 +39,6 @@ def _capacity(value, name, *, minimum):
 def _lower(model):
     if type(model) is not Model or len(model.world_keys) != 1 or len(model.instances) != 2:
         raise ValueError("device contact requires one world with one robot and one fixed support")
-    if model.actuators:
-        raise ValueError("E_ACTUATION: resident contacts cannot consume explicit actuators")
     if model.rigid_pairs:
         raise ValueError("rigid impulse pairs cannot be relabelled as compliant device contacts")
     robots = [r for r in model.instances if type(r.record.asset) in (RobotAsset, FoldedURDFAsset)]

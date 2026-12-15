@@ -5,8 +5,6 @@ from threading import RLock
 
 import numpy as np
 
-from ..actuation.controllers import pd_effort
-from ..actuation.limits import limit_effort
 from ..backends._phycore_owners import NativeOwner, TyxOwner
 from ..builders.native_assembly import ContactShape
 from ..core.validation import validate_dt
@@ -148,12 +146,10 @@ class SolverPhyCore:
         v = v.reshape(self._nworld, -1)
         def channels(a):
             return a.reshape(self._nworld, len(layout.drive_q))
-        command = pd_effort(
-            q[:, layout.drive_q], v[:, layout.drive_v], channels(packet.target_q),
-            channels(packet.target_qd), layout.kp, layout.kd, channels(packet.feedforward),
-        )
+        command = (channels(packet.feedforward) + layout.kp * (channels(packet.target_q) - q[:,layout.drive_q])
+                   + layout.kd * (channels(packet.target_qd) - v[:,layout.drive_v]))
         drive = np.zeros_like(v)
-        drive[:, layout.drive_v] = limit_effort(command, channels(packet.effort_limit))
+        drive[:,layout.drive_v] = np.clip(command, -channels(packet.effort_limit), channels(packet.effort_limit))
         applied = drive.copy()
         for joint, value in packet.external_joint_efforts:
             index = self._model.v_slice(joint.asset).start + joint.local_index

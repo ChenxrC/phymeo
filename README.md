@@ -32,8 +32,6 @@ with sim.solvers.SolverArticulation(model) as solver:
 
 在安装了对应 TYX 后端的环境里，同一 CPU 模型可以直接交给 `sim.solvers.SolverXPBD(model)` 或 `sim.solvers.SolverPhyCore(model)`。GPU 则从 `device="cuda:0"` 的模型开始。可运行的 CPU/CUDA 示例和各后端依赖见[机械臂与粒子示例](docs/development/interactive2-host-solvers.md)。新增求解器、接入执行后端和优化内核都沿用这条公共路径，具体职责、步进契约和验收标准见[公共模型与求解器接入](docs/architecture/public-solver-path.md)。
 
-给关节挂接电机时，参阅 [Actuation 架构与调用示例](docs/development/feat-actuation.md)。三个示例分别演示理想驱动、TYX 直流伺服和用户自定义黑盒模型。
-
 ## 专项场景与后端
 
 颗粒和连续体可通过 `sim.solvers.create_solver("mpm_tyx", model)` 使用随包交付的 MPM-TYX 求解器。见 [CUDA 沙块案例与依赖](docs/development/implicit-mpm-tyx.md)。

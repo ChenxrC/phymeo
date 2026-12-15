@@ -24,15 +24,7 @@ from ._device_tyx import DeviceFrame, DeviceTyx
 from ._format_importers import read_floating_urdf, read_mjcf, read_usd
 from ._importers import read_urdf
 from ._independent import IndependentWorlds
-from ._model import (
-    AssetHandle,
-    AssetRecord,
-    BuilderIdentity,
-    JointTargetMode,
-    Model,
-    ModelInstance,
-    SourceHandle,
-)
+from ._model import AssetHandle, AssetRecord, BuilderIdentity, Model, ModelInstance, SourceHandle
 from ._observations import FrameReader, link_pose
 from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, WorldStatus
 from ._rigid import (
@@ -93,7 +85,6 @@ __all__ = [
     "FrameReader",
     "HostFieldSnapshot",
     "IndependentWorlds",
-    "JointTargetMode",
     "InteractionFrame",
     "InteractionPoint",
     "Model",

@@ -5,7 +5,7 @@ from numbers import Real
 
 import numpy as np
 
-from ..actuation.backends.mjcf import JOINT_TRANSMISSIONS
+from ..builders.phycore_actuators import JOINT_TRANSMISSIONS
 from ..builders.scalar_phycore import ScalarCompilation
 from ..builders.stage_joint_phycore import (
     StageJointCompilation,

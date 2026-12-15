@@ -171,8 +171,6 @@ def compile_interaction_model(model, *, profile, contacts, closures=(), world=No
     """
     if type(model) is not Model or type(profile) is not MuJoCoWorldProfile:
         raise TypeError("requires frozen sim.Model and explicit MuJoCoWorldProfile")
-    if model.actuators:
-        raise ValueError("E_ACTUATION: native interaction requires its own drive model")
     if model.device != "cpu" or model.precision != "float64":
         raise ValueError("interaction source requires CPU FP64 authoring; mode selects execution")
     if contacts not in ("none", "cross-instance"):

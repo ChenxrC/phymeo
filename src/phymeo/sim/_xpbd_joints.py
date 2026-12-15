@@ -2,8 +2,6 @@
 
 import numpy as np
 
-from ..actuation.controllers import pd_effort
-from ..actuation.limits import limit_effort
 from ..core.robot import RobotState
 from ..core.validation import finite_real
 from ..dynamics.robot_dynamics import robot_dynamics_terms
@@ -40,10 +38,13 @@ class JointWorldXPBD:
         def advance(packet, dt):
             q, v = a.joint_q, a.joint_qd
             cmd = self.spec.command(packet)
-            requested = pd_effort(
-                q, v, cmd.target_q, cmd.target_velocity, self.spec.kp, self.spec.kd, cmd.feedforward,
+            drive = np.clip(
+                cmd.feedforward
+                + self.spec.kp * (cmd.target_q - q)
+                + self.spec.kd * (cmd.target_velocity - v),
+                -cmd.effort_limit,
+                cmd.effort_limit,
             )
-            drive = limit_effort(requested, cmd.effort_limit)
             _, _, _, mass, bias = robot_dynamics_terms(self.spec.asset.model, RobotState(q, v))
             result = self.backend.solve(mass, drive - bias, v, self.bounds - q[:, None], dt)
             if result is None:

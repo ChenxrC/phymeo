@@ -11,8 +11,8 @@ from threading import RLock
 
 import numpy as np
 
-from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
+from ..control.bounded_pd import solve_bounded_pd
 from ..core.robot import RobotState
 from ..core.validation import finite_real
 from ..dynamics.robot_dynamics import robot_dynamics_terms

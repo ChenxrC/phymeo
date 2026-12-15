@@ -226,7 +226,7 @@ class AsyncDeviceTyx:
             effective = float(np.float32(requested))
         if requested <= 0 or not np.isfinite(effective) or effective < np.finfo(np.float32).tiny:
             raise ValueError("timestep must remain normal, positive and finite in FP32")
-        spec = prepare_host(model, resident=True)
+        spec = prepare_host(model)
         if model.rigid_pairs or model.coupled_pairs:
             raise ValueError("AsyncDeviceTyx cannot discard declared contact pairs")
         self._model, self._spec = model, spec

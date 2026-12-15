@@ -13,11 +13,11 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..builders._robot_asset import RobotAsset
 from ..builders.urdf import load_urdf
 from ..constraints.collision_shapes import CollisionKey, CollisionModel, CollisionMotion
 from ..constraints.robot_contact import RobotContactMaterial
-from ..control.bounded_pd import solve_bounded_pd
 from ..core.coupled import CoupledInputs
 from ..core.rigid import RigidBodyInputs, RigidBodyModel, RigidBodyState
 from ..core.robot import RobotState

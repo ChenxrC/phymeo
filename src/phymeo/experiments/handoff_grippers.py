@@ -5,8 +5,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..constraints.robot_contact import JointLimits, LinkCapsule
-from ..control.bounded_pd import solve_bounded_pd
 from ..control.point_ik import solve_point_ik
 from ..core.capabilities import SolverFailure
 from ..core.robot import RobotInputs, RobotModel, RobotState

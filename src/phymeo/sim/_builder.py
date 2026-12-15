@@ -6,6 +6,7 @@ from threading import RLock
 
 import numpy as np
 
+from ..actuation.actuator import bind_actuator
 from ..builders._robot_asset import RobotAsset
 from ..builders.floating_urdf import FloatingRobotAsset
 from ..core.validation import finite_real
@@ -152,6 +153,7 @@ class ModelBuilder:
             raise ValueError("world_keys must be nonempty and unique")
         self._gravity = tuple(_vector(gravity, 3, "gravity"))
         self._identity = BuilderIdentity()
+        self._actuators = []
         self._rows = {}
         self._body_drafts = {}
         self._names = {key: set() for key in self._world_keys}
@@ -565,6 +567,35 @@ class ModelBuilder:
             q, qd = _initial_values(placed.row.record, q, qd)
             placed.edit(q=q, qd=qd)
 
+    def add_actuator(self, model=None, *, joint=None, controller=None, motor=None,
+                     transmission=None, limits=None, sensor=None, name=None,
+                     actuator=None, effort_limit=None, command_interface=None,
+                     power_supply=None, effort_mode=None):
+        """Register a drive by its components or a reusable Actuator definition.
+
+        A DC motor consumes duty and selects TYX on the finalized model device.
+        Use the returned handle to set commands and read accepted samples.
+        """
+        with self._lock:
+            if actuator is not None and model is not None:
+                raise ValueError("provide exactly one actuator definition or model")
+            if name is None:
+                name = getattr(model if model is not None else motor, "name", None)
+            label = f"actuator-{len(self._actuators)}" if name is None else name
+            actuator = bind_actuator(
+                model if actuator is None else actuator, name=label, joint=joint,
+                controller=controller, motor=motor, transmission=transmission,
+                limits=limits, sensor=sensor, effort_limit=effort_limit,
+                command_interface=command_interface, power_supply=power_supply, effort_mode=effort_mode,
+            )
+            for source in actuator.transmission.joints:
+                if self.lookup(source.asset, "joint", source.source_name) != source:
+                    raise ValueError("actuator joint does not match this builder")
+            if any(a.name == label and a.world == actuator.world for a in self._actuators):
+                raise ValueError("duplicate actuator name in world")
+            self._actuators.append(actuator)
+            return actuator
+
     def set_drive(self, asset, *, kp, kd, effort_limit):
         """Configure D drive channels. A scalar broadcasts to all of the instance's drives."""
         with self._lock:
@@ -687,6 +718,7 @@ class ModelBuilder:
                 coupled_pairs=self._coupled_pairs,
                 particles=particles,
                 terrain_colliders=terrain,
+                actuators=tuple(self._actuators),
                 device=device,
             )
 

@@ -1,0 +1,20 @@
+{
+  "distribution": "newton",
+  "version": "1.9.0",
+  "source": "newton/_src",
+  "license": "Apache-2.0",
+  "upstream_lf_sha256": {
+    "actuators/motor_dc.py": "49ef1f27e9411bbda0bd76a629719e3957011f9a2ac9577f9d77d16242877755",
+    "actuators/effort_mode_explicit.py": "2c0a1479dc052900da7e6bdcfc15194990fd3c7bb99fc4c43471cb31001db5bd",
+    "actuators/controls/base.py": "1e41bfe9fdfc80a1943344f3be1e87978df7942e23cfee0c46c324f8c252e35d",
+    "actuators/controls/control_pd.py": "65d9e10cca6a97e751be1ff39cd33478d1d59df2633f6b163b65fbfc6ac71f4e",
+    "actuators/controls/control_pid.py": "50a5fb63dbe94d3af6aaba005821215fd1dd4d565217106e31da92942c20cce7",
+    "actuators/space.py": "b0405d963e85a787ca9fcada74afea2b63e36abcae5ff0e379ba83acdb510617",
+    "actuators/clamping/base.py": "5a442f714ef242acc109480198bd7ee602e07628153165b75b524cb7fb1757ad",
+    "actuators/clamping/clamping_effort_speed.py": "8f074ada82092a2023fe75465ecde04a088a5366b8079a41b779902b147caa5c",
+    "actuators/clamping/clamping_max_effort.py": "a783199d27cefef0477052f33b1b30a7ac8d4f432935e2951db096c80a47b21d",
+    "actuators/clamping/clamping_current_duty.py": "01b1c8bac0332a272513dc7b702714e586a9a7521d2e15a66da36423ee9473ad",
+    "utils/deprecation.py": "3c4388b34bc8b0e305af2bb939a0af503f02b802b465ea1eb9ca57c493eee3a0",
+    "exceptions.py": "daa334bd34761eec3f9b73d787399aabdfc9a76b9341217d50ff8e5ad1150291"
+  }
+}

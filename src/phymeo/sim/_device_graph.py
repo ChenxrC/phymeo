@@ -128,7 +128,7 @@ class DeviceGraphBatch:
             effective = float(np.float32(requested))
         if requested <= 0 or not np.isfinite(effective) or effective < np.finfo(np.float32).tiny:
             raise ValueError("timestep must remain normal, positive and finite in FP32")
-        specs = tuple(prepare_host(model) for model in models)
+        specs = tuple(prepare_host(model, resident=True) for model in models)
         if any(model.rigid_pairs or model.coupled_pairs for model in models):
             raise ValueError("DeviceGraphBatch cannot discard declared contact pairs")
         keys = tuple(spec.world for spec in specs)

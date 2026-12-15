@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ..actuation.transmissions.coordinates import expand_command, expand_gains
 from ..builders._robot_asset import RobotAsset
 from ..builders._urdf_frames import FoldedURDFAsset
 from ..builders.usd import USDAsset
@@ -99,17 +100,12 @@ class HostSpec:
         limits = _vector(packet.effort_limit[selected], count, "control effort_limit")
         if np.any(limits < 0) or np.any(limits > self.row.effort_limit):
             raise ValueError("control effort_limit exceeds configured drive rating")
-        n = self.row.record.nv
-        q, qd, effort, cap = self.row.q.copy(), np.zeros(n), np.zeros(n), np.zeros(n)
-        q_indices = list(self.row.record.drive_q_indices)
-        v_indices = list(self.row.record.drive_v_indices)
-        q[q_indices], qd[v_indices] = target, rate
-        effort[v_indices], cap[v_indices] = feedforward, limits
+        q, qd, effort, cap = expand_command(self.row, target, rate, feedforward, limits)
         # Explicit zeros are essential: legacy feedforward=None enables bias compensation.
         return RobotCommand(q, target_velocity=qd, effort_limit=cap, feedforward=effort)
 
 
-def prepare_host(model, *, target="cpu"):
+def prepare_host(model, *, target="cpu", resident=False):
     """Validate before backend allocation, place a copy, and expand D gains/caps.
 
     This route supports one world and one bounded fixed-base RobotAsset or
@@ -120,6 +116,8 @@ def prepare_host(model, *, target="cpu"):
     """
     if type(model) is not Model:
         raise TypeError("HOST adapters require a frozen Model")
+    if resident and model.actuators:
+        raise ValueError("E_ACTUATION: resident execution cannot consume explicit actuators")
     if model.device != target or model.precision != "float64":
         raise ValueError(f"E_DEVICE: this adapter requires a {target} target with FP64 authoring data")
     if len(model.world_keys) != 1 or len(model.instances) != 1:
@@ -153,9 +151,7 @@ def prepare_host_world(model, world, *, target="cpu"):
         raise ValueError("HOST asset gravity must match the frozen world gravity")
     if any(v is None for v in (*source.lower, *source.upper)):
         raise ValueError("HOST scalar joints require declared finite position intervals")
-    indices = list(record.drive_v_indices)
-    kp, kd, cap = np.zeros(n), np.zeros(n), np.zeros(n)
-    kp[indices], kd[indices], cap[indices] = row.kp, row.kd, row.effort_limit
+    kp, kd, cap = expand_gains(row, n)
     return HostSpec(
         model=model, row=row, world=world, body=1, asset=_placed_asset(row),
         initial_state=RobotState(row.q, row.qd),

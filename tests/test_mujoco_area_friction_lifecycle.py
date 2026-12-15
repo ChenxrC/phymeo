@@ -72,6 +72,7 @@ def _same(actual, expected, *, fresh_stamp=False):
 
 
 def _make(stack):
+    pytest.importorskip("tyx")
     specs, worlds, assets = _cases()
     worlds += (MuJoCoTyxWorldSpec(11, specs[0].key, worlds[0].initial_state),)
     batch = stack.enter_context(MuJoCoTyxHeterogeneousBatch(specs, worlds, mode="cuda"))
@@ -473,7 +474,8 @@ def test_late_prepare_is_atomic_but_postcommit_observation_does_not_rollback(tmp
 
 @pytest.mark.cuda
 def test_current_hinge_and_moving_plate_have_full_bilateral_response(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     with _evidence(tmp_path / "bilateral-two-step.json.gz") as evidence, ExitStack() as stack:
         declarations, old_worlds, all_assets = _bilateral_cases()

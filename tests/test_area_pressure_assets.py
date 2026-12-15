@@ -422,6 +422,8 @@ def test_original_and_loaded_assets_two_steps_same_state_and_paired_scene_restor
         MuJoCoTyxHeterogeneousAreaSceneCheckpoint,
     )
 
+    pytest.importorskip("tyx")
+    pytest.importorskip("torch")
     bundle = _bundle(declared)
     path = tmp_path / "body-local-pressure.assets"
     path.write_bytes(bundle.to_bytes())

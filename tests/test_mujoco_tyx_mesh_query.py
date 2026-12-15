@@ -8,7 +8,7 @@ from phymeo.backends.mujoco_tyx._mesh_query import MeshQueryWorkspace
 
 
 def boxes(count=2):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     bodies = "".join(
         f'<body pos="{i * 0.195} 0 0"><freejoint/><geom type="box" size=".1 .1 .1" margin=".01"/></body>'
@@ -50,15 +50,21 @@ def test_explicit_pairs_and_collision_flags_are_not_silently_ignored():
         compile_mesh_query_catalog(mj, model)
 
 
-def test_resource_check_precedes_device_allocation():
+def test_invalid_mesh_workspace_dimensions_before_device_allocation():
     mj, model, _ = boxes()
     cat = compile_mesh_query_catalog(mj, model)
-    with pytest.raises(MemoryError):
-        MeshQueryWorkspace(cat, worlds=256, capacity=65536, memory_limit_bytes=1024)
     with pytest.raises(ValueError):
         MeshQueryWorkspace(cat, worlds=True)
     with pytest.raises(ValueError):
         MeshQueryWorkspace(cat, tile=4097)
+
+
+def test_resource_check_precedes_device_allocation():
+    mj, model, _ = boxes()
+    cat = compile_mesh_query_catalog(mj, model)
+    pytest.importorskip("tyx")
+    with pytest.raises(MemoryError):
+        MeshQueryWorkspace(cat, worlds=256, capacity=65536, memory_limit_bytes=1024)
     with pytest.raises(MemoryError):
         MeshQueryWorkspace(cat, tile=4096, memory_limit_bytes=1024)
 
@@ -152,7 +158,7 @@ def test_small_geometry_preserves_resolved_separation(tyx_mode, tmp_path, length
 
 @pytest.mark.tyx
 def test_compiled_mesh_rotation_translation_and_release(tyx_mode, tmp_path):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     xml = """<mujoco><asset><mesh name="poly" vertex="-.001 -.001 -.001 .001 -.001 -.001 -.001 .001 -.001 .001 .001 -.001 -.001 -.001 .001 .001 -.001 .001 -.001 .001 .001 .001 .001 .001"/></asset><worldbody>
     <body><freejoint/><geom type="mesh" mesh="poly" margin=".0001"/></body>

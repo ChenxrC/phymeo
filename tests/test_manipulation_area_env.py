@@ -139,7 +139,12 @@ def _asset(model, center_pressure):
     )
 
 
-def _declarations():
+def _declarations(*, as_env=False):
+    pytest.importorskip("mujoco")
+    if as_env:
+        # The evidence writer needs Torch even during context cleanup.
+        pytest.importorskip("torch")
+        pytest.importorskip("tyx")
     scene = _cube_scene()
     compilation = compile_mujoco_xml(scene.mjcf, require_asset=False)
     specs = tuple(
@@ -185,6 +190,7 @@ def _env_arguments(declarations, *, auto_reset=True, horizons=None):
 
 
 def _make(stack, declarations, *, as_env=True, assets=None, auto_reset=True, horizons=None):
+    pytest.importorskip("tyx")
     batch = stack.enter_context(
         MuJoCoTyxHeterogeneousBatch(
             declarations["specs"],
@@ -233,7 +239,7 @@ def _check_no_success(transition):
 
 
 def test_area_env_matches_independent_auto_scene_reader_and_native_baseline(tmp_path):
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     with ExitStack() as stack, evidence(tmp_path / "area-env-independent.json.gz") as records:
         env, batch, scene = _make(stack, declarations)
         _, reference_batch, reference_scene = _make(stack, declarations, as_env=False)
@@ -317,7 +323,7 @@ def test_area_env_matches_independent_auto_scene_reader_and_native_baseline(tmp_
 
 
 def test_area_env_horizons_auto_and_explicit_selected_reset(tmp_path):
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     horizons = {41: 1, 7: 3, 305: 2}
     with ExitStack() as stack, evidence(tmp_path / "area-env-reset.json.gz") as records:
         automatic, auto_batch, auto_scene = _make(stack, declarations, horizons=horizons)
@@ -353,7 +359,7 @@ def test_area_env_horizons_auto_and_explicit_selected_reset(tmp_path):
 
 
 def test_area_env_fresh_paired_restore_and_asset_role_preflight(tmp_path, monkeypatch):
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     with ExitStack() as stack, evidence(tmp_path / "area-env-restore.json.gz") as records:
         source, source_batch, source_scene = _make(stack, declarations)
         env_step(source)
@@ -486,7 +492,7 @@ def test_area_env_fresh_paired_restore_and_asset_role_preflight(tmp_path, monkey
 def test_area_env_late_geometry_and_post_physics_export_require_restore(tmp_path, monkeypatch):
     import phymeo.backends.mujoco_area_pressure_scene as geometry
 
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     with ExitStack() as stack, evidence(tmp_path / "area-env-failures.json.gz") as records:
         env, batch, scene = _make(stack, declarations)
         previous = env_step(env)

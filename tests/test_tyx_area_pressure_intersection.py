@@ -133,6 +133,7 @@ def _immutable(result):
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("name", CASE_NAMES)
 def test_fixed_cases_match_exact_canonical_output_and_analytic_wrench(mode, name, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     pressure, rigid, domain, area, wrench, polygons, duplicates, sources = _case(name)
     meshes = _meshes(pressure, rigid, domain)
     before = _input_bytes(*meshes)
@@ -183,6 +184,7 @@ def test_fixed_cases_match_exact_canonical_output_and_analytic_wrench(mode, name
 
 @pytest.mark.parametrize("mode", MODES)
 def test_rigid_motion_and_input_order_preserve_geometry_identity_and_wrench(mode):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     pressure, rigid, domain, area, wrench, _, _, _ = _case("oblique")
     rotation = np.array(
         ((12 / 13, 0, 5 / 13), (4 / 13, 3 / 5, -48 / 65), (-3 / 13, 4 / 5, 36 / 65))
@@ -238,6 +240,7 @@ def test_rigid_motion_and_input_order_preserve_geometry_identity_and_wrench(mode
 
 @pytest.mark.parametrize("mode", MODES)
 def test_empty_degenerate_fallback_reject_and_unsupported_queries_preserve_publication(mode):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     empty_vertices = (
         _horizontal_vertices(2),
         _horizontal_vertices(1),
@@ -311,6 +314,7 @@ def test_empty_degenerate_fallback_reject_and_unsupported_queries_preserve_publi
 
 @pytest.mark.parametrize("mode", MODES)
 def test_capacity_and_metadata_preflight_reject_without_partial_launch_or_result(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     for capacity in (0, 2049, True):
         with pytest.raises(ValueError):
             TyxAreaPressureIntersector(mode=mode, capacity=capacity)
@@ -346,6 +350,7 @@ def test_capacity_and_metadata_preflight_reject_without_partial_launch_or_result
 
 @pytest.mark.parametrize("mode", MODES)
 def test_late_device_readback_failure_retains_last_result_and_retry_is_exact(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     meshes = _meshes(_unit_input(), _rigid_input(_horizontal_vertices(1 / 4)))
     before_inputs = _input_bytes(*meshes)
     newer_stamp = replace(
@@ -384,6 +389,7 @@ def test_late_device_readback_failure_retains_last_result_and_retry_is_exact(mod
 
 @pytest.mark.parametrize("mode", MODES)
 def test_impossible_device_metadata_cannot_be_hidden_by_exact_fallback(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     meshes = _meshes(_unit_input(), _rigid_input(_horizontal_vertices(1 / 4)))
     with TyxAreaPressureIntersector(mode=mode, capacity=1) as intersector:
         accepted = _run(intersector, meshes)
@@ -408,6 +414,7 @@ def test_impossible_device_metadata_cannot_be_hidden_by_exact_fallback(mode, mon
 def test_per_query_publication_origin_keeps_world_quadrature(mode):
     from phymeo.backends.tyx_area_pressure_intersection import AreaPressureIntersectionRequest
 
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     pressure, rigid, domain, *_ = _case("horizontal")
     meshes = _meshes(pressure, rigid, domain)
     origins = (np.array([1.5, -2.0, 0.125]), np.array([-0.25, 3.0, 1.0]))

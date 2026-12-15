@@ -4,6 +4,7 @@ import json
 
 import numpy as np
 import pytest
+from test_mujoco_tyx_area_pressure_lifecycle import _require_area_runtime
 
 from experiments.area_pressure.loaded_support import (
     DUAL,
@@ -137,6 +138,7 @@ def _check_trajectory(payload):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_current_area_support_tracks_sustained_load_and_releases(mode, tmp_path):
+    _require_area_runtime()
     payload = run_support(mode, 0.001, SINGLE)
     path = tmp_path / f"single-{mode}-0.001.json"
     path.write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
@@ -146,6 +148,7 @@ def test_current_area_support_tracks_sustained_load_and_releases(mode, tmp_path)
 
 @pytest.mark.parametrize("mode", MODES)
 def test_two_areas_share_one_motion_and_distribute_the_sustained_load(mode, tmp_path):
+    _require_area_runtime()
     summaries = []
     for h in (0.001, 0.0005):
         payload = run_support(mode, h, DUAL)
@@ -160,6 +163,7 @@ def test_two_areas_share_one_motion_and_distribute_the_sustained_load(mode, tmp_
 
 @pytest.mark.parametrize("mode", MODES)
 def test_shared_response_rejects_independent_patch_sum_and_is_order_invariant(mode):
+    _require_area_runtime()
     accepted = []
     for patches in (DUAL, tuple(reversed(DUAL))):
         runtime, scene = build_support(mode, 0.001, patches, initial_q=-0.003, initial_v=-0.02)
@@ -189,6 +193,7 @@ def test_shared_response_rejects_independent_patch_sum_and_is_order_invariant(mo
 
 @pytest.mark.parametrize("mode", MODES)
 def test_second_patch_exceeding_total_capacity_keeps_state_and_held_load(mode):
+    _require_area_runtime()
     runtime, scene = build_support(mode, 0.001, DUAL, initial_q=-0.003, capacity=3)
     with runtime:
         runtime.set_controls({13: MuJoCoControl([], qfrc_applied=[-3])})

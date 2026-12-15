@@ -208,7 +208,8 @@ def _audit(spec, before, after, geometry, nv, plate_axes, output):
 @pytest.mark.cuda
 @pytest.mark.parametrize("nv", (7, 8))
 def test_current_wide_scene_and_checkpoint_replay(nv, tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbidden(*args, **kwargs):
         raise AssertionError("wide Scene must not CPU-step or use HOST-packed solve_many")
@@ -310,6 +311,7 @@ def test_current_wide_scene_and_checkpoint_replay(nv, tmp_path, monkeypatch):
 
 @pytest.mark.cuda
 def test_six_seven_eight_dof_share_a_scene(tmp_path):
+    pytest.importorskip("tyx")
     specs, worlds, assets = _declarations()
     base = specs[0]
     law = AreaFrictionPairLaw(assets[base.key][0].identity, 0.5, 0.001)

@@ -364,6 +364,7 @@ def _variant_case(
     import math
     from pathlib import Path
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
     summary, rows = _case(tmp_path)
     summary["control_variant"] = "load-compensation-half"
     direction = np.array([0.6, 0.8, 0.0])

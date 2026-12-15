@@ -17,6 +17,9 @@ def _host(tensor):
 
 @pytest.mark.cuda
 def test_reader_cannot_restore_empty_cursor_from_different_friction_law():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
+    pytest.importorskip("torch")
     with ExitStack() as stack:
         first = _env(stack, mu=0.6)._new_reader().checkpoint()
     with ExitStack() as stack:
@@ -28,7 +31,7 @@ def test_reader_cannot_restore_empty_cursor_from_different_friction_law():
 def test_mixed_role_projection_tracks_object_side_and_history():
     from types import SimpleNamespace
 
-    import torch
+    torch = pytest.importorskip("torch")
 
     def role(name, side):
         return SimpleNamespace(role=name, object_side=side)
@@ -64,8 +67,9 @@ def test_mixed_role_projection_tracks_object_side_and_history():
 
 @pytest.mark.cuda
 def test_shared_actor_sees_load_release_and_selected_reset(tmp_path, monkeypatch):
-    import mujoco
-    import torch
+    mujoco = pytest.importorskip("mujoco")
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("tyx")
 
     def reject_cpu(*args, **kwargs):
         pytest.fail("CUDA dynamics required")

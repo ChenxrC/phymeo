@@ -47,6 +47,8 @@ SLIP = 0.001
 
 
 def _case(*, velocity=0.35, mu=0.5, capacity=64, xml=None):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     spec = MuJoCoTyxModelSpec(
         "damped-hinge-mixed",
         compile_mujoco_xml(_hinge_xml() if xml is None else xml, require_asset=False),
@@ -448,7 +450,7 @@ def test_native_ground_and_side_friction_share_damped_hinge_velocity(velocity, m
 
 @pytest.mark.cuda
 def test_inclined_slide_native_ground_and_area_friction():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     axis = np.array([0.6, 0.0, -0.8])
     xml = _hinge_xml().replace('type="hinge" axis="0 1 0"', 'type="slide" axis=".6 0 -.8"')

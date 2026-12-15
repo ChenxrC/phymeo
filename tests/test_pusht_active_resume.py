@@ -155,7 +155,7 @@ def test_terminal_resume_rejects_unbound_or_noncausal_sources_before_restore(tmp
 
 
 def test_terminal_resume_keeps_first_nonzero_compensated_command_binding():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
 
     from experiments.area_pressure.pusht_active_route import _first_binding
     from phymeo.backends.mujoco_runtime import MuJoCoControl

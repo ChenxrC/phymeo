@@ -12,7 +12,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.training.manipulation_tasks import manipulation_scenes
@@ -81,6 +80,8 @@ def _controls_match(step, command, model):
 
 
 def _load_window(trajectory, window, model, source, entries):
+    import mujoco as mj
+
     initial = entries["first_load"]
     summary = _read_json(window)
     count, first = summary["accepted"], initial["tick"]
@@ -176,6 +177,8 @@ def _load_window(trajectory, window, model, source, entries):
 
 
 def _layout(model):
+    import mujoco as mj
+
     free = np.flatnonzero(model.jnt_type == int(mj.mjtJoint.mjJNT_FREE))
     hinges = np.flatnonzero(model.jnt_type == int(mj.mjtJoint.mjJNT_HINGE))
     _require(
@@ -250,6 +253,8 @@ def _separation(steps):
 
 def compare_window(trajectory, window):
     """Return a JSON-ready archive, preserving a failed reference's completed prefix."""
+    import mujoco as mj
+
     trajectory, window = Path(trajectory).resolve(), Path(window).resolve()
     entries = load_entries()
     initial = entries["first_load"]

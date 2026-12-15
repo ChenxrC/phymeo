@@ -62,6 +62,7 @@ def _xml(free):
 
 
 def _declarations():
+    pytest.importorskip("mujoco")
     specs = tuple(
         MuJoCoTyxModelSpec(
             name,
@@ -324,7 +325,7 @@ def _normal_linear(problem):
 
 
 def test_pair_law_owned_schema_and_no_native_evaluation(monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     specs, _, assets = _declarations()
     identity = replace(assets[specs[0].key][0].identity)
@@ -498,6 +499,7 @@ def _reject_entries(adapter, receipt, layout, quad):
 
 @pytest.mark.cuda
 def test_actual_entry_native_oracle_and_three_counterfactuals(tmp_path, monkeypatch):
+    pytest.importorskip("tyx")
     evidence = dict(schema="mujoco-area-friction-entry-v1", qualification=SCOPE, raw={})
     try:
         specs, worlds, assets = _declarations()

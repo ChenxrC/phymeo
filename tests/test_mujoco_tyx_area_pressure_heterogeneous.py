@@ -7,7 +7,7 @@ from types import MappingProxyType, SimpleNamespace
 import numpy as np
 import pytest
 from test_mujoco_tyx_area_pressure import PAIR, H, _hinge_slider_xml, _surface
-from test_mujoco_tyx_area_pressure_lifecycle import _readonly, _same
+from test_mujoco_tyx_area_pressure_lifecycle import _readonly, _require_area_runtime, _same
 
 from phymeo.backends._mujoco_tyx_runtime import MuJoCoTyxRuntime
 from phymeo.backends.mujoco_heterogeneous import (
@@ -78,6 +78,7 @@ def _declarations():
 
 
 def _make(stack, mode):
+    _require_area_runtime()
     models, worlds = _declarations()
     batch = stack.enter_context(MuJoCoTyxHeterogeneousBatch(models, worlds, mode=mode))
     workspace = stack.enter_context(batch.prepare_device_workspace(include_area_pressure=True))
@@ -396,6 +397,7 @@ def test_refresh_is_device_sourced_and_last_bucket_failure_keeps_frame(mode, mon
 
 @pytest.mark.parametrize("mode", MODES)
 def test_same_source_different_area_declarations_do_not_merge_or_restore(mode):
+    _require_area_runtime()
     source = compile_mujoco_xml(_hinge_slider_xml(), require_asset=False)
     worlds = (MuJoCoTyxWorldSpec(41, "first"), MuJoCoTyxWorldSpec(11, "second"))
     first = MuJoCoTyxModelSpec("first", source, constraint_capacity=8, area_pressure_pairs=(PAIR,))
@@ -427,7 +429,7 @@ def test_same_source_different_area_declarations_do_not_merge_or_restore(mode):
 
 @pytest.mark.cuda
 def test_cuda_area_torch_copies_survive_refresh_reset_and_caller_mutation():
-    import torch
+    torch = pytest.importorskip("torch")
 
     assert torch.cuda.is_available()
     with ExitStack() as stack:
@@ -456,6 +458,7 @@ def test_cuda_area_torch_copies_survive_refresh_reset_and_caller_mutation():
 def test_optional_area_on_native_only_and_corrupt_body_identity(mode, monkeypatch):
     from test_mujoco_tyx_area_pressure_device import _array
 
+    _require_area_runtime()
     source = compile_mujoco_xml(NATIVE_XML, require_asset=False)
     with (
         MuJoCoTyxHeterogeneousBatch(

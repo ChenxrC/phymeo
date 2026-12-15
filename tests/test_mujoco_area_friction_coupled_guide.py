@@ -325,7 +325,8 @@ def _audit(spec, dry_dof, loss, before, after, geometry, audit):
 
 @pytest.mark.cuda
 def test_two_body_guide_live_coupling_checkpoint_and_wrong_row(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     import phymeo.backends.mujoco_checkpoint as codec
 

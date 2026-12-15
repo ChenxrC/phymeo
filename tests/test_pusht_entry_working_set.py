@@ -6,13 +6,18 @@ import numpy as np
 import pytest
 
 
-def test_archived_control_reader_and_rollout_have_explicit_entry_boundaries(tmp_path):
-    from experiments.area_pressure.pusht_entry_rows import iter_controls
+def test_rollout_has_explicit_entry_boundaries():
     from experiments.area_pressure.pusht_entry_working_set import advance_entries
 
     start = dict(tick=750, time=0.75, q=np.zeros(9), v=np.zeros(8))
     with pytest.raises(ValueError, match="tick"):
         advance_entries(None, start, [{"tick": 751}], lambda record: None)
+
+
+def test_archived_control_reader_requires_original_archive(tmp_path):
+    from experiments.area_pressure.pusht_entry_rows import iter_controls
+
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
     with pytest.raises((FileNotFoundError, ValueError)):
         list(iter_controls(tmp_path, 750, 753))
 
@@ -48,6 +53,7 @@ def test_reference_distinguishes_touch_and_records_missing_legacy_controls():
 def test_original_row_loader_has_named_entries():
     from experiments.area_pressure.pusht_entry_rows import load_entries
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
     entries = load_entries()
     assert [
         entries[label]["tick"]
@@ -75,6 +81,7 @@ def test_area_response_requires_same_point_on_both_bodies():
 def test_native_device_regularized_working_set():
     from experiments.area_pressure.native_row_device import NativeRowDevice
 
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     m = np.eye(8)
     jac = np.vstack((m[0], -m[0], m[1]))
     with NativeRowDevice(m, jac, np.ones(3), np.array([3.0, -5.0, 2.0])) as device:
@@ -86,7 +93,8 @@ def test_native_device_regularized_working_set():
 
 @pytest.mark.cuda
 def test_continuation_uses_its_own_published_q_and_v():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from experiments.area_pressure.pusht_entry_rows import load_entries
     from experiments.area_pressure.pusht_entry_working_set import advance_entries
@@ -113,7 +121,8 @@ def test_continuation_uses_its_own_published_q_and_v():
 
 @pytest.mark.cuda
 def test_both_hinge_stops_and_table_rows_keep_original_identities():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from experiments.area_pressure.pusht_entry_rows import load_entries
     from experiments.area_pressure.pusht_entry_working_set import _entry_solution
@@ -139,6 +148,8 @@ def test_both_hinge_stops_and_table_rows_keep_original_identities():
 def test_original_five_entry_common_solutions(tmp_path):
     from experiments.area_pressure.pusht_entry_working_set import run_comparison
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     report = run_comparison()
     (tmp_path / "rr-entry-comparison.json").write_text(
         json.dumps(report, allow_nan=False), encoding="utf-8"

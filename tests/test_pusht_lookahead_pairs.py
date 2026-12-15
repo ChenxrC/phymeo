@@ -8,7 +8,7 @@ import pytest
 
 
 def endpoint_case():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
     from test_manipulation_push_planner import model
 
     m = model()
@@ -333,7 +333,7 @@ def test_existing_global_ik_allowance_is_not_expanded_to_64_new_calls(monkeypatc
 
 
 def test_real_native_withdrawal_rejects_embedded_predicted_start_without_physics(monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
     from test_manipulation_push_planner import model, planner, proposal
 
     from experiments.area_pressure.pusht_lookahead_pairs import transfer_summary

@@ -188,7 +188,8 @@ def _audit(spec, before, after, geometries, audit):
 
 @pytest.mark.cuda
 def test_twenty_live_steps_slide_and_unload_share_one_bucket(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbidden(*args, **kwargs):
         raise AssertionError("continuous live case forbids CPU stepping or HOST-packed solve_many")

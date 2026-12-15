@@ -12,7 +12,7 @@ from phymeo.training.native_contact_policy import NativeContactPolicyInput
 
 
 def test_native_object_sides_padding_and_inactive():
-    import torch
+    torch = pytest.importorskip("torch")
 
     geometry = ("floor", "piece", "tip", "hand", "piece2")
     scene = SimpleNamespace(
@@ -49,7 +49,11 @@ def test_native_object_sides_padding_and_inactive():
 
 @pytest.mark.cuda
 def test_catalog_cuda_update(encoder, monkeypatch, tmp_path):
-    import torch
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
+    pytest.importorskip("tensordict")
+    pytest.importorskip("rsl_rl")
+    torch = pytest.importorskip("torch")
 
     from phymeo.training.rsl_manipulation import ManipulationPpo
 

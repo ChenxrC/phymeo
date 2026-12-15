@@ -34,6 +34,7 @@ LOSSES = (2.0, 0.25)
 
 
 def _declarations(loss, key):
+    pytest.importorskip("mujoco")
     original, _, original_assets, _ = case_declarations()
     base = original[0]
     tree = ET.fromstring(base.compilation.source.primary_xml)
@@ -344,7 +345,8 @@ def _audit(spec, loss, before, after, geometry, evidence):
 
 @pytest.mark.cuda
 def test_real_area_and_guide_share_velocity_restore_and_late_failure(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbidden(*args, **kwargs):
         raise AssertionError("only the production Scene may step or assemble a solve")
@@ -478,6 +480,7 @@ def test_real_area_and_guide_share_velocity_restore_and_late_failure(tmp_path, m
 def test_separated_slider_keeps_guide_force_and_rejects_forged_row(monkeypatch):
     import phymeo.backends.mujoco_checkpoint as codec
 
+    pytest.importorskip("tyx")
     spec, world, assets = _declarations(0.25, 41)
     world = replace(world, initial_state=MuJoCoInitialState((0.01,), (-0.01,)))
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:
@@ -516,6 +519,7 @@ def test_separated_slider_keeps_guide_force_and_rejects_forged_row(monkeypatch):
 
 @pytest.mark.cuda
 def test_six_area_samples_and_one_native_row_exceed_six_slots_atomically():
+    pytest.importorskip("tyx")
     spec, world, assets = _declarations(0.25, 41)
     spec = replace(spec, constraint_capacity=6)
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:

@@ -40,8 +40,11 @@ def _check_published_forces(state, contact, world):
 
 @pytest.mark.cuda
 def test_two_kinematic_models_train_together(tmp_path, monkeypatch):
-    import mujoco
-    import torch
+    mujoco = pytest.importorskip("mujoco")
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("tyx")
+    pytest.importorskip("tensordict")
+    pytest.importorskip("rsl_rl")
 
     from phymeo.training.rsl_manipulation import ManipulationPpo
     from phymeo.training.rsl_mujoco_tyx import optimization_evidence

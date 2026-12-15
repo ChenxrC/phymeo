@@ -51,6 +51,7 @@ SCHEMA = "mujoco-tyx-area-friction-coupled-contact-v1"
 
 
 def _declaration(mu=0.5, key=41, *, capacity=64, ground=True):
+    pytest.importorskip("mujoco")
     law = 'condim="3" friction=".7 .01 .001"'
     # Preserve the established floor and foot location. Only the dynamic tree
     # changes: the sphere is on the child, the pressure asset on the parent.
@@ -486,6 +487,7 @@ def _observe(ws, batch, specs, states):
 
 @pytest.mark.cuda
 def test_damped_two_slide_ground_and_proximal_friction_couple_three_steps_and_replay(tmp_path):
+    pytest.importorskip("tyx")
     # A diagonal response, distal application of parent area force, independent
     # native/area solves, or damping applied twice must violate this oracle.
     declarations = [_declaration(mu, key) for mu, key in ((0.5, 41), (0.0, 7))]
@@ -600,6 +602,7 @@ def _prescribed_step(batch, *, empty=False):
     ids=["native-only", "area-only", "free-damped"],
 )
 def test_coupled_mixed_route_preserves_absent_ground_and_empty_area_limits(ground, empty):
+    pytest.importorskip("tyx")
     spec, world = _declaration(ground=ground)
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:
         before, after, surfaces = _prescribed_step(batch, empty=empty)
@@ -621,6 +624,7 @@ def test_coupled_mixed_route_preserves_absent_ground_and_empty_area_limits(groun
 @pytest.mark.cuda
 @pytest.mark.parametrize("capacity", (247, 246))
 def test_dense_side_friction_shares_capacity_with_live_ground_rows(capacity, tmp_path):
+    pytest.importorskip("tyx")
     spec, world = _declaration(capacity=capacity)
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:
         _, before, _ = _prescribed_step(batch)
@@ -670,6 +674,7 @@ def test_dense_side_friction_shares_capacity_with_live_ground_rows(capacity, tmp
 
 @pytest.mark.cuda
 def test_coupled_native_and_area_capacity_failure_preserves_both_dofs_and_retry(tmp_path):
+    pytest.importorskip("tyx")
     spec, world = _declaration(capacity=7)
     with _evidence(tmp_path / "coupled-capacity.json.gz") as evidence:
         with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:

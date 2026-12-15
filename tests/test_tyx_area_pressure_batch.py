@@ -129,6 +129,7 @@ def _counter_snapshot(intersector):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_many_preserves_request_order_and_exact_outputs_across_chunks(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     requests = _requests()
     expected = tuple(_reference(request) for request in requests)
     before = tuple(_input_bytes(request.pressure_mesh, request.rigid_mesh) for request in requests)
@@ -169,6 +170,7 @@ def test_many_preserves_request_order_and_exact_outputs_across_chunks(mode, monk
 
 @pytest.mark.parametrize("mode", MODES)
 def test_strict_empty_certificates_skip_launch_but_touch_keeps_fallback(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     aabb = _request_from_meshes(_meshes(_unit_input(), _rigid_input(_horizontal_vertices(2))), 1)
     # Both AABBs overlap: every point lies inside [0,1]^3. The complete finite
     # face nevertheless has x+y+z>1 and is strictly outside the tetrahedron.
@@ -222,6 +224,7 @@ def test_strict_empty_certificates_skip_launch_but_touch_keeps_fallback(mode, mo
 
 @pytest.mark.parametrize("mode", MODES)
 def test_last_request_preflight_rejects_before_any_launch_or_publication(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     valid = _request("horizontal", 4)
     empty = _request_from_meshes(_meshes(_unit_input(), _rigid_input(_horizontal_vertices(2))), 9)
     invalid_empty_mesh = _request_from_meshes(
@@ -265,6 +268,7 @@ def test_last_request_preflight_rejects_before_any_launch_or_publication(mode, m
 
 @pytest.mark.parametrize("mode", MODES)
 def test_second_chunk_failure_retains_entire_previous_batch_and_retry(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     requests = _requests()
     expected = tuple(_reference(request) for request in requests)
     seed = (_request("horizontal", 12), _request("horizontal", 3))
@@ -322,6 +326,7 @@ def test_second_chunk_failure_retains_entire_previous_batch_and_retry(mode, monk
 
 @pytest.mark.parametrize("mode", MODES)
 def test_query_and_batch_pair_capacity_reject_without_truncation_or_fallback(mode, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     one = _request("horizontal", 1)
     two = _request("cross_cells", 2)
     three = _request_from_meshes(
@@ -369,6 +374,7 @@ def test_query_and_batch_pair_capacity_reject_without_truncation_or_fallback(mod
 
 @pytest.mark.parametrize("mode", MODES)
 def test_request_immutability_empty_batch_legacy_and_closed_contract(mode):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     request = _request("horizontal", 1)
     with pytest.raises(FrozenInstanceError):
         request.stamp = _stamp()

@@ -94,7 +94,13 @@ def _state(runtime):
     return runtime.integration_snapshot(), runtime.area_pressure_snapshot()
 
 
+def _require_area_runtime():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
+
+
 def _two_worlds(mode):
+    _require_area_runtime()
     template, scene = build_support(mode, H, DUAL, initial_q=-0.0025)
     try:
         compilation, assets = template.compilation, scene.assets
@@ -129,6 +135,7 @@ def _retained(scene, before, observation, raw, revision, geometry):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_loaded_checkpoint_bytes_restore_and_fifty_step_bitwise_continuation(mode, tmp_path):
+    _require_area_runtime()
     runtime, scene = build_support(mode, H, DUAL, initial_q=-0.0025)
     with runtime:
         _load(runtime, -3.0)
@@ -259,6 +266,7 @@ def test_host_observation_history_controls_and_selected_reset_do_not_launch(mode
 def test_changed_assets_and_late_restore_failure_leave_accepted_scene_untouched(mode, monkeypatch):
     import phymeo.backends.mujoco_checkpoint as checkpoints
 
+    _require_area_runtime()
     runtime, scene = build_support(mode, H, DUAL, initial_q=-0.0025)
     with runtime:
         _load(runtime, -3.0)
@@ -314,6 +322,7 @@ def test_changed_assets_and_late_restore_failure_leave_accepted_scene_untouched(
 def test_rechecksummed_area_metadata_cannot_bypass_restore_validation(mode, monkeypatch):
     import phymeo.backends.mujoco_checkpoint as checkpoints
 
+    _require_area_runtime()
     runtime, scene = build_support(mode, H, DUAL, initial_q=-0.0025)
     with runtime:
         _load(runtime, -3.0)
@@ -440,6 +449,7 @@ def test_actual_offset_com_hinge_observation_preserves_three_moment_references(m
 
 @pytest.mark.parametrize("mode", MODES)
 def test_same_model_with_reordered_area_pairs_rejects_runtime_capsule(mode, monkeypatch):
+    _require_area_runtime()
     runtime, scene = build_support(mode, H, DUAL, initial_q=-0.0025)
     with runtime:
         _advance(scene, 1)

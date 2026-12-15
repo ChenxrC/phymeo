@@ -542,7 +542,7 @@ def test_actual_cuda_entry_wrenches_reset_and_fresh_paired_restore(tmp_path):
 
     from phymeo.training.manipulation_checkpoint import ManipulationEnvCheckpoint
 
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     identities = {
         model: tuple(asset.identity for asset in values)
         for model, values in declarations["assets"].items()

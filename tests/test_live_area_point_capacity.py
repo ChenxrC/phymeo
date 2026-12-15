@@ -76,6 +76,8 @@ def _subdivided_asset(divisions):
 
 
 def _spec(key, capacity, geometry):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     return MuJoCoTyxModelSpec(
         key,
         _compilation(),

@@ -176,7 +176,8 @@ def _audit(model, before, after, intersection, device, index, arm, angular_stop)
 @pytest.mark.cuda
 @pytest.mark.parametrize("angular_stop", (False, True), ids=("slider-drag", "hinge-drag-and-stop"))
 def test_serial_hinge_torque_and_link_motion(angular_stop, tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbid_cpu_step(*args, **kwargs):
         pytest.fail("the CUDA scene must own the state update")
@@ -232,6 +233,7 @@ def test_serial_hinge_torque_and_link_motion(angular_stop, tmp_path, monkeypatch
 def test_loaded_angular_rows_survive_checkpoint_and_replay():
     from test_mujoco_area_friction_lifecycle import _same
 
+    pytest.importorskip("tyx")
     key = 41
     spec, world, asset = _model(key, 0.03, True)
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:
@@ -258,7 +260,8 @@ def test_loaded_angular_rows_survive_checkpoint_and_replay():
 @pytest.mark.cuda
 @pytest.mark.parametrize("hinges", (1, 2))
 def test_all_rotary_scalar_layout_transmits_area_moments(hinges):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     original, _, assets = _model(41, 0.03, False)
     tree = ET.fromstring(original.compilation.source.primary_xml)

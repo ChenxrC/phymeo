@@ -9,10 +9,20 @@ import pytest
 from experiments.area_pressure.train_gripper import make_env, training_actions
 
 
+def _training_dependencies(*, rollout=True):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("tensordict")
+    pytest.importorskip("rsl_rl")
+    if rollout:
+        pytest.importorskip("mujoco")
+        pytest.importorskip("tyx")
+    return torch
+
+
 @pytest.mark.cuda
 def test_shared_manipulation_ppo_updates_from_real_contact(tmp_path, monkeypatch):
+    torch = _training_dependencies()
     import mujoco
-    import torch
     from torch.distributions import Normal
 
     from phymeo.training.rsl_manipulation import ManipulationPpo
@@ -213,6 +223,7 @@ def test_shared_manipulation_ppo_updates_from_real_contact(tmp_path, monkeypatch
 @pytest.mark.cuda
 @pytest.mark.parametrize("failure", ["after_physics", "external_reset"])
 def test_incomplete_or_stale_learner_cannot_update(failure, monkeypatch):
+    _training_dependencies()
     from phymeo.training.rsl_manipulation import ManipulationPpo
 
     with ExitStack() as stack:
@@ -240,6 +251,7 @@ def test_incomplete_or_stale_learner_cannot_update(failure, monkeypatch):
 @pytest.mark.cuda
 @pytest.mark.parametrize("mutation", ["direct_batch_reset", "close"])
 def test_full_rollout_rechecks_live_env_before_updating(mutation):
+    _training_dependencies()
     from phymeo.training.rsl_manipulation import ManipulationPpo
 
     with ExitStack() as stack:
@@ -257,7 +269,7 @@ def test_full_rollout_rechecks_live_env_before_updating(mutation):
 
 @pytest.mark.cuda
 def test_nonfinite_optimizer_commit_invalidates_learner(monkeypatch):
-    import torch
+    torch = _training_dependencies()
 
     from phymeo.training.rsl_manipulation import ManipulationPpo
 
@@ -283,7 +295,7 @@ def test_nonfinite_optimizer_commit_invalidates_learner(monkeypatch):
 
 
 def test_gaussian_mask_excludes_padding_from_gradients_and_kl():
-    import torch
+    torch = _training_dependencies(rollout=False)
     from tensordict import TensorDict
     from torch.distributions import Normal, kl_divergence
 

@@ -167,7 +167,8 @@ def _audit(model, before, after, geometry, frame, body_reads, angular_velocity, 
     "release", (False, True), ids=("add-and-cancel", "release-and-reverse-order")
 )
 def test_two_supports_drive_one_hinge(release, tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def no_cpu_step(*args, **kwargs):
         pytest.fail("only the CUDA scene may advance the state")
@@ -255,6 +256,7 @@ def test_two_supports_drive_one_hinge(release, tmp_path, monkeypatch):
 
 @pytest.mark.cuda
 def test_second_support_exceeding_shared_capacity_preserves_last_step():
+    pytest.importorskip("tyx")
     spec, world, assets = _declarations(41, 0.0)
     # Six triangle samples fit alongside one native dry row. Two finite plates
     # demand at least twelve at the first compressed entry.

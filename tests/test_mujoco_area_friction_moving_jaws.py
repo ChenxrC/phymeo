@@ -58,7 +58,8 @@ def _check_step(r):
 
 @pytest.mark.cuda
 def test_moving_jaws_clamp_load_and_open(tmp_path, monkeypatch):
-    import mujoco
+    mujoco = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def no_cpu_step(*args, **kwargs):
         pytest.fail("the full trajectory must use CUDA dynamics")

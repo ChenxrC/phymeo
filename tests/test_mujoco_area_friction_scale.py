@@ -71,6 +71,7 @@ def _timing(rows, count):
 
 @pytest.mark.cuda
 def test_fixed_one_four_thirtytwo_world_full_output_scaling(tmp_path):
+    pytest.importorskip("tyx")
     payload = dict(
         schema="mujoco-area-friction-scale-v1",
         mode="cuda",

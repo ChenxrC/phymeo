@@ -335,7 +335,7 @@ def test_actual_cuda_many_one_readback_singles_exact_reset_and_paired_restore(
     from phymeo.control.body_contact_wrench import BodyContactWrenchReader
     from phymeo.training.manipulation_checkpoint import ManipulationEnvCheckpoint
 
-    declarations = _declarations()
+    declarations = _declarations(as_env=True)
     identities = {
         model: tuple(a.identity for a in assets) for model, assets in declarations["assets"].items()
     }

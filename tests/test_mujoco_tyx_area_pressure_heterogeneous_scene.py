@@ -36,6 +36,7 @@ AREA_KEYS = (91, 41, 11, 305)
 
 def _compilation(rotating=False):
     """Reuse runtime_for's exact XML physics without creating temporary devices."""
+    pytest.importorskip("mujoco")
     kind, axis = ("hinge", "0 1 0") if rotating else ("slide", "0 0 1")
     height = 0.027 if rotating else 0.002
     xml = f'''<mujoco model="current-area-surface">
@@ -103,6 +104,7 @@ def _declarations():
 
 
 def _make(stack, mode):
+    pytest.importorskip("tyx")
     models, worlds, assets = _declarations()
     batch = stack.enter_context(MuJoCoTyxHeterogeneousBatch(models, worlds, mode=mode))
     scene = MuJoCoTyxHeterogeneousAreaPressureScene(batch, assets)

@@ -282,7 +282,8 @@ def _law_and_motion(spec, receipt, after, rows, solver, problem):
 
 
 def _run(tmp_path, monkeypatch, *, unloading):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbidden(*args, **kwargs):
         raise AssertionError(

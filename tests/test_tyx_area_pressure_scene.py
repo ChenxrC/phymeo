@@ -72,6 +72,8 @@ def test_exact_boundary_refuses_false_tight_constraint():
 
 @pytest.mark.parametrize("mode", ("interpret", pytest.param("cuda", marks=pytest.mark.cuda)))
 def test_heterogeneous_mixed_geometry_complete_steps_and_cost(mode, tmp_path):
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     models, worlds, assets = _declarations()
     with ExitStack() as stack:
         intersector = stack.enter_context(TyxAreaPressureIntersector(mode=mode, capacity=8))
@@ -140,6 +142,8 @@ def test_single_scene_clone_shares_caller_owned_intersector(mode):
     from phymeo.backends._mujoco_tyx_runtime import MuJoCoTyxRuntime
     from phymeo.backends.mujoco_area_pressure_scene import MuJoCoTyxAreaPressureScene
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     models, worlds, assets = _declarations()
     spec = next(m for m in models if m.key == "soft")
     world = next(w for w in worlds if w.world == 41)
@@ -175,6 +179,8 @@ def test_single_scene_clone_shares_caller_owned_intersector(mode):
 def test_last_world_query_failure_preserves_batch_and_geometry(mode, monkeypatch):
     from test_mujoco_tyx_area_pressure_heterogeneous_scene import _make, _refresh, _retained
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     with ExitStack() as stack:
         query = stack.enter_context(TyxAreaPressureIntersector(mode=mode, capacity=8))
         batch, _, workspace, _, _, assets = _make(stack, mode)
@@ -185,8 +191,8 @@ def test_last_world_query_failure_preserves_batch_and_geometry(mode, monkeypatch
         capsule, revision = batch.checkpoint().to_bytes(), batch.checkpoint_revision
         original, seen = query._publish_query, []
 
-        def fail_last(*args):
-            output = original(*args)
+        def fail_last(*args, **kwargs):
+            output = original(*args, **kwargs)
             seen.append(output.surface.stamp.world_id)
             if len(seen) == 4:
                 raise RuntimeError("last world query publication failure")
@@ -208,6 +214,8 @@ def test_scene_admission_requires_open_not_merely_unclosed_workspace(mode, monke
 
     from phymeo.backends.mujoco_area_pressure_scene import MuJoCoTyxAreaPressureScene
 
+    pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     models, worlds, assets = _declarations()
     with ExitStack() as stack:
         query = stack.enter_context(TyxAreaPressureIntersector(mode=mode, capacity=8))

@@ -7,8 +7,8 @@ from test_damped_coupled_mixed_area_friction import H, _declaration
 
 @pytest.mark.cuda
 def test_trial_load_lifetime_and_recovery():
-    import mujoco
-    import tyx as tx
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from phymeo.backends.mujoco_area_pressure import compile_area_native_rows
     from phymeo.backends.mujoco_tyx._constraint_device import TyxConstraintDevice

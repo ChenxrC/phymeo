@@ -453,7 +453,7 @@ def _audit(payload):
 
 
 def test_registered_declarations_preserve_models_assets_and_independent_initial_states():
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
 
     specs, worlds, assets, manifest = support.case_declarations()
     _assert_manifest(manifest)
@@ -539,6 +539,8 @@ def test_run_path_and_mode_preflight_do_not_construct_or_replace(tmp_path, monke
 
 @pytest.mark.cuda
 def test_one_saved_heterogeneous_area_support_window_meets_registered_gates(tmp_path):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     trajectory = tmp_path / "trajectory.json.gz"
     payload = support.run_case(trajectory, mode="cuda")  # Exactly one 450-step call.
     assert trajectory.is_file()

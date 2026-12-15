@@ -47,6 +47,7 @@ LOAD_STEPS, STEPS = 6, 10
 
 
 def _declaration(side=1, *, capacity=64):
+    pytest.importorskip("tyx")
     base, _ = _unlimited(capacity=capacity)
     tree = ET.fromstring(base.compilation.source.primary_xml)
     joint = tree.find(".//joint[@name='child-slide']")
@@ -530,7 +531,7 @@ def test_positive_margin_limit_carries_area_load_with_separated_ground_and_resto
 @pytest.mark.parametrize("slide_limit", [False, True], ids=["hinge-only", "slide-and-hinge"])
 def test_margin_hinge_limit_delivers_signed_torque_with_both_contacts_loaded(tmp_path, slide_limit):
     """The second generalized load is torque about the hinge axis."""
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
     import test_damped_coupled_articulated_contact as articulated
 
     base, original_world = articulated._declaration()

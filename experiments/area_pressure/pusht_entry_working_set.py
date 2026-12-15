@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-import mujoco as mj
 import numpy as np
 
 from phymeo.backends.mujoco_area_pressure import area_collision_ownership
@@ -68,6 +67,8 @@ def _reference(rows, area, v0, response, h):
 
 
 def _entry_solution(model, entry):
+    import mujoco as mj
+
     start = perf_counter()
     rows = assemble_entry(model, entry)
     data = rows["data"]
@@ -197,6 +198,8 @@ def _entry_solution(model, entry):
 
 
 def run_comparison():
+    import mujoco as mj
+
     scene = next(s for s in manipulation_scenes() if s.key == "pusht-planar")
     model = mj.MjModel.from_xml_string(scene.mjcf)
     ownership = area_collision_ownership(mj, model, (("tool", "object"),))
@@ -234,6 +237,8 @@ def advance_entries(model, initial, commands, save_step):
 
 
 def run_recorded_window(directory, output, steps=None):
+    import mujoco as mj
+
     from .pusht_entry_rows import iter_controls
 
     entries = load_entries()

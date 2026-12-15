@@ -43,6 +43,7 @@ SCHEMA = "mujoco-tyx-area-friction-coupled-contact-two-limits-v1"
 
 
 def _declaration(*, q=(0.0, 0.0)):
+    pytest.importorskip("tyx")
     base, world = _unlimited()
     tree = ET.fromstring(base.compilation.source.primary_xml)
     for name, bounds, solref, solimp in (

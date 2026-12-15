@@ -15,7 +15,7 @@ _solver_receipt = receipt_fixtures._solver_receipt
 @pytest.mark.cuda
 @pytest.mark.parametrize("area_offset", (0.0, 2.0**-17))
 def test_dual_area_closure_does_not_excuse_final_native_row_violation(area_offset):
-    import tyx as tx
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from phymeo.backends.mujoco_tyx._area_native_coupled_kernels import qualify_publication
     from phymeo.backends.mujoco_tyx._resources import DeviceResources
@@ -91,7 +91,8 @@ def test_dual_area_closure_does_not_excuse_final_native_row_violation(area_offse
 
 @pytest.mark.cuda
 def test_saved_rr_1584_step_keeps_original_trial_and_publication_row_gates():
-    import mujoco
+    mujoco = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from experiments.area_pressure.pusht_active_checkpoint import require_saved_state
     from experiments.area_pressure.pusht_public_scene import (

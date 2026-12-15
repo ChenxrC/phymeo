@@ -376,7 +376,8 @@ def _forged_limit(scene, monkeypatch, evidence):
 
 @pytest.mark.cuda
 def test_live_limit_sides_dry_unload_replay_and_capacity(tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     def forbidden(*args, **kwargs):
         raise AssertionError("only Scene.step may advance or assemble the physical solve")
@@ -526,6 +527,7 @@ def test_live_limit_sides_dry_unload_replay_and_capacity(tmp_path, monkeypatch):
 def test_scalar_limit_and_dry_friction_share_one_coordinate():
     from test_mujoco_area_friction_guide import _declarations as slider
 
+    pytest.importorskip("tyx")
     spec, world, assets = slider(0.125, 41)
     tree = ET.fromstring(spec.compilation.source.primary_xml)
     joint = tree.find(".//joint[@name='guide']")
@@ -561,6 +563,7 @@ def test_scalar_limit_and_dry_friction_share_one_coordinate():
 @pytest.mark.cuda
 def test_limit_force_releases_before_row_disappears_in_the_same_world():
     # A stronger reversed load drives the child back inside its range in one step.
+    pytest.importorskip("tyx")
     spec, world, assets = _declarations(41, 1, 0.0)
     world = replace(world, initial_state=MuJoCoInitialState((-0.002, 0.0006), (0.0, 0.0)))
     with MuJoCoTyxHeterogeneousBatch((spec,), (world,), mode="cuda") as batch:
@@ -581,6 +584,7 @@ def test_limit_force_releases_before_row_disappears_in_the_same_world():
 
 @pytest.mark.cuda
 def test_limit_margin_at_equality_and_inside_with_direct_solref():
+    pytest.importorskip("tyx")
     spec, _, assets = _declarations(41, 1, 0.0)
     tree = ET.fromstring(spec.compilation.source.primary_xml)
     joint = tree.find(".//joint[@name='child-slide']")

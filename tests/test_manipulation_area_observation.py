@@ -127,6 +127,8 @@ def _roles(pairs, material):
 
 
 def _make(stack, mode):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     scene = _scene()
     compilation = compile_mujoco_xml(scene.mjcf, require_asset=False)
     roles_a, roles_b = _roles(PAIRS_A, "protocol"), _roles(PAIRS_B, "alternative")

@@ -26,6 +26,7 @@ pytestmark = pytest.mark.cuda
 @pytest.fixture(scope="module")
 def accepted_peak():
     pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     from experiments.area_pressure.pusht_public_scene import H
 
     model, spec, worlds, entries = _declaration()

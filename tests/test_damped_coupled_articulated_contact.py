@@ -41,6 +41,8 @@ SCHEMA = "mujoco-tyx-area-friction-coupled-contact-v1"
 
 
 def _declaration():
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     friction = 'condim="3" friction=".7 .01 .001"'
     body = f"""<body name="carriage" pos="0 0 .1">
       <joint name="translation" type="slide" axis=".6 0 -.8" damping="3"/>

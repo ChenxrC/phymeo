@@ -297,7 +297,8 @@ def _coverage(records):
 @pytest.mark.cuda
 @pytest.mark.parametrize("window", WINDOWS)
 def test_registered_live_friction_window(window, tmp_path, monkeypatch):
-    import mujoco as mj
+    mj = pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
 
     payload = dict(schema="mujoco-area-friction-window-v1", window=window, h=H, records=[])
 

@@ -441,6 +441,7 @@ def test_owned_schema_and_independent_rational_manufacture(tmp_path):
 
 @pytest.mark.cuda
 def test_full_128_holdout_12_mixed_32_and_reverse_all_raw(tmp_path, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     full, expected = _manufactured()
     holdout, oblique = _manufactured(12, rotated=True)
     empty, empty_expected = _empty(full)
@@ -513,6 +514,7 @@ def test_full_128_holdout_12_mixed_32_and_reverse_all_raw(tmp_path, monkeypatch)
 
 @pytest.mark.cuda
 def test_preflight_late_budget_retry_and_download_atomicity(tmp_path, monkeypatch):
+    pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
     problem, expected = _manufactured()
     empty, empty_expected = _empty(problem)
     with gpu.TyxAreaFrictionWorkspace(capacity=32) as workspace:
@@ -585,7 +587,7 @@ def test_preflight_late_budget_retry_and_download_atomicity(tmp_path, monkeypatc
 
 
 def test_fixed_buffer_budget_and_unknown_release_owned_dependencies(monkeypatch):
-    import tyx as tx
+    tx = pytest.importorskip("tyx", exc_type=ModuleNotFoundError)
 
     from phymeo.backends.mujoco_tyx._resources import DeviceResources
 

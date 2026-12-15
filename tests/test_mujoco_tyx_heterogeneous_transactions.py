@@ -19,6 +19,8 @@ from phymeo.training.resident_stepper import PhysicsStepFailure
 
 
 def make(mode):
+    pytest.importorskip("mujoco")
+    pytest.importorskip("tyx")
     mj, xml, models, specs, worlds = declarations()
     return models, MuJoCoTyxHeterogeneousBatch(specs, worlds, mode=mode)
 

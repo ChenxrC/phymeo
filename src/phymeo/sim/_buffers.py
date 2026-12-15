@@ -6,6 +6,7 @@ from threading import RLock
 
 import numpy as np
 
+from ..actuation import ActuatorCommand, ActuatorState
 from ..core.validation import finite_real
 from ._model import Model, SourceHandle, _integer, _vector
 from ._receipt import CommitStamp
@@ -24,6 +25,7 @@ class _Frame:
     stamps: tuple[CommitStamp, ...]
     drive_effort: bytes | None = None
     contact_effort: bytes | None = None
+    actuation: tuple[ActuatorState, ...] = ()
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -43,10 +45,11 @@ class StateSnapshot:
     stamps: tuple[CommitStamp, ...]
     drive_effort: np.ndarray | None = None
     contact_effort: np.ndarray | None = None
+    actuation: tuple[ActuatorState, ...] | None = None
 
     @property
     def fields(self):
-        return tuple(name for name in ("joint_q", "joint_qd", "drive_effort", "contact_effort")
+        return tuple(name for name in ("joint_q", "joint_qd", "drive_effort", "contact_effort", "actuation")
                      if getattr(self, name) is not None)
 
 
@@ -56,6 +59,7 @@ def _snapshot(model, frame):
         frame.time, frame.stamps,
         None if frame.drive_effort is None else _array(frame.drive_effort).copy(),
         None if frame.contact_effort is None else _array(frame.contact_effort).copy(),
+        frame.actuation or None,
     )
 
 
@@ -85,6 +89,7 @@ class State:
             model.initial_qd.tobytes(),
             (0.0,) * len(model.world_keys),
             (),
+            actuation=model.actuation.initial,
         )
 
     @property
@@ -102,6 +107,14 @@ class State:
     @property
     def joint_qd(self):
         return _array(self._frame.qd)
+
+    @property
+    def actuation(self):
+        return self._frame.actuation
+
+    def actuator(self, handle):
+        """Read one immutable actuator sample and its accepted internal state."""
+        return self._frame.actuation[self._model.actuation.index(handle)]
 
     @property
     def drive_effort(self):
@@ -142,7 +155,7 @@ class State:
         if isinstance(fields, (str, bytes)):
             raise TypeError("fields requires a sequence of field names")
         selected_fields = tuple(fields)
-        supported = ("joint_q", "joint_qd", "drive_effort", "contact_effort")
+        supported = ("joint_q", "joint_qd", "drive_effort", "contact_effort", "actuation")
         if any(not isinstance(name, str) or name not in supported for name in selected_fields):
             raise ValueError("E_FIELD_UNAVAILABLE: supported fields are " + ", ".join(supported))
         if len(set(selected_fields)) != len(selected_fields):
@@ -169,6 +182,8 @@ class State:
                        "drive_effort": frame.drive_effort, "contact_effort": frame.contact_effort}
             result = dict.fromkeys(supported)
             for name in selected_fields:
+                if name == "actuation":
+                    continue
                 data = columns[name]
                 if data is None:
                     raise ValueError(f"E_FIELD_UNAVAILABLE: {name} is not present in this frame")
@@ -181,6 +196,8 @@ class State:
                 model.model_id, selected_worlds, result["joint_q"], result["joint_qd"],
                 tuple(frame.time[slot] for slot in slots), stamps,
                 result["drive_effort"], result["contact_effort"],
+                tuple(a for key in selected_worlds for a in frame.actuation if a.world == key)
+                if "actuation" in selected_fields else None,
             )
 
     def copy_from(self, other):
@@ -206,6 +223,7 @@ class State:
                 frame.stamps,
                 frame.drive_effort,
                 frame.contact_effort,
+                frame.actuation,
             )
             self._pristine = False
             self._ticket = None
@@ -223,6 +241,7 @@ class ControlPacket:
     _effort: bytes
     _limit: bytes
     external_joint_efforts: tuple[tuple[SourceHandle, float], ...] = ()
+    actuator_commands: tuple[ActuatorCommand, ...] = ()
 
     def __post_init__(self):
         worlds = tuple(self.world_keys)
@@ -258,6 +277,10 @@ class ControlPacket:
         if len({joint for joint, _ in loads}) != len(loads):
             raise ValueError("duplicate external joint effort")
         object.__setattr__(self, "external_joint_efforts", loads)
+        commands = tuple(self.actuator_commands)
+        if any(not isinstance(u, ActuatorCommand) for u in commands):
+            raise TypeError("expected immutable actuator commands")
+        object.__setattr__(self, "actuator_commands", commands)
 
     def world_slice(self, world_key):
         if isinstance(world_key, (bool, np.bool_)) or not isinstance(world_key, (int, np.integer)):
@@ -288,7 +311,7 @@ class ControlPacket:
 class Control:
     """Model-scoped held targets. A setter validates all fields before replacing any."""
 
-    __slots__ = ("_model", "_lock", "_packet", "_defaults")
+    __slots__ = ("_model", "_lock", "_packet", "_defaults", "_prepared")
 
     def __init__(self, model: Model):
         if not isinstance(model, Model):
@@ -304,8 +327,10 @@ class Control:
             zeros,
             zeros,
             model.drive_effort_limit.tobytes(),
+            actuator_commands=model.actuation.defaults,
         )
         self._packet = self._defaults
+        self._prepared = None
 
     @property
     def model_id(self):
@@ -314,14 +339,53 @@ class Control:
     def freeze(self):
         return self._packet
 
-    def _pack(self, arrays, external_joint_efforts):
+    def _pack(self, arrays, external_joint_efforts, actuator_commands):
         return ControlPacket(
             self.model_id,
             self._model.world_keys,
             self._model.world_drive_starts,
             *(array.tobytes() for array in arrays),
             external_joint_efforts=external_joint_efforts,
+            actuator_commands=actuator_commands,
         )
+
+    def set_position(self, actuator, position, *, velocity=0.0, feedforward=0.0):
+        """Set single-joint position and velocity. Feedforward stays in controller output units."""
+        from ..actuation import FixedTransmission, PDCommand, PortCommand, Signal
+
+        plan = self._model.actuation
+        index = plan.index(actuator)
+        transmission = actuator.transmission
+        if type(transmission) is not FixedTransmission or len(transmission.joints) != 1:
+            raise ValueError("use set_actuator in actuator coordinates for this transmission")
+        ratio = transmission.ratios[0]
+        q = ratio * finite_real(position, "position")
+        qd = ratio * finite_real(velocity, "velocity")
+        ff = finite_real(feedforward, "feedforward")
+        command = self._defaults.actuator_commands[index]
+        if isinstance(command, PDCommand):
+            return self.set_actuator(actuator, q=q, qd=qd, feedforward=ff)
+        # A composite actuator may already close its own position loop.
+        descriptor = plan.descriptors[index]
+        if isinstance(command, PortCommand) and descriptor is not None:
+            positions = [k for k, p in descriptor.commands if p.signal is Signal.POSITION]
+            rates = [k for k, p in descriptor.commands if p.signal is Signal.VELOCITY]
+            if len(positions) == 1 and len(rates) <= 1:
+                if ff or (qd and not rates):
+                    raise ValueError("model lacks the requested velocity or feedforward input")
+                inputs = {positions[0]: q}
+                if rates:
+                    inputs[rates[0]] = qd
+                return self.set_actuator(actuator, **inputs)
+        raise ValueError("position targets require a position controller or one position command port")
+
+    def set_actuator(self, actuator, **inputs):
+        """Update held actuator-space signals without changing joint targets or loads."""
+        index = self._model.actuation.index(actuator)
+        with self._lock:
+            commands = list(self._packet.actuator_commands)
+            commands[index] = commands[index].updated(**inputs)
+            self._packet = replace(self._packet, actuator_commands=tuple(commands))
 
     def set_external_joint_effort(self, joint: SourceHandle, value: float):
         """Hold an external load on a fixed-base scalar URDF joint; zero clears this joint."""
@@ -378,7 +442,7 @@ class Control:
             for array, value in zip(arrays, updates):
                 if value is not None:
                     array[dest] = value
-            self._packet = self._pack(arrays, held.external_joint_efforts)
+            self._packet = self._pack(arrays, held.external_joint_efforts, held.actuator_commands)
 
     def clear(self, *, worlds=None):
         keys = self._model.world_keys if worlds is None else tuple(worlds)
@@ -395,4 +459,7 @@ class Control:
                 for dest in slices:
                     array[dest] = defaults[dest]
             loads = tuple(row for row in self._packet.external_joint_efforts if row[0].asset.world not in keys)
-            self._packet = self._pack(arrays, loads)
+            commands = self._model.actuation.merge(
+                self._packet.actuator_commands, self._defaults.actuator_commands, keys
+            )
+            self._packet = self._pack(arrays, loads, commands)

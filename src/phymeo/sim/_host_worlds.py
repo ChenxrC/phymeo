@@ -106,7 +106,7 @@ class SolverHostWorlds:
                 raise ValueError(f"selected HOST {name} readback requires complete finite FP64")
         return frame
 
-    def _merged(self, base, updates, stamps):
+    def _merged(self, base, updates, stamps, candidate):
         q = np.frombuffer(base.q, np.float64).copy()
         qd = np.frombuffer(base.qd, np.float64).copy()
         drive = np.frombuffer(base.drive_effort, np.float64).copy()
@@ -118,7 +118,9 @@ class SolverHostWorlds:
             vs = slice(*self.model.world_v_starts[slot:slot + 2])
             q[qs], qd[vs] = frame.q, frame.qd
             drive[vs], contact[vs], times[slot] = frame.drive_effort, frame.contact_effort, frame.time_s
-        return _Frame(q.tobytes(), qd.tobytes(), tuple(times), stamps, drive.tobytes(), contact.tobytes())
+        actuation = self.model.actuation.merge(base.actuation, candidate, updates)
+        return _Frame(q.tobytes(), qd.tobytes(), tuple(times), stamps,
+                      drive.tobytes(), contact.tobytes(), actuation)
 
     def _read_initial(self, stamps):
         snapshots = self._scene.snapshot()
@@ -134,8 +136,9 @@ class SolverHostWorlds:
         base = _Frame(
             self.model.initial_q.tobytes(), self.model.initial_qd.tobytes(),
             (0.0,) * len(stamps), stamps, empty, empty,
+            self.model.actuation.initial,
         )
-        return self._merged(base, frames, stamps), native
+        return self._merged(base, frames, stamps, base.actuation), native
 
     def _authorize(self, state, frame):
         state._frame, state._ticket = frame, frame.stamps
@@ -202,7 +205,12 @@ class SolverHostWorlds:
                 for key in selected
             ):
                 raise ValueError("dt must advance selected clocks by a finite positive interval")
+            if control._prepared is not None:
+                raise ValueError("selective world stepping manages actuation automatically")
             packet = control.freeze()
+            candidate = ()
+            if self.model.actuators:
+                packet, candidate = self.model.actuation.evaluate(a, packet, dt, worlds=set(selected))
             # Validate/convert every selected command before the first physical call.
             commands = {key: self._specs[key].command(packet) for key in selected}
             old_stamps = self._stamps
@@ -277,7 +285,7 @@ class SolverHostWorlds:
                 if self._needs_reset:
                     progress = {key: replace(value, reset_required=True) for key, value in progress.items()}
                 if updates:
-                    self._authorize(out, self._merged(self._confirmed, updates, tuple(stamps)))
+                    self._authorize(out, self._merged(self._confirmed, updates, tuple(stamps), candidate))
                     self._native.update(native)
                 return StepReceipt(
                     tuple(progress.values()),

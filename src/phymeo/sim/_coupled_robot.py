@@ -12,6 +12,7 @@ from threading import RLock
 
 import numpy as np
 
+from ..actuation.transmissions.coordinates import expand_command, expand_gains
 from ..builders._robot_asset import RobotAsset
 from ..builders._urdf_frames import FoldedURDFAsset
 from ..core.robot import RobotState
@@ -104,9 +105,7 @@ class CoupledRobotSolver:
         b = ContactSceneBuilder(gravity=self.model.gravity)
         for handle, (row, asset) in self._robots.items():
             n = row.record.nv
-            indices = list(row.record.drive_v_indices)
-            kp, kd, cap = np.zeros(n), np.zeros(n), np.zeros(n)
-            kp[indices], kd[indices], cap[indices] = row.kp, row.kd, row.effort_limit
+            kp, kd, cap = expand_gains(row, n)
             def loader(path, *, gravity, value=asset):
                 if not np.array_equal(gravity, value.model.gravity):
                     raise ValueError("legacy loader changed frozen gravity")
@@ -156,11 +155,11 @@ class CoupledRobotSolver:
     def _actions(self, packet):
         actions = {}
         for handle, (row, _) in self._robots.items():
-            n, ds = row.record.nv, self.model.drive_slice(handle)
-            qi, vi = list(row.record.drive_q_indices), list(row.record.drive_v_indices)
-            q, rate, effort, cap = row.q.copy(), np.zeros(n), np.zeros(n), np.zeros(n)
-            q[qi], rate[vi] = packet.target_q[ds], packet.target_qd[ds]
-            effort[vi], cap[vi] = packet.feedforward[ds], packet.effort_limit[ds]
+            ds = self.model.drive_slice(handle)
+            q, rate, effort, cap = expand_command(
+                row, packet.target_q[ds], packet.target_qd[ds],
+                packet.feedforward[ds], packet.effort_limit[ds],
+            )
             actions[handle.index] = RobotCommand(q, target_velocity=rate, feedforward=effort,
                                                 effort_limit=cap)
         return actions

@@ -9,6 +9,7 @@ from typing import Mapping
 
 import numpy as np
 
+from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..builders.urdf import load_urdf
 from ..constraints.collision_shapes import (
     CollisionKey,
@@ -17,7 +18,6 @@ from ..constraints.collision_shapes import (
     CollisionShape,
 )
 from ..constraints.robot_contact import RobotContactMaterial
-from ..control.bounded_pd import solve_bounded_pd
 from ..core.rigid import RigidBodyInputs, RigidBodyModel, RigidBodyState
 from ..core.robot import RobotState
 from ..core.validation import finite_real, validate_dt

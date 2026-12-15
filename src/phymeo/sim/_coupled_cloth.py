@@ -13,6 +13,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ..actuation.limits import limit_effort
 from ..core.robot import RobotInputs
 from ..core.scene import BackendContext, SceneInputs, StepSettings, fingerprint
 from ..core.state import StepInputs
@@ -49,7 +50,8 @@ class ClothCoupling:
     _initial: object
     _registry: object
 
-    def __init__(self, program, initial, *, world_key=0, effort_limits, settings=None):
+    def __init__(self, program, initial, *, world_key=0, effort_limits, settings=None,
+                 actuators=None):
         if type(program) is not CompliantClothContactProgram:
             raise TypeError("cloth coupling requires the existing CompliantClothContactProgram")
         if program.hull_tools is None or program.patches or program.robot_contact is not None or (
@@ -86,7 +88,14 @@ class ClothCoupling:
             handle = b.add_asset(record, name=name, initial_q=state.q, initial_qd=state.v)
             b.set_drive(handle, kp=0., kd=0., effort_limit=effort_limits[name])
             handles[name] = handle
+        # The internal builder issues the joint handles, so accept declarations by domain/index.
+        if actuators is not None:
+            for (domain, index), drive in actuators.items():
+                joint = b.lookup(handles[domain], "joint", f"joint-{_integer(index, 'joint index')}")
+                b.add_actuator(drive, joint=joint, name=f"{domain}/{joint.source_name}")
         model = b.finalize()
+        if model.actuators:
+            source = fingerprint((source, model.actuation.signature))
         for key, value in dict(program=program, model=model, robots=MappingProxyType(handles),
                                settings=settings, identity=source, _signature=signature,
                                _initial=owned, _registry=registry).items():
@@ -159,7 +168,7 @@ class CoupledClothSolver:
         for name, handle in self.declaration.robots.items():
             ds, vs = self.model.drive_slice(handle), self.model.v_slice(handle)
             # The sealed constructor declares zero PD; only actual commanded effort is applied.
-            effort = np.clip(packet.feedforward[ds], -packet.effort_limit[ds], packet.effort_limit[ds])
+            effort = limit_effort(packet.feedforward[ds], packet.effort_limit[ds])
             drive[vs] = effort
             robot_inputs = RobotInputs.zeros(len(effort))
             robot_inputs.effort[:] = effort
@@ -230,6 +239,7 @@ class CoupledClothSolver:
             readback = self._frame(native, checkpoint.frame.time[0], stamp.tick,
                                    drive=checkpoint.frame.drive_effort, contact=checkpoint.frame.contact_effort)
             frame = self._publisher._read_frame(readback, stamp, checkpoint.frame.time[0])
+            frame = replace(frame, actuation=checkpoint.frame.actuation or ())
             if not np.array_equal(readback.q, checkpoint.frame.joint_q) or not np.array_equal(
                 readback.qd, checkpoint.frame.joint_qd
             ):

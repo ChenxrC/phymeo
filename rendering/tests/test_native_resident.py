@@ -85,6 +85,19 @@ class ResidentNative(unittest.TestCase):
         self.assertAlmostEqual(instances[1].material[0], .2)
         self.assertEqual(tuple(vertices[1].position), (1.,0.,0.,1.))
 
+    def test_coated_surface_without_textures_needs_no_mesh_uv(self):
+        from dataclasses import replace
+        from phymeo_rendering.assets import CoatedMaterial
+        from phymeo_rendering.backends._native_texture import pack_textures
+        from phymeo_rendering.backends._native_resident import pack_scene
+        scene,mesh=fixture()
+        material=CoatedMaterial('paint',(.2,.3,.4),.2,.5,coat_weight=.4,coat_roughness=.12)
+        scene=replace(scene,materials=(material,))
+        self.assertIsNone(pack_textures(scene,{'shared':mesh}))
+        *_,instances=pack_scene(scene,{'shared':mesh})
+        self.assertAlmostEqual(instances[0].material[1],.4)
+        self.assertAlmostEqual(instances[0].material[2],.12)
+
     def test_local_pose_and_node_rotation_are_composed_column_major(self):
         from phymeo_rendering.backends.native import _instance_matrices
         scene, _ = fixture()

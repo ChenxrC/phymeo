@@ -17,6 +17,10 @@ class NativeStudio(ct.Structure):
     _fields_ = [('environment', ct.c_float * 4), ('panels', StudioPanel * 2)]
 
 
+class NativeStudioRig(ct.Structure):
+    _fields_ = [('environment', ct.c_float * 4), ('panels', StudioPanel * 8)]
+
+
 # Source inspection is pinned to file revisions, with installed 3.0.3 shader
 # and coordinate-header hashes. No upstream runtime is imported for packing.
 _BASIS_SOURCES = (
@@ -44,13 +48,25 @@ def pack_studio(studio):
         raise TypeError('studio must be StudioLighting')
     if ct.sizeof(NativeStudio) != 144:
         raise RuntimeError('native studio ABI structure layout mismatch')
-    recipe=studio_recipe(studio)
-    payload=NativeStudio()
+    explicit=studio.emitters is not None
+    recipe=None if explicit else studio_recipe(studio)
+    payload=NativeStudioRig() if explicit else NativeStudio()
     hdr=uniform_hdr(studio.environment_radiance)
     environment=hdr[-4] * 2.0**(hdr[-1]-136)
     payload.environment[:]=(environment,environment,environment,1.)
     panels=[]
-    for target,panel in zip(payload.panels,recipe['panels'],strict=True):
+    if explicit:
+        for target,light in zip(payload.panels,studio.emitters):
+            target.position[:]=(*light.position_m,float(light.shape=="disk"))
+            target.half_u[:]=(*light.half_u_m,0.)
+            target.half_v[:]=(*light.half_v_m,0.)
+            target.emission[:]=(*light.radiance,0.)
+            panels.append(dict(name=light.name, shape=light.shape, position_m=list(target.position[:3]),
+                half_u_world_m=list(target.half_u[:3]), half_v_world_m=list(target.half_v[:3]),
+                radiance_linear_rgb=list(target.emission[:3]), visible_geometry=False))
+        # Zero is reserved for the legacy two-rectangle upload.
+        payload.panels[0].half_u[3]=1+len(studio.emitters)
+    for target,panel in zip(payload.panels,() if explicit else recipe['panels']):
         dx,dy,dz=panel['emission_direction_world']
         quaternion=(0.,-dz,dy,1.+dx)
         length=math.hypot(*quaternion)
@@ -71,10 +87,10 @@ def pack_studio(studio):
             emission_direction_world=panel['emission_direction_world'],
             half_size_m=panel['half_size_m'],radiance_linear_rgb=list(target.emission[:3]),
             visible_geometry=False))
-    return payload,dict(preset=recipe['preset'],center_m=list(studio.center_m),scale_m=studio.scale_m,
+    info=dict(preset='explicit-area-emitters' if explicit else recipe['preset'],center_m=list(studio.center_m),scale_m=studio.scale_m,
         panel_size_scale=studio.panel_size_scale,panel_strength=studio.panel_strength,
-        panels=panels,basis_sources=[dict(item) for item in _BASIS_SOURCES],
-        basis='entity shortest_rotation(+X to direction); halfU=R*(0,width,0), halfV=R*(0,0,height); U cross V emits',
+        panels=panels,basis_sources=[] if explicit else [dict(item) for item in _BASIS_SOURCES],
+        basis='explicit world-space half axes; U cross V emits' if explicit else 'entity shortest_rotation(+X to direction); halfU=R*(0,width,0), halfV=R*(0,0,height); U cross V emits',
         rectangle_equivalence='same authored pi/2 rectangle; first GL edge reflected for emission-oriented normal',
         arithmetic_scope='FP64 host basis packed to FP32; not bitwise equivalence to SAPIEN FP32 quaternion/trigonometric evaluation',
         environment=dict(source_requested_radiance=studio.environment_radiance,
@@ -85,3 +101,7 @@ def pack_studio(studio):
         units='metres; relative linear radiance, not calibrated photometric lux',
         evaluation='native resident studio shader; distinct estimator from SAPIEN reference path tracing',
         payload_bytes=ct.sizeof(payload),payload_sha256=sha256(bytes(payload)).hexdigest())
+    if explicit:
+        for key in ('rectangle_equivalence','arithmetic_scope','basis_sources','center_m','scale_m','panel_size_scale','panel_strength'):
+            del info[key]
+    return payload,info

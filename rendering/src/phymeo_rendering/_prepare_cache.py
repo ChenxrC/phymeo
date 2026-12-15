@@ -1,4 +1,5 @@
 """Atomically publish derived geometry, textures and receipts in local caches."""
+from errno import EACCES
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -19,7 +20,11 @@ def _retry_sharing(operation):
         try:
             return operation()
         except PermissionError as exc:
-            if getattr(exc, 'winerror', None) not in (5, 32, 33) or attempt == 9:
+            # io.open uses the C runtime, which can discard a Win32 sharing
+            # violation's native code and report only errno=EACCES.
+            winerror = getattr(exc, 'winerror', None)
+            crt_denial = os.name == 'nt' and winerror is None and exc.errno == EACCES
+            if attempt == 9 or (winerror not in (5, 32, 33) and not crt_denial):
                 raise
             sleep(min(.01 * 2**attempt, .12))
 

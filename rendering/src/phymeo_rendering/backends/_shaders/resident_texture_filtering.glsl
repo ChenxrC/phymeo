@@ -13,6 +13,11 @@ layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=2u;
 layout(constant_id=89) const uint PR_TEXTURE_FOOTPRINT_ABI=1u;
 #define PR_EXPECTED_TEXTURE_FOOTPRINT_ABI 1u
 #endif
+float fpNormalVariance=0.0;
+mat2 fpMappedFootprint;
+#ifdef PR_RASTER_FOOTPRINT
+void fpConservative() { } // No dielectric counter buffer in the raster pass.
+#else
 struct FpRay { vec3 ox,oy,dx,dy; bool valid; };
 FpRay fpRay;
 #ifdef PR_RESIDENT_FOOTPRINT_FULL
@@ -20,8 +25,6 @@ bool fpWholePeriod=false;
 #endif
 vec3 fpPx=vec3(0.0),fpPy=vec3(0.0);
 bool fpSurfaceValid=false;
-float fpNormalVariance=0.0;
-mat2 fpMappedFootprint;
 bool fpFinite(vec3 x){return !any(isnan(x))&&!any(isinf(x));}
 void fpConservative(){dielectricCount(33u,1u);}
 FpRay fpCamera(vec3 D){
@@ -64,6 +67,7 @@ vec2 fpBaryDerivative(DielectricIntersection hit,vec3 dp){
     if(any(isnan(value))||any(isinf(value))){fpSurfaceValid=false;return vec2(0.0);}
     return value;
 }
+#endif
 uint fpWord(uint address,bool normals){
 #ifdef PR_RESIDENT_NORMAL_MAPS
     if(normals)return normalData.words[address];
@@ -71,12 +75,14 @@ uint fpWord(uint address,bool normals){
     return textureData.words[address];
 }
 vec2 fpUV(uint index,bool normals){uint address=fpWord(3u,normals)+2u*index;return uintBitsToFloat(uvec2(fpWord(address,normals),fpWord(address+1u,normals)));}
+#ifndef PR_RASTER_FOOTPRINT
 mat2 fpUVFootprint(DielectricIntersection hit,bool normals){
     uvec3 vi=fpVertices(hit);vec2 a=fpUV(vi.x,normals),e1=fpUV(vi.y,normals)-a,e2=fpUV(vi.z,normals)-a;
     vec2 x=fpBaryDerivative(hit,fpPx),y=fpBaryDerivative(hit,fpPy);
     if(!fpSurfaceValid)return mat2(vec2(1e20,0.0),vec2(0.0,1e20));
     return mat2(x.x*e1+x.y*e2,y.x*e1+y.y*e2);
 }
+#endif
 vec4 fpLevel(uint slot,uint level,vec2 uv,bool normals){
     uint count=fpWord(0u,normals),instances=fpWord(1u,normals);
     uint descriptor=4u+instances+2u*count+2u*slot;
@@ -91,7 +97,11 @@ vec4 fpLevel(uint slot,uint level,vec2 uv,bool normals){
     return textureLod(baseColorTextures,vec3(coordinate,float(slot)),0.0);
 }
 vec4 fpSample(uint slot,vec2 uv,mat2 gradients,bool normals){
+#ifdef PR_RASTER_FOOTPRINT
+    if(PR_TEXTURE_FOOTPRINT_ABI!=PR_EXPECTED_TEXTURE_FOOTPRINT_ABI) return vec4(0.0);
+#else
     if(PR_TEXTURE_FOOTPRINT_ABI!=PR_EXPECTED_TEXTURE_FOOTPRINT_ABI){dielectricFail(8u);return vec4(0.0);}
+#endif
     uint count=fpWord(0u,normals),instances=fpWord(1u,normals);
     uint dimensions=4u+instances+2u*slot,descriptor=4u+instances+2u*count+2u*slot;
     uint levels=fpWord(descriptor+1u,normals)&65535u,limit=fpWord(fpWord(3u,normals)-2u,normals);
@@ -128,6 +138,7 @@ vec4 fpSampleNormal(uint slot,vec2 uv,mat2 gradients){
     fpNormalVariance=max(0.0,value.w-length2)/max(length2,1e-4);return value;
 #endif
 }
+#ifndef PR_RASTER_FOOTPRINT
 void fpContinue(DielectricIntersection hit,vec3 incoming,vec3 normal,vec3 outgoing,float ni,float nt,bool reflected,bool curvedNormal){
     vec3 nx=vec3(0.0),ny=vec3(0.0);
     if(curvedNormal&&fpSurfaceValid){
@@ -157,3 +168,4 @@ void fpContinue(DielectricIntersection hit,vec3 incoming,vec3 normal,vec3 outgoi
         results[i]=delta-outgoing*dot(outgoing,delta);if(!fpFinite(results[i]))fpSurfaceValid=false;}
     fpRay=FpRay(fpPx,fpPy,results[0],results[1],fpSurfaceValid);
 }
+#endif

@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from phymeo_rendering.assets import Material,Mesh,TextureMap,TexturedMaterial,TextureChannel
+from phymeo_rendering.assets import CoatedMaterial,Material,Mesh,TextureMap,TexturedMaterial,TextureChannel
 from phymeo_rendering.backends import BackendUnavailableError
 from phymeo_rendering.backends.native import NativeBackend
 from phymeo_rendering.cameras import Camera
@@ -88,6 +88,36 @@ class NativeNormalDevice(unittest.TestCase):
                     self.assertLessEqual(max(abs(shots[1][Channel.RGB][p]-shots[0][Channel.RGB][p]) for p in pixels),1)
                     center=(12*33+16)*3
                     self.assertGreater(shots[2][Channel.RGB][center],shots[0][Channel.RGB][center]+10)
+
+    def test_clearcoat_and_grazing_normals_preserve_primary_visibility(self):
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            scene,frame,camera=self.inputs(root)
+            skin=self.image(root,'grazing-normal',(255,128,128))
+            grazing=TexturedMaterial('surface',(.4,)*3,0.,.7,normal_map=skin)
+            with self.subTest('grazing mapped normal'):
+                owner=self.backend().open_scene(replace(scene,materials=(grazing,)))
+                try:
+                    image=self.shot(owner,frame,camera)
+                    # Right-hand pixels look back along -T. A +T normal would
+                    # suppress the entire fragment if shading used a hard N.V gate.
+                    self.assertGreater(image[Channel.RGB][3*(12*33+22)],30)
+                finally: self.close(owner)
+            scene=replace(scene,lights=(DirectionalLight((0.,0.,-1.),(.10,)*3),))
+            base=replace(scene.materials[0],roughness=.6)
+            shots=[]
+            coated=CoatedMaterial(base.id,base.base_color,base.metallic,base.roughness,
+                                   coat_weight=1.,coat_roughness=.18)
+            for material in (base,coated,replace(coated,coat_roughness=.6)):
+                owner=self.backend().open_scene(replace(scene,materials=(material,)))
+                try: shots.append(self.shot(owner,frame,camera))
+                finally: self.close(owner)
+            p=3*(12*33+16)
+            self.assertGreater(shots[1][Channel.RGB][p],shots[0][Channel.RGB][p]+10)
+            self.assertGreater(shots[1][Channel.RGB][p],shots[2][Channel.RGB][p]+10)
+            for image in shots[1:]:
+                for channel in SENSORS:
+                    self.assertEqual(image[channel],shots[0][channel])
 
     def test_two_sided_tilted_normal_flips_complete_vector_and_bias_normal(self):
         with TemporaryDirectory() as root:

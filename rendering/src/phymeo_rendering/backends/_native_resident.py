@@ -4,7 +4,7 @@ import math
 import hashlib
 
 from . import BackendUnavailableError, UnsupportedRequestError
-from ._native_studio import NativeStudio
+from ._native_studio import NativeStudio, NativeStudioRig
 from ._native_texture import ResidentTexture, ResidentUV, ResidentTextureInfo, TextureUpload
 from ._native_environment import ResidentEnvironment, ResidentEnvironmentInfo, EnvironmentUpload
 from ._native_device import NativeDevice, Parameters, _Info, validate_parameters
@@ -95,7 +95,8 @@ def pack_scene(scene, decoded, info=None):
         material = materials[instance.material_id]
         target.mesh_index, target.instance_id = mesh_slots[instance.mesh_id], instance.id
         target.color_roughness[:] = (*material.base_color, material.roughness)
-        target.material[:] = (material.metallic, 0., 0., 0.)
+        target.material[:] = (material.metallic, material.coat_weight,
+                              material.coat_roughness if material.coat_weight else 0., 0.)
     return vertices, indices, meshes, instances
 
 
@@ -128,7 +129,7 @@ class ResidentReadbackInfo(ct.Structure):
 class ResidentDevice(NativeDevice):
     _shader_prefix = 'resident'
 
-    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, work_schedule_tile_size=0, camera_samples_per_submit=0, stage_timing=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
+    def __init__(self, *args, area_light_grid=2, secondary_area_light_grid=None, normal_maps=False, reflection=False, indirect=False, transport=None, progressive=False, linear_output=False, dielectric=False, footprint=False, field_filtering=False, field_sampling='gauss', full_footprint=False,panorama_footprint=False, microfacet=False, work_schedule=False, work_schedule_tile_size=0, camera_samples_per_submit=0, stage_timing=False, spatial=False, settling=False, shared_cuda_device=None, shared_camera_capacity=0):
         if type(area_light_grid) is not int or area_light_grid not in (2, 4, 8):
             raise ValueError('area_light_grid must be 2, 4 or 8')
         if type(normal_maps) is not bool:
@@ -136,6 +137,10 @@ class ResidentDevice(NativeDevice):
         if type(reflection) is not bool: raise TypeError('reflection must be bool')
         if type(indirect) is not bool:raise TypeError('indirect must be bool')
         self._indirect_requested=indirect
+        if transport is not None and (transport not in ('contact', 'transport') or
+                not indirect or not footprint or progressive or dielectric or self._shader_prefix != 'resident_rayquery'):
+            raise UnsupportedRequestError('indirect visibility requires opaque ray-query footprint shaders')
+        self._transport = transport
         if type(progressive) is not bool: raise TypeError("progressive must be bool")
         self._progressive_requested=progressive
         if type(linear_output) is not bool: raise TypeError("linear_output must be bool")
@@ -144,7 +149,8 @@ class ResidentDevice(NativeDevice):
         if dielectric and (not linear_output or self._shader_prefix!='resident_rayquery' or progressive or reflection or indirect):
             raise UnsupportedRequestError('dielectric shaders require independent ray-query single-frame HDR')
         if type(footprint) is not bool:raise TypeError("footprint must be bool")
-        if footprint and not dielectric:raise UnsupportedRequestError("footprint filtering requires dielectric HDR camera transport")
+        if field_filtering and not dielectric:
+            raise UnsupportedRequestError("joint field filtering requires dielectric camera transport")
         if type(microfacet) is not bool:raise TypeError("microfacet must be bool")
         if microfacet and not dielectric:raise UnsupportedRequestError("microfacet requires dielectric HDR")
         self._microfacet_requested=microfacet
@@ -263,6 +269,8 @@ class ResidentDevice(NativeDevice):
         if stage=='frag' and getattr(self,'_full_footprint_requested',False): prefix+='_full'+('_pano' if getattr(self,'_panorama_footprint_requested',False) else '')
         if stage=='frag' and getattr(self,'_reflection_requested',False): prefix+='_reflection'
         if stage=='frag' and getattr(self,'_indirect_requested',False):prefix+='_indirect'
+        if stage == 'frag' and getattr(self, '_transport', None):
+            prefix += '_' + self._transport
         if stage=='frag' and getattr(self,'_progressive_requested',False):prefix+='_progressive'
         if stage=='frag' and getattr(self,'_linear_output_requested',False) and not getattr(self,'_dielectric_requested',False):prefix+='_linear'
         grid=f'_area{self._area_light_grid}' if stage=='frag' and self._area_light_grid!=2 else ''
@@ -276,6 +284,8 @@ class ResidentDevice(NativeDevice):
 
     def _spatial_guide_filename(self):
         prefix = 'resident_rayquery' + ('_normal' if self._normal_maps_requested else '')
+        if getattr(self, '_footprint_requested', False):
+            prefix += '_footprint'
         grid = f'_area{self._area_light_grid}' if self._area_light_grid != 2 else ''
         return f'{prefix}{grid}.frag.spv'
 
@@ -430,6 +440,10 @@ class ResidentDevice(NativeDevice):
         self._telemetry_function = getattr(lib, 'pr_resident_telemetry', None)
         self._resident_destroy = getattr(lib, 'pr_resident_destroy', None)
         self._studio_function = getattr(lib, 'pr_resident_set_studio', None)
+        self._studio_rig_function = getattr(lib,'pr_resident_set_studio_rig',None)
+        if self._studio_rig_function is not None:
+            self._studio_rig_function.argtypes=[ct.c_void_p,ct.POINTER(NativeStudioRig)]
+            self._studio_rig_function.restype=ct.c_int
         self._profile_function = getattr(lib, 'pr_resident_profile', None)
         self._render_planes_function = getattr(lib, 'pr_resident_render_planes', None)
         self._readback_function = getattr(lib, 'pr_resident_readback_info', None)
@@ -728,11 +742,12 @@ class ResidentDevice(NativeDevice):
             raise RuntimeError('resident device is closed')
         if self._has_captured:
             raise RuntimeError('resident studio must be set before the first capture')
-        if self._studio_function is None:
+        function=self._studio_rig_function if isinstance(value, NativeStudioRig) else self._studio_function
+        if function is None:
             raise BackendUnavailableError('native resident studio export is unavailable')
-        if not isinstance(value, NativeStudio):
+        if not isinstance(value, (NativeStudio,NativeStudioRig)):
             raise TypeError('studio upload must be NativeStudio')
-        if self._studio_function(self._handle, ct.byref(value)):
+        if function(self._handle, ct.byref(value)):
             raise RuntimeError(self._error())
 
     def render(self, matrices, parameters, width, height):

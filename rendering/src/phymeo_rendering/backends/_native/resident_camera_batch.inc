@@ -55,8 +55,8 @@ void resident_shared_batch(Context& c,const PrResidentBatchView* input,uint32_t 
             if (owner && (owner->width!=r.width || owner->height!=r.height)) owner.reset();
         }
         if (!c.resident_properties.captures) {
-            c.upload(scene.studio,&c.studio,sizeof(c.studio));
-            c.resident_properties.parameter_upload_bytes+=sizeof(c.studio);
+            c.upload(scene.studio,&c.studio,c.studio_bytes);
+            c.resident_properties.parameter_upload_bytes+=c.studio_bytes;
         }
         for (uint32_t i=0;i<count;++i) {
             auto& v=views[i]; const auto& r=v.request;

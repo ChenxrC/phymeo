@@ -1,4 +1,7 @@
 #include "renderer.h"
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#endif
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -16,6 +19,9 @@
 #undef interface
 #endif
 #include <algorithm>
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <execution>
+#endif
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -135,6 +141,9 @@ struct Context {
     PrResidentMsaaInfo msaa_info{};
     PrResidentNormalInfo normal_info{};
     PrResidentReflectionInfo reflection_info{};
+    bool rough_reflection_compatible=false;
+    bool clearcoat_compatible=false;
+    uint32_t rough_reflection_samples=0;
     PrResidentIndirectInfo indirect_info{};
     PrResidentProgressiveInfo progressive_info{};
     PrResidentSpatialInfo spatial_info{};
@@ -156,7 +165,9 @@ struct Context {
     PrResidentMicrofacetInfo microfacet_info{};uint32_t dielectric_shader_abi=1,dielectric_guides_layout=1;
     PrResidentEnvironmentInfo environment_info{};
     uint32_t storage_buffer_limit{};
-    PrStudio studio{};
+    PrStudioRig studio{};
+    size_t studio_bytes=sizeof(PrStudio);
+    bool studio_rig_compatible=false;
     std::shared_ptr<ResidentState> resident_state;
     VkInstance instance{};
     VkDebugUtilsMessengerEXT messenger{};
@@ -343,6 +354,7 @@ struct Context {
         VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         view.image = value.handle; view.viewType = VK_IMAGE_VIEW_TYPE_2D; view.format = format;
         view.subresourceRange.aspectMask = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+        if(format==VK_FORMAT_D32_SFLOAT_S8_UINT)view.subresourceRange.aspectMask|=VK_IMAGE_ASPECT_STENCIL_BIT;
         view.subresourceRange.levelCount = 1; view.subresourceRange.layerCount = 1;
         acquire(value.view, "vkCreateImageView", [&](auto* output) { return vkCreateImageView(device, &view, nullptr, output); });
     }
@@ -351,6 +363,7 @@ struct Context {
               const uint8_t* shared_uuid=nullptr) {
         resident = resident_path; ray_query=hardware_shadow;
         shared_input=shared_uuid!=nullptr;
+        studio_rig_compatible=resident && named_shader_marker(frag,frag_bytes,118,"PR_AREA_EMITTERS_ABI");
         shared_blas_compatible=resident && !ray_query && named_shader_marker(frag,frag_bytes,74,"PR_SHARED_BLAS_ABI");
         if (shared_input) {
 #ifdef _WIN32
@@ -360,6 +373,8 @@ struct Context {
             throw std::runtime_error("shared resident matrices require opaque Win32 handles");
 #endif
         }
+        require(!resident || !named_shader_marker(frag,frag_bytes,122,"PR_LIGHTING_MRT_ABI"),
+                "multi-target lighting fragment requires the dedicated lighting setup");
         normal_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,62,"PR_NORMAL_MAPS_ABI") &&
             named_shader_marker(vert,vert_bytes,63,"PR_NORMAL_VERTEX_ABI",0);
         if (resident) {
@@ -369,11 +384,21 @@ struct Context {
                     "normal-map vertex/fragment bundle ABI is missing or incompatible");
         }
         reflection_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,64,"PR_REFLECTION_ABI");
+        clearcoat_compatible=resident && named_shader_marker(frag,frag_bytes,116,"PR_CLEARCOAT_ABI");
+        rough_reflection_compatible=reflection_info.shader_compatible && named_shader_marker(frag,frag_bytes,115,"PR_ROUGH_REFLECTION_ABI");
         require(!reflection_info.shader_compatible || ray_query,"reflection shader requires explicit hardware ray-query context");
         reflection_info.supported=reflection_info.shader_compatible && ray_query;
         indirect_info.shader_compatible=resident && named_shader_marker(frag,frag_bytes,65,"PR_INDIRECT_ABI");
         require(!indirect_info.shader_compatible || ray_query,"diffuse indirect requires explicit hardware ray-query context");
         indirect_info.supported=indirect_info.shader_compatible && ray_query;
+        const bool visibility_only=named_shader_marker(frag,frag_bytes,120,"PR_CONTACT_VISIBILITY_ABI");
+        const bool occluded_bounce=named_shader_marker(frag,frag_bytes,121,"PR_OCCLUDED_BOUNCE_ABI");
+        require(!(visibility_only && occluded_bounce),"conflicting indirect shader variants");
+        if(visibility_only||occluded_bounce) {
+            require(indirect_info.supported && named_shader_marker(frag,frag_bytes,119,"PR_RASTER_FOOTPRINT_ABI"),
+                    "visibility transport requires opaque footprint ray query");
+            indirect_info.max_bounces=visibility_only?0u:2u;
+        }
         const bool panorama_rough=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,10);
         const bool panorama_smooth=named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,11);
         panorama_footprint=panorama_rough||panorama_smooth;
@@ -392,7 +417,10 @@ struct Context {
         microfacet_info.supported=resident&&rough_layout&&named_shader_marker(frag,frag_bytes,90,"PR_DIELECTRIC_MICROFACET_ABI",4,2);
         require(!rough_layout||microfacet_info.supported,"GGX shader ABI6 requires sampling marker90=2");
         dielectric_guides_layout=rough_layout?2u:1u;
-        filtering_info.supported=resident&&(footprint_layout||rough_layout)&&named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,filtering_info.filtering_abi_version);
+        const bool raster_mips = named_shader_marker(frag,frag_bytes,119,"PR_RASTER_FOOTPRINT_ABI");
+        filtering_info.supported=resident&&(raster_mips||footprint_layout||rough_layout)&&
+            named_shader_marker(frag,frag_bytes,89,"PR_TEXTURE_FOOTPRINT_ABI",4,filtering_info.filtering_abi_version);
+        require(!raster_mips||filtering_info.supported,"opaque mip shader requires semantic map ABI1");
         require(!footprint_layout||filtering_info.supported,"footprint shader ABI5 requires marker89");
         require(!full_footprint||filtering_info.filtering_abi_version==3,"full footprint transport requires stratified field marker89=3");
         const bool dielectric_layout4=rough_layout||footprint_layout||named_shader_marker(frag,frag_bytes,77,"PR_DIELECTRIC_ABI",4,4);
@@ -771,6 +799,10 @@ struct Context {
             bindings[binding_count++]={20,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
             bindings[binding_count++]={21,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
         }
+        // Opaque ray-query lighting can evaluate visible hits in compute
+        // with the same camera, scene tables, textures and acceleration data.
+        if(ray_query && !dielectric_info.shader_compatible)
+            for(uint32_t i=0;i<binding_count;i++)bindings[i].stageFlags|=VK_SHADER_STAGE_COMPUTE_BIT;
         layout.bindingCount=binding_count; layout.pBindings=bindings.data();
         acquire(descriptor_layout, "descriptor layout", [&](auto* output) { return vkCreateDescriptorSetLayout(device, &layout, nullptr, output); });
         VkPipelineLayoutCreateInfo pipeline_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -1239,6 +1271,8 @@ int pr_resident_upload(void* handle,
     } catch (const std::exception& error) { last_error = error.what(); return -1; }
       catch (...) { last_error = "unknown resident upload error"; return -1; }
 }
+#include "resident_lighting_api.inc"
+
 int pr_resident_render(void* handle, const float* matrices, uint32_t instance_count,
                        const PrParams* params, uint32_t width, uint32_t height,
                        uint8_t* output, size_t bytes) {
@@ -1291,7 +1325,7 @@ int pr_resident_destroy(void* handle, PrInfo* final_info, PrResidentTelemetry* f
     return 0;
 }
 
-int pr_resident_set_studio(void* handle, const PrStudio* value) {
+static int set_studio(void* handle, const PrStudioRig* value, bool explicit_rig) {
     try {
         last_error.clear(); require(handle && value,"null resident studio argument");
         auto& context=*static_cast<Context*>(handle);
@@ -1301,6 +1335,9 @@ int pr_resident_set_studio(void* handle, const PrStudio* value) {
             for (uint32_t k=0; k<4; ++k) require(std::isfinite(data[k]),"nonfinite resident studio input");
         };
         finite4(value->environment);
+        const float count=value->panels[0].half_u[3];
+        if(explicit_rig) require(context.studio_rig_compatible,"fragment lacks explicit area emitter layout");
+        if(explicit_rig) require(count>=1 && count<=9 && count==std::floor(count),"invalid explicit studio emitter count");
         for (const auto& panel:value->panels)
             for (const float* block:{panel.position,panel.half_u,panel.half_v,panel.radiance}) finite4(block);
         require(value->environment[3]==0 || value->environment[3]==1,"resident studio enabled flag must be zero or one");
@@ -1312,7 +1349,8 @@ int pr_resident_set_studio(void* handle, const PrStudio* value) {
                     for (uint32_t k=0; k<4; ++k) require(block[k]==0,"disabled resident studio has nonzero inputs");
         }
         for (const auto& panel:value->panels) {
-            require(panel.position[3]==0 && panel.half_u[3]==0 && panel.half_v[3]==0 && panel.radiance[3]==0,
+            require((panel.position[3]==0 || (explicit_rig && panel.position[3]==1)) &&
+                    (panel.half_u[3]==0 || (explicit_rig && &panel==&value->panels[0])) && panel.half_v[3]==0 && panel.radiance[3]==0,
                     "resident studio padding must be zero");
             double uu=0,vv=0,uv=0;
             for (uint32_t k=0; k<3; ++k) {
@@ -1328,10 +1366,17 @@ int pr_resident_set_studio(void* handle, const PrStudio* value) {
             }
         }
         context.studio=*value;
+        context.studio_bytes=explicit_rig ? sizeof(PrStudioRig) : sizeof(PrStudio);
         return 0;
     } catch (const std::exception& e) { last_error=e.what(); return -1; }
       catch (...) { last_error="unknown resident studio error"; return -1; }
 }
+int pr_resident_set_studio(void* handle,const PrStudio* studio) {
+    PrStudioRig rig{};
+    if(studio) std::memcpy(&rig,studio,sizeof(*studio));
+    return set_studio(handle,studio?&rig:nullptr,false);
+}
+int pr_resident_set_studio_rig(void* handle,const PrStudioRig* rig) { return set_studio(handle,rig,true); }
 int pr_resident_profile(void* handle, PrResidentProfile* output) {
     if (!handle || !output) { last_error="null resident profile argument"; return -1; }
     auto& context=*static_cast<Context*>(handle);
@@ -1369,6 +1414,12 @@ int pr_resident_readback_info(void* handle, PrResidentReadbackInfo* output) {
             output->capacity_bytes+=frame->readback_capacity;
             if (!frame->readback_mapping) output->persistent_mapped=0;
         };
+        if(auto& lighting=context.resident_state->lighting;lighting && lighting->host.memory){
+            output->memory_type_index=lighting->host.allocation.type_index;
+            output->memory_property_flags=lighting->host.allocation.property_flags;
+            output->capacity_bytes=uint64_t(lighting->width)*lighting->height*(lighting->debug.memory?80:16)
+                                   +lighting->cacheReadbackBytes();
+        }
         add(context.resident_state->target);
         for (const auto& extra:context.resident_state->additional_targets) add(extra);
     }
@@ -1515,20 +1566,31 @@ int pr_resident_reflection_info(void* handle,PrResidentReflectionInfo* output) {
     if(!c.resident) { last_error="reflection info requires resident context"; return -1; }
     *output=c.reflection_info;return 0;
 }
-int pr_resident_set_reflection(void* handle,uint32_t mode) {
+static int configure_specular_reflection(void* handle,uint32_t samples) {
     try {
         require(handle,"null reflection context"); auto& c=*static_cast<Context*>(handle);
         auto& info=c.reflection_info;
-        require(mode==1,"unsupported reflection mode");
         require(c.resident && c.ray_query && c.resident_state && !c.poisoned,"reflection requires loaded hardware ray-query geometry");
         require(info.supported && info.shader_compatible,"reflection shader ABI unavailable; no fallback");
         require(!info.enabled && !c.properties.captures,"reflection is immutable after enable or capture");
+        require(!samples || c.rough_reflection_compatible,"rough reflection shader ABI unavailable");
+        c.rough_reflection_samples=samples;
+        if(samples){ info.metallic_min=0; info.roughness_max=1; }
         uint32_t receivers=0;
         for(const auto& instance:c.resident_state->instances)
             if(instance.material[0]>=info.metallic_min && instance.color_roughness[3]<=info.roughness_max) ++receivers;
         // Zero receivers is a valid explicit capability-enabled scene.
         info.receiver_count=receivers;info.enabled=1;++info.set_calls;return 0;
     } catch(const std::exception& error) { last_error=error.what();return -1; }
+}
+
+int pr_resident_set_reflection(void* handle,uint32_t mode) {
+    if(mode!=1){last_error="unsupported reflection mode";return -1;}
+    return configure_specular_reflection(handle,0);
+}
+int pr_resident_set_rough_reflection(void* handle,uint32_t samples) {
+    if(samples<1 || samples>16){last_error="rough reflection requires 1..16 rays per lobe";return -1;}
+    return configure_specular_reflection(handle,samples);
 }
 
 uint32_t pr_resident_indirect_abi_version() { return 1; }
@@ -1541,7 +1603,9 @@ int pr_resident_indirect_info(void* handle,PrResidentIndirectInfo* output) {
 int pr_resident_set_indirect(void* handle,uint32_t mode,uint32_t seed) {
     try {
         require(handle,"null indirect context");auto& c=*static_cast<Context*>(handle);auto& info=c.indirect_info;
-        require(mode==1,"unsupported indirect mode");
+        // Keep mode 1 bound to the original one-bounce implementation.
+        const uint32_t expected_mode=info.max_bounces==0?2u:(info.max_bounces==2?3u:1u);
+        require(mode==expected_mode,"unsupported indirect mode or shader mismatch");
         require(c.resident&&c.ray_query&&c.resident_state&&!c.poisoned,"indirect requires loaded hardware ray-query scene");
         require(info.supported&&info.shader_compatible,"indirect shader ABI unavailable; no fallback");
         require(!info.enabled&&!c.properties.captures,"indirect configuration is immutable after enable/capture");

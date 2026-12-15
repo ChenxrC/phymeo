@@ -37,6 +37,10 @@ class DielectricContractTests(unittest.TestCase):
         self.assertFalse(declared.thin_walled)
         self.assertEqual(declared.interior_medium_id, 'water')
 
+    def test_clearcoat_cannot_be_silently_dropped_from_a_dielectric_boundary(self):
+        with self.assertRaisesRegex(TypeError, "coat_weight"):
+            material(coat_weight=.4)
+
     def test_rational_values_identity_and_freezing_are_preserved(self):
         half = Fraction(1, 2)
         declared = material(ior=Fraction(4, 3), transmission=half,

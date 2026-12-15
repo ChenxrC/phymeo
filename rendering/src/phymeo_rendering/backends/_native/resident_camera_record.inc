@@ -6,6 +6,8 @@ void upload_camera_params(Context& c,FrameResources& frame,const PrParams& param
     PrParams submitted=params;
     // Reserved caller words never opt into a display change; only the checked setter does.
     submitted.options[2]=static_cast<float>(c.display_transform);
+    // The w lane of camera position is reserved. Only an opted-in ABI may enable lobe rays.
+    if(c.reflection_info.shader_compatible) submitted.camera[3]=c.rough_reflection_samples ? float(32+c.rough_reflection_samples) : 0.0f;
     if (c.shared_blas_compatible) submitted.options[3]=shared ? -1.0f : 0.0f;
     // Resident shaders do not use the legacy triangle-count word. The caller
     // still supplies/validates it; only explicit indirect variants read a seed.

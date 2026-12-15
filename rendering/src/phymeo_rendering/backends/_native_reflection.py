@@ -1,9 +1,4 @@
-"""Explicit ideal, single specular bounce for smooth opaque metal receivers.
-
-Eligibility is the actual uploaded FP32 metallic and authored roughness factors.
-A roughness image only multiplies that factor by [0,1]; it cannot make a rough
-material eligible. This is NOT a rough-reflection estimator or recursive tracer.
-"""
+"""Resident single-bounce specular scene queries for ideal and rough surfaces."""
 import ctypes as ct
 from . import BackendUnavailableError, UnsupportedRequestError
 
@@ -25,16 +20,22 @@ def reflection_info(value):
     return result
 
 
-def reflection_declaration(scene,mode):
+def reflection_declaration(scene,mode,samples=4):
     if mode=='environment': return dict(mode=mode,bounces=0,receiver_instances=[])
     materials={m.id:m for m in scene.materials}; receivers=[]
     for instance in scene.instances:
         m=materials[instance.material_id]
         metal=ct.c_float(m.metallic).value; rough=ct.c_float(m.roughness).value
-        if metal>=METALLIC_MIN and rough<=ROUGHNESS_MAX:
+        if mode=='rough_specular' or (metal>=METALLIC_MIN and rough<=ROUGHNESS_MAX):
             receivers.append(dict(instance_id=instance.id,material_id=m.id,
                 metallic_fp32=metal,authored_roughness_fp32=rough))
 
+    if mode=='rough_specular':
+        return dict(mode=mode,bounces=1,receiver_instances=receivers,samples_per_lobe=samples,
+            receiver_policy='opaque surfaces including nonmetals; use evaluated roughness, with a separate coat lobe',
+            sampling='deterministic GGX visible normals; bounded rays per lobe; normalized Smith-weighted incident radiance',
+            terminal_lighting='closest TLAS surface with direct lighting and environment, without recursion',
+            miss_policy='uncovered lobe weight retains prefiltered environment; highlights from explicit lamps are evaluated separately')
     return dict(mode='single_bounce',bounces=1,receiver_instances=receivers,
         receiver_policy='opaque; uploaded FP32 metallic>=.99 and authored roughness<=.10',
         roughness_policy='image is linear [0,1] multiplier; admission uses authored factor; ideal unblurred direction, no rough-reflection integration',
@@ -59,7 +60,15 @@ def configure_reflection(device,declaration):
     setter.argtypes=[ct.c_void_p,ct.c_uint32]; setter.restype=ct.c_int
     query.argtypes=[ct.c_void_p,ct.POINTER(ResidentReflectionInfo)]; query.restype=ct.c_int
     if version()!=1: raise BackendUnavailableError('unsupported single-bounce reflection ABI')
-    if setter(device._handle,1): raise BackendUnavailableError(device._error())
+    if declaration['mode']=='rough_specular':
+        try: rough_setter=device._lib.pr_resident_set_rough_reflection
+        except AttributeError as error:
+            raise BackendUnavailableError('native rough specular reflection ABI unavailable') from error
+        rough_setter.argtypes=[ct.c_void_p,ct.c_uint32];rough_setter.restype=ct.c_int
+        status=rough_setter(device._handle,declaration['samples_per_lobe'])
+    else:
+        status=setter(device._handle,1)
+    if status: raise BackendUnavailableError(device._error())
     value=ResidentReflectionInfo()
     if query(device._handle,ct.byref(value)): raise BackendUnavailableError(device._error())
     if not value.enabled or value.receiver_count!=len(declaration['receiver_instances']):

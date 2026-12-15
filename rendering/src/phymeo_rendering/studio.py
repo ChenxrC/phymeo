@@ -6,6 +6,6 @@ and radiance, not a promise that different renderers use the same estimator.
 SAPIEN requires path tracing; native requires its resident studio extension.
 Importing this module initializes neither renderer nor physics.
 """
-from .backends._sapien_studio import SapienStudio as StudioLighting
+from .backends._sapien_studio import AreaEmitter, SapienStudio as StudioLighting
 
-__all__ = ['StudioLighting']
+__all__ = ['StudioLighting', 'AreaEmitter']

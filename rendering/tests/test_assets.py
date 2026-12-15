@@ -111,6 +111,13 @@ class MaterialTests(unittest.TestCase):
                     },
                 )
 
+    def test_clearcoat_rejects_invalid_weight_and_roughness(self):
+        from phymeo_rendering.assets import CoatedMaterial
+        for field in ("coat_weight","coat_roughness"):
+            for invalid in (-.01, 1.1, float("nan"), float("inf")):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    CoatedMaterial("coat", (.4,)*3, 0., .5, **({"coat_weight":.4} | {field:invalid}))
+
     def test_material_identity_is_not_normalized(self):
         material = Material("  Material.α  ", (0.2, 0.3, 0.4), 0, 0.5)
         self.assertEqual(material.id, "  Material.α  ")

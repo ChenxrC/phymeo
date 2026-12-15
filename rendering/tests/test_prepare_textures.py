@@ -1,6 +1,7 @@
 """Real PNGs and the native packing functions exercise texture admission without a GPU."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from errno import EACCES, EPERM
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -169,3 +170,17 @@ class TexturePreparationTests(unittest.TestCase):
             _prepare_cache.publish_bytes(target, b'correct')
             self.assertEqual(check.call_count, 2)
         self.assertEqual(list(self.cache.iterdir()), [target])
+
+    def test_windows_crt_denials_are_retried_only_within_the_budget(self):
+        target = self.cache/'texture.png'
+        denied = PermissionError(EACCES, 'temporary sharing violation')
+        with patch.object(_prepare_cache.os, 'name', 'nt'), patch.object(_prepare_cache, 'sleep'):
+            with patch.object(_prepare_cache, '_matches', side_effect=[denied, True]) as read:
+                _prepare_cache.publish_bytes(target, b'correct')
+                self.assertEqual(read.call_count, 2)
+            for error, calls in ((denied, 10), (PermissionError(EPERM, 'forbidden'), 1)):
+                with patch.object(_prepare_cache, '_matches', side_effect=error) as read:
+                    with self.assertRaises(PermissionError) as raised:
+                        _prepare_cache.publish_bytes(target, b'correct')
+                    self.assertIs(raised.exception, error)
+                    self.assertEqual(read.call_count, calls)

@@ -219,7 +219,7 @@ uint dielectricHash(uint x) { x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;re
 float dielectricRandom(inout uint state) {state=dielectricHash(state);return (float(state>>8)+.5)/16777216.0;}
 bool dielectricEmitter(vec3 P,vec3 D,float closest,out vec3 radiance,out float emitterDistance) {
     radiance=vec3(0.0);emitterDistance=0.0;bool found=false;
-    for(uint j=0u;j<2u;++j) {
+    for(int j=0;j<studioPanelCount();++j) {
         StudioPanel panel=studio.panels[j];vec3 U=panel.halfU.xyz,W=panel.halfV.xyz;
         vec3 crossUW=cross(U,W);float size=length(crossUW);
         if(size<=0.0||all(lessThanEqual(panel.radiance.rgb,vec3(0.0))))continue;
@@ -228,7 +228,7 @@ bool dielectricEmitter(vec3 P,vec3 D,float closest,out vec3 radiance,out float e
         float distance=dot(P-panel.position.xyz,normal)/emit;
         if(distance<=u.options.y||distance>=closest)continue;
         vec3 offset=P+distance*D-panel.position.xyz;
-        if(abs(dot(offset,U))>dot(U,U)||abs(dot(offset,W))>dot(W,W))continue;
+        if(!studioPanelContains(panel,offset,U,W))continue;
         radiance=panel.radiance.rgb;closest=distance;emitterDistance=distance;found=true;
     }
     return found;

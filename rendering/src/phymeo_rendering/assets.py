@@ -1,8 +1,9 @@
 """Static visual resources shared by scene instances."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from numbers import Real
+from typing import ClassVar
 
 
 def _validate_text(value: object, field: str, asset: str) -> None:
@@ -51,6 +52,9 @@ class Material:
     base_color: tuple[float, float, float]
     metallic: float
     roughness: float
+    # Default surface values are class constants, outside the four-field material schema.
+    coat_weight: ClassVar[float] = 0.0
+    coat_roughness: ClassVar[float] = 0.03
 
     def __post_init__(self) -> None:
         asset = f"Material {self.id!r}"
@@ -112,16 +116,39 @@ class TexturedMaterial(Material):
     roughness_map: TextureChannel | None = None
     normal_map: TextureMap | None = None
 
+    @property
+    def has_maps(self) -> bool:
+        return any(x is not None for x in (self.base_color_map, self.roughness_map, self.normal_map))
+
     def __post_init__(self) -> None:
         Material.__post_init__(self)
         if self.normal_map is not None and not isinstance(self.normal_map, TextureMap):
             raise TypeError(f"Material {self.id!r}.normal_map must be a TextureMap")
-        if self.base_color_map is None and self.roughness_map is None and self.normal_map is None:
+        if not self.has_maps and not isinstance(self, CoatedMaterial):
             raise TypeError(f"Material {self.id!r} needs a color, roughness or normal texture")
         if self.base_color_map is not None and not isinstance(self.base_color_map, TextureMap):
             raise TypeError(f"Material {self.id!r}.base_color_map must be a TextureMap")
         if self.roughness_map is not None and not isinstance(self.roughness_map, TextureChannel):
             raise TypeError(f"Material {self.id!r}.roughness_map must be a TextureChannel")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoatedMaterial(TexturedMaterial):
+    """Opaque base plus an IOR 1.5 dielectric coat. All texture maps are optional.
+
+    The independent coat weight and perceptual roughness are in [0, 1].
+    Untextured paint needs no mesh UVs. The base retains its usual metallic,
+    roughness and color, and textured forms use the same maps as TexturedMaterial.
+    """
+
+    coat_weight: float = field(kw_only=True)
+    coat_roughness: float = field(default=.03, kw_only=True)
+
+    def __post_init__(self) -> None:
+        TexturedMaterial.__post_init__(self)
+        asset = f"CoatedMaterial {self.id!r}"
+        _validate_unit_interval(self.coat_weight, "coat_weight", asset)
+        _validate_unit_interval(self.coat_roughness, "coat_roughness", asset)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

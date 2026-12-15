@@ -81,6 +81,8 @@ class SapienConfig:
         if self.studio is not None:
             if not isinstance(self.studio, SapienStudio):
                 raise TypeError("studio must be SapienStudio or None")
+            if self.studio.emitters is not None:
+                raise UnsupportedRequestError("explicit area emitter rigs require the native studio backend")
             if self.path is not RenderPath.PATH_TRACE:
                 raise UnsupportedRequestError("studio requires path_trace; no raster approximation")
 
@@ -116,6 +118,8 @@ class SapienBackend:
         self._last_open_diagnostics = None
         bound = {instance.material_id for instance in scene.instances}
         for material in scene.materials:
+            if material.id in bound and material.coat_weight:
+                raise UnsupportedRequestError('the SAPIEN reference adapter does not implement clearcoat')
             if material.id in bound and isinstance(material, DielectricMaterial):
                 raise UnsupportedRequestError(
                     f"material {material.id!r} uses a dielectric boundary; "

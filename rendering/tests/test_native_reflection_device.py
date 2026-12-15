@@ -87,6 +87,29 @@ class ReflectionDevice(unittest.TestCase):
             try:self.assertEqual(self.shot(owner,*self.frame()),images['single_bounce'][0])
             finally:self.close(owner)
 
+    def test_rough_nonmetal_sees_moving_offscreen_target(self):
+        with TemporaryDirectory() as directory:
+            scene=self.fixture(Path(directory))
+            scene=replace(scene,materials=(Material('mirror',(.025,)*3,0.,.18),*scene.materials[1:]))
+            settings=dict(rough_reflection_samples=8)
+            images={}
+            for mode in ('environment','rough_specular'):
+                owner=self.backend(mode,**(settings if mode=='rough_specular' else {})).open_scene(scene)
+                try:
+                    images[mode]=[self.shot(owner,*self.frame(i,x)) for i,x in enumerate((1.,-1.))]
+                    if mode=='rough_specular':
+                        self.assertEqual(owner.diagnostics()['device']['resident_reflection_info']['receiver_count'],3)
+                finally:self.close(owner)
+            for i,x in enumerate((90,37)):
+                near=images['rough_specular'][i]; far=images['environment'][i]
+                for c in SENSORS: self.assertEqual(near[c],far[c])
+                offset=(48*128+x)*3
+                self.assertGreater(near[Channel.RGB][offset],far[Channel.RGB][offset]+3)
+                self.assertGreater(near[Channel.RGB][offset],near[Channel.RGB][offset+1]+3)
+                # The same world point returns to its environment when the target leaves.
+                empty=images['rough_specular'][1-i][Channel.RGB]
+                self.assertEqual(empty[offset:offset+3],far[Channel.RGB][offset:offset+3])
+
     def test_texture_uv_normal_variant_msaa_and_explicit_old_rejection(self):
         from PIL import Image
         with TemporaryDirectory() as directory:

@@ -125,7 +125,7 @@ void dmpAdvance(inout DmpRay ray,DmpHit hit,vec3 direction,bool straight){
 // Analytic emitters share the same physical ray and double segment cursor.
 uint dmpEmitter(DmpRay ray,bool found,DmpHit closest,out vec3 radiance,out float distance){
     radiance=vec3(0.0);distance=0.0;bool selected=false;DcInterval best=found?DcInterval(closest.interval.x,closest.interval.y):dcPoint(ray.maximum);
-    for(uint j=0u;j<2u;++j){
+    for(int j=0;j<studioPanelCount();++j){
         StudioPanel panel=studio.panels[j];
         if(all(lessThanEqual(panel.radiance.rgb,vec3(0.0)))||length(cross(panel.halfU.xyz,panel.halfV.xyz))<=0.0)continue;
         DcVector U=dcVector(panel.halfU.xyz),V=dcVector(panel.halfV.xyz),N=dcCross(U,V),D=dcVector(ray.direction);
@@ -138,6 +138,12 @@ uint dmpEmitter(DmpRay ray,bool found,DmpHit closest,out vec3 radiance,out float
         DcVector offset=dcMinus(dmpAdd(ray.origin,dmpScale(D,t)),dcVector(panel.position.xyz));
         DcInterval u=dcDot(offset,U),v=dcDot(offset,V),uu=dcDot(U,U),vv=dcDot(V,V);
         if(u.low>uu.high||u.high < -uu.high||v.low>vv.high||v.high < -vv.high)continue;
+        if(panel.position.w==1.0){
+            DcInterval a=dcDiv(u,uu),b=dcDiv(v,vv);
+            DcInterval r2=dcAdd(dcMul(a,a),dcMul(b,b));
+            if(r2.low>1.0lf)continue;
+            if(r2.high>1.0lf){dielectricCount(30u,1u);dielectricFail(1024u);return 2u;}
+        }
         if(t.low<=ray.cursor.high||t.high>=best.low||u.low < -uu.low||u.high>uu.low||v.low < -vv.low||v.high>vv.low){dielectricCount(30u,1u);dielectricFail(1024u);return 2u;}
         best=t;radiance=panel.radiance.rgb;selected=true;
     }

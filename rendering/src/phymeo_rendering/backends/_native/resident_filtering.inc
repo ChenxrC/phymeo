@@ -52,7 +52,9 @@ void resident_set_filtered_maps(Context& c,const PrResidentFilteredMapConfig& co
     require(width<=device_properties.limits.maxImageDimension2D&&height<=device_properties.limits.maxImageDimension2D&&
             config.texture_count<=device_properties.limits.maxImageArrayLayers,"filtered atlas exceeds device image limits");
     const uint64_t expected=16ull*width*height*config.texture_count;
-    require(rgba&&expected==bytes&&bytes<=128ull*1024*1024,"filtered FP32 atlas byte range/capacity mismatch");
+    // Opaque scenes may bind multiple full-size PBR maps and their mips.
+    const uint64_t atlas_limit = c.dielectric_info.shader_compatible ? 128ull : 256ull;
+    require(rgba&&expected==bytes&&bytes<=atlas_limit*1024*1024,"filtered FP32 atlas byte range/capacity mismatch");
     for(size_t i=0;i<bytes/sizeof(float);++i) {
         const float value=rgba[i];
         require(std::isfinite(value)&&value<=1.f&&(normals&&i%4!=3?value>=-1.f:value>=0.f),

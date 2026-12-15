@@ -68,7 +68,8 @@ def _prepare_textures(source, decoded):
     materials = {material.id: material for material in source.materials}
     bindings = []
     for instance in source.instances:
-        if isinstance(materials[instance.material_id], TexturedMaterial):
+        material = materials[instance.material_id]
+        if isinstance(material, TexturedMaterial) and material.has_maps:
             mesh = decoded[instance.mesh_id]
             if mesh.texcoords is None:
                 raise ValueError(f"textured material {instance.material_id!r} requires TEXCOORD_0 on mesh {instance.mesh_id!r}")

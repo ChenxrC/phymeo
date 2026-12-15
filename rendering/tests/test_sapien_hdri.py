@@ -26,9 +26,10 @@ def probe_module():
 class SapienHDRIContractTests(unittest.TestCase):
     def test_new_environment_is_appended_and_old_neutral_fields_are_unchanged(self):
         self.assertEqual([field.name for field in fields(SapienStudio)], [
-            "center_m", "scale_m", "panel_size_scale", "panel_strength", "environment_radiance", "environment_map"])
+            "center_m", "scale_m", "panel_size_scale", "panel_strength", "environment_radiance", "environment_map", "emitters"])
         old = SapienStudio((.18, 0., .42), 1., 1., 1., .125)
         self.assertIsNone(old.environment_map)
+        self.assertIsNone(old.emitters)
         self.assertEqual(studio_recipe(old)["environment_radiance"], .125)
         self.assertNotIn("environment_map", studio_recipe(old))
         raw = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 64\n" + bytes((128, 128, 128, 126)) * 4096

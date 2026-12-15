@@ -121,12 +121,14 @@ struct ResidentAcceleration {
         }
     }
 };
+struct LightingState;
 struct ResidentState {
     Context& c;
     Buffer vertices{}, indices{}, meshes_buffer{}, instances_buffer{}, nodes{}, transforms{}, tlas{}, studio{};
     std::vector<GpuResidentMesh> meshes;
     std::vector<PrResidentInstance> instances;
     std::vector<std::array<float, 6>> bounds;
+    std::shared_ptr<LightingState> lighting;
     std::unique_ptr<FrameResources> target;
     std::vector<std::unique_ptr<FrameResources>> additional_targets;
     // The primary target is also exposed to the existing optional resident extensions.
@@ -139,6 +141,7 @@ struct ResidentState {
     std::unique_ptr<ResidentAcceleration> acceleration;
     explicit ResidentState(Context& context) : c(context) {}
     ~ResidentState() {
+        lighting.reset();
         target.reset();
         additional_targets.clear();
         textures.reset();
@@ -423,7 +426,10 @@ void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vert
                     instance.color_roughness[k] <= 1 && std::isfinite(instance.material[k]),
                     "resident material must be finite in its declared range");
         require(instance.material[0] >= 0 && instance.material[0] <= 1 &&
-                instance.material[1] == 0 && instance.material[2] == 0 && instance.material[3] == 0,
+                std::isfinite(instance.material[1]) && instance.material[1]>=0 && instance.material[1]<=1 &&
+                std::isfinite(instance.material[2]) && instance.material[2]>=0 && instance.material[2]<=1 &&
+                (instance.material[1]==0 ? instance.material[2]==0 : c.clearcoat_compatible) &&
+                instance.material[3] == 0,
                 "resident metallic/reserved material mismatch");
         instanced_triangles += meshes[instance.mesh_index].index_count / 3;
     }
@@ -473,7 +479,7 @@ void resident_upload(Context& c, const PrResidentVertex* vertices, uint32_t vert
     bytes = upload_static(c, uploads);
     c.make_buffer(state->tlas, std::max<size_t>(1, !c.shared_input && instance_count ? 2ull*instance_count-1 : 0)*sizeof(GpuBvhNode),
                   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-    c.make_buffer(state->studio, sizeof(PrStudio), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    c.make_buffer(state->studio, sizeof(PrStudioRig), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     std::vector<uint32_t> plain_metadata(4ull+instance_count,UINT32_MAX);
     plain_metadata[0]=0; plain_metadata[1]=instance_count; plain_metadata[2]=vertex_count;
     plain_metadata[3]=static_cast<uint32_t>(plain_metadata.size());
@@ -749,7 +755,7 @@ FrameResources& resident_target(Context& c, ResidentState& state, uint32_t width
         {state.nodes.handle, 0, std::max<size_t>(1, info.bvh_nodes)*sizeof(GpuBvhNode)},
         {state.indices.handle, 0, std::max<size_t>(1, info.index_count)*sizeof(uint32_t)},
         {state.meshes_buffer.handle, 0, std::max<size_t>(1, info.mesh_count)*sizeof(GpuResidentMesh)},
-        {state.studio.handle, 0, sizeof(PrStudio)},
+        {state.studio.handle, 0, sizeof(PrStudioRig)},
         {state.tlas.handle, 0, std::max<size_t>(1, c.profile.tlas_node_count)*sizeof(GpuBvhNode)},
         {},
         {state.textures->metadata.handle,0,state.textures->metadata_bytes},
@@ -847,17 +853,10 @@ size_t compact_pixel_bytes(uint32_t channel_mask) {
     for (uint32_t i=0;i<4;++i) if (channel_mask & (1u<<i)) bytes+=plane_bytes[i];
     return bytes;
 }
-void validate_resident_params(const Context& c, const PrParams& params,
-                              uint32_t width, uint32_t height, uint8_t* output, size_t output_bytes,
-                              uint32_t channel_mask, bool compact,bool device_pixels=false) {
+void validate_resident_uniforms(const Context& c,const PrParams& params,uint32_t width,uint32_t height) {
     require(width && height && width <= c.properties.max_width && height <= c.properties.max_height,
             "resident capture extent exceeds device capability");
     require(static_cast<uint64_t>(width)*height <= 4096ull*4096ull, "resident pixel budget exceeded");
-    const size_t bytes_per_pixel=compact_pixel_bytes(channel_mask);
-    require((output || device_pixels) && output_bytes==static_cast<size_t>(width)*height*bytes_per_pixel,
-            "resident output byte extent mismatch");
-    require(!compact || params.counts[2]==((channel_mask & 1u) ? 1u : 0u),
-            "resident output mask disagrees with RGB request");
     require(params.counts[0] <= 4 && params.counts[1] == c.resident_properties.instanced_triangles &&
             params.counts[2] <= 1 && params.counts[3] == c.resident_properties.instance_count,
             "resident uniform scene counts mismatch");
@@ -882,9 +881,23 @@ void validate_resident_params(const Context& c, const PrParams& params,
     }
 }
 
+void validate_resident_params(const Context& c, const PrParams& params,
+                              uint32_t width, uint32_t height, uint8_t* output, size_t output_bytes,
+                              uint32_t channel_mask, bool compact,bool device_pixels=false) {
+    validate_resident_uniforms(c,params,width,height);
+    const size_t bytes_per_pixel=compact_pixel_bytes(channel_mask);
+    require((output || device_pixels) && output_bytes==static_cast<size_t>(width)*height*bytes_per_pixel,
+            "resident output byte extent mismatch");
+    require(!compact || params.counts[2]==((channel_mask & 1u) ? 1u : 0u),
+            "resident output mask disagrees with RGB request");
+}
+
 #include "resident_work_schedule.inc"
 #include "resident_camera_record.inc"
 #include "resident_camera_batch.inc"
+#include "resident_lighting_timing.inc"
+#include "resident_lighting_graphics.inc"
+#include "resident_lighting.inc"
 
 void resident_render(Context& c, const float* matrices, uint32_t instance_count, const PrParams& params,
                      uint32_t width, uint32_t height, uint8_t* output, size_t output_bytes,
@@ -972,8 +985,8 @@ void resident_render(Context& c, const float* matrices, uint32_t instance_count,
     // This static UBO is populated only before the first draw. Its lifetime is
     // the resident scene, independent of reusable target creation/resizing.
     if (!info.captures) {
-        c.upload(state.studio, &c.studio, sizeof(c.studio));
-        info.parameter_upload_bytes += sizeof(c.studio);
+        c.upload(state.studio, &c.studio, c.studio_bytes);
+        info.parameter_upload_bytes += c.studio_bytes;
     }
     info.transform_upload_bytes += transforms.size()*sizeof(GpuTransform);
     if (!shared) info.host_transform_input_bytes += static_cast<uint64_t>(instance_count)*64;

@@ -1,0 +1,143 @@
+#version 450
+// Build a tile-local list of visible ray-query work, preserving all 4x MSAA
+// samples. Only identical inputs to the lighting integrator can share a task.
+layout(constant_id=132) const uint PR_LIGHTING_QUEUE_ABI=1u;
+layout(constant_id=138) const uint PR_WAVE_ADAPTIVE=0u;
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform sampler2DMS positionSlot;
+layout(binding=1) uniform sampler2DMS normalRoughness;
+layout(binding=2) uniform sampler2DMS geometricCoatRoughness;
+layout(binding=3) uniform sampler2DMS faceCoverage;
+layout(binding=10) uniform sampler2DMS albedoCoat;
+layout(std430,binding=11) buffer Queue {
+    uvec4 bins[4]; // indirect group counts xyz, number of tasks w
+    uint jobs[];
+};
+struct Pixel { vec4 base; vec4 diffuse; vec4 specular; vec4 guide; };
+layout(std430,binding=12) writeonly buffer Samples { Pixel hits[]; };
+layout(push_constant) uniform Options {
+    uvec4 frame; vec4 strengths; vec4 jitter; uvec4 tile;
+} pc;
+
+// At most 4 distinct tasks per pixel, even if they all fall in one bin.
+// Stage locally to bound global reservations to one per nonempty bin.
+shared uint counts[4];
+shared uint offsets[4];
+shared uint pending[4][4*64];
+
+// Only an entire aligned 2x2 block can share incoming diffuse radiance.
+// The material, direct lighting, reflection and MSAA resolve remain per pixel.
+// position.w == 0 rejects a lane before any of its other fields are read.
+struct Candidate {
+    vec4 position, normal, geometric, material;
+    vec3 face;
+    uint ordinal;
+};
+shared Candidate patchData[64];
+
+bool matchesSurface(uint a, uint b) {
+    if(patchData[b].position.w!=patchData[a].position.w)return false;
+    Candidate x=patchData[a], y=patchData[b];
+    return dot(x.face,y.face)>.9999 &&
+           dot(x.normal.xyz,y.normal.xyz)>.998 &&
+           dot(x.geometric.xyz,y.geometric.xyz)>.998 &&
+           abs(x.normal.w-y.normal.w)<.06 && abs(x.geometric.w-y.geometric.w)<.06 &&
+           x.material.w==y.material.w &&
+           all(lessThanEqual(abs(x.material.rgb-y.material.rgb),.25*max(x.material.rgb,y.material.rgb)));
+}
+
+void markDiffuseBlock(uint lane) {
+    // A lane outside the tile, a mixed pixel or sky has no candidate.
+    if(patchData[lane].position.w==0. || !matchesSurface(lane,lane+1u) ||
+       !matchesSurface(lane,lane+8u) || !matchesSurface(lane,lane+9u))return;
+    Candidate a=patchData[lane];
+    vec3 dx=patchData[lane+1u].position.xyz-a.position.xyz;
+    vec3 dy=patchData[lane+8u].position.xyz-a.position.xyz;
+    vec3 diagonal=patchData[lane+9u].position.xyz-a.position.xyz;
+    // Check coplanarity, foreshortening and the local pixel footprint in
+    // world units relative to pixel spacing, independent of scene scale.
+    float xx=dot(dx,dx), yy=dot(dy,dy), pitch2=min(xx,yy);
+    vec3 residual=diagonal-dx-dy;
+    vec3 heights=abs(vec3(dot(dx,a.face),dot(dy,a.face),dot(diagonal,a.face)));
+    if(!(pitch2>0. && max(xx,yy)<16.*pitch2 &&
+         abs(dot(dx,dy))<.95*sqrt(xx*yy) && dot(residual,residual)<.01*pitch2 &&
+         all(lessThan(heights,vec3(.02*sqrt(pitch2))))))return;
+    // Every lane owns one full-coverage job. Each block has one writer.
+    uint bin=a.material.w>0. ? 2u : 0u;
+    for(uint i=0u;i<4u;++i) {
+        uint index=lane+(i&1u)+(i>>1u)*8u;
+        pending[bin][patchData[index].ordinal]|=0x80000000u;
+    }
+}
+
+bool identical(vec4 a, vec4 b) {
+    return all(equal(floatBitsToUint(a),floatBitsToUint(b)));
+}
+
+void enqueuePixel(ivec2 xy, uint pixel) {
+    uint remaining=15u;
+    while(remaining!=0u) {
+        int first=findLSB(remaining);
+        vec4 pos=texelFetch(positionSlot,xy,first);
+        uint mask=1u<<first;
+        remaining&=~mask;
+        if(pos.w==0.) {
+            // The raster sky and clear color are already linear radiance.
+            hits[pixel*4u+uint(first)]=Pixel(pos,vec4(0.),vec4(0.),vec4(0.));
+            continue;
+        }
+        vec4 face=texelFetch(faceCoverage,xy,first);
+        vec4 albedo=texelFetch(albedoCoat,xy,first);
+        // Geometric coverage alone can include an occluded sample. Require
+        // its final depth winner to have the same full shading inputs.
+        vec4 n,g;
+        uint candidates=remaining & uint(face.w);
+        if(candidates!=0u) {
+            n=texelFetch(normalRoughness,xy,first);
+            g=texelFetch(geometricCoatRoughness,xy,first);
+            while(candidates!=0u) {
+                int i=findLSB(candidates);
+                candidates&=candidates-1u;
+                if(identical(pos,texelFetch(positionSlot,xy,i)) &&
+                   identical(n,texelFetch(normalRoughness,xy,i)) &&
+                   identical(g,texelFetch(geometricCoatRoughness,xy,i)) &&
+                   identical(face,texelFetch(faceCoverage,xy,i)) &&
+                   identical(albedo,texelFetch(albedoCoat,xy,i)))
+                    mask|=1u<<i;
+            }
+            remaining&=~mask;
+        }
+        uint bin=(albedo.w>0. ? 2u : 0u) | (mask==15u ? 0u : 1u);
+        uint ordinal=atomicAdd(counts[bin],1u);
+        pending[bin][ordinal]=(pixel<<4u)|mask;
+        // A narrow glossy response can turn one bright shared bounce
+        // into an apparent highlight. Keep polished surfaces independent.
+        if(PR_WAVE_ADAPTIVE==1u && mask==15u && face.w==15. && n.w>=.30 && dot(face.xyz,face.xyz)>.99 &&
+           all(greaterThan(albedo.rgb,vec3(0.))) && all(lessThan(albedo.rgb,vec3(1.))))
+            patchData[gl_LocalInvocationIndex]=Candidate(pos,n,g,albedo,face.xyz,ordinal);
+    }
+}
+
+void main() {
+    if(PR_LIGHTING_QUEUE_ABI!=1u) return;
+    uint lane=gl_LocalInvocationIndex;
+    if(lane<4u)counts[lane]=0u;
+    barrier();
+    if(PR_WAVE_ADAPTIVE==1u)patchData[lane].position.w=0.;
+    uvec2 p=gl_GlobalInvocationID.xy;
+    if(all(lessThan(p,pc.tile.zw)))
+        enqueuePixel(ivec2(p+pc.tile.xy),p.y*pc.tile.z+p.x);
+    barrier();
+    if(PR_WAVE_ADAPTIVE==1u && (lane&9u)==0u && ((pc.tile.x|pc.tile.y)&1u)==0u)
+        markDiffuseBlock(lane);
+    if(lane<4u && counts[lane]!=0u) {
+        uint base=atomicAdd(bins[lane].w,counts[lane]);
+        offsets[lane]=base;
+        atomicMax(bins[lane].x,(base+counts[lane]+63u)/64u);
+    }
+    barrier();
+    uint stride=4u*pc.tile.z*pc.tile.w;
+    for(uint bin=0u; bin<4u; ++bin)
+        for(uint j=lane; j<counts[bin]; j+=64u)
+            jobs[bin*stride+offsets[bin]+j]=pending[bin][j];
+}

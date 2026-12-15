@@ -4,8 +4,9 @@ from dataclasses import replace
 import numpy as np
 
 from phymeo_rendering._prepare_geometry import _mesh_bytes
+from phymeo_rendering.assets import Material, Mesh
 from phymeo_rendering.gpu_lighting import GpuLightingSession
-from phymeo_rendering.scene import NodePose, Pose
+from phymeo_rendering.scene import Instance, NodePose, Pose, VisualScene
 from phymeo_rendering.studio import AreaEmitter, StudioLighting
 from test_gpu_diffuse_transport import _motion
 from test_gpu_geometric_filter import _scene, _shot
@@ -122,3 +123,60 @@ def test_curved_panel_highlight_history_and_disocclusion(device, tmp_path):
     np.testing.assert_allclose(filtered, baseline, rtol=.15)
     # A small absolute allowance also covers a nearly stable baseline.
     assert residual <= flicker + .02, (flicker, residual)
+
+
+def test_moving_specular_seam_reconstructs_only_within_one_node(device, tmp_path):
+    # Two touching metallic patches reflect a white environment. At normal
+    # incidence the seam through the pixel center has known 50/50 coverage.
+    meshes = []
+    for name, x0, x1 in (('left', -.8, 0.), ('right', 0., .8)):
+        pos = np.array([(x0, -.55, 0.), (x1, -.55, 0.), (x1, .55, 0.), (x0, .55, 0.)])
+        path = tmp_path / (name + '.gltf')
+        normals = np.tile((0., 0., 1.), (4, 1))
+        path.write_bytes(_mesh_bytes(pos, normals, None, [(0, 1, 2), (2, 3, 0)]))
+        meshes.append(Mesh(name, str(path)))
+    materials = (Material('dark', (.04,)*3, 1., .19), Material('bright', (.95,)*3, 1., .19))
+    studio = StudioLighting(environment_radiance=1., panel_strength=0.)
+
+    def sequence(mode, same_node):
+        names = ('root',) if same_node else ('root', 'other')
+        instances = (Instance(1, 'left', 'dark', names[0]), Instance(2, 'right', 'bright', names[-1]))
+        scene = VisualScene('metal-seam', tuple(meshes), materials, instances, ())
+        frame, camera = _shot(scene)
+        with _renderer(device, 'realtime', studio=studio, specular_aa=mode).open_scene(scene) as session:
+            def capture(tick, shift):
+                key = replace(frame.key, revision=tick, tick=tick)
+                # 96 px focal length, 2 units from the camera.
+                pose = Pose((shift / 48., 0., 0.))
+                shot = replace(frame, key=key, time_s=tick / 30.,
+                               nodes=tuple(NodePose(n, pose) for n in names))
+                dx = .3 if tick % 2 else -.3
+                lens = replace(camera, frame_key=key, cx_px=camera.cx_px+dx)
+                image = session.capture(shot, lens, jitter=(dx, 0.), reset=tick == 0,
+                                        temporal=0., spatial=0., aa=.8)
+                return image[12].copy()
+
+            tracked = np.stack([capture(i, i)[32+i] for i in range(9)])
+            if same_node and mode == 'adaptive':
+                # Crossing a half-pixel changes the nearest history texel.
+                # The two interpolants must meet even on this steep edge.
+                def pair(shift):
+                    capture(0, 0.)
+                    return capture(1, shift)[32:34]
+
+                lower, upper = pair(.498), pair(.502)
+                assert np.all(lower[:, 3] > 0.) and np.all(upper[:, 3] > 0.)
+                np.testing.assert_allclose(lower[:, :3], upper[:, :3], atol=.015)
+            return tracked
+
+    ordinary = sequence('off', True)
+    unrelated = sequence('adaptive', False)
+    joined = sequence('adaptive', True)
+    # Equal transforms alone must never permit crossing between nodes.
+    np.testing.assert_allclose(unrelated, ordinary, atol=2e-6)
+    np.testing.assert_array_equal(unrelated[:, 3], 0.)
+    assert joined[0, 3] == 0.
+    assert np.all((joined[1:, 3] > 0.) & (joined[1:, 3] <= 2./3. + 1e-5))
+    stable = joined[3:, :3]
+    np.testing.assert_allclose(stable.mean(axis=0), (.04+.95)/2., atol=.01)
+    assert np.ptp(stable[:, 0]) < .8 * np.ptp(ordinary[3:, 0])

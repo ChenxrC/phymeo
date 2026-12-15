@@ -311,10 +311,33 @@ vec3 nominal(ivec2 p) {
     return mix(a,b,f.y);
 }
 
+// A bilinear gather on both grids broadens a moving highlight every frame.
+// Reconstruct the local quadratic at a signed offset from the nearest
+// center. Limit each axis to the two bracketing samples so an HDR neighbor
+// cannot create a brighter peak or a negative ring across a dark edge.
+vec3 quadratic(vec3 left,vec3 middle,vec3 right,float t) {
+    vec3 end=t<0.?left:right;
+    float f=abs(t);
+    vec3 linear=mix(middle,end,f);
+    vec3 curvature=(middle-left)+(middle-right);
+    // Taper toward linear as the nearest center flips. The 0.6 gain
+    // compensates for tapering the ordinary quadratic (0.5) over the
+    // last eighth of the pixel, keeping the phase-averaged correction.
+    float correction=.6*f*(1.-f)*(1.-smoothstep(.375,.5,f));
+    return clamp(linear+correction*curvature,min(middle,end),max(middle,end));
+}
+vec3 curvedCurrent(ivec2 xy) {
+    int i=indexOf(xy,12);
+    vec2 t=pc.jitter.xy;
+    return quadratic(
+        quadratic(color[i-13].rgb,color[i-12].rgb,color[i-11].rgb,t.x),
+        quadratic(color[i-1].rgb,color[i].rgb,color[i+1].rgb,t.x),
+        quadratic(color[i+11].rgb,color[i+12].rgb,color[i+13].rgb,t.x),t.y);
+}
 // A subpixel seam between meshes on the same rigid node has no single
 // reliable lobe history. Allow nominal color only if a whole neighborhood
-// of depth winners agrees about the rigid node and motion is negligible.
-bool atRest(ivec2 pixel,ivec2 xy,Pixel a,out History h) {
+// of depth winners agrees about the rigid node in both frames.
+bool rigidHistory(ivec2 pixel,ivec2 xy,Pixel a,out History h,out vec2 target,out float speed) {
     if(!stabilizeContours() || !(a.specular.w>=1. && a.specular.w<=float(pc.frame.w)))return false;
     // Flat interiors can use the regular history. Check shared samples
     // before loading any transforms or previous pixels.
@@ -329,15 +352,25 @@ bool atRest(ivec2 pixel,ivec2 xy,Pixel a,out History h) {
     float group=transform[0].w;
     if(!(group>0. && a.base.w>0.))return false;
     vec3 q=(transform*vec4((vec2(pixel)+.5)*a.base.w,a.base.w,1.)).xyz;
-    if(!(q.z>0. && length(q.xy/q.z-.5+pc.jitter.xy-pc.jitter.zw-vec2(pixel))<.045))return false;
-    Pixel old=previous[pixel.x+int(pc.frame.x)*pixel.y];
+    if(!(q.z>0.) || isinf(q.z))return false;
+    target=q.xy/q.z-.5+pc.jitter.xy-pc.jitter.zw;
+    speed=length(target-vec2(pixel));
+    if(!(speed<24.))return false;
+    if(speed<.045)target=vec2(pixel);
+    ivec2 anchor=ivec2(round(target));
+    if(any(lessThan(min(anchor,pixel),ivec2(1))) ||
+       any(greaterThanEqual(max(anchor,pixel),ivec2(pc.frame.xy)-1)))return false;
+    Pixel old=previous[anchor.x+int(pc.frame.x)*anchor.y];
     if(!(old.specular.w>=1. && old.specular.w<=float(pc.frame.w)) ||
        reprojection[int(old.specular.w)-1][0].w!=group ||
        abs(old.base.w-q.z)>.01*q.z || abs(old.diffuse.w-a.diffuse.w)>.12)return false;
-    if(any(lessThan(pixel,ivec2(1))) || any(greaterThanEqual(pixel,ivec2(pc.frame.xy)-1)))return false;
+    // Mixed samples may not have a usable normal. Where both do, require
+    // the prior direction to still be represented on this side of the seam.
+    if(speed>=.045 && old.guide.w>0. && a.guide.w>0. &&
+       !directionVisible(a,old,xy,true))return false;
     for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x) {
         Pixel n=filtered[indexOf(xy+ivec2(x,y),14)];
-        Pixel b=previous[pixel.x+x+int(pc.frame.x)*(pixel.y+y)];
+        Pixel b=previous[anchor.x+x+int(pc.frame.x)*(anchor.y+y)];
         if(abs(b.base.w-q.z)>.015*q.z || !(b.specular.w>=1. && b.specular.w<=float(pc.frame.w)) ||
            reprojection[int(b.specular.w)-1][0].w!=group ||
            abs(n.base.w-a.base.w)>.015*a.base.w ||
@@ -345,12 +378,24 @@ bool atRest(ivec2 pixel,ivec2 xy,Pixel a,out History h) {
            reprojection[int(n.specular.w)-1][0].w!=group)return false;
     }
     h=History(old.base.rgb,old.diffuse.rgb,old.specular.rgb,max(1.,abs(old.guide.w)));
+    if(speed>=.045) {
+        vec2 t=target-vec2(anchor);
+        int j=anchor.x+int(pc.frame.x)*anchor.y;
+        int dy=int(pc.frame.x);
+        h.rgb=quadratic(
+            quadratic(previous[j-dy-1].base.rgb,previous[j-dy].base.rgb,previous[j-dy+1].base.rgb,t.x),
+            quadratic(previous[j-1].base.rgb,old.base.rgb,previous[j+1].base.rgb,t.x),
+            quadratic(previous[j+dy-1].base.rgb,previous[j+dy].base.rgb,previous[j+dy+1].base.rgb,t.x),t.y);
+        // Bound the history weight to 2/3 while moving. Fade the history
+        // budget as projected motion makes visibility less reliable.
+        h.count=min(h.count,2.*(1.-smoothstep(4.,24.,speed)));
+    }
     return true;
 }
 
 // Intersect the RGB segment with the current local envelope. One common
 // fraction preserves hue along narrow chromatic edges and moving glints.
-float aaWeight(ivec2 xy, vec3 rgb, History h, vec2 projected,bool stationary) {
+float aaWeight(ivec2 xy, vec3 rgb, History h, vec2 projected,bool rigid) {
     vec3 lo=rgb, hi=rgb;
     // Compare a small footprint, so a bright line alternating between
     // adjacent subpixels is not mistaken for an abrupt lighting change.
@@ -367,7 +412,7 @@ float aaWeight(ivec2 xy, vec3 rgb, History h, vec2 projected,bool stationary) {
         hi=max(hi,b);
     }
     float guide=confidence(now,before);
-    if(stationary)guide=1.-smoothstep(.35,.75,peak(abs(now-before))/max(peak(max(now,before)),1.e-7));
+    if(rigid)guide=1.-smoothstep(.35,.75,peak(abs(now-before))/max(peak(max(now,before)),1.e-7));
     if (guide<=.1) return 0.;
     vec3 delta=h.rgb-rgb;
     vec3 limit=mix(rgb-lo,hi-rgb,greaterThan(delta,vec3(0.)));
@@ -444,16 +489,38 @@ void main() {
     // The transform already includes the jitter of both cameras. Remove that
     // component only when reading the nominal-grid full-color history.
     pos.xy+=pc.jitter.xy-pc.jitter.zw;
-    bool stationary=aa && atRest(pixel,xy,a,h);
-    if (stationary || (aa && gatherPrevious(pos,a,h,xy,true))) {
-        float w=aaWeight(xy,rgb,h,stationary?vec2(pixel):pos.xy,stationary);
+    vec2 target;
+    float speed;
+    bool rigid=aa && rigidHistory(pixel,xy,a,h,target,speed);
+    bool movingCurve=rigid && speed>=.045;
+    if(movingCurve) {
+        float amount=smoothstep(.045,.42,speed)*(1.-smoothstep(12.,24.,speed));
+        // Mixed coverage already measures the discontinuity. Reduce
+        // the correction when history lands close to a texel center,
+        // where the second gather adds little blur of its own.
+        if(a.guide.w<=0.) {
+            vec2 phase=abs(target-round(target));
+            amount*=.5+max(phase.x,phase.y);
+        }
+        rgb=mix(rgb,curvedCurrent(xy),amount);
+    }
+    if (rigid || (aa && gatherPrevious(pos,a,h,xy,true))) {
+        float w=aaWeight(xy,rgb,h,rigid?target:pos.xy,rigid);
 #ifdef PR_REFLECTION_MOTION
         if(steerReflections()) {
-            // The nominal footprint can touch four jittered samples.
-            ivec2 d=clamp(pixel+ivec2(sign(pc.jitter.xy)),ivec2(0),dims-1)-pixel;
             int j=indexOf(xy,12);
-            w*=min(min(color[j].w,color[j+d.x].w),
-                   min(color[j+d.y*12].w,color[j+d.y*12+d.x].w));
+            if(movingCurve) {
+                // A rejected reflection can also affect the curvature
+                // estimate, including the taps outside the central pair.
+                float support=1.;
+                for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)
+                    support=min(support,color[j+12*y+x].w);
+                w*=support;
+            } else {
+                ivec2 d=clamp(pixel+ivec2(sign(pc.jitter.xy)),ivec2(0),dims-1)-pixel;
+                w*=min(min(color[j].w,color[j+d.x].w),
+                       min(color[j+d.y*12].w,color[j+d.y*12+d.x].w));
+            }
         }
         aaUsed=w;
 #endif

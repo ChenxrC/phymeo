@@ -547,7 +547,12 @@ def run_panda_cube(
                 table_law,
             )
         except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
+            raise RuntimeError(
+                f"{exc} at physical step {step}, t={t:.6f} s; "
+                f"COM={cube.position[0].tolist()}, v={cube.velocity[0].tolist()}, "
+                f"plate center={table_center.tolist()}, half extents={table_half.tolist()}, "
+                f"finger loads (N)={pads.normal_loads.reshape(2, 4).sum(axis=1).tolist()}"
+            ) from exc
         if record:
             table_points = cube.position[0] + corners
         force = pads.body_force + table_f.sum(axis=0) + structural_wrench[:3]

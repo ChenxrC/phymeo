@@ -101,6 +101,7 @@ class TyxTreeDevice(TyxDevice):
         self.geometry = (kernels.geometry, kernels.geometry_other)
         self.mechanics = (kernels.mechanics, kernels.mechanics_other)
         self.solve = (kernels.solve, kernels.solve_other)
+        self.native_integrators = kernels.native_integrators
         self._prepare_allocations(plan, self.nworld, nbody, capacities, resource_budget)
         try:
             self._open_runtime(cache_root)
@@ -255,7 +256,7 @@ class TyxTreeDevice(TyxDevice):
             self.counts["completed_kernels"] += 1
             _actuator_device.advance(self, old, new, replay=replay)
             self.launch_kernel(
-                self.solve[old],
+                self.native_integrators[old],
                 self.nworld,
                 self.plan.nv,
                 self.plan.nq,
@@ -282,6 +283,7 @@ class TyxTreeDevice(TyxDevice):
                 self.rows,
                 self.status,
                 *entry_args,
+                0,  # Ordinary tree step uses the native damped integration velocity.
             )
             self.counts["completed_kernels"] += 1
             self.runtime.sync()

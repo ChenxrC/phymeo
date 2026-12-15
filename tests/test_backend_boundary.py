@@ -85,6 +85,8 @@ def test_declared_public_interop_consumers_are_allowed(path, source):
     [
         ("training/arbitrary.py", "from tyx.torch import from_torch"),
         ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import from_torch"),
+        ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import stream_from_torch"),
+        ("backends/mujoco_heterogeneous_io.py", "from tyx.torch import stream_to_torch"),
         ("training/manipulation_env.py", "from tyx.torch import to_torch"),
         ("backends/arbitrary.py", "from tyx.torch import from_torch"),
         ("backends/mujoco_tyx/_body_observation.py", "from tyx.torch import to_torch"),

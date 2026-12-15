@@ -262,6 +262,27 @@ def allocation_manifest(plan, nworld, nbody, capacities):
             ("free_ids", (w, width)),
         ):
             add(name, shape, "int32")
+    if hasattr(plan, "area_pair_names"):
+        static("area_body_ids")
+        add("area_input", (w, max(1, capacities[1]), 8), role="step-input")
+        add("area_pair_index", (w, max(1, capacities[1])), "int32", "step-input")
+        add("area_sizes", (w,), "int32", "step-input")
+        add("area_measure_input", (w, max(1, capacities[1]), 2), "int32", "step-input")
+        add("area_response_mass", (w, width, width))
+    if getattr(plan, "area_friction_laws", ()):
+        from ._area_friction_layout import friction_width, scratch_layout
+
+        static("area_friction_parameters")
+        for name, (shape, dtype) in scratch_layout(
+            w, plan.nv, sample_capacity=max(1, capacities[1])
+        ).items():
+            add("friction_" + name, shape, dtype)
+        if plan.resident_native_contacts:
+            add("area_native_applied", (w, width))
+            add("area_native_meta", (w, 4), "int32")
+            add("area_native_trace_meta", (w, 25, 3), "int32")
+            add("area_native_trace", (w, 25, 14 + 2 * friction_width(plan.nv)))
+            add("area_native_publication", (w, 25, 1 + friction_width(plan.nv) + capacities[1]))
     from ._entry_storage import entry_layout, entry_static_layout
 
     for name, (shape, dtype) in entry_layout(plan, w, capacities).items():

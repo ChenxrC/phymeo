@@ -262,7 +262,12 @@ class MuJoCoRuntime:
                 raise ValueError(
                     "MuJoCo GPU implementation must be tyx or explicit warp (cuda only)"
                 )
-            if mode != "cpu" or implementation not in (None, "native"):
+            if mode != "cpu":
+                raise ValueError(
+                    f"Unknown MuJoCo execution mode {mode!r}. Select Warp with "
+                    "mode='cuda', implementation='warp'."
+                )
+            if implementation not in (None, "native"):
                 raise ValueError("CPU MuJoCo requires mode='cpu', implementation=None or 'native'")
         return object.__new__(cls)
 
@@ -383,6 +388,10 @@ class MuJoCoRuntime:
     def compilation(self):
         """Borrowed source/coordinate record, never the runtime's owned model."""
         return self._compilation
+
+    def musa_resident(self):
+        """Transfer a TYX MUSA runtime into an exclusive resident training session."""
+        raise ValueError("musa_resident requires a TYX runtime opened with mode='musa'")
 
     def _check_open(self):
         if self._closed:

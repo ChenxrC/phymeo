@@ -50,6 +50,8 @@ class TyxNormalDevice(TyxDevice):
         )
         try:
             self.capacities = tuple(map(int, capacities))
+            # Keep the actual kernel identity for both contact routes.
+            self.solve = self.native_integrators
             self.contacts = (_normal_geometry.contacts, _normal_geometry.contacts_other)
             self.normal_solve = _normal_solver.solve
             self.extended_contacts = extended_contacts
@@ -251,6 +253,7 @@ class TyxNormalDevice(TyxDevice):
                     if self.plan.base.kind == 3
                     else self.fixed_tree_entry_args[old]
                 ),
+                0,  # Normal contacts use the native damped velocity.
                 mode=self.mode,
             )
             self.counts["completed_kernels"] += 1

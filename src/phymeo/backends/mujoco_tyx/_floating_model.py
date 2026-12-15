@@ -12,7 +12,7 @@ import numpy as np
 from . import MuJoCoTyxIssue as Issue
 from . import MuJoCoTyxUnsupported
 from ._joint_transmission import compile_joint_transmission
-from ._model import fp32
+from ._model import WIDTH, fp32
 from ._tree_model import TyxTreeModel, native_frames
 
 MAX_BODIES = 128
@@ -25,7 +25,8 @@ class TyxFloatingModel(TyxTreeModel):
 
 
 def compile_floating_model(
-    mj, model, *, allow_normal_contacts=False, allow_constraints=False, allow_activation=False
+    mj, model, *, allow_normal_contacts=False, allow_constraints=False, allow_activation=False,
+    wide_fixed_constraints=False,
 ):
     issues = []
 
@@ -37,8 +38,12 @@ def compile_floating_model(
     balls = model.jnt_type == mj.mjtJoint.mjJNT_BALL
     has_ball = bool(np.any(balls))
     ball_count = int(np.count_nonzero(balls))
+    # Native joint-address kernels iterate the actual forest, including its
+    # scalar-only trees. The mixed solver already sizes their matrices by nv.
+    fixed_scalar = (wide_fixed_constraints and allow_constraints and allow_normal_contacts
+                    and not allow_activation and WIDTH < model.nv <= 35 and np.all(scalar))
     if (
-        not len(free)
+        (not len(free) and not fixed_scalar)
         or not np.all(scalar | balls | (model.jnt_type == mj.mjtJoint.mjJNT_FREE))
         or not 6 <= model.nv <= 35
         or model.nq != model.nv + len(free) + ball_count
@@ -47,7 +52,7 @@ def compile_floating_model(
     ):
         issue(
             "joint-domain",
-            "native forests require world-child FREE roots and BALL/R/P joints, nv<=35/nq<=45",
+            "expected a world-child FREE forest, or an admitted 9..35 DOF fixed scalar constraint tree",
         )
         raise MuJoCoTyxUnsupported(issues)
     if has_ball:

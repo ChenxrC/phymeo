@@ -155,14 +155,14 @@ class MultibodyOwner:
             self.runtime.close()
             raise
 
-    def fixed_sample(self):
+    def fixed_sample(self, *, trial=False):
         if self.fixed is None:
             self.fixed = self._template.prepare_fixed_joint_wrenches(self.runtime)
             self.requests = [(frame.instance, frame.source_name, world)
                              for world in range(self.runtime.nworld)
                              for frame in self._template.fixed_joint_frames]
         out = np.empty((len(self.requests), 7), np.float32)
-        self.fixed.read_into(self.requests, out)
+        self.fixed.read_into(self.requests, out, candidate=trial)
         if not np.all(out[:, 0] == 1):
             raise ValueError("invalid fixed-joint measurement")
         return out[:, 1:].reshape(self.runtime.nworld, len(self.fixed.frames), 6)
@@ -179,10 +179,11 @@ class MultibodyOwner:
             rt._validation.frame = SynchronousFrame(rt._banks, rt._validation.flags, rt._device)
             return rt._validation.frame
 
-    def read(self, name):
+    def read(self, name, *, trial=False):
+        bank = self.runtime.observation_bank if trial else self.runtime.active_bank
         if name == "nefc":
-            return self.runtime._banks[self.runtime.active_bank].nefc.numpy()
-        view = self.storage.borrow(name, self.runtime.active_bank)
+            return self.runtime._banks[bank].nefc.numpy()
+        view = self.storage.borrow(name, bank)
         return view.numpy(stream=self.storage.stream)
 
     def advance(self, effort, ctrl=None):
@@ -195,20 +196,45 @@ class MultibodyOwner:
                 rt.synchronize()
                 return
             ticket = rt.begin_execution()
-            if ctrl is not None:
-                if self.storage.fields["ctrl"].writable:
-                    self.storage.borrow("ctrl", rt.writable_bank, write=True).assign(ctrl, stream=self.storage.stream)
-                else:
-                    first = rt._compilation.imported_actuator_offset
-                    self.storage.borrow("imported_ctrl", rt.writable_bank, write=True).assign(
-                        np.ascontiguousarray(ctrl[:, first:]), stream=self.storage.stream)
-            view = self.storage.borrow("qfrc_applied", rt.writable_bank, write=True)
-            view.assign(effort, stream=self.storage.stream)
-            rt.enqueue_step(ticket, execution_mode=self.execution_mode)
+            self._enqueue(ticket, effort, ctrl)
             rt.commit_execution(ticket)
         finally:
             if rt.pending_execution is not None:
                 rt.discard_execution(rt.pending_execution)
+
+    def _enqueue(self, ticket, effort, ctrl):
+        rt = self.runtime
+        if ctrl is not None:
+            if self.storage.fields["ctrl"].writable:
+                self.storage.borrow("ctrl", rt.writable_bank, write=True).assign(ctrl, stream=self.storage.stream)
+            else:
+                first = rt._compilation.imported_actuator_offset
+                self.storage.borrow("imported_ctrl", rt.writable_bank, write=True).assign(
+                    np.ascontiguousarray(ctrl[:, first:]), stream=self.storage.stream)
+        view = self.storage.borrow("qfrc_applied", rt.writable_bank, write=True)
+        view.assign(effort, stream=self.storage.stream)
+        rt.enqueue_step(ticket, execution_mode=self.execution_mode)
+
+    def begin_trial(self):
+        self.runtime.begin_execution()
+
+    def advance_trial(self, effort, ctrl=None, *, last):
+        """Keep the original ticket and vary the drive command at each physical step."""
+        rt = self.runtime
+        ticket = rt.pending_execution
+        if rt.writable_bank is None:
+            rt.prepare_command_update(ticket)
+        self._enqueue(ticket, effort, ctrl)
+        if last:
+            rt.complete_execution(ticket)
+
+    def commit_trial(self):
+        self.runtime.accept_execution(self.runtime.pending_execution)
+
+    def discard_trial(self):
+        rt = self.runtime
+        if rt.pending_execution is not None:
+            rt.discard_execution(rt.pending_execution)
 
     def contacts(self):
         count = int(self.read("contact_count").item())

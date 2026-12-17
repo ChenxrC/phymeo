@@ -21,6 +21,10 @@ class Measurement:
 
 @dataclass(frozen=True, slots=True)
 class Sensor(ABC):
+    def signals(self, state):
+        """Named SI observations on the accepted mechanical frame, independent of predictions."""
+        return {}
+
     def initial_memory(self) -> tuple[float, ...]:
         return ()
 

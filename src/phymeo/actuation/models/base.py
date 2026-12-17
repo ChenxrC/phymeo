@@ -1,10 +1,13 @@
-"""Physical actuator interface at a single mechanical port."""
+"""Physical actuator interface for scalar or named mechanical ports."""
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..command import ActuatorCommand
 from ..state import ActuatorOutput
+
+Motion = float | Mapping[str, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,12 +27,14 @@ class ActuatorModel(ABC):
         return command
 
     @abstractmethod
-    def initial_command(self, position: float, velocity: float) -> ActuatorCommand:
+    def initial_command(self, position: Motion, velocity: Motion) -> ActuatorCommand:
         """Declare input fields and their reset defaults in actuator space."""
 
     def initial_memory(self) -> tuple[float, ...]:
         return ()
 
     @abstractmethod
-    def compute(self, command, position, velocity, memory, dt) -> ActuatorOutput:
-        """Evaluate one candidate without mutating model, commands or external state."""
+    def compute(self, command, position: Motion, velocity: Motion, memory, dt) -> ActuatorOutput:
+        """Evaluate once from accepted memory. Named ports receive read-only motion
+        mappings and return one effort mapping keyed by the same names.
+        """

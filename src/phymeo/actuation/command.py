@@ -4,7 +4,7 @@ from dataclasses import dataclass, fields, replace
 
 from ..core.validation import finite_real
 from .signals import Signal
-from .state import checked_memory
+from .state import Memory, checked_memory, signal_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +47,7 @@ class CommandOutput:
     """Candidate signal and private memory from a controller or supply."""
 
     command: ActuatorCommand
-    memory: tuple[float, ...] = ()
+    memory: Memory = ()
 
     def __post_init__(self):
         if not isinstance(self.command, ActuatorCommand):
@@ -57,12 +57,12 @@ class CommandOutput:
 
 @dataclass(frozen=True, slots=True)
 class PortCommand(ActuatorCommand):
-    """Named scalar commands for models with user-declared input ports."""
+    """Named scalar and fixed-width commands for user-declared input ports."""
 
-    entries: tuple[tuple[str, float], ...]
+    entries: tuple[tuple[str, float | tuple[float, ...]], ...]
 
     def __post_init__(self):
-        entries = tuple((name, finite_real(value, name)) for name, value in self.entries)
+        entries = tuple((name, signal_value(value, name)) for name, value in self.entries)
         if len(dict(entries)) != len(entries):
             raise ValueError("duplicate command ports")
         object.__setattr__(self, "entries", entries)
@@ -71,7 +71,21 @@ class PortCommand(ActuatorCommand):
         unknown = inputs.keys() - dict(self.entries).keys()
         if unknown:
             raise ValueError(f"unsupported actuator inputs {sorted(unknown)}")
-        return PortCommand(tuple((k, inputs.get(k, v)) for k, v in self.entries))
+        entries = []
+        for name, default in self.entries:
+            value = inputs.get(name, default)
+            if isinstance(default, tuple):
+                if (
+                    isinstance(value, (str, bytes, dict))
+                    or not hasattr(value, "__len__")
+                    or len(value) != len(default)
+                ):
+                    raise ValueError(f"{name} requires {len(default)} values")
+                value = tuple(value)
+            else:
+                value = finite_real(value, name)
+            entries.append((name, value))
+        return PortCommand(tuple(entries))
 
 
 def scalar_command(signal, value):

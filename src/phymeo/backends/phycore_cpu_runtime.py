@@ -8,6 +8,7 @@ import numpy as np
 
 from ..builders.primitive_phycore import PrimitiveCompilation
 from ..builders.scalar_phycore import ScalarCompilation
+from ..core.capabilities import Capabilities
 from ._phycore_aot import prepare as prepare_native_programs
 from ._phycore_binding import bind_storage
 from ._phycore_bodies import PreparedBodyObservations
@@ -47,6 +48,8 @@ class PhyCoreCpuRuntime(PhyCoreBatchExecution):
 
     body_observation_contract_version = 1
     contact_observation_contract_version = 1
+    capabilities = Capabilities(substepping=True, trial_step=True, rollback=True, reset=True)
+
     configuration_readback_contract_version = 1
     capacity_info_contract_version = 1
     scalar_drive_parameter_contract_version = 1
@@ -311,7 +314,19 @@ class PhyCoreCpuRuntime(PhyCoreBatchExecution):
 
     @property
     def observation_bank(self):
-        return self._active
+        if self._ticket is None:
+            return self._active
+        if self._phase not in ("enqueued", "completed"):
+            raise RuntimeError("observations require an enqueued or accepted execution")
+        return self._ticket[1]
+
+    def prepare_command_update(self, ticket):
+        """Continue on the unpublished bank without recopying the accepted state."""
+        with self._scope():
+            self._require_ticket(ticket)
+            if self._phase not in ("prepared", "enqueued"):
+                raise ValueError("command continuation requires prepared/enqueued execution")
+            self._phase = "prepared"
 
     def read_geom_contact(self, geom):
         """Read compiled contact values by native geometry index."""

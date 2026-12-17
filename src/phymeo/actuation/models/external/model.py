@@ -1,16 +1,25 @@
-"""Backend-neutral black box with one effort port and explicit, replayable memory."""
+"""Backend-neutral black box with one or more effort ports and explicit, replayable memory."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
+from ....core.capabilities import Capabilities
 from ....core.validation import finite_real
 from ...backends.external import ExternalBackend, ExternalResult
 from ...command import DutyCommand, EffortCommand, PortCommand, scalar_command
 from ...signals import Signal
 from ...state import ActuatorOutput
 from ..base import ActuatorModel
-from ..descriptor import ModelDescriptor, identifier
+from ..descriptor import (
+    InputPort,
+    ModelDescriptor,
+    OutputPort,
+    bind_metadata,
+    identifier,
+    pack_input,
+    read_output,
+)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -31,24 +40,36 @@ class ExternalModel(ActuatorModel):
         type_id=None,
         version=None,
         mechanical_port=None,
+        mechanical_ports=None,
         inputs=None,
         outputs=None,
         fixed_dt=None,
     ):
+        if not isinstance(backend, ExternalBackend):
+            raise TypeError("expected an ExternalBackend with explicit numerical state")
+        metadata = backend.port_metadata()
         if descriptor is None:
             descriptor = ModelDescriptor(
                 type_id=type_id,
                 version="1" if version is None else version,
                 mechanical_port=mechanical_port,
-                inputs=inputs,
-                outputs=outputs,
+                mechanical_ports=mechanical_ports,
+                inputs=bind_metadata(metadata, "inputs", inputs, InputPort),
+                outputs=bind_metadata(metadata, "outputs", outputs, OutputPort),
             )
-        elif any(v is not None for v in (type_id, version, mechanical_port, inputs, outputs)):
+        elif any(
+            v is not None
+            for v in (type_id, version, mechanical_port, mechanical_ports, inputs, outputs)
+        ):
             raise ValueError("supply a descriptor or inline port declarations")
-        if not isinstance(descriptor, ModelDescriptor):
+        elif not isinstance(descriptor, ModelDescriptor):
             raise TypeError("expected ModelDescriptor")
-        if not isinstance(backend, ExternalBackend):
-            raise TypeError("expected an ExternalBackend with explicit numerical state")
+        elif metadata:
+            descriptor = replace(
+                descriptor,
+                inputs=bind_metadata(metadata, "inputs", descriptor.inputs, InputPort),
+                outputs=bind_metadata(metadata, "outputs", descriptor.outputs, OutputPort),
+            )
         if name is not None:
             identifier(name, "model name")
         if fixed_dt is not None:
@@ -60,7 +81,24 @@ class ExternalModel(ActuatorModel):
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "fixed_dt", fixed_dt)
 
+    @property
+    def capabilities(self) -> Capabilities:
+        """Apply the model's timestep restriction without changing a shared backend."""
+        declared = self.backend.capabilities
+        if not isinstance(declared, Capabilities):
+            raise TypeError("ExternalBackend.capabilities must be a Capabilities instance")
+        if self.fixed_dt is not None and declared.variable_dt:
+            return replace(declared, variable_dt=False)
+        return declared
+
     def validate(self):
+        for ports in (self.descriptor.inputs, self.descriptor.outputs):
+            for key, port in ports.items():
+                if port.unit is None:
+                    raise ValueError(
+                        f"{self.descriptor.type_id}.{key}: cannot infer unit for {port.variable!r}. "
+                        "Specify unit explicitly, e.g. unit='1' for a dimensionless signal"
+                    )
         self.backend.validate(self.descriptor)
 
     def initial_memory(self):
@@ -94,22 +132,29 @@ class ExternalModel(ActuatorModel):
         descriptor = self.descriptor
         inputs = {}
         for name, port in descriptor.inputs.items():
-            if port.source == "motion":
-                value = position if port.signal is Signal.POSITION else velocity
+            if port.source == "motion" and port.at in (None, 1.0):
+                motion = position if port.signal is Signal.POSITION else velocity
+                axis = descriptor.axis(name)
+                value = motion if axis is None else motion[axis]
             else:
+                if name not in values:
+                    raise ValueError(f"{descriptor.type_id}: missing {port.source} input {name}")
                 value = values[name]
-            inputs[port.variable] = finite_real(value / descriptor.factor(port), name)
+            pack_input(inputs, port, value, descriptor.factor(port, name))
         result = self.backend.evaluate(MappingProxyType(inputs), memory, dt)
         if not isinstance(result, ExternalResult) or not isinstance(result.outputs, Mapping):
             raise TypeError("external adapter must return ExternalResult with named outputs")
-        effort = None
+        efforts = {}
         telemetry = []
         for name, port in descriptor.outputs.items():
-            if port.variable not in result.outputs:
-                raise ValueError(f"{descriptor.type_id} missing output {port.variable!r}")
-            value = finite_real(result.outputs[port.variable], name) * descriptor.factor(port)
+            value = read_output(
+                result.outputs, port, descriptor.factor(port, name), descriptor.type_id
+            )
             if port.signal is Signal.EFFORT:
-                effort = value
+                efforts[descriptor.axis(name)] = value
+                if descriptor.mechanical_ports is not None:
+                    continue
             if name != "effort":
                 telemetry.append((name, value))
+        effort = efforts[None] if descriptor.mechanical_ports is None else efforts
         return ActuatorOutput(effort, result.memory, tuple(telemetry))

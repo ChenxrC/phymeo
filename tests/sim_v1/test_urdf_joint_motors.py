@@ -41,6 +41,28 @@ def test_urdf_motor_and_external_load(tmp_path):
             a, out = out, a
 
 
+@pytest.mark.tyx
+def test_urdf_motor_trial_keeps_authored_limits_and_discards_intermediate_ctrl(tmp_path):
+    from tyx.compat import warp as wp
+
+    model, arm = slider(tmp_path, (sim.JointMotorSpec("motor", "slide", (-3., 3.)),))
+    joint = model.lookup(arm, "joint", "slide")
+    a, out, control = model.state(), model.state(), model.control()
+    control.set_external_joint_effort(joint, .5)
+    with wp.use_cpu_mode("cpu_llvm"), sim.solvers.SolverPhyCore(model) as solver:
+        control.set_joint_targets(arm, feedforward=[80.])
+        trial = solver.trial_step(a, out, control, dt=.002)
+        np.testing.assert_array_equal(trial.drive_effort, [3.])
+        solver.rollback()
+        assert a.time == out.time == (0.,)
+        control.set_joint_targets(arm, feedforward=[-80.])
+        trial = solver.trial_step(a, out, control, dt=.002)
+        assert solver.commit().status is sim.StepStatus.ACCEPTED
+        sample = solver.observe_joint_effort(out, joint)
+        assert (sample.drive, sample.external) == (-3., .5)
+        np.testing.assert_array_equal(out.joint_qd, trial.joint_qd)
+
+
 @pytest.mark.parametrize("bounds", [None, (3., -3.), (0., 0.), [1, 2], [0, np.inf], [0, 1.e-50]])
 def test_invalid_motor_range(bounds):
     with pytest.raises(ValueError, match="force_range"):

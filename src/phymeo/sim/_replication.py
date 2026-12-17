@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import replace
 
+from ..actuation.transmissions.point_to_point import PointToPoint, Tendon
 from ._model import _integer
 from ._particles import ParticleHandle
 
@@ -31,6 +32,36 @@ def _scene_settings(target, template, existing_count, count):
     return settings
 
 
+def _copy_drives(target, staged, template, handles, world):
+    """Rebind the template's ports to the new world before publishing any handles."""
+    sites = {}
+    for source in template._sites:
+        body = source.body
+        if body is not None:
+            body = replace(body, asset=handles[body.asset])
+        site = replace(source, builder_id=staged._identity, world=world, body=body,
+                       index=len(target._sites) + len(staged._sites))
+        sites[source] = site
+        staged._sites.append(site)
+
+    def remap(binding):
+        if isinstance(binding, PointToPoint):
+            return replace(binding, start=sites[binding.start], end=sites[binding.end])
+        if isinstance(binding, Tendon):
+            return replace(binding, sites=tuple(sites[s] for s in binding.sites))
+        joints = tuple(replace(j, asset=handles[j.asset]) for j in binding.joints)
+        return replace(binding, joints=joints)
+
+    for actuator in template._actuators:
+        if actuator.transmissions is None:
+            definition = replace(actuator, transmission=remap(actuator.transmission))
+        else:
+            definition = replace(actuator, transmissions={
+                name: remap(binding) for name, binding in actuator.transmissions.items()
+            })
+        staged.add_actuator(definition, name=actuator.name)
+
+
 def replicate(target, template, count):
     from ._builder import ModelBuilder
 
@@ -47,7 +78,7 @@ def replicate(target, template, count):
         if template.gravity != target.gravity and not template._particles:
             raise ValueError("asset template and destination must have the same gravity")
         placeholder = (target._implicit_world and len(target.world_keys) == 1
-                       and not target._names[target.world_key] and not target._particles
+                       and not target._names[target.world_key] and not target._particles and not target._sites
                        and not target._ground_heights and not target._contact_materials
                        and not target._ground_handles)
         start = target.world_key if placeholder else max(target.world_keys) + 1
@@ -75,11 +106,7 @@ def replicate(target, template, count):
                     staged._body_drafts[new] = replace(template._body_drafts[old], handle=new)
                 else:
                     staged._multibody_imports[new] = template._multibody_imports[old]
-            for actuator in template._actuators:
-                transmission = actuator.transmission
-                joints = tuple(replace(j, asset=handles[j.asset]) for j in transmission.joints)
-                definition = replace(actuator.definition, transmission=replace(transmission, joints=joints))
-                staged.add_actuator(actuator=definition, name=actuator.name)
+            _copy_drives(target, staged, template, handles, world)
             for pair in template._pairs:
                 rigid_pairs.append(replace(pair, first=replace(pair.first, asset=handles[pair.first.asset]),
                                            second=replace(pair.second, asset=handles[pair.second.asset])))
@@ -113,6 +140,7 @@ def replicate(target, template, count):
         target._body_drafts.update(staged._body_drafts)
         target._multibody_imports.update(staged._multibody_imports)
         target._actuators.extend(staged._actuators)
+        target._sites.extend(staged._sites)
         target._names.update(staged._names)
         target._terrain.update(staged._terrain)
         target._world_gravity.update(staged._world_gravity)

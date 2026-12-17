@@ -45,6 +45,11 @@ def test_fixed_joint_load_survives_rejection_and_partial_reset(tmp_path, monkeyp
         first = model.state()
         assert solver.step(state, first, control, dt=.001).status is sim.StepStatus.ACCEPTED
         before = solver.observe_fixed_joint_load(first, mounts[0])
+        preview = solver.trial_step(first, state, control)
+        assert preview.time == (.002, .002)
+        assert solver.observe_fixed_joint_load(first, mounts[0]) == before
+        solver.rollback()
+        assert solver.observe_fixed_joint_load(first, mounts[0]) == before
         assert solver.step(first, state, control, dt=.002).status is sim.StepStatus.REJECTED
         assert solver.observe_fixed_joint_load(first, mounts[0]) == before
         state = solver.reset(worlds=[42])

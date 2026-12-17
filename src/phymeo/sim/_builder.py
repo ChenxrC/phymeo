@@ -6,7 +6,8 @@ from threading import RLock
 
 import numpy as np
 
-from ..actuation.actuator import bind_actuator
+from ..actuation.actuator import Actuator, bind_actuator
+from ..actuation.transmissions.point_to_point import SiteTransmission
 from ..builders._robot_asset import RobotAsset
 from ..builders.floating_urdf import FloatingRobotAsset
 from ..core.validation import finite_real
@@ -26,6 +27,7 @@ from ._model import (
     _vector,
 )
 from ._particles import ParticleHandle, ParticleLayout, mpm_material_parameters
+from ._sites import Site, register_site
 
 _UNSET = object()
 
@@ -200,6 +202,7 @@ class ModelBuilder:
         self._gravity = tuple(_vector(gravity, 3, "gravity"))
         self._identity = BuilderIdentity()
         self._actuators = []
+        self._sites = []
         self._rows = {}
         self._body_drafts = {}
         self._names = {key: set() for key in self._world_keys}
@@ -709,14 +712,22 @@ class ModelBuilder:
             q, qd = _initial_values(placed.row.record, q, qd)
             placed.edit(q=q, qd=qd)
 
+    def add_site(self, *, body, position=(0, 0, 0), rotation_xyzw=(0, 0, 0, 1), name=None, world=None) -> Site:
+        """Register a massless local frame on a link, a rigid body or the world (body=None)."""
+        with self._lock:
+            return register_site(self, body, position, rotation_xyzw, name, world)
+
     def add_actuator(self, model=None, *, joint=None, controller=None, motor=None,
-                     transmission=None, limits=None, sensor=None, name=None,
+                     transmission=None, transmissions=None, limits=None, sensor=None, name=None,
                      actuator=None, effort_limit=None, command_interface=None,
-                     power_supply=None, effort_mode=None):
+                     power_supply=None, effort_mode=None, timestep=None) -> Actuator:
         """Register a drive by its components or a reusable Actuator definition.
 
+        Bind a single joint or supply one transmission per named mechanical port.
+        timestep sets the physical model period in seconds. The controller can
+        specify its own timestep or follow the model.
         A DC motor consumes duty and selects TYX on the finalized model device.
-        Use the returned handle to set commands and read accepted samples.
+        Each call returns a separate bound Actuator for commands and state reads.
         """
         with self._lock:
             if actuator is not None and model is not None:
@@ -727,12 +738,19 @@ class ModelBuilder:
             actuator = bind_actuator(
                 model if actuator is None else actuator, name=label, joint=joint,
                 controller=controller, motor=motor, transmission=transmission,
+                transmissions=transmissions, timestep=timestep,
                 limits=limits, sensor=sensor, effort_limit=effort_limit,
                 command_interface=command_interface, power_supply=power_supply, effort_mode=effort_mode,
             )
-            for source in actuator.transmission.joints:
-                if self.lookup(source.asset, "joint", source.source_name) != source:
-                    raise ValueError("actuator joint does not match this builder")
+            for _, binding in actuator._connections:
+                if isinstance(binding, SiteTransmission):
+                    for site in binding.sites:
+                        if site not in self._sites:
+                            raise ValueError("actuator site does not belong to this builder")
+                else:
+                    for source in binding.joints:
+                        if self.lookup(source.asset, "joint", source.source_name) != source:
+                            raise ValueError("actuator joint does not match this builder")
             if any(a.name == label and a.world == actuator.world for a in self._actuators):
                 raise ValueError("duplicate actuator name in world")
             self._actuators.append(actuator)
@@ -928,6 +946,7 @@ class ModelBuilder:
                 particles=particles,
                 terrain_colliders=terrain,
                 actuators=tuple(self._actuators),
+                sites=tuple(self._sites),
                 device=device,
             )
 

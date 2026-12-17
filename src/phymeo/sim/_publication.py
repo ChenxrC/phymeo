@@ -8,6 +8,7 @@ from uuid import uuid4
 import numpy as np
 
 from ..core.validation import finite_real
+from ._actuation import consume_actuation
 from ._buffers import Control, State, _BatchStamps, _Frame, _locked_states, _snapshot
 from ._model import Model, _integer, _vector
 from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
@@ -15,6 +16,27 @@ from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
 
 class KnownRejection(Exception):
     """The adapter has established that its backend did not advance."""
+
+
+class _PartialInterval(Exception):
+    """A fixed-step backend committed a prefix before a known rejection."""
+
+    def __init__(self, error, completed, timestep):
+        super().__init__(str(error))
+        self.completed = completed
+        self.seconds = timestep * completed
+
+
+def advance_fixed(advance, packet, timestep, count):
+    """Hold one packet over native steps. Never label a committed prefix as rejected."""
+    for i in range(count):
+        try:
+            frame = advance(packet, timestep)
+        except KnownRejection as exc:
+            if not i:
+                raise
+            raise _PartialInterval(exc, i, timestep) from exc
+    return frame
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +54,9 @@ class HostFrame:
 class FramePublisher:
     """Adapter-owned admission and publication. Never integrates a physical state."""
 
-    def __init__(self, model: Model, *, allow_batch=False):
+    def __init__(self, model: Model, *, allow_batch=False, supports_site_loads=False):
+        if model.actuation.has_site_loads and not supports_site_loads:
+            raise ValueError("E_SITE_LOAD: this solver cannot consume site forces")
         if not allow_batch and len(model.world_keys) != 1:
             raise ValueError("the HOST frame publisher requires exactly one world")
         self.model = model
@@ -46,7 +70,6 @@ class FramePublisher:
                                                    for k in model.world_keys[1:])))
         self._current = None
         self._confirmed = None
-        self._awaiting_commit = None
         self._busy = False
         self._needs_reset = False
 
@@ -88,7 +111,6 @@ class FramePublisher:
         if not callable(reset_backend):
             raise TypeError("reset_backend must reset the owner and return a HOST frame")
         with self._lock:
-            self._check_actuation_commit()
             if self._busy:
                 raise RuntimeError("cannot reset during a step")
             state = self.model.state()
@@ -132,14 +154,7 @@ class FramePublisher:
             finally:
                 self._busy = False
 
-    def _check_actuation_commit(self):
-        if self._awaiting_commit is not None:
-            if self._awaiting_commit.phase != "committed":
-                raise RuntimeError("call actuation.commit() before advancing or resetting")
-            self._awaiting_commit = None
-
     def _preflight(self, a, out, control):
-        self._check_actuation_commit()
         if self._needs_reset or self._busy:
             raise RuntimeError("runtime requires recovery or already has a step in flight")
         if a is out or a._lease or out._lease:
@@ -162,7 +177,8 @@ class FramePublisher:
             ):
                 raise ValueError("output belongs to another runtime or generation")
 
-    def apply(self, a, out, control, dt, advance, *, supports_external_joint_effort=False):
+    def apply(self, a, out, control, dt, advance, *, supports_external_joint_effort=False,
+              substeps=None):
         """Validate before calling advance(packet, dt); ambiguous backend failures poison the run."""
         if not (isinstance(a, State) and isinstance(out, State) and isinstance(control, Control)):
             raise TypeError("expected input/output State and Control")
@@ -190,30 +206,25 @@ class FramePublisher:
                 packet = control.freeze()
                 if packet.external_joint_efforts and not supports_external_joint_effort:
                     raise ValueError("this solver does not support external joint effort")
-                prepared = control._prepared
-                if prepared is not None:
-                    prepared.claim(a, packet, dt)
-                    packet, candidate = prepared.packet, prepared.candidate
-                elif self.model.actuators:
-                    packet, candidate = self.model.actuation.evaluate(a, packet, dt)
-                else:
-                    candidate = ()
+                packet, candidate = consume_actuation(control, a, out)
             if self._current is None:
                 self._authorize(a, self._confirmed or replace(a._frame, stamps=self._stamps))
             a._lease = out._lease = self._busy = True
             try:
                 try:
                     readback = advance(packet, dt)
+                except _PartialInterval as exc:
+                    self._needs_reset = True
+                    rows = tuple(WorldProgress(s, s.tick, exc.completed,
+                                               WorldStatus.PARTIAL_SUBSTEP, exc.seconds, True)
+                                 for s in self._stamps)
+                    return StepReceipt(rows, reason=str(exc))
                 except KnownRejection as exc:
                     rows = tuple(WorldProgress(s, s.tick, 0, WorldStatus.REJECTED, 0.) for s in self._stamps)
                     return StepReceipt(
                         rows, reason=str(exc), diagnostics={"exception": type(exc).__name__}
                     )
-                receipt = self._publish(out, readback, end, dt, candidate)
-                self._awaiting_commit = prepared
-                if self.array_clock:
-                    self._clock_time = end
-                return receipt
+                return self._publish(out, readback, end, dt, candidate, substeps)
             except Exception as exc:
                 # Includes successful backend work followed by invalid or incomplete readback.
                 self._needs_reset = True
@@ -226,8 +237,6 @@ class FramePublisher:
                 self._needs_reset = True
                 raise
             finally:
-                if prepared is not None:
-                    prepared.finish(self._awaiting_commit is prepared)
                 a._lease = out._lease = self._busy = False
 
     def _read_frame(self, frame, stamps, end):
@@ -267,7 +276,13 @@ class FramePublisher:
             efforts.append(value)
         return _Frame(q.tobytes(), qd.tobytes(), end, stamps, *efforts, self.model.actuation.initial)
 
-    def _publish(self, out, readback, end, dt, candidate=()):
+    def _publish(self, out, readback, end, dt, candidate=(), substeps=None):
+        frame, receipt = self._prepare_publication(readback, end, dt, candidate, substeps)
+        self._accept_frame(out, frame)
+        return receipt
+
+    def _prepare_publication(self, readback, end, dt, candidate, substeps):
+        """Validate and own all data before an optional backend commit."""
         if self._batch_stamps is not None:
             stamps = _BatchStamps(self._batch_stamps.origin, self._batch_stamps.offset + 1)
         else:
@@ -276,9 +291,16 @@ class FramePublisher:
         frame = self._read_frame(readback, stamps, end)
         if candidate:
             frame = replace(frame, actuation=candidate)
-        receipt = StepReceipt._from_published_frame(stamps, dt)
+        if substeps is None:
+            return frame, StepReceipt._from_published_frame(stamps, dt)
+        receipt = StepReceipt(tuple(WorldProgress(s, s.tick - 1, substeps, WorldStatus.FULL_FRAME, dt)
+                                    for s in stamps))
+        return frame, receipt
+
+    def _accept_frame(self, out, frame):
         self._authorize(out, frame)
-        self._stamp = stamps[0]
-        if isinstance(stamps, _BatchStamps):
-            self._batch_stamps = stamps
-        return receipt
+        self._stamp = frame.stamps[0]
+        if isinstance(frame.stamps, _BatchStamps):
+            self._batch_stamps = frame.stamps
+        if self.array_clock:
+            self._clock_time = np.asarray(frame.time, dtype=np.float64)

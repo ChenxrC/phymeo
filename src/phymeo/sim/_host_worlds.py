@@ -8,8 +8,10 @@ from uuid import uuid4
 import numpy as np
 
 from ..builders.scene_compiler import ArticulationWorld, SceneDeclaration, compile_scene
+from ..core.capabilities import Capabilities
 from ..core.validation import finite_real
 from ..training.scene_backend import _pack, _unpack
+from ._actuation import consume_actuation
 from ._buffers import Control, State, _Frame, _locked_states, _snapshot
 from ._host_common import frame_from_observation, prepare_host_world
 from ._model import Model, _integer
@@ -31,11 +33,15 @@ class SolverHostWorlds:
     (including an empty selection), the current input retains that authority.
     """
 
+    capabilities = Capabilities(variable_dt=True, reset=True)
+
     execution_backend = "host-partitioned"
 
     def __init__(self, model, *, require_all=False):
         if type(model) is not Model:
             raise TypeError("SolverHostWorlds requires one frozen Model")
+        if model.actuation.has_site_loads:
+            raise ValueError("E_SITE_LOAD: selective HOST worlds cannot consume site forces")
         if type(require_all) is not bool:
             raise TypeError("require_all must be boolean")
         if require_all:
@@ -205,12 +211,8 @@ class SolverHostWorlds:
                 for key in selected
             ):
                 raise ValueError("dt must advance selected clocks by a finite positive interval")
-            if control._prepared is not None:
-                raise ValueError("selective world stepping manages actuation automatically")
-            packet = control.freeze()
-            candidate = ()
-            if self.model.actuators:
-                packet, candidate = self.model.actuation.evaluate(a, packet, dt, worlds=set(selected))
+            with control._lock:
+                packet, candidate = consume_actuation(control, a, out, worlds=set(selected))
             # Validate/convert every selected command before the first physical call.
             commands = {key: self._specs[key].command(packet) for key in selected}
             old_stamps = self._stamps

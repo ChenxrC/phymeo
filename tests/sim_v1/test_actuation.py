@@ -122,6 +122,38 @@ def composite():
     )
 
 
+def test_actuator_registration_returns_distinct_actuators_with_frame_owned_state():
+    b, _, yaw, _ = build()
+    servo = ac.Actuator(model=Accumulator())
+    first = b.add_actuator(servo, joint=yaw, name="first")
+    second = b.add_actuator(servo, joint=yaw, name="second")
+    direct = b.add_actuator(model=Accumulator(), joint=yaw, name="third")
+    model = b.finalize()
+    assert all(type(a) is ac.Actuator for a in (servo, first, second, direct))
+    assert model.actuators == (first, second, direct)
+    assert first is not second and first.model is second.model is servo.model
+    assert servo.name is None and servo.world is None and servo.transmission.joints == ()
+    assert (first.name, second.name, direct.name) == ("first", "second", "third")
+
+    state, out, control = model.state(), model.state(), model.control()
+    with pytest.raises(ValueError, match="does not belong"):
+        control.set_actuator(servo, value=99)
+    with pytest.raises(ValueError, match="does not belong"):
+        state.actuator(servo.bind("first", yaw))
+    control.set_actuator(first, value=2)
+    control.set_actuator(second, value=-1)
+    with sim.solvers.SolverArticulation(model) as solver:
+        for actuator in model.actuators:
+            actuator.step(state, out, control, dt=DT)
+        assert solver.step(state, out, control, dt=DT).status is sim.StepStatus.ACCEPTED
+    assert type(out.actuator(first)) is ac.Actuator.State
+    assert state.actuator(first).memory == (0.0,)
+    assert out.actuator(first).memory == (2 * DT,)
+    assert out.actuator(second).memory == (-DT,)
+    assert out.actuator(direct).memory == (0.0,)
+    assert out.drive_effort[0] == pytest.approx(DT)
+
+
 def test_reusable_configuration_feedback_path_and_transactional_component_memory(monkeypatch):
     b, _, yaw, slide = build()
     definition = composite()
@@ -144,8 +176,12 @@ def test_reusable_configuration_feedback_path_and_transactional_component_memory
     with sim.solvers.SolverArticulation(model) as solver:
         with monkeypatch.context() as m:
             m.setattr(solver._backend, "advance", reject)
+            for actuator in model.actuators:
+                actuator.step(x, y, u, dt=DT)
             assert solver.step(x, y, u, dt=DT).status is sim.StepStatus.REJECTED
         assert x.actuation == y.actuation == model.actuation.initial
+        for actuator in model.actuators:
+            actuator.step(x, y, u, dt=DT)
         assert solver.step(x, y, u, dt=DT).accepted == (True,)
         state = y.actuator(first)
         assert (state.position, state.measured_position) == pytest.approx((0.2, 0.7))
@@ -231,6 +267,8 @@ def test_gear_applies_actuator_limit_before_projection_and_keeps_user_packet():
     held = u.freeze()
     with sim.solvers.SolverArticulation(model) as solver:
         for _ in range(2):
+            for actuator in model.actuators:
+                actuator.step(x, y, u, dt=DT)
             assert solver.step(x, y, u, dt=DT).status is sim.StepStatus.ACCEPTED
             assert y.actuator(motor).position == pytest.approx(3 * x.joint_q[0])
             assert y.actuator(motor).requested_effort == pytest.approx(
@@ -260,6 +298,10 @@ def test_signed_multijoint_transmission_power_reordered_drives_and_joint_sum_cap
     u.set_actuator(other, effort=4)
     u.set_joint_targets(h, feedforward=(1, 1))
     with sim.solvers.SolverArticulation(model) as solver:
+        for actuator in model.actuators:
+            actuator.step(x, y, u, dt=DT)
+        np.testing.assert_allclose(u.joint_f, (10, -4))
+        assert u.joint_f[model.joint_dof(yaw)] == 10
         assert solver.step(x, y, u, dt=DT).accepted == (True,)
     np.testing.assert_allclose(y.drive_effort, (7, -3))
     assert y.actuator(a).effort == 2 and y.actuator(other).effort == 4
@@ -278,12 +320,18 @@ def test_rejection_retry_and_reset_are_transactional(monkeypatch):
     with sim.solvers.SolverArticulation(model) as solver:
         with monkeypatch.context() as m:
             m.setattr(solver._backend, "advance", reject)
+            for actuator in model.actuators:
+                actuator.step(x, y, u, dt=DT)
             assert solver.step(x, y, u, dt=DT).status is sim.StepStatus.REJECTED
         assert x.actuation == y.actuation == solver.observe().actuation == model.actuation.initial
+        for actuator in model.actuators:
+            actuator.step(x, y, u, dt=DT)
         assert solver.step(x, y, u, dt=DT).accepted == (True,)
         assert y.actuator(drive).memory == (2 * DT,)
         np.testing.assert_allclose(y.drive_effort, (2 * DT, 0))
         history = y.snapshot()
+        for actuator in model.actuators:
+            actuator.step(y, x, u, dt=DT)
         assert solver.step(y, x, u, dt=DT).accepted == (True,)
         assert x.actuator(drive).memory == (4 * DT,)
         assert history.actuation == y.actuation
@@ -298,12 +346,20 @@ def test_custom_transmission_recomputes_its_jacobian_from_the_input_frame():
     u.set_actuator(drive, effort=3)
     with sim.solvers.SolverArticulation(model) as solver:
         for _ in range(2):
+            for actuator in model.actuators:
+                actuator.step(x, y, u, dt=DT)
             assert solver.step(x, y, u, dt=DT).accepted == (True,)
             sample = y.actuator(drive)
             assert sample.position == pytest.approx(x.joint_q[0] ** 2)
             assert sample.velocity == pytest.approx(2 * x.joint_q[0] * x.joint_qd[0])
             assert y.drive_effort[0] == pytest.approx(6 * x.joint_q[0])
             x, y = y, x
+        # The motor is idle for this frame. Hold its port effort of 3 but
+        # use the new derivative 2*q to project it to the joint.
+        assert solver.step(x, y, u, dt=DT).accepted == (True,)
+        assert y.actuator(drive) == x.actuator(drive)
+        assert y.drive_effort[0] == pytest.approx(6 * x.joint_q[0])
+        assert y.drive_effort[0] != pytest.approx(x.drive_effort[0])
 
 
 def test_selected_worlds_isolate_memory_controls_and_readback():
@@ -322,6 +378,7 @@ def test_selected_worlds_isolate_memory_controls_and_readback():
     u.set_actuator(a, value=1)
     u.set_actuator(c, value=2)
     with sim.SolverHostWorlds(model) as solver:
+        c.step(x, y, u, dt=DT)
         solver.step_worlds(x, y, u, DT, worlds=(2,))
         assert y.actuator(a).memory[0] == 0
         assert y.actuator(c).memory[0] == 2 * DT
@@ -330,6 +387,7 @@ def test_selected_worlds_isolate_memory_controls_and_readback():
         assert y.read(fields=("joint_q",)).actuation is None
         u.clear(worlds=(2,))
         assert tuple(v.value for v in u.freeze().actuator_commands) == (1, 0)
+        a.step(y, x, u, dt=DT)
         solver.step_worlds(y, x, u, DT, worlds=(9,))
         assert x.actuator(a).memory[0] == DT and x.actuator(c) == y.actuator(c)
         assert solver.reset().actuation == model.actuation.initial
@@ -364,15 +422,15 @@ def test_replicated_actuation_commit_and_partial_reset_with_array_clock():
     control = model.control()
     control.set_actuator(first, value=1)
     control.set_actuator(last, value=2)
-    system = ac.ActuationSystem(model)
     a, out = model.state(), model.state()
     with sim.solvers.SolverPhyCore(model) as solver:
-        samples = system.step(a, control, dt=DT)
+        for drive in model.actuators:
+            drive.step(a, out, control, dt=DT)
+        samples = out.actuation
         assert solver.step(a, out, control, dt=DT).status is sim.StepStatus.ACCEPTED
         assert out.actuation == samples
-        with pytest.raises(RuntimeError, match="commit"):
-            solver.reset()
-        system.commit()
+        for drive in model.actuators:
+            drive.step(out, a, control, dt=DT)
         assert solver.step(out, a, control, dt=DT).status is sim.StepStatus.ACCEPTED
         assert a.actuator(first).memory == (2 * DT,)
         assert a.actuator(last).memory == (4 * DT,)
@@ -380,6 +438,8 @@ def test_replicated_actuation_commit_and_partial_reset_with_array_clock():
         assert reset.actuator(first).memory == (0.0,)
         assert reset.actuator(last) == a.actuator(last)
         result = model.state()
+        for drive in model.actuators:
+            drive.step(reset, result, control, dt=DT)
         assert solver.step(reset, result, control, dt=DT).status is sim.StepStatus.ACCEPTED
         assert (result.stamps[0].tick, result.stamps[-1].tick) == (1, 3)
         assert result.actuator(first).memory == (DT,)
@@ -432,13 +492,19 @@ def test_cloth_checkpoint_restores_actuator_memory_and_replays():
     x, y, u = model.state(), model.state(), model.control()
     u.set_actuator(motor, value=0.25)
     with sim.CoupledClothSolver(binding) as solver:
+        for actuator in model.actuators:
+            actuator.step(x, y, u, dt=H)
         assert solver.step(x, y, u, H).accepted == (True,)
         assert y.actuator(motor).memory[0] == pytest.approx(0.25 * H)
         saved = solver.checkpoint()
+        for actuator in model.actuators:
+            actuator.step(y, x, u, dt=H)
         assert solver.step(y, x, u, H).accepted == (True,)
         restored = solver.restore(saved)
         assert restored.actuation == y.actuation
         y = model.state()
+        for actuator in model.actuators:
+            actuator.step(restored, y, u, dt=H)
         assert solver.step(restored, y, u, H).accepted == (True,)
         assert y.actuation == x.actuation
         np.testing.assert_array_equal(y.joint_q, x.joint_q)
@@ -465,6 +531,10 @@ def test_floating_root_uses_distinct_position_velocity_and_drive_offsets():
     x, y, u = model.state(), model.state(), model.control()
     u.set_actuator(drive, effort=0.5)
     with sim.solvers.SolverArticulation(model, adapter="host_floating") as solver:
+        for actuator in model.actuators:
+            actuator.step(x, y, u, dt=DT)
+        assert model.joint_dof(drive.transmission.joints[0]) == 7
+        np.testing.assert_array_equal(u.joint_f, [0] * 7 + [0.5])
         assert solver.step(x, y, u, dt=DT).accepted == (True,)
     assert y.actuator(drive).position == 0.02
     assert y.actuator(drive).velocity == -0.02
@@ -490,6 +560,8 @@ def test_synchronous_solvers_receive_the_same_drive_command(backend, tmp_path):
     u.set_actuator(motor, q=0.6)
     with wp.use_cpu_mode("cpu_llvm"):
         with getattr(sim.solvers, backend)(model, **options) as solver:
+            for actuator in model.actuators:
+                actuator.step(x, y, u, dt=DT)
             receipt = solver.step(x, y, u, dt=DT)
             assert receipt.status is sim.StepStatus.ACCEPTED, receipt.reason
             np.testing.assert_allclose(y.drive_effort, (6, 0))

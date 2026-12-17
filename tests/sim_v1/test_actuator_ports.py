@@ -63,6 +63,7 @@ def test_external_motor_named_inputs_feedback_and_telemetry():
         u.set_actuator(drive, velocity=5.0)
     u.set_actuator(drive, voltage=9.6)
     with sim.solvers.SolverArticulation(m) as solver:
+        drive.step(a, out, u, dt=DT)
         assert solver.step(a, out, u, dt=DT).status is sim.StepStatus.ACCEPTED
         sample = out.actuator(drive)
         assert sample.outputs == pytest.approx(
@@ -71,6 +72,7 @@ def test_external_motor_named_inputs_feedback_and_telemetry():
         with pytest.raises(TypeError):
             sample.outputs["motor_current"] = 0
         assert out.drive_effort[0] == pytest.approx(7.68)
+        drive.step(out, a, u, dt=DT)
         assert solver.step(out, a, u, dt=DT).status is sim.StepStatus.ACCEPTED
         current = (9.6 - 0.2 * 8 * out.joint_qd[0]) / 2
         assert current < 4.8
@@ -92,7 +94,7 @@ def test_explicit_or_inferred_controller_signal(controller):
         joint=yaw, model=motor(), controller=controller, transmission=ac.FixedGear(ratio=8)
     )
     m = b.finalize()
-    assert h.definition.controller.output is ac.Signal.VOLTAGE
+    assert h.controller.output is ac.Signal.VOLTAGE
     u = m.control()
     u.set_position(h, 0.08)
     packet, (sample,) = m.actuation.evaluate(m.state(), u.freeze(), DT)
@@ -147,7 +149,6 @@ def test_delay_and_external_state_advance_only_on_acceptance(monkeypatch):
         command_interface=ac.Delay(1),
     )
     m = b.finalize()
-    system = ac.ActuationSystem(m)
     a, out, u = m.state(), m.state(), m.control()
     u.set_position(h, 0.2)
 
@@ -155,19 +156,21 @@ def test_delay_and_external_state_advance_only_on_acceptance(monkeypatch):
         raise KnownRejection("no mechanical progress")
 
     with sim.solvers.SolverArticulation(m) as solver:
-        system.step(a, u, dt=DT)
-        system.discard()
+        h.step(a, out, u, dt=DT)
+        u.clear_actuation()
+        h.step(a, out, u, dt=DT)
         assert solver.step(a, out, u, dt=DT).accepted == (True,)
         assert out.actuator(h).effort == 0.0
         u.set_position(h, 0.5)
-        attempted = system.step(out, u, dt=DT)
+        h.step(out, a, u, dt=DT)
+        attempted = a.actuation
         with monkeypatch.context() as mock:
             mock.setattr(solver._backend, "advance", reject)
             assert solver.step(out, a, u, dt=DT).status is sim.StepStatus.REJECTED
         assert out.actuator(h).memory == (0.0,)
-        assert system.step(out, u, dt=DT) == attempted
+        h.step(out, a, u, dt=DT)
+        assert a.actuation == attempted
         assert solver.step(out, a, u, dt=DT).status is sim.StepStatus.ACCEPTED
-        system.commit()
         sample = a.actuator(h)
         assert sample.controller_memory == pytest.approx((0.2 * DT,))
         assert sample.command_memory[0].q == 0.5
@@ -222,6 +225,7 @@ def test_multi_world_reuse_never_shares_memory():
     u.set_actuator(handles[0], voltage=4.0)
     u.set_actuator(handles[1], voltage=8.0)
     with sim.solvers.SolverHostWorlds(m) as solver:
+        handles[0].step(a, out, u, dt=DT)
         solver.step_worlds(a, out, u, dt=DT, worlds=(4,))
         assert out.actuator(handles[0]).memory == (0.002,)
         assert out.actuator(handles[1]).memory == (0.0,)
@@ -298,13 +302,12 @@ def test_file_resource_is_passed_to_adapter_and_reused_by_handle():
 def test_invalid_adapter_output_leaves_no_pending_packet():
     b, yaw, _ = arm()
     external = motor(outputs={"effort": ac.OutputPort("wrong_name")})
-    b.add_actuator(joint=yaw, model=external)
+    drive = b.add_actuator(joint=yaw, model=external)
     m = b.finalize()
-    system = ac.ActuationSystem(m)
     a, u = m.state(), m.control()
     for _ in range(2):
         with pytest.raises(ValueError, match="missing output"):
-            system.step(a, u, dt=DT)
+            drive.step(a, m.state(), u, dt=DT)
     assert a.actuation == m.actuation.initial
 
 

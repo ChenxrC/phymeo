@@ -487,12 +487,37 @@ class RobotScene:
             value = getattr(self, "_tangent_receipt", None)
             return None if value is None else replace(value)
 
-    def step(self, dt, *, actions, external=None):
+    def step(self, dt, *, actions, external=None, site_effort=None):
+        return self._evaluate_step(
+            dt, actions=actions, external=external, site_effort=site_effort, publish=True
+        )
+
+    def _evaluate_interval(self, dt, *, timestep, substeps, actions, publish, site_effort=None):
+        """Integrate a contact-free HostRobot with held inputs and one publication."""
+        with self._lock:
+            end = self._time_s + dt
+            start = (self._arm, self._body, self._geometry, self._time_s, self._contact_events)
+            for i in range(1, substeps):
+                start = self._evaluate_step(
+                    timestep, actions=actions, site_effort=site_effort, publish=False,
+                    initial=start, intermediate=True, end_time=self._time_s + i * timestep,
+                )
+            return self._evaluate_step(
+                dt - (substeps - 1) * timestep, actions=actions, site_effort=site_effort,
+                publish=publish, initial=start, end_time=end,
+            )
+
+    def _evaluate_step(self, dt, *, actions, external=None, site_effort=None, publish,
+                       initial=None, intermediate=False, end_time=None):
         with self._lock:
             self._require_open()
             h = float(validate_dt(dt, np.float64))
-            end_time = self._time_s + h
-            if not np.isfinite(end_time) or end_time <= self._time_s:
+            if initial is None:
+                initial = (self._arm, self._body, self._geometry, self._time_s, self._contact_events)
+            arm, body, initial_geometry, start_time, previous_events = initial
+            if end_time is None:
+                end_time = start_time + h
+            if not np.isfinite(end_time) or end_time <= start_time:
                 raise ValueError("time must advance by a representable interval")
             if not isinstance(actions, Mapping) or set(actions) != {self._addr[1]}:
                 raise ValueError("actions must select exactly the registered robot")
@@ -525,7 +550,6 @@ class RobotScene:
                 or external.rigid.force.dtype != np.float64
             ):
                 raise ValueError("external forces must match the FP64 registered rigid rows")
-            arm, body = self._arm, self._body
             physical = self._full(arm)
             geo, linear, angular, mass, bias = robot_dynamics_terms(self._tree.model, physical)
             P = None if self._mechanism is None else self._mechanism.matrix
@@ -533,6 +557,12 @@ class RobotScene:
             ff = (
                 b if command.feedforward is None else _vector(command.feedforward, n, "feedforward")
             )
+            if site_effort is not None:
+                # A site load changes the mechanical bias seen by the implicit PD
+                # and the free acceleration. It is never inside the drive cap.
+                if P is not None or getattr(self, "_tangent", None) is not None:
+                    raise ValueError("site loads require an independent fixed-base articulation")
+                b = b - _vector(site_effort, n, "site_effort")
             effort = solve_bounded_pd(
                 M,
                 b,
@@ -547,7 +577,7 @@ class RobotScene:
                 feedforward=ff,
             ).effort
             measured = self._contact.evaluate(
-                physical, geo, linear, angular, body, self._geometry.poses
+                physical, geo, linear, angular, body, initial_geometry.poses
             )
             tangent = None
             loads, details = measured.loads, measured.details
@@ -595,6 +625,17 @@ class RobotScene:
                 raise ValueError(result.report.reason)
             candidate_body = result.state
             geometry = self._geometry_for(candidate_arm, candidate_body, end_time)
+            if intermediate or publish:
+                staged_events = self._event_adapter.stage(
+                    previous_events,
+                    loads,
+                    geo=geo,
+                    rigid=body,
+                    sample_time_s=start_time,
+                    commit_time_s=end_time,
+                )
+            if intermediate:
+                return candidate_arm, candidate_body, geometry, end_time, staged_events
             full = self._full(candidate_arm)
             staged_tangent = None
             if tangent is not None:
@@ -626,7 +667,7 @@ class RobotScene:
             reading = RobotSceneObservation(
                 self._step_number + 1,
                 end_time,
-                self._time_s,
+                start_time,
                 MappingProxyType({self._addr: joint}),
                 RigidSceneObservation.from_state(candidate_body),
                 RigidSceneObservation.from_state(body),
@@ -636,14 +677,8 @@ class RobotScene:
             )
             # Finish every allocation and public copy before the one state publication.
             public = _owned(reading)
-            staged_events = self._event_adapter.stage(
-                self._contact_events,
-                loads,
-                geo=geo,
-                rigid=body,
-                sample_time_s=self._time_s,
-                commit_time_s=end_time,
-            )
+            if not publish:
+                return public
             tangent_state, tangent_receipt = (
                 staged_tangent if staged_tangent is not None else (None, None)
             )

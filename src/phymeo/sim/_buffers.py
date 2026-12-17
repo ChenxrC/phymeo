@@ -1,12 +1,12 @@
 """Host buffers for the joint-only scene contract. Arrays use independent FP64 storage."""
 
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from threading import RLock
 
 import numpy as np
 
-from ..actuation import ActuatorCommand, ActuatorState
+from ..actuation import Actuator, ActuatorCommand
 from ..core.validation import finite_real
 from ._model import Model, SourceHandle, _integer, _vector
 from ._receipt import CommitStamp
@@ -57,7 +57,7 @@ class _Frame:
     stamps: tuple[CommitStamp, ...] | _BatchStamps
     drive_effort: bytes | None = None
     contact_effort: bytes | None = None
-    actuation: tuple[ActuatorState, ...] = ()
+    actuation: tuple[Actuator.State, ...] = ()
 
     def stamp_tuple(self):
         return self.stamps.materialize() if isinstance(self.stamps, _BatchStamps) else self.stamps
@@ -80,7 +80,10 @@ class StateSnapshot:
     stamps: tuple[CommitStamp, ...]
     drive_effort: np.ndarray | None = None
     contact_effort: np.ndarray | None = None
-    actuation: tuple[ActuatorState, ...] | None = None
+    actuation: tuple[Actuator.State, ...] | None = None
+    # Keep the original immutable geometry for other drives holding their
+    # previous effort. Editing this prediction cannot edit the accepted frame.
+    _origin: tuple[np.ndarray, np.ndarray] | None = field(default=None, repr=False)
 
     @property
     def fields(self):
@@ -89,12 +92,13 @@ class StateSnapshot:
 
 
 def _snapshot(model, frame):
+    q, qd = _array(frame.q), _array(frame.qd)
     return StateSnapshot(
-        model.model_id, model.world_keys, _array(frame.q).copy(), _array(frame.qd).copy(),
+        model.model_id, model.world_keys, q.copy(), qd.copy(),
         frame.time, frame.stamp_tuple(),
         None if frame.drive_effort is None else _array(frame.drive_effort).copy(),
         None if frame.contact_effort is None else _array(frame.contact_effort).copy(),
-        frame.actuation or None,
+        frame.actuation or None, _origin=(q, qd),
     )
 
 
@@ -109,7 +113,7 @@ def _locked_states(*states):
 class State:
     """Joint buffers. Only an adapter can authorize the next input frame."""
 
-    __slots__ = ("_model", "_frame", "_ticket", "_lease", "_lock", "_pristine")
+    __slots__ = ("_model", "_frame", "_ticket", "_lease", "_lock", "_pristine", "_trial")
 
     def __init__(self, model: Model):
         if not isinstance(model, Model):
@@ -117,6 +121,7 @@ class State:
         self._model = model
         self._lock = RLock()
         self._ticket = None
+        self._trial = None
         self._lease = False
         self._pristine = True
         self._frame = _Frame(
@@ -145,11 +150,13 @@ class State:
 
     @property
     def actuation(self):
-        return self._frame.actuation
+        """Pending actuator samples on the output buffer, otherwise accepted history."""
+        return self._frame.actuation if self._trial is None else tuple(self._trial.samples)
 
-    def actuator(self, handle):
-        """Read one immutable actuator sample and its accepted internal state."""
-        return self._frame.actuation[self._model.actuation.index(handle)]
+    def actuator(self, handle: Actuator) -> Actuator.State:
+        """Read a staged sample on state_out, otherwise the accepted actuator history."""
+        samples = self._frame.actuation if self._trial is None else self._trial.samples
+        return samples[self._model.actuation.index(handle)]
 
     @property
     def drive_effort(self):
@@ -174,6 +181,7 @@ class State:
         return tuple(s.epoch for s in self.stamps) or (0,) * len(self._model.world_keys)
 
     def snapshot(self):
+        """Copy the retained frame. Edit joint_q/qd for an independent actuator trial."""
         return _snapshot(self._model, self._frame)
 
     def read(self, *, fields, worlds=None):
@@ -241,7 +249,7 @@ class State:
         if self is other:
             return
         with _locked_states(self, other):
-            if self._lease:
+            if self._lease or self._trial is not None:
                 raise RuntimeError("cannot overwrite a buffer during a step")
             if self.stamps:
                 owner = tuple((s.runtime_id, s.generation) for s in self.stamps)
@@ -277,6 +285,13 @@ class ControlPacket:
     _limit: bytes
     external_joint_efforts: tuple[tuple[SourceHandle, float], ...] = ()
     actuator_commands: tuple[ActuatorCommand, ...] = ()
+    # Only an evaluated, single-attempt packet carries world-ordered site loads.
+    _site_effort: bytes = b""
+
+    @property
+    def site_effort(self):
+        """Generalized loads in V order, separate from held commands and drive caps."""
+        return np.frombuffer(self._site_effort, dtype=np.float64) if self._site_effort else None
 
     def __post_init__(self):
         worlds = tuple(self.world_keys)
@@ -312,6 +327,11 @@ class ControlPacket:
         if len({joint for joint, _ in loads}) != len(loads):
             raise ValueError("duplicate external joint effort")
         object.__setattr__(self, "external_joint_efforts", loads)
+        if self._site_effort:
+            data = bytes(self._site_effort)
+            if not np.isfinite(np.frombuffer(data, dtype=np.float64)).all():
+                raise ValueError("site effort must be finite")
+            object.__setattr__(self, "_site_effort", data)
         commands = tuple(self.actuator_commands)
         if any(not isinstance(u, ActuatorCommand) for u in commands):
             raise TypeError("expected immutable actuator commands")
@@ -344,7 +364,7 @@ class ControlPacket:
 
 
 class Control:
-    """Model-scoped held targets. A setter validates all fields before replacing any."""
+    """Held targets plus editable actuator loads between actuator.step and solver.step."""
 
     __slots__ = ("_model", "_lock", "_packet", "_defaults", "_prepared")
 
@@ -374,6 +394,32 @@ class Control:
     def freeze(self):
         return self._packet
 
+    def _pending_actuation(self):
+        if self._prepared is None:
+            raise RuntimeError("call actuator.step before accessing control.joint_f or control.site_f")
+        return self._prepared[1]
+
+    def _stage_held_actuation(self, source):
+        from ._actuation import stage_held_actuation
+
+        return stage_held_actuation(self, source)
+
+    @property
+    def joint_f(self):
+        """Writable pending actuator loads in joint_qd order, before drive limits."""
+        return self._pending_actuation().preview()[0].view()
+
+    @property
+    def site_f(self):
+        """Pending site loads in velocity order, independent of joint drive limits."""
+        return self._pending_actuation().preview()[1].view()
+
+    def clear_actuation(self):
+        """Cancel this actuator attempt without changing commands or accepted history."""
+        from ._actuation import clear_actuation
+
+        clear_actuation(self)
+
     def _pack(self, arrays, external_joint_efforts, actuator_commands):
         return ControlPacket(
             self.model_id,
@@ -386,25 +432,41 @@ class Control:
 
     def set_position(self, actuator, position, *, velocity=0.0, feedforward=0.0):
         """Set single-joint position and velocity. Feedforward stays in controller output units."""
-        from ..actuation import FixedTransmission, PDCommand, PortCommand, Signal
+        from ..actuation import (
+            PD,
+            PID,
+            ExternalController,
+            FixedTransmission,
+            PDCommand,
+            PortCommand,
+            Signal,
+        )
 
         plan = self._model.actuation
         index = plan.index(actuator)
         transmission = actuator.transmission
-        if type(transmission) is not FixedTransmission or len(transmission.joints) != 1:
+        if actuator.transmissions and len(actuator.transmissions) == 1:
+            transmission = next(iter(actuator.transmissions.values()))
+        if not isinstance(transmission, FixedTransmission) or len(transmission.joints) != 1:
             raise ValueError("use set_actuator in actuator coordinates for this transmission")
         ratio = transmission.ratios[0]
         q = ratio * finite_real(position, "position")
         qd = ratio * finite_real(velocity, "velocity")
         ff = finite_real(feedforward, "feedforward")
         command = self._defaults.actuator_commands[index]
-        if isinstance(command, PDCommand):
+        if isinstance(command, PDCommand) or isinstance(actuator.controller, (PD, PID)):
             return self.set_actuator(actuator, q=q, qd=qd, feedforward=ff)
         # A composite actuator may already close its own position loop.
         descriptor = plan.descriptors[index]
         if isinstance(command, PortCommand) and descriptor is not None:
-            positions = [k for k, p in descriptor.commands if p.signal is Signal.POSITION]
-            rates = [k for k, p in descriptor.commands if p.signal is Signal.VELOCITY]
+            ports = descriptor.commands
+            if isinstance(actuator.controller, ExternalController):
+                ports = tuple(
+                    (k, p) for k, p in actuator.controller.inputs.items()
+                    if p.source in (None, "command")
+                )
+            positions = [k for k, p in ports if p.signal is Signal.POSITION and not p.shape]
+            rates = [k for k, p in ports if p.signal is Signal.VELOCITY and not p.shape]
             if len(positions) == 1 and len(rates) <= 1:
                 if ff or (qd and not rates):
                     raise ValueError("model lacks the requested velocity or feedforward input")
@@ -494,6 +556,7 @@ class Control:
             return
         fields = ("target_q", "target_qd", "feedforward", "effort_limit")
         with self._lock:
+            self.clear_actuation()
             arrays = tuple(getattr(self._packet, name).copy() for name in fields)
             for array, name in zip(arrays, fields):
                 defaults = getattr(self._defaults, name)

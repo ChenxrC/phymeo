@@ -65,7 +65,9 @@ class RigidHostSolver:
         if self._capacity > 128:
             raise ValueError("E_RIGID_CAPACITY: maximum contact capacity is 128")
         self.pairs = rigid_solver_pairs(model)
-        self._publisher = FramePublisher(model)
+        if model.actuation.has_site_loads and any(p.mode == "external" for p in self.pairs):
+            raise ValueError("E_SITE_LOAD: external contact queries cannot predict site forces")
+        self._publisher = FramePublisher(model, supports_site_loads=type(self) is RigidHostSolver)
         self._lock = RLock()
         self._closed = False
         self._issued = None
@@ -179,7 +181,7 @@ class RigidHostSolver:
                     epoch=stamp.epoch, tick=stamp.tick, time_s=state.time[0], dt=h,
                     input_sha256=digest.hexdigest(), capacity=self._capacity)
 
-    def _predict(self, state, h):
+    def _predict(self, state, h, site_effort=None):
         result = {}
         for handle, (_, mass, axes, model) in self._bodies.items():
             q, v = state.joint_q[self.model.q_slice(handle)], state.joint_qd[self.model.v_slice(handle)]
@@ -188,7 +190,11 @@ class RigidHostSolver:
             rotation = quaternion_matrix(q[None, 3:])[0]
             native = RigidBodyState((q[:3] + rotation @ mass.com)[None],
                                     matrix_quaternion(rotation @ axes)[None], v[None, :3], v[None, 3:])
-            predicted = RigidSemiImplicitSolver().step(model, native, RigidBodyInputs.zeros(1), h)
+            inputs = RigidBodyInputs.zeros(1)
+            if site_effort is not None:
+                wrench = site_effort[self.model.v_slice(handle)]
+                inputs = RigidBodyInputs(wrench[None, :3], wrench[None, 3:])
+            predicted = RigidSemiImplicitSolver().step(model, native, inputs, h)
             if not predicted.report.accepted:
                 raise KnownRejection(predicted.report.reason)
             result[handle] = predicted.state
@@ -322,7 +328,8 @@ class RigidHostSolver:
             def advance(packet, h):
                 nonlocal committed_evidence
                 external = self._external(state_in, packet, h, contacts)
-                predicted = self._predict(state_in, h)
+                loads = packet.site_effort
+                predicted = self._predict(state_in, h) if loads is None else self._predict(state_in, h, loads)
                 try:
                     internal = self._query(predicted, "internal")
                 except ValueError as exc:

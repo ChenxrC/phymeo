@@ -14,6 +14,7 @@ import numpy as np
 
 from ..builders.primitive_phycore import PrimitiveCompilation
 from ..builders.scalar_phycore import ScalarCompilation
+from ..core.capabilities import Capabilities
 from ._phycore_aot import prepare as prepare_native_programs
 from ._phycore_environment import (
     access_gravity,
@@ -60,6 +61,8 @@ class PhyCoreRuntime(PhyCoreBatchExecution):
 
     # Graphs borrow the committed opt.gravity allocation. access_world_gravity
     # updates its contents on the canonical stream after prior work completes.
+    capabilities = Capabilities(substepping=True, trial_step=True, rollback=True, reset=True)
+
     supports_graph_world_gravity_updates = True
 
     body_observation_contract_version = 1

@@ -11,6 +11,10 @@ from phymeo import sim
 class VoltageMotor(ac.ExternalBackend):
     """Replayable reference adapter. Mechanical speed is supplied in rad/s."""
 
+    capabilities = ac.Capabilities(
+        variable_dt=True, substepping=True, trial_step=True, rollback=True, reset=True
+    )
+
     kt: float = 0.2
     resistance: float = 2.0
 
@@ -52,16 +56,19 @@ def run():
         transmission=ac.FixedGear(ratio=8),
     )
     model = builder.finalize()
-    a, out, control = model.state(), model.state(), model.control()
+    state_in, state_out, control = model.state(), model.state(), model.control()
+    motor_in, motor_out = drive.state(state_in), drive.state()
     control.set_position(drive, 0.08)
     with sim.solvers.SolverArticulation(model) as solver:
-        receipt = solver.step(a, out, control, dt=0.001)
+        # The drive can also read a predicted state_in.snapshot() here.
+        drive.step(state_in, control, motor_in, motor_out, dt=0.001)
+        receipt = solver.step(state_in, state_out, control, dt=0.001)
         if receipt.status is not sim.StepStatus.ACCEPTED:
             raise RuntimeError(receipt.reason)
-        sample = out.actuator(drive)
+        sample = state_out.actuator(drive)
         print(f"motor current: {sample.outputs['motor_current']:.3f} A")
         print(f"motor torque: {sample.effort:.3f} Nm")
-        print(f"joint torque: {out.drive_effort[0]:.3f} Nm")
+        print(f"joint torque: {state_out.drive_effort[0]:.3f} Nm")
         print(f"copper loss: {sample.outputs['heat']:.6f} J")
         return sample
 

@@ -323,19 +323,22 @@ class FixedJointWrenchReader:
             self.anchors.assign(np.asarray([f.child_anchor for f in frames], np.float32),
                                 stream=self.storage.stream)
 
-    def read_into(self, bindings, destination):
+    def read_into(self, bindings, destination, *, candidate=False):
         """Copy [valid,Fx,Fy,Fz,Tx,Ty,Tz] for each (instance,joint,world). Missing rows are zero."""
         with self.runtime._scope():
-            self._read(tuple(bindings), destination)
+            self._read(tuple(bindings), destination, candidate=candidate)
 
-    def _read(self, bindings, destination):
+    def _read(self, bindings, destination, *, candidate=False):
         if (not isinstance(destination, np.ndarray) or destination.shape != (len(bindings), 7)
                 or destination.dtype != np.float32 or not destination.flags.c_contiguous
                 or not destination.flags.writeable):
             raise ValueError("wrench destination requires a writable contiguous (rows,7) FP32 array")
         self.storage.require_valid()
-        if self.runtime.pending_execution is not None:
+        if candidate and self.runtime.pending_execution is None:
+            raise RuntimeError("fixed-joint candidate requires a pending execution")
+        if not candidate and self.runtime.pending_execution is not None:
             raise RuntimeError("fixed-joint wrench requires completed PHYMEO execution")
+        bank = self.runtime.observation_bank if candidate else self.runtime.active_bank
         if not bindings or not self.frames:
             destination.fill(0)
             return
@@ -349,7 +352,7 @@ class FixedJointWrenchReader:
             result = tx.empty(destination.shape, tx.f32, device=self.storage.device)
             ids.assign(indices, stream=stream)
             self.indices, self.result, self.request = ids, result, bindings
-        gather_fixed_wrench(self.indices, self.anchors, *self.inputs[self.runtime.active_bank],
+        gather_fixed_wrench(self.indices, self.anchors, *self.inputs[bank],
                             self.result, mode=self.mode, stream=stream)
         if self.mode == "cpu_cpp":
             destination[:] = self.result.host_view()

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from ...core.validation import finite_real
 from ..command import CommandOutput, PDCommand, scalar_command
 from ..signals import Signal, controller_output
-from .base import Controller
+from .base import Controller, controller_period
 
 
 def pd_effort(q, qd, target, rate, kp, kd, feedforward):
@@ -22,12 +22,14 @@ class PD(Controller):
     bias: float = 0.0
     output_space: str | None = None
     output: Signal | None = None
+    timestep: float | None = None
 
     @property
     def output_type(self):
         return type(scalar_command(self.output, 0.0))
 
     def __post_init__(self):
+        object.__setattr__(self, "timestep", controller_period(self.timestep))
         output = controller_output(self.output, self.output_space)
         object.__setattr__(self, "output", output)
         if output in (Signal.EFFORT, Signal.DUTY):

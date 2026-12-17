@@ -84,7 +84,7 @@ before claiming long-running stability or end-to-end training speedup.
   comparisons passed, and source-file identity was unchanged. No new learning
   samples or optimizer updates were produced by that comparison.
 
-Run the new checks with `pytest tests/test_mujoco_recording.py`. The native
+Run the new checks with `pytest tests/archive/test_mujoco_recording.py`. The native
 lifetime check requires the pinned optional MuJoCo dependency.
 
 ## Integration validation and commonality

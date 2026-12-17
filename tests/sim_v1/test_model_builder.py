@@ -12,6 +12,69 @@ from phymeo import sim
 ARM = Path(__file__).resolve().parents[1] / "reference_newton/robot/arm.urdf"
 
 
+def test_replicated_assets_are_snapshots_with_new_handles(tmp_path):
+    path = tmp_path / "arm.xml"
+    path.write_bytes(ARM.with_name("arm.mjcf.xml").read_bytes())
+    template = sim.ModelBuilder()
+    arm = template.add_mjcf(path, name="arm")
+    template.set_initial_state(arm, q=(.1, .02), qd=(0., 0.))
+    target = sim.ModelBuilder(default_ground=True)
+    assert target.replicate(template, copy_count=2) == (0, 1)
+    assert target.replicate(template, copy_count=1) == (2,)
+    template.set_initial_state(arm, q=(0., 0.), qd=(0., 0.))
+    path.unlink()
+    model = target.finalize()
+    for key in model.world_keys:
+        copy = model.find_instance("arm", world=key)
+        assert copy.builder_id is not arm.builder_id
+        assert model.find_instance("ground", world=key).world == key
+        np.testing.assert_array_equal(model.initial_q[model.q_slice(copy)], [.1, .02])
+    assert len({id(model.instance(model.find_instance("arm", world=k)).record)
+                for k in model.world_keys}) == 1
+    with pytest.raises(ValueError, match="single-world"):
+        template.replicate(target, copy_count=1)
+    for bad in (True, -1, 0, 2.5):
+        with pytest.raises(ValueError, match="copy_count"):
+            target.replicate(template, copy_count=bad)
+    assert target.world_keys == (0, 1, 2)
+
+
+def test_replicated_particles_keep_world_local_edges_and_floor():
+    source = sim.ModelBuilder()
+    first = source.add_particle((0, 0, 1), inverse_mass=0)
+    second = source.add_particle((0, 0, 2), inverse_mass=1)
+    source.add_distance_constraint(first, second, rest_length=1.)
+    source.add_ground_plane(height=.25)
+    target = sim.ModelBuilder(world_key=10)
+    target.add_particle((0, 0, 3), inverse_mass=1)
+    assert target.replicate(source, copy_count=2) == (11, 12)
+    layout = target.finalize().particles
+    assert layout.world_indices == ((0,), (1, 2), (3, 4))
+    assert layout.ground_heights == (None, .25, .25)
+    np.testing.assert_array_equal(layout.constraints.indices, [[1, 2], [3, 4]])
+
+
+def test_replicated_compiler_settings_and_authored_articulation(tmp_path):
+    path = tmp_path / "arm.xml"
+    path.write_bytes(ARM.with_name("arm.mjcf.xml").read_bytes())
+    template = sim.ModelBuilder(world_key=42)
+    template.add_mjcf(path, name="arm", articulation=sim.ArticulationOptions())
+    template.configure_multibody(world_gravity=[[0., -1., 0.]], timestep=.002)
+    target = sim.ModelBuilder()
+    target.replicate(template, copy_count=2)
+    target.replicate(template, copy_count=1)
+    path.unlink()
+    template.configure_multibody(timestep=.003)
+    with pytest.raises(ValueError, match="conflicting.*timestep"):
+        target.replicate(template, copy_count=1)
+    model = target.finalize()
+    assert model.world_keys == (0, 1, 2)
+    compilation = model.multibody_template.compilation
+    assert compilation.timestep == .002
+    np.testing.assert_array_equal(compilation.world_gravity, [[0., -1., 0.]] * 3)
+    assert model.joint_descriptions()["arm"].joint_names == ("yaw", "slide")
+
+
 def test_world_keys_own_names_and_stable_handles_in_declaration_order():
     keys = [91, 5, 17]
     builder = sim.ModelBuilder(world_keys=keys)
@@ -51,7 +114,6 @@ def test_registration_failures_leave_next_id_and_name_available(tmp_path):
         builder.add_urdf(tmp_path / "missing.urdf", name="left")
     for options, message in [
         ({"world": 0}, "world"),
-        ({"fixed_base": False}, "E_BASE"),
         ({"base_orientation": [0] * 4}, "orientation"),
         ({"actuated_joints": ["slide", "typo"]}, "unknown active joint"),
         ({"actuated_joints": ["slide", "slide"]}, "duplicate"),
@@ -192,6 +254,7 @@ def test_noop_edits_keep_exact_placement_and_build_key():
     assert new.build_key == old.build_key
 
 
+@pytest.mark.mesh_compiler
 def test_builder_reimports_edited_mesh_without_rewriting_a_frozen_instance(tmp_path):
     folder = copytree(ARM.parent / "mesh_assets", tmp_path / "asset")
     path, mesh = folder / "mesh_arm.urdf", folder / "models/tetra.obj"

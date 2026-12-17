@@ -26,7 +26,6 @@ from ..geometry._tetrahedral_surface import _clip
 from ..geometry.collision_witness import ConvexContactPoint
 from .collision_loads import CollisionLoadSystem, _LoadPatch
 
-
 # Positive tensor Gauss integration in a triangle's Duffy chart. Degree four
 # polynomials are exact (including affine compression * affine damping * a
 # nodal shape function). Positive weights preserve nonnegative normal forces.

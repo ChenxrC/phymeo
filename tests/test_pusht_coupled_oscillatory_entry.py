@@ -17,8 +17,8 @@ All actual q/v bytes must equal that one declared packing, with no later repair.
 
 import numpy as np
 import pytest
+from research.test_resident_native_receipt_forgery import _solver_receipt
 from test_pusht_public_mixed_area import _audit
-from test_resident_native_receipt_forgery import _solver_receipt
 
 from phymeo.backends.mujoco_area_friction_state import validate_friction_receipt
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch, MuJoCoTyxWorldSpec

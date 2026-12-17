@@ -1,6 +1,6 @@
 # C11 浮根 affine：独立案例作者交接
 
-**AUTHORING_RELEASED / UNEXECUTED**。本页是测试与独立参考交付，不是 C11 验收结果。依据父 `d8bbf40` 的[冻结计划](../superpowers/plans/2026-11-08-resident-floating-affine.md)及[原五锚清单](../development/p65-resident-floating-affine-case-manifest.md)。C10 正式接受仍是父 OLD 接入与 C11 执行的前置；作者没有运行 import、collection、数值脚本、pytest、静态检查、构建或原生引擎，也没有合并父或改旧文件。
+**AUTHORING_RELEASED / UNEXECUTED**。本页是测试与独立参考交付，不是 C11 验收结果。依据父 `d8bbf40` 的[冻结计划](../archive/plans/2026-11-08-resident-floating-affine.md)及[原五锚清单](../development/p65-resident-floating-affine-case-manifest.md)。C10 正式接受仍是父 OLD 接入与 C11 执行的前置；作者没有运行 import、collection、数值脚本、pytest、静态检查、构建或原生引擎，也没有合并父或改旧文件。
 
 ## 交付范围与先验
 

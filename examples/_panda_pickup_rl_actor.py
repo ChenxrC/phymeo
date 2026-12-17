@@ -6,11 +6,9 @@ import math
 from pathlib import Path
 
 import torch
+from _panda_pickup_student import PickupStudent
 from torch import nn
 from torch.nn import functional as F
-
-from _panda_pickup_student import PickupStudent
-
 
 PRIOR_SHA256 = "4c8f50d08495017c7bd52715ccbe913e64fde9bbcfffde8ad453914dae8a835a"
 SCHEMA = "dual-panda-pickup-residual-ppo-v1"

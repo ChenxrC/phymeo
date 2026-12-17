@@ -74,7 +74,8 @@ def _corner(token, counts, where):
     return indices[0]
 
 
-def _read_obj(path, where, source_bytes=None):
+def _read_obj(path, where, source_bytes=None, *, bounded=True):
+    """Read position topology; the standalone collision API has stricter shape limits."""
     vertices, faces = [], []
     counts = [0, 0, 0]
     source = (
@@ -90,6 +91,8 @@ def _read_obj(path, where, source_bytes=None):
             at = f"{where} ({path.name}:{line})"
             if verb in ("v", "vt", "vn"):
                 pos = {"v": 0, "vt": 1, "vn": 2}[verb]
+                if verb == "v" and not bounded and len(args) in (4, 6, 7):
+                    args = args[:3]  # Optional OBJ vertex weight or colors are not positions.
                 if (verb in ("v", "vn") and len(args) != 3) or (
                     verb == "vt" and not 1 <= len(args) <= 3
                 ):
@@ -102,18 +105,23 @@ def _read_obj(path, where, source_bytes=None):
                     raise ValueError(f"{at} requires finite OBJ coordinates")
                 counts[pos] += 1
                 if verb == "v":
-                    if counts[0] > MAX_VERTICES:
+                    if bounded and counts[0] > MAX_VERTICES:
                         raise ValueError(f"{at} exceeds the supported OBJ vertex count")
                     vertices.append(data)
             elif verb == "f":
-                if len(args) != 3:
+                if bounded and len(args) != 3:
                     raise ValueError(f"{at} requires an authored triangle face")
-                if len(faces) >= MAX_MESH_TRIANGLES:
+                if len(args) not in (3, 4):
+                    raise ValueError(f"{at} requires a triangle or quad face")
+                if bounded and len(faces) >= MAX_MESH_TRIANGLES:
                     raise ValueError(f"{at} exceeds the supported closed mesh triangle count")
-                faces.append(tuple(_corner(token, counts, at) for token in args))
+                corners = tuple(_corner(token, counts, at) for token in args)
+                faces.append(corners[:3])
+                if len(corners) == 4:
+                    faces.append((corners[0], corners[2], corners[3]))
             elif verb not in {"o", "g", "s", "mtllib", "usemtl"}:
                 raise ValueError(f"{at} contains unsupported OBJ statement {verb!r}")
-    if not vertices or not faces:
+    if not vertices or (bounded and not faces):
         raise ValueError(f"{where} requires OBJ vertices and triangular faces")
     return np.asarray(vertices), faces
 

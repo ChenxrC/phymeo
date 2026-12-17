@@ -110,6 +110,6 @@ Every authored test saves the input URDF/law/masses, attempted commands, accepte
 
 ## Parent validation and remaining scope
 
-The parent should review and merge this checkpoint, run first exact-file lint/format checks, record any diagnosed style change, then execute this focused file under its sole HOST slot with a fresh absolute basetemp. Example functional selection: `pytest tests/test_humanoid_foot_support.py -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>`.
+The parent should review and merge this checkpoint, run first exact-file lint/format checks, record any diagnosed style change, then execute this focused file under its sole HOST slot with a fresh absolute basetemp. Example functional selection: `pytest tests/robotics/test_humanoid_foot_support.py -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>`.
 
 No command above was run by this author. There is no CUDA, interpret, G1 standing, dance, long-window or multi-environment result in this checkpoint. The remaining material-feature lifecycle, coupled stiff normal-contact stability, genuine G1 balance, actuator model parity and GPU 29-joint capacity are separate acceptance obligations owned by the parent and other lanes.

@@ -6,8 +6,8 @@ Status: PROPOSAL_NOT_FROZEN, 2026-10-30. This document is a handwritten force/im
 
 - builders/parallel_jaw_gripper.py: actual massive carriage and two finite coordinate-prismatic fingers, bounded effort requests; no state prescription.
 - solvers/dynamic_robot_thick_contact.py: DynamicRobotThickContactProgram accepts all-coordinate-prismatic trees, finite patches, triangle prisms and DistanceConstraints or None; original MaterialContactBudgets and CCD remain mandatory.
-- tests/test_thick_robot_contact.py: existing public SceneModel/SceneState/SceneInputs, NumPy/tyx participants, ArticulatedCouplingProgram/TyxArticulatedCouplingProgram, SceneStepper assembly; historical A's two independent jaws are not a shared vertical carriage hoist.
-- tests/test_thick_robot_tyx.py: actual backend, FP32 publication, launch counts and late-failure instrumentation conventions. Reuse interfaces, not prior results as G2 evidence.
+- tests/contact_laws/test_thick_robot_contact.py: existing public SceneModel/SceneState/SceneInputs, NumPy/tyx participants, ArticulatedCouplingProgram/TyxArticulatedCouplingProgram, SceneStepper assembly; historical A's two independent jaws are not a shared vertical carriage hoist.
+- tests/contact_laws/test_thick_robot_tyx.py: actual backend, FP32 publication, launch counts and late-failure instrumentation conventions. Reuse interfaces, not prior results as G2 evidence.
 
 Preferred route: configuration and actual trajectory recording over these public components. Do not add a special gripper solver or duplicate a material/contact step. A new reusable builder is justified only if assembly exposes a genuine repeated interface gap. The first implementation should stay within an example/experiment configuration, new independent tests, and its evidence report. Parent owns any discovered shared correction and requires a genuine original-form failing control before changing it.
 
@@ -87,6 +87,6 @@ Variations still to freeze with builder review: symmetric mass/effort scaling wi
 
 ## Proposed ownership and outstanding review questions
 
-Parent configuration ownership: new examples/parallel_jaw_cloth.py, tests/test_gripper_cloth.py, tests/test_gripper_cloth_tyx.py, and docs/development/p65-gripper-load-bearing.md. Exact files/API surface should be finalized after reading example conventions and the B2/S2 proposals. No existing solver/runtime/participant/kernel/port/ledger/law change is included by default. No implementation or experiment has run for this proposal.
+Parent configuration ownership: new examples/parallel_jaw_cloth.py, tests/deformables/test_gripper_cloth.py, tests/deformables/test_gripper_cloth_tyx.py, and docs/development/p65-gripper-load-bearing.md. Exact files/API surface should be finalized after reading example conventions and the B2/S2 proposals. No existing solver/runtime/participant/kernel/port/ledger/law change is included by default. No implementation or experiment has run for this proposal.
 
 Required pre-implementation decisions: verify B's event-normal and terminal-capacity equations against exact current public phase semantics; verify the fully stated rational endpoint values; verify C's material and normal-decoupling equations without claiming B2 exists; agree how later conforming self-contact geometry connects to external robot contact. A single new combined design check may examine the completed next contract; do not repeat the closed B1/S1 foundation builder or old thickness fresh review.

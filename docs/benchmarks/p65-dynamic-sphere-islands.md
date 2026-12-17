@@ -52,4 +52,4 @@ with TyxSphereIslandBatch([(17, world)], "cuda") as batch:
 
 现在每个传递冲量的连通体组分别检验表面冲量做功和相对质心的动能变化；固定水平面只允许去掉共同切向漂移。每体、每分量核对动量。未受力球的质量、绝对速度以及另一组的耗散均不增加该组的做功容量。结果通过 `energy_components` 保留各相关物体编号、表面功、实际相对动能、容差和动量读回误差。两组三球观测多出的 0.25 J / 0.171875 J 均被拒绝。若从恰触状态在步内压入再开离，当前离散终点算法也会明确给出 `intermediate_crossing`，保留原球状态；同批远处世界仍接受。给定初始相对位置 (0.5,0,0) m、速度 (−1,2,0) m/s、步长 0.25 s，两球在步内最近处的实体间隙为 −52.786 mm。
 
-新旧正负控在真实 CUDA 和 interpret 各 11 项通过。HOST 多域材料冲量另验不耦合接触分量，防止远端塑性碰撞补贴弹性分量。[首轮四个真实分叉](../../artifacts/p65-newton-night-20261105-01/island-review-before/stdout.log) · [CUDA 终测](../../artifacts/p65-newton-night-20261105-01/island-review-complete-cuda/stdout.log) · [interpret 终测](../../artifacts/p65-newton-night-20261105-01/island-review-complete-interpret/stdout.log)
+新旧正负控在真实 CUDA 和 interpret 各 11 项通过。HOST 多域材料冲量另验不耦合接触分量，防止远端塑性碰撞补贴弹性分量。首轮四个真实分叉（本地产物 `artifacts/p65-newton-night-20261105-01/island-review-before/stdout.log`） · CUDA 终测（本地产物 `artifacts/p65-newton-night-20261105-01/island-review-complete-cuda/stdout.log`） · interpret 终测（本地产物 `artifacts/p65-newton-night-20261105-01/island-review-complete-interpret/stdout.log`）

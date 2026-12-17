@@ -9,11 +9,11 @@ from collections.abc import Mapping
 from operator import index
 
 import numpy as np
-
 from _panda_grasp_insert_control import ARM_KD, ARM_KP, DURATION_S, GraspInsertController
 from _panda_grasp_insert_metrics import SHAPES, _episode, _trace, evaluate_position_control
 from _panda_pickup_resets import initial_state
 from panda_grasp_insert import Observer
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoRuntime
 
 

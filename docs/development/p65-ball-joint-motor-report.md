@@ -113,7 +113,7 @@ script and sys.path free of checkout source entries. Original exceptions and pre
 are saved; all runtime owners close. No performance claim or full MuJoCo coverage.
 
 Pending parent-only commands, with its fixed environment/guard/evidence wrapper:
-- pytest tests/test_mujoco_tyx_ball_joint_motor.py tests/test_mujoco_tyx_ball_joint_motor_transactions.py
+- pytest tests/mj_compat/test_mujoco_tyx_ball_joint_motor.py tests/mj_compat/test_mujoco_tyx_ball_joint_motor_transactions.py
   -m "not cuda" -q -x --tb=short -p no:cacheprovider (30 authored nodes).
 - Same two files -m cuda (17 authored nodes).
 - Parent-selected affected old scalar/BALL-A/C/normal/constraint compatibility,

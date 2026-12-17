@@ -1,6 +1,6 @@
 # Participant scene assembly v1
 
-Status: AUTHORING_ONLY / UNEXECUTED. This is the asset-level assembly lane of [the current batch](../superpowers/plans/2026-11-12-parity-m1-assembly.md). Existing SceneDeclaration/compile_scene semantics and default routing stay unchanged.
+Status: AUTHORING_ONLY / UNEXECUTED. This is the asset-level assembly lane of [the current batch](../archive/plans/2026-11-12-parity-m1-assembly.md). Existing SceneDeclaration/compile_scene semantics and default routing stay unchanged.
 
 ## Public declaration and lowering
 
@@ -24,7 +24,7 @@ Supported: existing four resident scalar tree families; sphere/capsule/unrounded
 
 ## Frozen cases before implementation
 
-`tests/test_participant_scene_compiler.py` reuses only original ROB1 literal scenarios and independent oracle helpers, never their test runners or production FK as an expected trajectory. Every R01/R02/R04 path now starts with actual assets, named LinkCollision and controller declaration.
+`tests/scene_runtime/test_participant_scene_compiler.py` reuses only original ROB1 literal scenarios and independent oracle helpers, never their test runners or production FK as an expected trajectory. Every R01/R02/R04 path now starts with actual assets, named LinkCollision and controller declaration.
 
 - R01 two massive free bodies, nonzero entry velocities, original h=1/1024 and 40 steps, W2 sparse IDs.
 - R02 articulated R/P arm and eccentric free box, original 40 steps, mu=0 and 1/4, original external box force and gains.

@@ -63,4 +63,4 @@ python -m pytest tests/collision/test_tyx_convex_hull_contact.py -q -p no:cachep
 python -m pytest tests/collision/test_tyx_convex_hull_contact.py -q -p no:cacheprovider --tyx-mode=cuda --require-tyx
 ```
 
-下一批 RR04 查询绕轴转动的胶囊与球。先用两端分离、中途碰撞的原转弧和整段分离负控验证首次接触，再用变更球位置的留出构型检查首触两侧的符号。[三族实施计划](../superpowers/plans/2026-11-02-p65-tyx-collision-pipeline.md)
+下一批 RR04 查询绕轴转动的胶囊与球。先用两端分离、中途碰撞的原转弧和整段分离负控验证首次接触，再用变更球位置的留出构型检查首触两侧的符号。[三族实施计划](../archive/plans/2026-11-02-p65-tyx-collision-pipeline.md)

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from test_tyx_area_friction_entry_pack import INPUT_NAMES, SOURCE_NAMES, _device_source
+from tyx_ops.test_tyx_area_friction_entry_pack import INPUT_NAMES, SOURCE_NAMES, _device_source
 
 from experiments.area_pressure.pusht_entry_area import build_area
 from experiments.area_pressure.pusht_entry_rows import assemble_entry, load_entries

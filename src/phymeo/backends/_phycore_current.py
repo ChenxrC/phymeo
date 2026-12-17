@@ -124,19 +124,12 @@ class CurrentForwardFrame:
         self.contact_rows = self.contact_counts = None
 
     def prepare(self):
-        import mujoco
-
         r = self.runtime
-        self.data = r._frontend.put_data(
-            r._cpu_model,
-            mujoco.MjData(r._cpu_model),
-            nworld=r.nworld,
-            nconmax=r.nconmax,
-            njmax=r.njmax,
-        )
+        self.data = r._new_bank()
         r._frontend.prepare_workspace(r._model, self.data)
-        self.handle = r._native._create_runtime(r._model, self.data, "tyx", "tyx")
+        self.handle = r._native._create_runtime(r._model, self.data, "tyx", "tyx", *r._host_args)
         r._native._prepare_runtime(self.handle)
+        self.solver_failure = r._solver_failure_view(self.handle)
         self.sources = {
             name: _field(self.data, name).view(tx.f32).flatten() for name in self.fields
         }
@@ -150,14 +143,11 @@ class CurrentForwardFrame:
             logical["contact_pairs"] = tx.zeros_like(self.contact_rows)
             logical["contact_valid_count"] = tx.zeros((r.nworld, 1), tx.i32, device=r._device)
         if "qM" in logical:
-            nv = r._cpu_model.nv
-            if self.data.qM.shape[1:] == (1, r._cpu_model.nM):
-                mapping = np.full((nv, nv), -1, np.int32)
-                for row in range(nv):
-                    address, col = int(r._cpu_model.dof_Madr[row]), row
-                    while col >= 0:
-                        mapping[row, col] = mapping[col, row] = address
-                        address, col = address + 1, int(r._cpu_model.dof_parentid[col])
+            nv = r._model.nv
+            if r._model.is_sparse:
+                # The compiler's lower triangle also includes tendon couplings.
+                lower = r._model.qM_fullm_elemid.numpy(stream=r._stream)
+                mapping = np.maximum(lower, lower.T)
             elif self.data.qM.shape[1] >= nv and self.data.qM.shape[1] == self.data.qM.shape[2]:
                 padded = self.data.qM.shape[1]
                 mapping = np.arange(nv, dtype=np.int32)[:, None] * padded + np.arange(nv, dtype=np.int32)
@@ -195,15 +185,18 @@ class CurrentForwardFrame:
             target.assign(source, stream=r._stream)
         r._native._forward_runtime(self.handle)
         flags = r._validation.flags
-        for name, limit in (
+        if self.solver_failure is not None:
+            _capacity(self.solver_failure, flags, 0, 4, mode="cuda", stream=r._stream)
+        for slot, (name, limit) in enumerate((
             ("nacon", self.data.naconmax),
             ("ncollision", self.data.naconmax),
             ("nefc", self.data.njmax),
-        ):
+        ), start=1):
             _capacity(
                 getattr(self.data, name).view(tx.i32).flatten(),
                 flags,
                 limit,
+                slot,
                 mode="cuda",
                 stream=r._stream,
             )
@@ -215,7 +208,7 @@ class CurrentForwardFrame:
             self.contact_counts.zero_(stream=r._stream)
             _contact_rows(self.data.nacon, self.data.contact.worldid.flatten(), self.data.contact.geom.view(tx.i32).flatten(),
                           self.contact_rows.flatten(), self.contact_counts, flags, self.data.naconmax,
-                          r._cpu_model.ngeom, mode="cuda", stream=r._stream)
+                          r._model.ngeom, mode="cuda", stream=r._stream)
             _publish_int(self.contact_rows.flatten(), self.logical_arrays["contact_pairs"].flatten(), flags, mode="cuda", stream=r._stream)
             _publish_int(self.contact_counts, self.logical_arrays["contact_valid_count"].flatten(), flags, mode="cuda", stream=r._stream)
         for name, source in self.sources.items():
@@ -297,6 +290,7 @@ class CurrentForwardFrame:
             self.idle_pending = False
             self.closed = True
             self.data = None
+            self.solver_failure = None
             self.arrays = MappingProxyType({})
             self.logical_arrays = MappingProxyType({})
             self.contact_rows = self.contact_counts = None

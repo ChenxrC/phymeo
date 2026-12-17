@@ -88,7 +88,7 @@ smoke 使用包内真实两关节 URDF 和弱驱动，按同一有效 dt 对照�
 
 其中 `$cleanDevicePython` 是执行者已建立的新环境解释器绝对路径；TYX 的 git 安装
 需要已有授权 SSH 访问。不要把 `requirements/tyx-core-solver.txt`（0.2.0a1/25cpuwhile
-及 MuJoCo 3.8.0）或 PhySolve a8 profile 混装到这一旧 resident pin 环境。
+及 MuJoCo 3.8.0）混装到这一旧 resident pin 环境。
 
 ## V06-C 的实际测量范围
 
@@ -108,12 +108,11 @@ mode、步长和最终真实状态。构建时间含首次 runtime 导入；首�
 | 新 `DeviceTyx` | 冻结普通固定 R/P Model，旧 CompiledScene JIT | interpret 或 CUDA，FP32 动力学+原 FP64 anchor | 一个世界，无接触、无 joint stop；新测试/命令，结果待主任务填写 |
 | 现有 `CompiledScene` TYX | ArticulationWorld/SceneDeclaration | 普通/affine/floating 等已有 lowering，真实支持范围由 scene_capabilities 决定 | 接触默认 host_patch；未自动纳入新绑定 |
 | 现有 MuJoCo-TYX | CPU MuJoCo 模型编译和原 native runtime | 另一套 primitive/约束求解；需其独立 profile | 不把 Model/URDF 标成已支持的 MJCF backend；本次不测试 |
-| PhySolve | 独立 frontend profile + hash 验证 native Host/6 CUBIN payload | 对应已授权 artifact 的原生路径 | JIT cache 不能代替其 artifact；本次不重编译、不宣称 AOT 可用 |
 | MUSA | 需原生 MCC/profile/设备路径 | 本绑定没有这种 mode | 明确拒绝，未测；不能借 CUDA 结果外推 |
 
 本表是能力与证据边界，不填猜测性能数字。路径依据：
 `builders/scene_compiler.py`、`backends/tyx_world_batch.py`、
-`backends/physolve_payload.py`、`requirements/physolve-runtime-a8.txt`、
+[当前 PhyCore 运行时](phycore-runtime.md)、
 [MuJoCo-TYX 设备输入合同](mujoco-tyx-device-controls.md)。
 
 ## V20 的一个真实设备接触候选路径

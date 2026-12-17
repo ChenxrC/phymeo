@@ -1,5 +1,7 @@
 """Explicit physical models and independently implemented simulation solvers."""
 
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+
 from . import actuation
 from .actuation.controllers.bounded_pd import BoundedPDResult, solve_bounded_pd
 from .backends._deformable_boundary_source import (
@@ -40,25 +42,12 @@ from .backends._resident_floating_tree import (
 from .backends._resident_revolute_binding import ResidentRevoluteBinding
 from .backends._resident_slider_binding import ResidentSliderBinding
 from .backends._resident_tree_binding import ResidentTreeBinding
+from .backends.batch import BatchExecution
 from .backends.deformable_dissipation import DistanceDissipation, DistanceDissipationStep
 from .backends.external_mujoco_tyx import MuJoCoTyxSolver
 from .backends.implicit_mpm_tyx import ImplicitMPMTyxSession
-from .backends.mujoco_heterogeneous import (
-    MuJoCoTyxHeterogeneousBatch,
-    MuJoCoTyxHeterogeneousBoundaryReceipt,
-    MuJoCoTyxHeterogeneousStepReceipt,
-    MuJoCoTyxModelSpec,
-    MuJoCoTyxWorldLayout,
-    MuJoCoTyxWorldSpec,
-)
-from .backends.mujoco_heterogeneous_checkpoint import MuJoCoTyxHeterogeneousCheckpoint
-from .backends.mujoco_heterogeneous_io import (
-    MuJoCoTyxHeterogeneousControlReceipt,
-    MuJoCoTyxHeterogeneousFrame,
-    MuJoCoTyxHeterogeneousWorkspace,
-)
-from .backends.physolve_payload import PhySolvePayload
-from .backends.physolve_runtime import PhySolveInputError, PhySolveRuntime
+from .backends.phycore_payload import PhyCorePayload
+from .backends.phycore_runtime import PhyCoreInputError, PhyCoreRuntime
 from .backends.resident_scene import (
     MAX_PARTICIPANTS_PER_WORLD,
     ResidentParticipant,
@@ -139,6 +128,7 @@ from .builders.participant_scene_compiler import (
     ParticipantSceneDeclaration,
     compile_participant_scene,
 )
+from .builders.primitive_phycore import compile_phymeo_native
 from .builders.robot import pendulum_chain
 from .builders.tetrahedral import tetrahedral_block
 from .builders.urdf import load_urdf
@@ -445,7 +435,7 @@ from .solvers.xpbd import XPBDSolver
 from .validation.finite_contact_terminal import FiniteContactTerminalLedger
 from .validation.free_particle import FreeParticleVerifier
 
-__version__ = "0.1.0a0"
+__version__ = "0.1.0a5.dev9"
 
 from .constraints.robot_contact_patch import RobotContactPatch
 from .constraints.triangle_prism_surface import TrianglePrismSurface
@@ -501,6 +491,7 @@ __all__ = [
     "ParticipantArticulation",
     "ParticipantSceneDeclaration",
     "compile_participant_scene",
+    "compile_phymeo_native",
     "MAX_PARTICIPANTS_PER_WORLD",
     "ResidentParticipant",
     "ResidentParticipantBinding",
@@ -514,9 +505,10 @@ __all__ = [
     "ResidentSceneBatch",
     "ResidentSceneCheckpoint",
     "ResidentSceneReceipt",
-    "PhySolvePayload",
-    "PhySolveRuntime",
-    "PhySolveInputError",
+    "PhyCorePayload",
+    "BatchExecution",
+    "PhyCoreRuntime",
+    "PhyCoreInputError",
     "RobotPlaneCollider",
     "DynamicRobotNormalContactProgram",
     "DynamicRobotFrictionContactProgram",
@@ -907,15 +899,47 @@ _SCENE_EXPORTS = (
 __all__ += list(_SCENE_EXPORTS)
 
 
+# Keep the heterogeneous checkpoint and I/O stack out of model-only imports.
+if _TYPE_CHECKING:
+    from .backends.mujoco_heterogeneous import (
+        MuJoCoTyxHeterogeneousBatch,
+        MuJoCoTyxHeterogeneousBoundaryReceipt,
+        MuJoCoTyxHeterogeneousStepReceipt,
+        MuJoCoTyxModelSpec,
+        MuJoCoTyxWorldLayout,
+        MuJoCoTyxWorldSpec,
+    )
+    from .backends.mujoco_heterogeneous_checkpoint import MuJoCoTyxHeterogeneousCheckpoint
+    from .backends.mujoco_heterogeneous_io import (
+        MuJoCoTyxHeterogeneousControlReceipt,
+        MuJoCoTyxHeterogeneousFrame,
+        MuJoCoTyxHeterogeneousWorkspace,
+    )
+
+_COMPAT_EXPORTS = {
+    "MuJoCoTyxHeterogeneousBatch": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxHeterogeneousBoundaryReceipt": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxHeterogeneousStepReceipt": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxModelSpec": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxWorldLayout": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxWorldSpec": ".backends.mujoco_heterogeneous",
+    "MuJoCoTyxHeterogeneousCheckpoint": ".backends.mujoco_heterogeneous_checkpoint",
+    "MuJoCoTyxHeterogeneousControlReceipt": ".backends.mujoco_heterogeneous_io",
+    "MuJoCoTyxHeterogeneousFrame": ".backends.mujoco_heterogeneous_io",
+    "MuJoCoTyxHeterogeneousWorkspace": ".backends.mujoco_heterogeneous_io",
+}
+
+
 def __getattr__(name):
-    if name in _SCENE_EXPORTS:
+    module = ".sim" if name in _SCENE_EXPORTS else _COMPAT_EXPORTS.get(name)
+    if module is not None:
         from importlib import import_module
 
-        value = getattr(import_module(".sim", __name__), name)
+        value = getattr(import_module(module, __name__), name)
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def __dir__():
-    return sorted(set(globals()) | set(_SCENE_EXPORTS))
+    return sorted(set(globals()) | set(_SCENE_EXPORTS) | set(_COMPAT_EXPORTS))

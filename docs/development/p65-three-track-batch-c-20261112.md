@@ -42,6 +42,6 @@ D3是明确的入步采样、零摩擦离散法向层，首域W≤8、每world�
 
 ## 后继
 
-[三主线路线](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md)仍按功能优先：D4先完成连续法向支撑/卸载/再接触，随后摩擦/换面历史及D5公共场景组合；G2先在原容量内完成W1/8/16异构质量与资源记录，再讨论有依据的扩容及G3公平基线。D3短窗的入层/离层不自动关闭D4。
+[三主线路线](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md)仍按功能优先：D4先完成连续法向支撑/卸载/再接触，随后摩擦/换面历史及D5公共场景组合；G2先在原容量内完成W1/8/16异构质量与资源记录，再讨论有依据的扩容及G3公平基线。D3短窗的入层/离层不自动关闭D4。
 
 [差异全景](phymeo-newton-panorama-2026-11-12.md)保留FREE＋BALL接触/activation/limits/dry、通用CCD/曲面patch、广泛变形与多关节组合、训练/传感/跨域及软体等缺口。原G1人形46.29s/131.48s、J/R学习门、R03两门与B-point touch-SE仍未通过，无性能超越或整体完成声明。

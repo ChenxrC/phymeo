@@ -115,12 +115,12 @@ F2/F3 h矩阵是新MuJoCo-TYX的工程验证，不借旧HOST h=.0005通过；若
 
 ## 9. T4 API 冻结后的纯测试交接
 
-当前状态覆盖开头研究时的 API_PENDING：**CODE_READY_TESTS_PENDING / UNCOLLECTED / UNEXECUTED**。父已冻结 [mixed constraints 计划](../superpowers/plans/2026-11-10-mujoco-tyx-mixed-constraints.md) 2fe2e3f8 和逐 EFC typed receipt；父唯一项目执行 owner。作者源码 checkpoint 54e1fceba2d930c62c9f21547fc65ead11364cd1 只新增两个测试文件，不修改产品或旧绿组。
+当前状态覆盖开头研究时的 API_PENDING：**CODE_READY_TESTS_PENDING / UNCOLLECTED / UNEXECUTED**。父已冻结 [mixed constraints 计划](../archive/plans/2026-11-10-mujoco-tyx-mixed-constraints.md) 2fe2e3f8 和逐 EFC typed receipt；父唯一项目执行 owner。作者源码 checkpoint 54e1fceba2d930c62c9f21547fc65ead11364cd1 只新增两个测试文件，不修改产品或旧绿组。
 
 | 文件 | 纯源码规模与 SHA256 |
 |---|---|
-| [test_mujoco_tyx_constraints.py](../../tests/test_mujoco_tyx_constraints.py) | 839 行 / 21 个 test 定义；d7026ef2ecedbe7fd46f86a8cf8b332878f2a81067f81819f47ca8048c1c5938 |
-| [test_mujoco_tyx_constraints_protocol.py](../../tests/test_mujoco_tyx_constraints_protocol.py) | 455 行 / 15 个 test 定义；d8e7e8548d751314557bcf058a7c369b89ba07d72d3aa286102e7aa3d728b1cd |
+| [test_mujoco_tyx_constraints.py](../../tests/mj_compat/test_mujoco_tyx_constraints.py) | 839 行 / 21 个 test 定义；d7026ef2ecedbe7fd46f86a8cf8b332878f2a81067f81819f47ca8048c1c5938 |
+| [test_mujoco_tyx_constraints_protocol.py](../../tests/mj_compat/test_mujoco_tyx_constraints_protocol.py) | 455 行 / 15 个 test 定义；d8e7e8548d751314557bcf058a7c369b89ba07d72d3aa286102e7aa3d728b1cd |
 
 按源码 decorators **手工展开**为主文件164、protocol42、合计206个预计节点：97 interpret、97 CUDA、12个不带mode的独立解析/准入节点。没有 collection，这不是实际节点结果或通过数。每个backend保留12个完整1秒窗口（D01四个h/m、D02两形状八个h/m），没有把原1秒缩回短窗。公共ENV和G1由父独立消费者负责，不重复实现。
 

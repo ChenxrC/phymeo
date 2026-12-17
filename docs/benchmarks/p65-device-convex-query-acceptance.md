@@ -8,7 +8,7 @@
 - 原最终修正后的完整两文件：interpret **142 passed / 52.32 s**，CUDA **142 passed / 213.71 s**，均 RAW_EXIT=0，无跳过。
 - 此次使用工作区 artifacts 内绝对 basetemp，保留 **284 份完整 gzip**。覆盖执行前预声明的每端 142 身份，含 W32、预检、故障、恢复与资源关闭。
 - 十种 touch 每端实际为 **9 RESOLVED/CONTACT_BAND/NEAR_ZERO，1 UNKNOWN/CONTACT_BAND/NORMAL_NONUNIQUE**；允许带内未决，不声称全部唯一法向，也不将 UNKNOWN 当分离。
-- 原 8 次 pinned Newton 1.7.0 短参照复用，范围只为四个首批非零正控。原 margin/cutoff 与误差限定仍见 [原执行记录](../superpowers/plans/2026-11-08-device-convex-query.md#12-父执行范围2026-11-08未验收)。
+- 原 8 次 pinned Newton 1.7.0 短参照复用，范围只为四个首批非零正控。原 margin/cutoff 与误差限定仍见 [原执行记录](../archive/plans/2026-11-08-device-convex-query.md#12-父执行范围2026-11-08未验收)。
 - 最终源码新 wheel 构建成功，源码外 `python -I -B` 实际 interpret/CUDA 各 **4 次接受、0 次拒绝**。这 8 次是查询正控，不是受载物理步。
 - `tests/scale/k0_final_saved_audit.py` 只读核 **284 份完整记录**、精确身份、保存源码、全部数组字节长度、执行前后/当前源码，以及 **440 个 source/wheel/installed 产品成员**一致；RAW_EXIT=0。没有重新运行 producer 或 verifier。
 
@@ -26,4 +26,4 @@
 
 工作区已有可选 `site_capacity`、patch 核和 K1 测试的作者内容；本次默认查询不启用它们。它们的源码存在和 wheel 字节一致不能当作 K1 验收。
 
-用户最新优先级见 [大规模训练与 G1 舞蹈接入计划](../superpowers/plans/2026-11-09-training-humanoid-priority.md)。K0 本次收束后，优先补训练向量接口、策略驱动与人形所需的关节/接触能力。
+用户最新优先级见 [大规模训练与 G1 舞蹈接入计划](../archive/plans/2026-11-09-training-humanoid-priority.md)。K0 本次收束后，优先补训练向量接口、策略驱动与人形所需的关节/接触能力。

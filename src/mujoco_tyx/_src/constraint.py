@@ -14,6 +14,7 @@
 # ==============================================================================
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import support
@@ -49,7 +50,7 @@ def _zero_constraint_counts(
   efc_nnz_out[worldid] = 0
 
 
-@wp.func
+@device_function
 def _efc_row(
   # Model:
   opt_disableflags: int,
@@ -2481,7 +2482,8 @@ def _efc_contact_update(cone_type: types.ConeType):
 @event_scope
 def make_constraint(m: types.Model, d: types.Data):
   """Creates constraint jacobians and other supporting data."""
-  efc_nnz = wp.empty((d.nworld,), dtype=int)
+  scratch = getattr(d, "_direct_scratch", None)
+  efc_nnz = wp.empty((d.nworld,), dtype=int) if scratch is None else scratch.constraint_nnz
 
   wp.launch(
     _zero_constraint_counts,

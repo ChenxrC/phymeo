@@ -7,7 +7,6 @@ from time import perf_counter
 import mujoco as mj
 import numpy as np
 import torch
-
 from _panda_pickup_loads import PickupLoads
 from _panda_pickup_rl_actor import pickup_features, rollout_action
 from _panda_pickup_rl_evaluate import CONTACT_SOURCE, ResidentPickupTrace, _check_motor_model
@@ -16,6 +15,7 @@ from _panda_ppo_reach import ReachTask, _angle, _mm
 from panda_pickup_from_reach import DT, KD, KP, sha
 from panda_pickup_musa_compare import handoff_reset
 from panda_state_ppo import model_digest, require_musa
+
 from phymeo.backends.mujoco_runtime import MuJoCoRuntime
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 

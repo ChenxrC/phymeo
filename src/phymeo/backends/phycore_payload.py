@@ -4,6 +4,7 @@ import json
 import platform
 import struct
 import sys
+import sysconfig
 from dataclasses import dataclass
 from hashlib import file_digest
 from importlib import metadata, util
@@ -16,7 +17,25 @@ CUBINS = (
 )
 _LOCK = Lock()
 _LOADED = None
-_FRONTEND_TYX_PAIR = ("0.0.0a25.dev1", "0.2.0a2")
+TYX_VERSION = "0.2.0a2"
+_FRONTEND_TYX_PAIR = ("0.0.0a25.dev1", TYX_VERSION)
+
+
+def _validate_host_python():
+    # The Host uses cp313. A free-threaded cp313t build can enable the GIL
+    # at runtime without changing its extension ABI.
+    version = sys.version_info
+    bits = struct.calcsize("P") * 8
+    gil = getattr(sys, "_is_gil_enabled", lambda: False)()
+    threaded = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+    debug = hasattr(sys, "gettotalrefcount")
+    if (sys.implementation.name != "cpython" or version[:2] != (3, 13)
+            or bits != 64 or not gil or threaded or debug):
+        raise RuntimeError(
+            "PhyCore requires standard 64-bit CPython 3.13.x (cp313) with GIL enabled. "
+            f"Host reports {sys.implementation.name} {'.'.join(map(str, version[:3]))}, "
+            f"{bits}-bit, GIL={gil}, free_threaded={threaded}, debug={debug}"
+        )
 
 
 @dataclass(frozen=True)
@@ -96,17 +115,11 @@ class PhyCorePayload:
     def validate(self):
         if sys.platform not in ("win32", "linux") or platform.machine().lower() not in ("amd64", "x86_64"):
             raise RuntimeError("PhyCore requires x86-64 Windows or Linux")
-        if (
-            sys.implementation.name != "cpython"
-            or sys.version_info[:3] != (3, 13, 13)
-            or struct.calcsize("P") != 8
-            or not sys._is_gil_enabled()
-        ):
-            raise RuntimeError("PhyCore requires standard 64-bit CPython 3.13.13")
+        _validate_host_python()
         tyx_version = metadata.version("tyx-compute")
         if self.uses_phymeo_host or self.explicit_bindings:
-            if tyx_version != _FRONTEND_TYX_PAIR[1]:
-                raise RuntimeError("PHYMEO CUDA Host requires TYX " + _FRONTEND_TYX_PAIR[1])
+            if tyx_version != TYX_VERSION:
+                raise RuntimeError("PHYMEO CUDA Host requires TYX " + TYX_VERSION)
         elif (pair := (metadata.version("phycore-tyx-frontend"), tyx_version)) != _FRONTEND_TYX_PAIR:
             raise RuntimeError(
                 f"PhyCore requires frontend/TYX {_FRONTEND_TYX_PAIR!r}, got {pair!r}"

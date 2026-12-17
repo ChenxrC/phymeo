@@ -16,13 +16,12 @@
 from typing import Any
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src.collision_convex import convex_narrowphase
 from mujoco_tyx._src.collision_core import CollisionContext
 from mujoco_tyx._src.collision_core import create_collision_context
-from mujoco_tyx._src.collision_flex import flex_narrowphase
 from mujoco_tyx._src.collision_primitive import primitive_narrowphase
-from mujoco_tyx._src.collision_sdf import sdf_narrowphase
 from mujoco_tyx._src.math import upper_tri_index
 from mujoco_tyx._src.types import MJ_MAXVAL
 from mujoco_tyx._src.types import BroadphaseFilter
@@ -87,7 +86,7 @@ def _zero_nacon_ncollision(
   nacon_out[0] = 0
 
 
-@wp.func
+@device_function
 def _plane_filter(
   size1: float, size2: float, margin1: float, margin2: float, xpos1: wp.vec3, xpos2: wp.vec3, xmat1: wp.mat33, xmat2: wp.mat33
 ) -> bool:
@@ -103,7 +102,7 @@ def _plane_filter(
   return True
 
 
-@wp.func
+@device_function
 def _sphere_filter(size1: float, size2: float, margin1: float, margin2: float, xpos1: wp.vec3, xpos2: wp.vec3) -> bool:
   bound = size1 + size2 + margin1 + margin2
   dif = xpos2 - xpos1
@@ -112,7 +111,7 @@ def _sphere_filter(size1: float, size2: float, margin1: float, margin2: float, x
 
 
 # TODO(team): improve performance by precomputing bounding box
-@wp.func
+@device_function
 def _aabb_filter(
   # In:
   center1: wp.vec3,
@@ -214,7 +213,7 @@ def _aabb_filter(
 
 
 # TODO(team): improve performance by precomputing bounding box
-@wp.func
+@device_function
 def _obb_filter(
   # In:
   center1: wp.vec3,
@@ -321,7 +320,7 @@ def _broadphase_filter(opt_broadphase_filter: int, ngeom_aabb: int, ngeom_rbound
   return func
 
 
-@wp.func
+@device_function
 def _add_geom_pair(
   # Model:
   geom_type: wp.array[int],
@@ -358,7 +357,7 @@ def _add_geom_pair(
   collision_worldid_out[pairid] = worldid
 
 
-@wp.func
+@device_function
 def _binary_search(values: wp.array[Any], value: Any, lower: int, upper: int) -> int:
   while lower < upper:
     mid = (lower + upper) >> 1
@@ -747,9 +746,13 @@ def _narrowphase(m: Model, d: Data, ctx: CollisionContext):
   primitive_narrowphase(m, d, ctx, primitive_pairs)
 
   if m.has_sdf_geom:
+    from mujoco_tyx._src.collision_sdf import sdf_narrowphase
+
     sdf_narrowphase(m, d, ctx)
 
   if m.nflex > 0:
+    from mujoco_tyx._src.collision_flex import flex_narrowphase
+
     flex_narrowphase(m, d)
 
 
@@ -775,10 +778,16 @@ def collision(m: Model, d: Data):
     d.nacon.zero_()
     return
 
-  ctx = create_collision_context(d.naconmax)
-
   # zero counters
   wp.launch(_zero_nacon_ncollision, dim=1, outputs=[d.nacon, d.ncollision])
+  # A single rigid geom cannot form a self pair. Preserve both counters
+  # and allow explicitly declared pairs, surface contacts and callbacks.
+  if (m.ngeom < 2 and not m.npair and not m.nflex
+      and getattr(d, "_surface_command", None) is None and not m.callback.contactfilter):
+    return
+
+  scratch = getattr(d, "_direct_scratch", None)
+  ctx = create_collision_context(d.naconmax) if scratch is None else scratch.collision
 
   if m.opt.broadphase == BroadphaseType.NXN:
     nxn_broadphase(m, d, ctx)
@@ -786,6 +795,8 @@ def collision(m: Model, d: Data):
     sap_broadphase(m, d, ctx)
 
   _narrowphase(m, d, ctx)
+  if (surface := getattr(d, "_surface_command", None)) is not None:
+    surface.launch(stream=wp.get_stream())
 
   if m.callback.contactfilter:
     m.callback.contactfilter(m, d)

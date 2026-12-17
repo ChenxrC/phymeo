@@ -1,0 +1,19 @@
+<mujoco>
+  <option timestep="0.001" gravity="0 0 -9.81" />
+  <default>
+    <default class="override">
+      <pair condim="1" margin=".001" friction=".4 .3 .2 .1 .1" />
+    </default>
+  </default>
+  <worldbody>
+    <geom type="plane" name="floor" size="1 1 .1" />
+    <geom type="plane" name="other" pos="0 0 .02" size="1 1 .1" />
+    <body name="low" pos="0.27 -0.77 0.048">
+      <joint name="low_z" type="slide" axis="0 0 1" />
+      <geom name="low_ball" type="sphere" size=".05" mass="1" contype="0" conaffinity="0" />
+    </body>
+  </worldbody>
+  <contact>
+    <pair geom1="low_ball" geom2="floor" class="override" friction=".7" />
+  </contact>
+</mujoco>

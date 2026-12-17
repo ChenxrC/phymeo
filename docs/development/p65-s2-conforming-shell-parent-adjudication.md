@@ -11,7 +11,7 @@ The exact topology/director law and F1/F2 handwritten algebra are sufficient to 
 
 Use a bounded rational-interval GLOBAL proof route first, with independently certified planar convex constant-thickness reference components. This is the parent's finite-domain choice, not a claim that all valid shell references have that form. General topology and variable thickness remain representable; geometry admission explicitly reports an unsupported reference chart where the sufficient theorem is unavailable. Do not implement the proposal's incompletely specified multiquadratic/CAD route or infer its successful resource bounds. Every required later capability remains open.
 
-The new [S2-FG contract](../superpowers/specs/2026-10-31-p65-conforming-shell-geometry-design.md) freezes six source files, six tests and two reports for the original S2 author. It is code/test authoring only. There is no executable owner. Original B2 remains released, and no duplicate builder/reviewer/implementer is started.
+The new [S2-FG contract](../archive/specs/2026-10-31-p65-conforming-shell-geometry-design.md) freezes six source files, six tests and two reports for the original S2 author. It is code/test authoring only. There is no executable owner. Original B2 remains released, and no duplicate builder/reviewer/implementer is started.
 
 ## Independent F1 derivation
 

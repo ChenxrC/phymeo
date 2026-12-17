@@ -18,6 +18,7 @@
 from typing import Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import types
@@ -28,7 +29,7 @@ from mujoco_tyx._src.types import WrapType
 from mujoco_tyx._src.types import vec10
 
 
-@wp.func
+@device_function
 def is_intersect(p1: wp.vec2, p2: wp.vec2, p3: wp.vec2, p4: wp.vec2) -> bool:
   """Check for intersection of two 2D line segments.
 
@@ -57,7 +58,7 @@ def is_intersect(p1: wp.vec2, p2: wp.vec2, p3: wp.vec2, p4: wp.vec2) -> bool:
     return False
 
 
-@wp.func
+@device_function
 def halton(index: int, base: int) -> float:
   n0 = index
   b = float(base)
@@ -74,7 +75,7 @@ def halton(index: int, base: int) -> float:
   return hn
 
 
-@wp.func
+@device_function
 def length_circle(p0: wp.vec2, p1: wp.vec2, ind: int, radius: float) -> float:
   """Curve length along circle.
 
@@ -101,7 +102,7 @@ def length_circle(p0: wp.vec2, p1: wp.vec2, ind: int, radius: float) -> float:
   return radius * angle
 
 
-@wp.func
+@device_function
 def wrap_circle(end: wp.vec4, side: wp.vec2, radius: float) -> Tuple[float, wp.vec2, wp.vec2]:
   """2D circle wrap.
 
@@ -199,7 +200,7 @@ def wrap_circle(end: wp.vec4, side: wp.vec2, radius: float) -> Tuple[float, wp.v
   return length_circle(pnt0, pnt1, ind, radius), pnt0, pnt1
 
 
-@wp.func
+@device_function
 def wrap_inside(
   # In:
   end: wp.vec4,
@@ -324,7 +325,7 @@ def wrap_inside(
   return 0.0, pnt, pnt
 
 
-@wp.func
+@device_function
 def wrap(
   x0: wp.vec3, x1: wp.vec3, pos: wp.vec3, mat: wp.mat33, radius: float, geomtype: int, side: wp.vec3
 ) -> Tuple[float, wp.vec3, wp.vec3]:
@@ -451,7 +452,7 @@ def wrap(
   return wlen, wpnt0, wpnt1
 
 
-@wp.func
+@device_function
 def muscle_gain_length(length: float, lmin: float, lmax: float) -> float:
   """Normalized muscle length-gain curve."""
   if (lmin > length) or (length > lmax):
@@ -475,7 +476,7 @@ def muscle_gain_length(length: float, lmin: float, lmax: float) -> float:
     return 0.5 * x * x
 
 
-@wp.func
+@device_function
 def muscle_gain(len: float, vel: float, lengthrange: wp.vec2, acc0: float, prm: vec10) -> float:
   """Muscle active force, prm = (range[2], force, scale, lmin, lmax, vmax, fpmax, fvmax)."""
   # unpack parameters
@@ -516,7 +517,7 @@ def muscle_gain(len: float, vel: float, lengthrange: wp.vec2, acc0: float, prm: 
   return -force * FL * FV
 
 
-@wp.func
+@device_function
 def muscle_bias(len: float, lengthrange: wp.vec2, acc0: float, prm: vec10) -> float:
   """Calculates muscle passive force.
 
@@ -551,7 +552,7 @@ def muscle_bias(len: float, lengthrange: wp.vec2, acc0: float, prm: vec10) -> fl
     return -force * fpmax * (0.5 + x)
 
 
-@wp.func
+@device_function
 def _sigmoid(x: float) -> float:
   """Sigmoid function over 0 <= x <= 1 using quintic polynomial."""
   if x <= 0.0:
@@ -565,7 +566,7 @@ def _sigmoid(x: float) -> float:
   return x * x * x * (3.0 * x * (2.0 * x - 5.0) + 10.0)
 
 
-@wp.func
+@device_function
 def muscle_dynamics_timescale(dctrl: float, tau_act: float, tau_deact: float, smooth_width: float) -> float:
   """Muscle time constant with optional smoothing."""
   # hard switching
@@ -579,7 +580,7 @@ def muscle_dynamics_timescale(dctrl: float, tau_act: float, tau_deact: float, sm
     return tau_deact + (tau_act - tau_deact) * _sigmoid(dctrl / smooth_width + 0.5)
 
 
-@wp.func
+@device_function
 def muscle_dynamics(control: float, activation: float, prm: vec10) -> float:
   """Muscle activation dynamics, prm = (tau_act, tau_deact, smooth_width)."""
   # clamp control
@@ -600,7 +601,7 @@ def muscle_dynamics(control: float, activation: float, prm: vec10) -> float:
   return dctrl / wp.max(MJ_MINVAL, tau)
 
 
-@wp.func
+@device_function
 def dcmotor_slots(dynprm: types.vec10, gainprm: types.vec10) -> types.vec6i:
   """Compute activation slot layout for a DC motor actuator.
 
@@ -640,13 +641,13 @@ def dcmotor_slots(dynprm: types.vec10, gainprm: types.vec10) -> types.vec6i:
   return s
 
 
-@wp.func
+@device_function
 def lugre_stribeck(velocity: float, F_C: float, F_S: float, v_S: float) -> float:
   ratio = velocity / wp.max(MJ_MINVAL, v_S)
   return F_C + (F_S - F_C) * wp.exp(-ratio * ratio)
 
 
-@wp.func
+@device_function
 def dcmotor_voltage(u: float, length: float, velocity: float, x_I: float, gainprm: types.vec10) -> float:
   input_mode = int(gainprm[8])
   Vmax = gainprm[7]
@@ -672,7 +673,7 @@ def dcmotor_voltage(u: float, length: float, velocity: float, x_I: float, gainpr
   return voltage
 
 
-@wp.func
+@device_function
 def inside_geom(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, geomtype: int, point: wp.vec3) -> bool:
   """Return True if point is inside primitive geom, False otherwise."""
   # vector from geom to point
@@ -705,7 +706,7 @@ def inside_geom(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, geomtype: int, point
   return False
 
 
-@wp.func
+@device_function
 def _poly_force(linear: float, poly: wp.vec2, x: float, flg_odd: int) -> float:
   x_val = wp.where(flg_odd == 1, wp.abs(x), x)
   res = linear
@@ -714,7 +715,7 @@ def _poly_force(linear: float, poly: wp.vec2, x: float, flg_odd: int) -> float:
   return res
 
 
-@wp.func
+@device_function
 def _poly_force_deriv(linear: float, poly: wp.vec2, x: float, flg_odd: int) -> float:
   x_val = wp.where(flg_odd == 1, wp.abs(x), x)
   res = linear
@@ -723,7 +724,7 @@ def _poly_force_deriv(linear: float, poly: wp.vec2, x: float, flg_odd: int) -> f
   return res
 
 
-@wp.func
+@device_function
 def poly_potential(linear: float, poly: wp.vec2, x: float, flg_odd: int) -> float:
   x_val = wp.where(flg_odd == 1, wp.abs(x), x)
   x_val2 = x_val * x_val

@@ -12,8 +12,8 @@ from types import MappingProxyType
 
 import numpy as np
 import pytest
+from mj_compat.test_mujoco_tyx_area_pressure_lifecycle import _same
 from test_manipulation_observation import loads as native_loads
-from test_mujoco_tyx_area_pressure_lifecycle import _same
 
 from phymeo.backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,

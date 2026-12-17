@@ -1,8 +1,6 @@
 """Buffer deterministic resident evaluation, then score complete same-solve pickup traces."""
 import numpy as np
-
 from _panda_pickup_loads import PickupLoads
-
 
 CHANNEL_SHAPES = dict(qpos=(23,), qvel=(22,), ctrl=(16,), motor_target=(16,), action=(16,),
                       normal_n=(5, 3), up_n=(5, 3), force_world_n=(5, 3, 3),

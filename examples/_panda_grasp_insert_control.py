@@ -5,8 +5,8 @@ The controller owns detached MuJoCo data only for FK/Jacobians and bias forces.
 Phases follow fixed wall-clock times, never an assumed grasp/success event.
 Use independently scored actual part motion/contact to decide task success.
 """
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 import numpy as np
 

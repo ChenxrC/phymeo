@@ -10,7 +10,7 @@ from itertools import product
 
 import numpy as np
 
-from ..backends.physolve_initial import NativeInitialState
+from ..backends.phycore_initial import NativeInitialState
 from .collision_sources import CollisionExclusionPlan
 from .mujoco_compiler import compile_mujoco_spec
 

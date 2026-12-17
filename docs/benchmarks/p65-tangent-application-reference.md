@@ -1,6 +1,6 @@
 # 显式作用点增量切向模型：短矩阵与验收边界
 
-状态：**TEST_AUTHORING_ONLY / UNEXECUTED**。2026-11-08，仅新增本报告与 `tests/test_tangent_application_reference.py`。父唯一持有项目执行槽并修改旧产品接缝；作者没有执行 import、collection、数值、pytest、静态检查或格式化，没有重跑原四个抓取窗口。此文不构成 application 模式通过声明。
+状态：**TEST_AUTHORING_ONLY / UNEXECUTED**。2026-11-08，仅新增本报告与 `tests/contact_laws/test_tangent_application_reference.py`。父唯一持有项目执行槽并修改旧产品接缝；作者没有执行 import、collection、数值、pytest、静态检查或格式化，没有重跑原四个抓取窗口。此文不构成 application 模式通过声明。
 
 ## 已有证据与这次改变
 
@@ -42,7 +42,7 @@ e01–e02 另以纯协议记录验证新 driver：application 下不同坐标的
 父可直接运行新单文件，不需要先执行旧四窗：
 
 ```text
-<project-python> -m pytest tests/test_tangent_application_reference.py -q --basetemp <fresh-absolute-path>
+<project-python> -m pytest tests/contact_laws/test_tangent_application_reference.py -q --basetemp <fresh-absolute-path>
 ```
 
 实际七字段是 state、reading、geometry、history、receipt、events、last_frame；以原公开完整序列化比较，不仅比较位置或摘要。原真失败、raw 输出和严格门不覆盖。短矩阵通过后，父才决定原保存拒绝请求与受影响新窗口的同输入 application 对照；本报告不给这些后续结果预判。

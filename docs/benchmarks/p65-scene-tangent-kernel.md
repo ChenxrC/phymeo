@@ -1,6 +1,6 @@
 # B4：场景切向候选与实际功验收适配
 
-基线 `9e1693110880f23245d8d2e780d37316f1d7d21b`。本作者仅新增 `runtime/_coupled_tangent_step.py`、`tests/test_coupled_tangent_step.py` 和本报告；没有项目执行，没有修改旧 scene、材料律、A3/B3 或根导出。父拥有真实采样、完整自由速度、所有参与者的一次推进与共同发布。
+基线 `9e1693110880f23245d8d2e780d37316f1d7d21b`。本作者仅新增 `runtime/_coupled_tangent_step.py`、`tests/deformables/test_coupled_tangent_step.py` 和本报告；没有项目执行，没有修改旧 scene、材料律、A3/B3 或根导出。父拥有真实采样、完整自由速度、所有参与者的一次推进与共同发布。
 
 ## 冻结接口与边界
 

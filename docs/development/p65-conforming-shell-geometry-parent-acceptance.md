@@ -40,6 +40,6 @@ The producer retains global strict injectivity, complete nonlinear director path
 
 ## Next authorized work
 
-The original S2 owner may author only the separate targeted [boundary-contact proposal brief](../../.superpowers/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-boundary-contact-proposal-brief.md). This addresses the previously listed weak boundary-contact gap, without reopening this accepted strict component or relaxing it. It is a new single-document mathematical task, with no execution slot or implementation authority.
+The original S2 owner may author only the separate targeted [boundary-contact proposal brief](../archive/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-boundary-contact-proposal-brief.md). This addresses the previously listed weak boundary-contact gap, without reopening this accepted strict component or relaxing it. It is a new single-document mathematical task, with no execution slot or implementation authority.
 
 Changing loaded directors, physical contact ownership/cones, external robot contact, actual F1/F2 dynamics/transactions/native evidence, active ordinary-mass B2 integration and whole P6.5 stay required. Existing S2-L/R7/G2/adapter/quotient evidence is reused at its accepted versions.

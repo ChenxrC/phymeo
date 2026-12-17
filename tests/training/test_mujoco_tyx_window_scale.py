@@ -221,6 +221,7 @@ def test_mode_boundary_rejects_live_owners():
         api().mode_summary({"owner": object()})
 
 
+@pytest.mark.slow
 @pytest.mark.cuda
 @pytest.mark.parametrize("task,worlds", (("J", 8), ("S", 128), ("S", 256)))
 def test_actual_fixed_paired_window_scale(task, worlds, tmp_path):

@@ -1,13 +1,14 @@
 """Synchronous FP64 state publication with per-world commit stamps."""
 
 from dataclasses import dataclass, replace
+from math import isfinite
 from threading import RLock
 from uuid import uuid4
 
 import numpy as np
 
 from ..core.validation import finite_real
-from ._buffers import Control, State, _Frame, _locked_states, _snapshot
+from ._buffers import Control, State, _BatchStamps, _Frame, _locked_states, _snapshot
 from ._model import Model, _integer, _vector
 from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
 
@@ -22,8 +23,8 @@ class HostFrame:
 
     q: np.ndarray
     qd: np.ndarray
-    time_s: float | tuple[float, ...]
-    tick: int | tuple[int, ...]
+    time_s: float | tuple[float, ...] | np.ndarray
+    tick: int | tuple[int, ...] | np.ndarray
     drive_effort: np.ndarray | None = None
     contact_effort: np.ndarray | None = None
 
@@ -37,7 +38,12 @@ class FramePublisher:
         self.model = model
         self._lock = RLock()
         self._stamp = CommitStamp(uuid4().hex, model.world_keys[0], 0, 0, 0)
-        self._other_stamps = tuple(replace(self._stamp, world_key=k) for k in model.world_keys[1:])
+        self._batch_stamps = None
+        self.array_clock = allow_batch and len(model.world_keys) >= 32
+        self._clock_origin = None
+        if len(model.world_keys) > 1:
+            self._batch_stamps = _BatchStamps((self._stamp, *(replace(self._stamp, world_key=k)
+                                                   for k in model.world_keys[1:])))
         self._current = None
         self._confirmed = None
         self._awaiting_commit = None
@@ -46,7 +52,7 @@ class FramePublisher:
 
     @property
     def _stamps(self):
-        return (self._stamp, *self._other_stamps)
+        return self._batch_stamps if self._batch_stamps is not None else (self._stamp,)
 
     def _authorize(self, state, frame):
         state._frame = frame
@@ -70,7 +76,7 @@ class FramePublisher:
             return _snapshot(self.model, self._confirmed)
 
     def _initial_frame(self, readback, stamps):
-        frame = self._read_frame(readback, stamps, (0.,) * len(stamps))
+        frame = self._read_frame(readback, stamps, (self.model.initial_time,) * len(stamps))
         if not np.array_equal(np.frombuffer(frame.q, np.float64), self.model.initial_q) or (
             not np.array_equal(np.frombuffer(frame.qd, np.float64), self.model.initial_qd)
         ):
@@ -94,11 +100,13 @@ class FramePublisher:
                 raise RuntimeError("unknown progress requires a full reset")
             stamps = tuple(replace(s, generation=s.generation + 1, epoch=0, tick=0)
                            if s.world_key in selected else s for s in self._stamps)
+            if self._batch_stamps is not None:
+                stamps = _BatchStamps(stamps)
             self._busy = self._needs_reset = True
             try:
                 data = reset_backend()
                 if partial:
-                    end = tuple(0. if k in selected else t for k,t in
+                    end = tuple(self.model.initial_time if k in selected else t for k,t in
                                 zip(self.model.world_keys, self._confirmed.time, strict=True))
                     frame = self._read_frame(data, stamps, end)
                     frame = replace(frame, actuation=self.model.actuation.merge(
@@ -116,7 +124,9 @@ class FramePublisher:
                 else:
                     frame = self._initial_frame(data, stamps)
                 self._authorize(state, frame)
-                self._stamp, self._other_stamps = stamps[0], stamps[1:]
+                self._stamp = stamps[0]
+                if isinstance(stamps, _BatchStamps):
+                    self._batch_stamps = stamps
                 self._needs_reset = False
                 return state
             finally:
@@ -141,10 +151,14 @@ class FramePublisher:
                 raise ValueError("first input must be a fresh model initial state")
         elif a is not self._current or a._ticket is not self._stamp:
             raise ValueError("input must be the current authorized frame of this runtime")
-        if out.stamps:
+        previous = out._frame.stamps
+        if (isinstance(previous, _BatchStamps) and self._batch_stamps is not None
+                and previous.origin is self._batch_stamps.origin):
+            return
+        if previous:
             if any(
                 stamp.runtime_id != current.runtime_id or stamp.generation != current.generation
-                for stamp, current in zip(out.stamps, self._stamps, strict=True)
+                for stamp, current in zip(previous, self._stamps, strict=True)
             ):
                 raise ValueError("output belongs to another runtime or generation")
 
@@ -157,8 +171,20 @@ class FramePublisher:
         dt = finite_real(dt, "dt")
         with self._lock, _locked_states(a, out):
             self._preflight(a, out, control)
-            end = tuple(t + dt for t in a.time)
-            if dt <= 0 or any(not np.isfinite(e) or e <= t for e, t in zip(end, a.time)):
+            if self.array_clock:
+                # Use only the last authorized clock. Reset replaces the origin,
+                # including when it resets just one of the replicated worlds.
+                origin = self._batch_stamps.origin
+                if self._clock_origin is not origin:
+                    self._clock_time = np.asarray(a.time, dtype=np.float64)
+                    self._clock_ticks = np.fromiter((s.tick for s in origin), dtype=np.int64)
+                    self._clock_origin = origin
+                end = self._clock_time + dt
+                valid = np.isfinite(end).all() and np.all(end > self._clock_time)
+            else:
+                end = tuple(t + dt for t in a.time)
+                valid = all(isfinite(e) and e > t for e, t in zip(end, a.time))
+            if dt <= 0 or not valid:
                 raise ValueError("dt must produce a finite positive time increment")
             with control._lock:
                 packet = control.freeze()
@@ -185,6 +211,8 @@ class FramePublisher:
                     )
                 receipt = self._publish(out, readback, end, dt, candidate)
                 self._awaiting_commit = prepared
+                if self.array_clock:
+                    self._clock_time = end
                 return receipt
             except Exception as exc:
                 # Includes successful backend work followed by invalid or incomplete readback.
@@ -210,8 +238,20 @@ class FramePublisher:
             stamps, end = (stamps,), (end,)
         ticks = frame.tick if isinstance(frame.tick, tuple) else (frame.tick,)
         times = frame.time_s if isinstance(frame.time_s, tuple) else (frame.time_s,)
-        if (tuple(_integer(t, "published tick") for t in ticks) != tuple(s.tick for s in stamps)
-                or tuple(finite_real(t, "published time") for t in times) != end):
+        origins, offset = (stamps.origin, stamps.offset) if isinstance(stamps, _BatchStamps) else (stamps, 0)
+        if isinstance(end, np.ndarray):
+            if (not isinstance(frame.tick, np.ndarray) or frame.tick.dtype != np.int64
+                    or not isinstance(frame.time_s, np.ndarray) or frame.time_s.dtype != np.float64
+                    or not np.array_equal(frame.tick, self._clock_ticks + offset)
+                    or not np.array_equal(frame.time_s, end)):
+                raise ValueError("backend readback does not confirm the expected tick and time")
+            # Never publish an alias to mutable backend clock storage.
+            end = tuple(end.tolist())
+        elif (len(ticks) != len(stamps) or len(times) != len(end)
+                or any((t if type(t) is int else _integer(t, "published tick")) != s.tick + offset
+                       for t, s in zip(ticks, origins))
+                or any((t if type(t) is float else finite_real(t, "published time")) != expected
+                       for t, expected in zip(times, end))):
             raise ValueError("backend readback does not confirm the expected tick and time")
         if any(np.asarray(x).dtype != np.float64 for x in (frame.q, frame.qd)):
             raise ValueError("backend readback requires FP64 joint fields")
@@ -228,12 +268,17 @@ class FramePublisher:
         return _Frame(q.tobytes(), qd.tobytes(), end, stamps, *efforts, self.model.actuation.initial)
 
     def _publish(self, out, readback, end, dt, candidate=()):
-        stamps = tuple(replace(s, epoch=s.epoch + 1, tick=s.tick + 1) for s in self._stamps)
+        if self._batch_stamps is not None:
+            stamps = _BatchStamps(self._batch_stamps.origin, self._batch_stamps.offset + 1)
+        else:
+            s = self._stamp
+            stamps = (CommitStamp(s.runtime_id, s.world_key, s.generation, s.epoch + 1, s.tick + 1),)
         frame = self._read_frame(readback, stamps, end)
         if candidate:
             frame = replace(frame, actuation=candidate)
-        receipt = StepReceipt(tuple(WorldProgress(s, s.tick - 1, None, WorldStatus.FULL_FRAME, dt)
-                                    for s in stamps))
+        receipt = StepReceipt._from_published_frame(stamps, dt)
         self._authorize(out, frame)
-        self._stamp, self._other_stamps = stamps[0], stamps[1:]
+        self._stamp = stamps[0]
+        if isinstance(stamps, _BatchStamps):
+            self._batch_stamps = stamps
         return receipt

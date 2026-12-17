@@ -1,6 +1,6 @@
 # BALL-M1、设备边界与多参与者装配：本批实际结果
 
-2026-11-12 13:28。用户授权“继续下一批”，本批没有新截止。原三名作者在隔离 worktree 并行编码，父负责共享接缝、独立文本审阅和唯一串行执行。[执行计划](../superpowers/plans/2026-11-12-parity-m1-assembly.md)的三条功能线现为 **SOURCE_AND_INSTALLED_QUALIFIED**。这不是整个 P6.5 或 Newton 全功能完成。
+2026-11-12 13:28。用户授权“继续下一批”，本批没有新截止。原三名作者在隔离 worktree 并行编码，父负责共享接缝、独立文本审阅和唯一串行执行。[执行计划](../archive/plans/2026-11-12-parity-m1-assembly.md)的三条功能线现为 **SOURCE_AND_INSTALLED_QUALIFIED**。这不是整个 P6.5 或 Newton 全功能完成。
 
 ## 已交付的通用模块
 

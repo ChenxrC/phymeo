@@ -1,11 +1,13 @@
 # 环境构建与 CI 部署计划
 
+本页保留早期环境与验证记录。日常开发优先使用[分层测试入口](../../tests/README.md)，避免直接运行完整回归。
+
 日期：2026-10-27。当前已有文档、CPU 和 wheel 工作流与基础包/锁文件；修复源码提交 `027e7cd` 的[远程 CI](https://github.com/ChenxrC/phymeo/actions/runs/40453491359)与[文档检查](https://github.com/ChenxrC/phymeo/actions/runs/40453491328)均通过，同源回放提交 `7ccfaa3` 的[CI](https://github.com/ChenxrC/phymeo/actions/runs/40457355249)也通过。分支保护及远程 GPU runner 未配置。本机 uv/pip、tyx 解释器/C++/CUDA 与完整刚柔场景已实际验证；后续版本需核对各自 Actions，证据见[进度记录](../progress.md)。
 
 ## 1. 支持层级
 
-P2PE 的独立 PhySolve 原生 Host 实验使用另一套显式依赖配置，见
-[运行时边界与测试](physolve-runtime.md)。该实验不改变下表的既有通用资格。
+P2PE 的独立 PhyCore 原生 Host 实验使用另一套显式依赖配置，见
+[运行时边界与测试](phycore-runtime.md)。该实验不改变下表的既有通用资格。
 
 | 环境 | 默认工具 | 依赖与验证 | 首期状态 |
 | --- | --- | --- | --- |
@@ -59,10 +61,15 @@ python3.11 -m venv .venv-docs
 
 ```sh
 uv sync --locked --group dev
-uv run --no-sync python -m pytest
+uv run --no-sync python tools/test.py mr
 uv run --no-sync python scripts/check_docs.py
 uv run --no-sync python -m build
+uv run --no-sync python scripts/verify_wheel.py
 ```
+
+删除或移动源码后，使用默认的两阶段构建，从新生成的 sdist 生成 wheel。
+直接在旧工作区执行 `--wheel` 可能将 `build/lib` 中的旧模块带回发行包。
+验证时只放一份待测 wheel。校验器会指出额外文件、缺失文件和重复条目。
 
 ### pip 路径（在已激活的新虚拟环境中）
 
@@ -70,7 +77,7 @@ uv run --no-sync python -m build
 python -m pip install --require-hashes -r requirements/dev.lock
 python -m pip install --no-deps --no-build-isolation -e .
 python -m pip check
-python -m pytest
+python tools/test.py mr
 python scripts/check_docs.py
 ```
 
@@ -156,7 +163,7 @@ python -m pytest -q --require-tyx tests/scale/test_resident_body_read.py tests/s
 在上述 uv 或原生 pip 环境安装完毕后，先运行 CPU 完整实验与离线回放。uv 环境使用以下命令；已激活的原生 pip 环境将每行开头的 `uv run --no-sync ` 去掉即可。
 
 ```sh
-uv run --no-sync python -m pytest -m "not tyx" -q
+uv run --no-sync python -m pytest -m "not tyx and not cuda and not musa" -q
 uv run --no-sync python examples/rigid_cloth.py --suite --output artifacts/rigid-cloth-reference
 uv run --no-sync python scripts/render_rigid_cloth.py --two-way artifacts/rigid-cloth-reference/two_way --one-way artifacts/rigid-cloth-reference/one_way --output artifacts/rigid-cloth.html
 ```
@@ -183,13 +190,13 @@ CPU CI 在 Windows/Linux × Python 3.11/3.12 × uv/pip 上执行短程双向/单
 
 | job | 矩阵/触发 | 验收 |
 | --- | --- | --- |
-| quality | 每个 push/PR 或手动运行 | 文档链接、ruff、编译检查、公开导入边界、dev/runtime 导出一致 |
+| quality | 手动触发 | 文档链接、ruff、编译检查、公开导入边界、dev/runtime 导出一致 |
 | cpu | Ubuntu/Windows × Python 3.11/3.12 × uv/pip | 数学、合同、失败路径；不能空收集 |
 | wheel | Ubuntu/Windows × Python 3.11 | build sdist/wheel；新原生 pip 环境、源码目录外安装和求解 smoke |
-| robot-oracle | Ubuntu × Python 3.12，独立 MuJoCo 3.3.7 哈希锁 | 3 种机构各 32 状态，以及 S1 1000 步完整轨迹对照 |
-| required | quality、cpu、wheel、robot-oracle 汇总 | 任一失败/取消/跳过都失败 |
+| robot-oracle | 勾选 `robot_oracle` 后在独立 Ubuntu × Python 3.12 环境使用 MuJoCo 3.3.7 哈希锁 | 3 种机构各 32 状态，以及 S1 1000 步完整轨迹对照 |
+| required | quality、cpu、wheel 和显式启用的 robot-oracle | 被选任务失败、取消或跳过都失败 |
 
-CPU 套件使用 `-m "not tyx"`，明确只验证公开依赖路径。私有 tyx-cpu 集成 job 仍待受信任凭证配置；本机已经分别运行 interpret/cpu_cpp/cuda，不能把本机证据写作云端结果。`scripts/verify_wheel.py` 会创建全新环境，只安装 runtime.lock 与构建 wheel，执行 `pip check` 和 `python -I` 求解 smoke，确认导入来自 site-packages 且没有导入 tyx/torch/warp。
+CPU 默认执行 [MR 主机套件](../../tests/README.md)，无需原生 MuJoCo。手动选择 `host_suite=extended` 可追加历史主机测试，含长轨迹。用 `host_shard` 指定其中一片，需跑齐所有分片才能判断整组结果。私有 TYX 集成任务需要单独配置受信任凭证。本机结果与云端结果分开记录。`scripts/verify_wheel.py` 会创建全新环境，只安装 runtime.lock 与构建 wheel，执行 `pip check` 和 `python -I` 求解冒烟，确认导入来自 site-packages 且没有导入 tyx/torch/warp。
 
 此前 12 个 job（8 组 CPU、2 个 wheel、quality 和 required）已在多个提交实际完成并通过；其中 `027e7cd` 包含审阅修复、回放生成命令和 wheel 联合接触 smoke，`7ccfaa3` 更新了当时的同源回放。P3 新增 robot-oracle 后共有 13 个 job，需核验新提交，不能用旧通过记录代替。
 

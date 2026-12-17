@@ -25,7 +25,7 @@ contact_ready 后应用仅通过有界 posture 目标使实际夹具上移20 mm�
 
 **Newton 源码观察。** 本机1.7的 `example_controller_operational_space_hybrid_force_motion.py` 使用上帧 SensorContact 实测力并检查反力符号，经 Controller 和 SolverMuJoCo 推进；该文件名下实际装载 `fr3_franka_hand.urdf`，不能当经典 Panda 同模型验证。`example_robot_panda_hydro.py` 同样有 fr3 body 名，明确限 effort，并注释低刚度指驱动用于避免释放挤压储能。只借鉴“测量反馈/原生驱动限幅”的层次，不移植其增益、几何或将本次控制记为 Newton 动力学通过。
 
-**窗口执行与判读。** 四个 CLI 均为 `python examples/robot_force_acquisition.py --case <panda-sphere|mimic-box|mimic-zero-friction|mimic-overload> --out <fresh.json>`。同源 pytest 节点为 `tests/test_gripper_acquisition_windows.py::test_frozen_acquisition_lift_and_release_windows[<case>]`；本批父仅执行四个 CLI 各一次，避免以 pytest 重跑相同物理窗。JSON 在正常退出前保留全部接受帧和首个物理/执行失败，已有输出拒绝覆盖。RAW0 需要八门同时为真；正例未真实 holding、负控未按预期失败、拒步/异常、未取得双侧力或未实际释放都不能伪装通过。negative 的 holding=false 只满足一门，不消除其他七门。
+**窗口执行与判读。** 四个 CLI 均为 `python examples/robot_force_acquisition.py --case <panda-sphere|mimic-box|mimic-zero-friction|mimic-overload> --out <fresh.json>`。同源 pytest 节点为 `tests/research/test_gripper_acquisition_windows.py::test_frozen_acquisition_lift_and_release_windows[<case>]`；本批父仅执行四个 CLI 各一次，避免以 pytest 重跑相同物理窗。JSON 在正常退出前保留全部接受帧和首个物理/执行失败，已有输出拒绝覆盖。RAW0 需要八门同时为真；正例未真实 holding、负控未按预期失败、拒步/异常、未取得双侧力或未实际释放都不能伪装通过。negative 的 holding=false 只满足一门，不消除其他七门。
 
 保持时间只累计力采样起点 `load_time_s` 已进入保持阶段的已接受区间，姿态/净空取同回执的步末 `time_s`；释放后再支撑同样要求载荷采样在 release 请求之后。所有记录保留这两个时刻，不把上一步载荷冒称当前瞬时力。获取后全程相对位移和保持窗口自身的相对位移分别保存与检查。
 
@@ -37,19 +37,19 @@ contact_ready 后应用仅通过有界 posture 目标使实际夹具上移20 mm�
 
 **实际交付与分组验证（2026-11-05）。** 测得产品源码为 `031638a`，父维护的原请求收据接缝为 `1ae0e44`；最终报告提交不改产品字节。直接入口是 `phymeo.control.gripper_acquisition.GripperAcquisition` / `AcquisitionProposal`。控制器只提交 RobotCommand；原 request 的四字段须与上次 proposal 相同，下一参考仍从 resolved command 锚定。`None` feedforward 的请求与原运行时解析出的重力补偿分别读回。
 
-18 个 HOST 控制专项的来源为：[`a2-control-final-functional`](../../artifacts/p65-postnight-batch2-20261105-01/a2-control-final-functional/stdout.log) 一次17通过/1失败（2.84 s，RAW1），以及修正上述测试 oracle 后仅复验原失败节点的 [`a2-initial-force-oracle-repair`](../../artifacts/p65-postnight-batch2-20261105-01/a2-initial-force-oracle-repair/stdout.log) 1通过（1.48 s，RAW0）。没有把它写成另跑一次18项全绿。已覆盖20µm真实首步/惯性、同step与拒步retry、未来/倒退时间、零帽与anti-windup、反向闭合、真实单侧力/错误对象、初始解析力/后续dwell/10 N抽离失持、实际释放、非法参数8项、实际改feedforward拒绝、小行程空夹与10 ms真实超时。缺模块首红、feedforward首红及错误恒等力 oracle 的 RAW1 均保留；首20µm早期绿不再重复计数。
+18 个 HOST 控制专项的来源为：`a2-control-final-functional`（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-control-final-functional/stdout.log`） 一次17通过/1失败（2.84 s，RAW1），以及修正上述测试 oracle 后仅复验原失败节点的 `a2-initial-force-oracle-repair`（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-initial-force-oracle-repair/stdout.log`） 1通过（1.48 s，RAW0）。没有把它写成另跑一次18项全绿。已覆盖20µm真实首步/惯性、同step与拒步retry、未来/倒退时间、零帽与anti-windup、反向闭合、真实单侧力/错误对象、初始解析力/后续dwell/10 N抽离失持、实际释放、非法参数8项、实际改feedforward拒绝、小行程空夹与10 ms真实超时。缺模块首红、feedforward首红及错误恒等力 oracle 的 RAW1 均保留；首20µm早期绿不再重复计数。
 
 四个冻结 CLI 各实际执行一次，同源窗口 pytest 没有再重跑，也没有 skip/xfail 或改预期。每份 JSON 保存全部接受帧、原请求/解析命令、q/v、载荷、自由体姿态及关键同锁 geometry；载荷与步末各有时间戳。
 
 | 窗口及原始收据 | 接受步数 / 物理时间 | 实际取得双侧力 / holding / release | 首个物理失败 | 原八门与退出码 |
 |---|---:|---|---|---|
-| [Panda 球](../../artifacts/p65-postnight-batch2-20261105-01/a2-panda-sphere-window/stdout.log) | 3008 / 1.880 s | 是 / 是 / 是 | 无 | 8/8，RAW0 |
-| [mimic 箱正控](../../artifacts/p65-postnight-batch2-20261105-01/a2-mimic-box-window/stdout.log) | 1807 / 1.807 s | 是 / **否** / 是 | 1.048 s，相对滑移3.005689 mm；离台3.499783 mm，台面力0 | **7/8，RAW1**；仅 expected_holding_outcome=false |
-| [mimic 零摩擦](../../artifacts/p65-postnight-batch2-20261105-01/a2-mimic-zero-friction-window/stdout.log) | 1681 / 1.681 s | 是 / 否 / 是 | .923 s，相对滑移3.012614 mm；台面向上力.980305 N | 8/8，RAW0；失持负控符合预期 |
-| [mimic 超载](../../artifacts/p65-postnight-batch2-20261105-01/a2-mimic-overload-window/stdout.log) | 1789 / 1.789 s | 是 / 否 / 是 | 1.033 s，相对滑移3.010834 mm；台面向上力7.625533 N | 8/8，RAW0；失持负控符合预期 |
+| Panda 球（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-panda-sphere-window/stdout.log`） | 3008 / 1.880 s | 是 / 是 / 是 | 无 | 8/8，RAW0 |
+| mimic 箱正控（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-mimic-box-window/stdout.log`） | 1807 / 1.807 s | 是 / **否** / 是 | 1.048 s，相对滑移3.005689 mm；离台3.499783 mm，台面力0 | **7/8，RAW1**；仅 expected_holding_outcome=false |
+| mimic 零摩擦（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-mimic-zero-friction-window/stdout.log`） | 1681 / 1.681 s | 是 / 否 / 是 | .923 s，相对滑移3.012614 mm；台面向上力.980305 N | 8/8，RAW0；失持负控符合预期 |
+| mimic 超载（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-mimic-overload-window/stdout.log`） | 1789 / 1.789 s | 是 / 否 / 是 | 1.033 s，相对滑移3.010834 mm；台面向上力7.625533 N | 8/8，RAW0；失持负控符合预期 |
 
 四窗均无执行异常；目标物释放后实际再受有限台面支撑，第二自由体也有真实支撑。最大自由体逐步线冲量闭合误差≤1.38778e-17 N·s，电机帽超额均为0。Panda 的20 mm目标由实际接受姿态求 IK，3次迭代收敛，残差3.31494e-12 m、9.15973e-13 rad；是否实际抬持仍由原10 mm离台/100 ms/双侧载荷/相对运动门判断，不能用IK残差替代。mimic 正控的实测滑移与预先指出的滑速正则风险方向一致；仅这些摘要不足以逐项隔离其法向、转动、台面和舍入贡献，不声称已经完成因果分解。
 
-[首lint](../../artifacts/p65-postnight-batch2-20261105-01/a2-first-lint/stdout.log) 为1个 I001（例程 json import 次序），[首format](../../artifacts/p65-postnight-batch2-20261105-01/a2-first-format/stdout.log) 为4文件需格式化、1文件已格式化，原失败保留。父只改 import 次序并格式化；[qualified AST 核对](../../artifacts/p65-postnight-batch2-20261105-01/a2-style-ast/stdout.log) 中 controller、runtime 和两个测试的 raw AST 相同，example 只改变独立顶层 `json` import 次序，导入绑定与其余 AST 一致，并非宣称五份 raw AST 全同。[最终lint](../../artifacts/p65-postnight-batch2-20261105-01/a2-final-lint/stdout.log) 与 [最终format](../../artifacts/p65-postnight-batch2-20261105-01/a2-final-format/stdout.log) 都为 RAW0。格式后四窗基于同一份冻结源码运行。
+首lint（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-first-lint/stdout.log`） 为1个 I001（例程 json import 次序），首format（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-first-format/stdout.log`） 为4文件需格式化、1文件已格式化，原失败保留。父只改 import 次序并格式化；qualified AST 核对（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-style-ast/stdout.log`） 中 controller、runtime 和两个测试的 raw AST 相同，example 只改变独立顶层 `json` import 次序，导入绑定与其余 AST 一致，并非宣称五份 raw AST 全同。最终lint（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-final-lint/stdout.log`） 与 最终format（本地产物 `artifacts/p65-postnight-batch2-20261105-01/a2-final-format/stdout.log`） 都为 RAW0。格式后四窗基于同一份冻结源码运行。
 
 **适用边界与余项。** 当前可交付的是受限驱动力、实际接受步反馈的获取/力接触保持/失持与释放协议，已从无预压初态在经典 Panda 球上完成实际抬持。普通 mimic 箱的“可取得双侧力”已实测，“原2 N协议下抬持”未达，不能用两负控 RAW0 或原A1预载结果遮盖。窗口仍是起始夹具已对准物体、单固定树/单世界/HOST；没有远距接近规划、CCD保证、自碰撞、柔性或本批机器人CUDA资格。共同刚体变换的新增物理窗口本批未执行。Newton 本批只有1.7控制例程源码核对，没有新跨引擎受载控制通过。后续若改变加载协议、夹具、摩擦机制或力目标，须另行独立冻结物理依据与正反例；本轮不通过重调原输入追求全绿。旧 A1 mimic 突加2 mm预载 RAW1 和本轮 mimic 获取后滑移 RAW1 是两个不同失败，均保留。

@@ -11,10 +11,10 @@ from dataclasses import fields, is_dataclass, replace
 
 import numpy as np
 import pytest
+from mj_compat.test_mujoco_tyx_activation import save
+from mj_compat.test_mujoco_tyx_body_observation import POSE_TOL, TWIST_TOL, native_bodies
+from mj_compat.test_mujoco_tyx_heterogeneous_io import exact
 from test_manipulation_observation import loads
-from test_mujoco_tyx_activation import save
-from test_mujoco_tyx_body_observation import POSE_TOL, TWIST_TOL, native_bodies
-from test_mujoco_tyx_heterogeneous_io import exact
 
 from phymeo.backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,

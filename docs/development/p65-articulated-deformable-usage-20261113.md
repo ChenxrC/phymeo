@@ -52,6 +52,6 @@ with ph.compile_participant_scene(declaration, mode="cuda") as scene:
 
 ## 已验与下一边界
 
-已验 R–P 串联末端胶囊、非对称 R/P 分支的两连杆同时受力、非零根/关节入速、控制变化、每族八步连续参考、输入倒序、原 M-B1 world 混合、零响应和资源/事务负控。源码解释 15 项、CUDA 10 项；安装两后端各 40 worldsteps。详见[报告](p65-articulated-deformable-report-20261113.md)。
+已验 R–P 串联末端胶囊、非对称 R/P 分支的两连杆同时受力、非零根/关节入速、控制变化、每族八步连续参考、输入倒序、原 M-B1 world 混合、零响应和资源/事务负控。源码解释 15 项、CUDA 10 项；安装两后端各 40 worldsteps。详见[报告](../archive/reports/p65-articulated-deformable-report-20261113.md)。
 
 法则仍是按 facet 声明的入步采样 NormalLayer，零摩擦，有 HOST 载荷/诊断往返。短窗资格不证明持续稳态支撑、摩擦换面历史、CCD、任意关节树组合或 dense cloth；D4/D6-B 原持续支撑失败继续保留。可选 D6 透传复用原实现，本批新关节树消费者未另验带 D6 的组合矩阵。

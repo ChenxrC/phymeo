@@ -1,6 +1,6 @@
 # 完整固定根 R/P 树驻留：研究案例册
 
-状态：**DOCS_RESEARCH_ONLY / PROPOSAL / UNEXECUTED**。2026-11-07，仅研究与手推输入；本册不授权产品实现，不报告新测试通过或性能收益。作者树为 `8439964`，共享源码依据父 `bbfe7f2`。阅读期间父到 `9326aa1` 的差分只涉及 F2 文档、例程和测试，本文引用的共享源码没有变化。实施顺序见[配套计划](../superpowers/plans/2026-11-07-resident-tree-broad-phase.md)。
+状态：**DOCS_RESEARCH_ONLY / PROPOSAL / UNEXECUTED**。2026-11-07，仅研究与手推输入；本册不授权产品实现，不报告新测试通过或性能收益。作者树为 `8439964`，共享源码依据父 `bbfe7f2`。阅读期间父到 `9326aa1` 的差分只涉及 F2 文档、例程和测试，本文引用的共享源码没有变化。实施顺序见[配套计划](../archive/plans/2026-11-07-resident-tree-broad-phase.md)。
 
 ## 1. 已有实现与真正缺口
 

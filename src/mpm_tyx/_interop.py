@@ -97,13 +97,19 @@ def solver_for_warp_model(implementation):
 
     class SolverImplicitMPM(SolverBase):
         Config = implementation.Config
-        register_custom_attributes = implementation.register_custom_attributes
 
         @wraps(implementation.__init__)
         def __init__(self, model, *args, **kwargs):
             object.__setattr__(self, "model", model)
             with _scope(model.device):
                 object.__setattr__(self, "_impl", implementation(_View(model), *args, **kwargs))
+
+        def notify_model_changed(self, flags):
+            from newton._src.solvers.flags import SolverNotifyFlags
+
+            if flags & SolverNotifyFlags.MODEL_PROPERTIES:
+                with _scope(self.model.device):
+                    self._impl._mpm_model.notify_particle_material_changed()
 
         def __getattr__(self, name):
             return _export(getattr(self._impl, name))
@@ -131,7 +137,6 @@ def solver_for_warp_model(implementation):
 
     for name in (
         "step",
-        "notify_model_changed",
         "setup_collider",
         "collect_collider_impulses",
         "project_outside",

@@ -268,8 +268,15 @@ def load_mjcf(path: str | Path, *, gravity=None, source=None, resource_bytes=Non
         raise ValueError(f"Invalid MJCF XML in {path}: {exc}") from exc
     if robot.tag != "mujoco":
         raise ValueError("MJCF root element must be <mujoco>")
+    from ._mjcf_declarations import assign_anonymous_names
+    from ._mjcf_include import expand_includes
+    expand_includes(robot, path)
+    assign_anonymous_names(robot)
     _attributes(robot, {"model"}, "mujoco")
-    _children(robot, {"compiler", "option", "worldbody", "asset"}, "mujoco")
+    _children(robot, {"compiler", "option", "worldbody", "asset", "keyframe"}, "mujoco")
+    if robot.find("keyframe") is not None:
+        from ._mjcf_declarations import read_keyframes, validate_keyframe_activations
+        validate_keyframe_activations(read_keyframes(robot, path), (), path)
     name = _name(robot, "model", "mujoco") if "model" in robot.attrib else "MuJoCo Model"
     degrees, sequence, automatic = _compiler(robot)
     resolve_mesh = mjcf_mesh_assets(robot, path, resource_bytes=resource_bytes)

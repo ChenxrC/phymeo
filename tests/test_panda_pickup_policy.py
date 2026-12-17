@@ -1,7 +1,7 @@
 """Fixed-fork reset geometry, pickup checkpoints and motor-entry regressions."""
 
-from importlib import import_module
 import json
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np

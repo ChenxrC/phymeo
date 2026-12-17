@@ -26,7 +26,7 @@ H 是一般已准入凸包。B-point 针对选定合法接触法向下的零维�
 
 ## 2. 本地研究依据与实际缺口
 
-- [COL1a 合同§7](../superpowers/plans/2026-11-11-device-convex-support-family.md)
+- [COL1a 合同§7](../archive/plans/2026-11-11-device-convex-support-family.md)
   已把距离、完整曲面 patch、真实载荷分开；本草稿是其中 b/c 的首片，
   不重开 GJK/EPA 收敛研究。
 - [已有 HOST 曲面结果](../benchmarks/p65-convex-support-pairs.md)有 Y/N/E

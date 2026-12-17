@@ -1,12 +1,12 @@
 # G1 MuJoCo-TYX public policy harness — authoring handoff
 
-Current parent acceptance: the original20s CUDA trajectory, h=.001/2s and both signed push/2s windows passed on the final solver, alongside210 matrix nodes, six same-input pose checks, outside-source wheel consumers and the complete saved-evidence audit. See the [current validation report](../benchmarks/p65-mujoco-tyx-mixed-constraints.md). The original asset URLs and redistribution boundary are in the [G1 source plan](../superpowers/plans/2026-11-09-training-humanoid-priority.md); external policy weights and motions are not bundled into the product.
+Current parent acceptance: the original20s CUDA trajectory, h=.001/2s and both signed push/2s windows passed on the final solver, alongside210 matrix nodes, six same-input pose checks, outside-source wheel consumers and the complete saved-evidence audit. See the [current validation report](../benchmarks/p65-mujoco-tyx-mixed-constraints.md). The original asset URLs and redistribution boundary are in the [G1 source plan](../archive/plans/2026-11-09-training-humanoid-priority.md); external policy weights and motions are not bundled into the product.
 
 Historical authoring status: **CODE_READY_TESTS_PENDING / UNEXECUTED**. The handoff below describes the authored snapshot; subsequent parent execution does not retroactively change that snapshot's status. Authoring slot was released after the report commit; parent validation is now complete and its execution slot is released.
 
 ## Scope and immutable inputs
 
-New executable entry: [g1_mujoco_tyx_policy.py](../../examples/g1_mujoco_tyx_policy.py). No existing product, test, asset, or old example was modified. Authority is [the T4 mixed-constraint plan](../superpowers/plans/2026-11-10-mujoco-tyx-mixed-constraints.md), especially its G1 section, and [the fixed cases](mujoco-tyx-t4-cases.md), sections 4 and 7.
+New executable entry: [g1_mujoco_tyx_policy.py](../../examples/g1_mujoco_tyx_policy.py). No existing product, test, asset, or old example was modified. Authority is [the T4 mixed-constraint plan](../archive/plans/2026-11-10-mujoco-tyx-mixed-constraints.md), especially its G1 section, and [the fixed cases](mujoco-tyx-t4-cases.md), sections 4 and 7.
 
 The entry selects the existing `g1_primitive_actuated.xml`, SHA256 `f7e856e057a095a9f8708d302531d40ff2519440012c24488407ae8d0f0586aa`. It does not select `scene_g1.xml` or silently simplify the latter. Original primitive G1 has nq=36, nv=35, nu=29, nbody=31 and ngeom=34; original exclusions, limits, mass, inertia, COM offsets, friction, actuator ranges, Euler/pyramidal configuration and iterations=100 stay unchanged. Public backend capabilities must report the complete 502 eligible pairs and 942 geometry slots. Runtime live capacities are contact=128 and EFC=512.
 

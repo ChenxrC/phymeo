@@ -1,6 +1,6 @@
 # G2b-A：设备分配预算与 32 构型 CUDA 展示
 
-状态：SOURCE_AND_INSTALLED_QUALIFIED / STRICT_PASS。2026-11-13，产品 e1401fbf；[实际验收](p65-g2ba-resource-gallery-report-20261113.md)记录64项源码通过、536成员包外同源、32构型CUDA256步及视频。本合同下文保留执行前定义；完整G2b-B仍未完成。
+状态：SOURCE_AND_INSTALLED_QUALIFIED / STRICT_PASS。2026-11-13，产品 e1401fbf；[实际验收](../archive/reports/p65-g2ba-resource-gallery-report-20261113.md)记录64项源码通过、536成员包外同源、32构型CUDA256步及视频。本合同下文保留执行前定义；完整G2b-B仍未完成。
 
 用户要求继续下一批，并用真实视频展示几十个不同构型同卡仿真。本批先完成可独立交付的 CUDA 数组 payload 生命周期预算，再扩至一个异构 facade 的 32 个模型 / 32 个 world。完整 HOST / 原生 arena / 编译器 / checkpoint 中间表示峰值仍是后继 G2b-B；本片不是总显存预算。
 

@@ -259,7 +259,7 @@ def _check_tyx_contact_loads(mj, native, receipt):
     """Independent same-entry geometry plus the exact published wrench contract.
 
     FP32 geometric/J/generalized-force budgets are the existing ones in
-    tests/test_mujoco_tyx_normal_contacts.py::_assert_receipt (not fitted here).
+    tests/mj_compat/test_mujoco_tyx_normal_contacts.py::_assert_receipt (not fitted here).
     Exact opposing forces and rounded-lever publication algebra retain 1e-10.
     This diagnostic mj_forward is outside the product's device advance.
     """

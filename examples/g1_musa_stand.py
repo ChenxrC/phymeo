@@ -15,8 +15,16 @@ import mujoco as mj
 import numpy as np
 import prepare_g1_stand_assets as assets_spec
 from _g1_stand_balance import (
-    CAPTURE_GAIN, HEEL_M, HIP_KD_NM_S_PER_RAD, HIP_KP_NM_PER_RAD, HIP_MOTOR_FRACTION,
-    LOAD_THRESHOLD_N, SIDE_M, TOE_M, AnkleBalance, HipAnkleBalance,
+    CAPTURE_GAIN,
+    HEEL_M,
+    HIP_KD_NM_S_PER_RAD,
+    HIP_KP_NM_PER_RAD,
+    HIP_MOTOR_FRACTION,
+    LOAD_THRESHOLD_N,
+    SIDE_M,
+    TOE_M,
+    AnkleBalance,
+    HipAnkleBalance,
 )
 
 from phymeo.backends.mujoco_tyx import _kernels

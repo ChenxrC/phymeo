@@ -41,7 +41,7 @@
 
 实际世界点仍存在FP64表示边界：三角面整体z=1e8m、偏置1e-8m时，存储点实际增量不等于1e-8m。构造阶段检查关于实际点的力矩恒等式，不满足冻结门槛则SolverFailure。最小复现位于`tests/test_offset_port.py::test_lost_world_offset_is_refused_by_actual_point_moment_check`。这是phymeo主机坐标/数值域限制，不是tyx缺陷。
 
-后续agent先读取[冻结合同](../superpowers/specs/2026-10-28-p65-offset-port-design.md)。边/顶点厚度包络、接触侧和动态材料点重建仍属于P6.5必要开发，不能因记录在此而从完整验收中删除。极端尺度扩域可后续研究局部坐标，但对外返回点、速度、载荷与矩必须保持同一物理语义。
+后续agent先读取[冻结合同](../archive/specs/2026-10-28-p65-offset-port-design.md)。边/顶点厚度包络、接触侧和动态材料点重建仍属于P6.5必要开发，不能因记录在此而从完整验收中删除。极端尺度扩域可后续研究局部坐标，但对外返回点、速度、载荷与矩必须保持同一物理语义。
 
 审阅另发现更小的±1e-12m偏置在z=1e8m时可落在同一个存储点，却对相反1e12冲量产生2N·m·s力偶；它小于原面尺度门槛。现补偏置自身相对表示门禁，保持原门槛不变。对应回归`test_tiny_lost_offsets_cannot_create_a_couple_at_identical_actual_points`。另以显式受浮点陷阱保护的乘积替代einsum，拒绝1e-200乘1e-200静默下溢；这是NumPy调用语义和phymeo检查边界问题，不新增tyx_flaw条目。
 

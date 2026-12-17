@@ -13,7 +13,7 @@
 # limitations under the License.
 # ==============================================================================
 
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from tyx.compat import warp as wp
 
@@ -403,15 +403,39 @@ def _tile_euler_dense(tile: TileSet):
   return euler_dense
 
 
+class _EulerScratch(NamedTuple):
+  qacc: object
+  damp_deriv: object
+  mass: object
+  factor: object
+  diag_inv: object
+
+
+def _euler_scratch(m, d):
+  # The fallback dense and sparse paths modify a copy of the mass matrix.
+  separate_mass = m.is_sparse or not callable(getattr(wp, "tile_diag_add", None)) or not hasattr(wp, "tile_broadcast")
+  return _EulerScratch(
+    wp.empty((d.nworld, m.nv), dtype=float),
+    wp.empty((d.nworld, m.nv), dtype=float),
+    wp.empty_like(d.qM) if separate_mass else None,
+    wp.empty_like(d.qLD) if separate_mass else None,
+    wp.empty((d.nworld, m.nv), dtype=float) if m.is_sparse else None,
+  )
+
+
+def _euler_damped(m):
+  return not (m.opt.disableflags & (DisableBit.EULERDAMP | DisableBit.DAMPER))
+
+
 @event_scope
 def euler(m: Model, d: Data):
   """Euler integrator, semi-implicit in velocity."""
-  # integrate damping implicitly
-  if not (m.opt.disableflags & (DisableBit.EULERDAMP | DisableBit.DAMPER)):
-    qacc = wp.empty((d.nworld, m.nv), dtype=float)
+  _euler(m, d, _euler_scratch(m, d) if _euler_damped(m) else None)
 
-    # Compute damping derivative
-    damp_deriv = wp.empty((d.nworld, m.nv), dtype=float)
+
+def _euler(m, d, scratch):
+  if scratch is not None:
+    qacc, damp_deriv, qM, qLD, qLDiagInv = scratch
     wp.launch(
       _compute_damping_deriv,
       dim=(d.nworld, m.nv),
@@ -420,9 +444,7 @@ def euler(m: Model, d: Data):
     )
 
     if m.is_sparse:
-      qM = wp.clone(d.qM)
-      qLD = wp.empty((d.nworld, 1, m.nC), dtype=float)
-      qLDiagInv = wp.empty((d.nworld, m.nv), dtype=float)
+      wp.copy(qM, d.qM)
       wp.launch(
         _euler_damp_qfrc_sparse,
         dim=(d.nworld, m.nv),
@@ -430,11 +452,10 @@ def euler(m: Model, d: Data):
         outputs=[qM],
       )
       smooth.factor_solve_i(m, d, qM, qLD, qLDiagInv, qacc, d.efc.Ma)
-    elif not callable(getattr(wp, "tile_diag_add", None)) or not hasattr(wp, "tile_broadcast"):
+    elif qM is not None:
       # The public TYX tile API can factor and solve a dense block. Form the
       # damped diagonal on the device before submitting those same blocks.
-      qM = wp.clone(d.qM)
-      qLD = wp.empty_like(d.qLD)
+      wp.copy(qM, d.qM)
       wp.launch(
         _euler_add_dense_damping,
         dim=(d.nworld, m.nv),
@@ -596,19 +617,37 @@ def rungekutta4(m: Model, d: Data):
   _advance(m, d, qacc_rk, qvel_rk)
 
 
+class _ImplicitScratch(NamedTuple):
+  deriv: object
+  factor: object
+  diag_inv: object
+  qacc: object
+  actuator_velocity: object
+
+
+def _implicit_scratch(m, d):
+  terms = DisableBit.ACTUATION | DisableBit.SPRING | DisableBit.DAMPER
+  if (m.opt.disableflags & terms) == terms:
+    return None
+  return _ImplicitScratch(
+    wp.empty((d.nworld, 1, m.nM) if m.is_sparse else d.qM.shape, dtype=float),
+    wp.empty((d.nworld, 1, m.nC) if m.is_sparse else d.qM.shape, dtype=float),
+    wp.empty((d.nworld, m.nv), dtype=float),
+    wp.empty((d.nworld, m.nv), dtype=float),
+    wp.empty((d.nworld, m.nu), dtype=float) if m.nu and not (m.opt.disableflags & DisableBit.ACTUATION) else None,
+  )
+
+
 @event_scope
 def implicit(m: Model, d: Data):
   """Integrates fully implicit in velocity."""
-  if ~(m.opt.disableflags | ~(DisableBit.ACTUATION | DisableBit.SPRING | DisableBit.DAMPER)):
-    if m.is_sparse:
-      qDeriv = wp.empty((d.nworld, 1, m.nM), dtype=float)
-      qLD = wp.empty((d.nworld, 1, m.nC), dtype=float)
-    else:
-      qDeriv = wp.empty(d.qM.shape, dtype=float)
-      qLD = wp.empty(d.qM.shape, dtype=float)
-    qLDiagInv = wp.empty((d.nworld, m.nv), dtype=float)
-    derivative.deriv_smooth_vel(m, d, qDeriv)
-    qacc = wp.empty((d.nworld, m.nv), dtype=float)
+  _implicit(m, d, _implicit_scratch(m, d))
+
+
+def _implicit(m, d, scratch):
+  if scratch is not None:
+    qDeriv, qLD, qLDiagInv, qacc, vel = scratch
+    derivative.deriv_smooth_vel(m, d, qDeriv, actuator_velocity=vel)
     smooth.factor_solve_i(m, d, qDeriv, qLD, qLDiagInv, qacc, d.efc.Ma)
     _advance(m, d, qacc)
   else:
@@ -628,9 +667,15 @@ def fwd_position(m: Model, d: Data, factorize: bool = True):
   smooth.com_pos(m, d)
   smooth.camlight(m, d)
   smooth.flex(m, d)
-  smooth.tendon(m, d)
+  if (wrapped_tendon := getattr(d, "_wrapped_tendon", None)) is None:
+    smooth.tendon(m, d)
+  else:
+    wrapped_tendon()
   smooth.crb(m, d)
-  smooth.tendon_armature(m, d)
+  if (tendon_mass := getattr(d, "_tendon_mass", None)) is None:
+    smooth.tendon_armature(m, d)
+  else:
+    tendon_mass()
   if factorize:
     smooth.factor_m(m, d)
   if m.opt.run_collision_detection:
@@ -716,6 +761,8 @@ def fwd_velocity(m: Model, d: Data):
   passive.passive(m, d)
   smooth.rne(m, d)
   smooth.tendon_bias(m, d, d.qfrc_bias)
+  if (wrapped_bias := getattr(d, "_wrapped_bias", None)) is not None:
+    wrapped_bias()
 
 
 @wp.kernel
@@ -1254,6 +1301,12 @@ def fwd_acceleration(m: Model, d: Data, factorize: bool = False):
 @event_scope
 def forward(m: Model, d: Data):
   """Forward dynamics."""
+  _forward_inputs(m, d)
+  solver.solve(m, d)
+  sensor.sensor_acc(m, d)
+
+
+def _forward_inputs(m: Model, d: Data):
   energy = m.opt.enableflags & EnableBit.ENERGY
 
   fwd_position(m, d, factorize=False)
@@ -1277,9 +1330,6 @@ def forward(m: Model, d: Data):
       m.callback.control(m, d)
   fwd_actuation(m, d)
   fwd_acceleration(m, d, factorize=True)
-
-  solver.solve(m, d)
-  sensor.sensor_acc(m, d)
 
 
 @event_scope

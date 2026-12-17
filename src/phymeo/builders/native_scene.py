@@ -2,7 +2,7 @@
 
 This is a scene input, not an articulation lowering or a merge of robot assets.
 It retains model options, actuators, world geometry and native index spaces.
-The existing PhySolve runtime remains the only physical state owner.
+The existing PhyCore runtime remains the only physical state owner.
 """
 
 from hashlib import sha256
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..backends.physolve_initial import INTEGRATION_FIELDS, NativeInitialState
+from ..backends.phycore_initial import INTEGRATION_FIELDS, NativeInitialState
 from .mujoco_compiler import compile_mujoco
 from .native_assembly import NativeAssetIdentity, NativeTemplate
 

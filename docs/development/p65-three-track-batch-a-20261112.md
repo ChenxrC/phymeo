@@ -1,6 +1,6 @@
 # 三主线 Batch A：实际交付与验证
 
-状态：**SOURCE_AND_INSTALLED_QUALIFIED**，2026-11-12。产品提交 `d2a18bee2758b628fabdefa399edb9d67058a4d0`；此后收尾只改文档。范围来自[Batch A](../superpowers/plans/2026-11-12-three-track-batch-a.md)及[三主线路线](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md)，不是整个 P6.5 / Newton 对齐完成。
+状态：**SOURCE_AND_INSTALLED_QUALIFIED**，2026-11-12。产品提交 `d2a18bee2758b628fabdefa399edb9d67058a4d0`；此后收尾只改文档。范围来自[Batch A](../archive/plans/2026-11-12-three-track-batch-a.md)及[三主线路线](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md)，不是整个 P6.5 / Newton 对齐完成。
 
 ## 用户获得的能力
 

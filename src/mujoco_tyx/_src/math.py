@@ -16,11 +16,12 @@
 from typing import Any, Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import types
 
 
-@wp.func
+@device_function
 def mul_quat(u: wp.quat, v: wp.quat) -> wp.quat:
   return wp.quat(
     u[0] * v[0] - u[1] * v[1] - u[2] * v[2] - u[3] * v[3],
@@ -30,7 +31,7 @@ def mul_quat(u: wp.quat, v: wp.quat) -> wp.quat:
   )
 
 
-@wp.func
+@device_function
 def quat_mul_axis(q: wp.quat, axis: wp.vec3f) -> wp.quat:
   """Multiplies a quaternion and an axis."""
   return wp.quat(
@@ -41,7 +42,7 @@ def quat_mul_axis(q: wp.quat, axis: wp.vec3f) -> wp.quat:
   )
 
 
-@wp.func
+@device_function
 def rot_vec_quat(vec: wp.vec3, quat: wp.quat) -> wp.vec3:
   s, u = quat[0], wp.vec3(quat[1], quat[2], quat[3])
   r = 2.0 * (wp.dot(u, vec) * u) + (s * s - wp.dot(u, u)) * vec
@@ -49,14 +50,14 @@ def rot_vec_quat(vec: wp.vec3, quat: wp.quat) -> wp.vec3:
   return r
 
 
-@wp.func
+@device_function
 def axis_angle_to_quat(axis: wp.vec3, angle: float) -> wp.quat:
   s, c = wp.sin(angle * 0.5), wp.cos(angle * 0.5)
   axis = axis * s
   return wp.quat(c, axis[0], axis[1], axis[2])
 
 
-@wp.func
+@device_function
 def quat_to_mat(quat: wp.quat) -> wp.mat33:
   """Converts a quaternion into 3x3 rotation matrix."""
   q00 = quat[0] * quat[0]
@@ -83,7 +84,7 @@ def quat_to_mat(quat: wp.quat) -> wp.mat33:
   )
 
 
-@wp.func
+@device_function
 def quat_z2vec(vec: wp.vec3) -> wp.quat:
   """Compute quaternion performing rotation from z-axis to given vector."""
   quat = wp.quat(0.0, 0.0, 0.0, 1.0)
@@ -112,12 +113,12 @@ def quat_z2vec(vec: wp.vec3) -> wp.quat:
   return quat
 
 
-@wp.func
+@device_function
 def quat_inv(quat: wp.quat) -> wp.quat:
   return wp.quat(quat[0], -quat[1], -quat[2], -quat[3])
 
 
-@wp.func
+@device_function
 def inert_vec(i: types.vec10, v: wp.spatial_vector) -> wp.spatial_vector:
   """mju_mulInertVec: multiply 6D vector (rotation, translation) by 6D inertia matrix."""
   return wp.spatial_vector(
@@ -130,7 +131,7 @@ def inert_vec(i: types.vec10, v: wp.spatial_vector) -> wp.spatial_vector:
   )
 
 
-@wp.func
+@device_function
 def motion_cross(u: wp.spatial_vector, v: wp.spatial_vector) -> wp.spatial_vector:
   """Cross product of two motions."""
   u0 = wp.vec3(u[0], u[1], u[2])
@@ -144,7 +145,7 @@ def motion_cross(u: wp.spatial_vector, v: wp.spatial_vector) -> wp.spatial_vecto
   return wp.spatial_vector(ang, vel)
 
 
-@wp.func
+@device_function
 def motion_cross_force(v: wp.spatial_vector, f: wp.spatial_vector) -> wp.spatial_vector:
   """Cross product of a motion and a force."""
   v0 = wp.vec3(v[0], v[1], v[2])
@@ -158,7 +159,7 @@ def motion_cross_force(v: wp.spatial_vector, f: wp.spatial_vector) -> wp.spatial
   return wp.spatial_vector(ang, vel)
 
 
-@wp.func
+@device_function
 def quat_to_vel(quat: wp.quat) -> wp.vec3:
   axis = wp.vec3(quat[1], quat[2], quat[3])
   sin_a_2 = wp.norm_l2(axis)
@@ -174,7 +175,7 @@ def quat_to_vel(quat: wp.quat) -> wp.vec3:
   return axis * speed / sin_a_2
 
 
-@wp.func
+@device_function
 def quat_sub(qa: wp.quat, qb: wp.quat) -> wp.vec3:
   """Subtract quaternions, express as 3D velocity: qb*quat(res) = qa."""
   # qdif = neg(qb)*qa
@@ -185,7 +186,7 @@ def quat_sub(qa: wp.quat, qb: wp.quat) -> wp.vec3:
   return quat_to_vel(qdif)
 
 
-@wp.func
+@device_function
 def quat_integrate(q: wp.quat, v: wp.vec3, dt: float) -> wp.quat:
   """Integrates a quaternion given angular velocity and dt."""
   norm_ = wp.length(v)
@@ -199,7 +200,7 @@ def quat_integrate(q: wp.quat, v: wp.vec3, dt: float) -> wp.quat:
   return wp.normalize(q_res)
 
 
-@wp.func
+@device_function
 def orthogonals(a: wp.vec3):
   y = wp.vec3(0.0, 1.0, 0.0)
   z = wp.vec3(0.0, 0.0, 1.0)
@@ -213,7 +214,7 @@ def orthogonals(a: wp.vec3):
   return b, c
 
 
-@wp.func
+@device_function
 def orthonormal(normal: wp.vec3) -> wp.vec3:
   if wp.abs(normal[0]) < wp.abs(normal[1]) and wp.abs(normal[0]) < wp.abs(normal[2]):
     dir = wp.vec3(1.0 - normal[0] * normal[0], -normal[0] * normal[1], -normal[0] * normal[2])
@@ -225,7 +226,7 @@ def orthonormal(normal: wp.vec3) -> wp.vec3:
   return dir
 
 
-@wp.func
+@device_function
 def orthonormal_to_z(normal: wp.vec3) -> wp.vec3:
   if wp.abs(normal[0]) < wp.abs(normal[1]):
     dir = wp.vec3(1.0 - normal[0] * normal[0], -normal[0] * normal[1], -normal[0] * normal[2])
@@ -235,7 +236,7 @@ def orthonormal_to_z(normal: wp.vec3) -> wp.vec3:
   return dir
 
 
-@wp.func
+@device_function
 def gjk_normalize(a: wp.vec3):
   norm = wp.length(a)
   if norm > 1e-8 and norm < 1e12:
@@ -243,7 +244,7 @@ def gjk_normalize(a: wp.vec3):
   return a, False
 
 
-@wp.func
+@device_function
 def make_frame(a: wp.vec3):
   a = wp.normalize(a)
   b, c = orthogonals(a)
@@ -257,7 +258,7 @@ def make_frame(a: wp.vec3):
   # fmt: on
 
 
-@wp.func
+@device_function
 def normalize_with_norm(x: Any):
   norm = wp.length(x)
   if norm == 0.0:
@@ -265,7 +266,7 @@ def normalize_with_norm(x: Any):
   return x / norm, norm
 
 
-@wp.func
+@device_function
 def closest_segment_point(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> wp.vec3:
   """Returns the closest point on the a-b line segment to a point pt."""
   ab = b - a
@@ -273,7 +274,7 @@ def closest_segment_point(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> wp.vec3:
   return a + wp.clamp(t, 0.0, 1.0) * ab
 
 
-@wp.func
+@device_function
 def closest_segment_point_and_dist(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> Tuple[wp.vec3, float]:
   """Returns closest point on the line segment and the distance squared."""
   closest = closest_segment_point(a, b, pt)
@@ -281,7 +282,7 @@ def closest_segment_point_and_dist(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> Tuple
   return closest, dist
 
 
-@wp.func
+@device_function
 def closest_segment_to_segment_points(a0: wp.vec3, a1: wp.vec3, b0: wp.vec3, b1: wp.vec3) -> Tuple[wp.vec3, wp.vec3]:
   """Returns closest points between two line segments."""
   dir_a, len_a = normalize_with_norm(a1 - a0)
@@ -314,18 +315,18 @@ def closest_segment_to_segment_points(a0: wp.vec3, a1: wp.vec3, b0: wp.vec3, b1:
   return best_a, new_b
 
 
-@wp.func
+@device_function
 def safe_div(x: Any, y: Any) -> Any:
   return x / wp.where(y != 0.0, y, types.MJ_MINVAL)
 
 
-@wp.func
+@device_function
 def upper_tri_index(n: int, i: int, j: int) -> int:
   """Returns index of a_ij = a_ji in upper triangular matrix (excluding diagonal)."""
   return (i * (2 * n - i - 3)) // 2 + j - 1
 
 
-@wp.func
+@device_function
 def upper_trid_index(n: int, i: int, j: int) -> int:
   """Returns index of a_ij = a_ji in upper triangular matrix (including diagonal)."""
   if j < i:

@@ -58,9 +58,9 @@ Source evidence under `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01`:
 - `39-n4-repair-host`: eight affected HOST checks passed, 48 deselected, 1.21s.
 - `40-n4-learning-j14011-fixed`: the one fresh original-seed restart passed,
   210.47s; `41-n4-learning-remaining`: the remaining eight runs passed, 1448.97s.
-- [J summary](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/50-n4-summary-j/result/summary.json),
-  [S summary](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/51-n4-summary-s/result/summary.json),
-  [R summary](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/52-n4-summary-r/result/summary.json)
+- J summary（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/50-n4-summary-j/result/summary.json`）,
+  S summary（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/51-n4-summary-s/result/summary.json`）,
+  R summary（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/52-n4-summary-r/result/summary.json`）
   retain all per-seed costs, ratios, zero comparisons and bindings.
 
 ### Prior learning-report publication state (historical)
@@ -120,7 +120,7 @@ latter is not reconstructed by adding partial timers.
 | R |128|12288|21.641610000282526|567.7950947198283|847.4255064052694|
 | R |256|24576|43.84875479992479|560.4720159588694|841.8363364801237|
 
-Evidence root: [closed scale run49](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/49-n4-scale/final.json).
+Evidence root: closed scale run49（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/49-n4-scale/final.json`）.
 For each table row, its complete summary is under
 `49-n4-scale/basetemp/test_fixed_scale_cell_{W}_{task}_0/{task}{W}/summary.json`
 relative to artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01.

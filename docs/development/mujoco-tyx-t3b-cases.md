@@ -7,7 +7,7 @@
 最终三pair的局部ordinal独立于跨精度对应；完整几何双射保重复数和全部物理检查。原.512s四条胶囊的支撑门未过，每后端另外四条盒子通过；全部八条保持同一初态/参数/pulse与误差门连续至1s，恢复检查通过。Kahan设备时钟、reset/clone/rollback和受影响旧积分路径已验，保留高位每步严格增加的范围限制。原作者无执行owner，父本批执行已全部结束。
 
 
-2026-11-10. Baseline `275872beca81767bdc2ee8a1d0ca52fb5ae9c100`. **AUTHORING_ONLY / UNEXECUTED**. Parent owns all project execution. This file fixes inputs and gates before new product output. Only NEW tests/test_mujoco_tyx_finite_contacts.py and this file belong to the test author.
+2026-11-10. Baseline `275872beca81767bdc2ee8a1d0ca52fb5ae9c100`. **AUTHORING_ONLY / UNEXECUTED**. Parent owns all project execution. This file fixes inputs and gates before new product output. Only NEW tests/mj_compat/test_mujoco_tyx_finite_contacts.py and this file belong to the test author.
 
 ## Native semantics and scope
 

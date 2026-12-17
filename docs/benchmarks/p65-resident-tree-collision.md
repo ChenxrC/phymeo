@@ -64,7 +64,7 @@ current accepted pose 宽相不等于 CCD、TOI、窄相材料接触或反力反
 
 ## 验证入口与尚未完成事项
 
-完整固定矩阵见 [案例册](../development/p65-resident-tree-casebook.md) 和 [实施计划](../superpowers/plans/2026-11-07-resident-tree-broad-phase.md)：T01 2R、T02 R+双P、T03 固定工具/原材料、T04 斜轴与真实 COM 外载、T05 限幅延迟/宽帽相消、T06 N1/9/16与失败、T07 各有限形状/姿态/近触、T08 W1/4/32与40步及 warm 无snapshot/动态envelope上传/新分配。
+完整固定矩阵见 [案例册](../development/p65-resident-tree-casebook.md) 和 [实施计划](../archive/plans/2026-11-07-resident-tree-broad-phase.md)：T01 2R、T02 R+双P、T03 固定工具/原材料、T04 斜轴与真实 COM 外载、T05 限幅延迟/宽帽相消、T06 N1/9/16与失败、T07 各有限形状/姿态/近触、T08 W1/4/32与40步及 warm 无snapshot/动态envelope上传/新分配。
 
 父唯一串行执行两 scale 专项及共享事务专项、interpret/CUDA、必要相邻兼容、原 Newton CPU/CUDA 自有状态推进、静态与源码外 wheel。参考脚本 `tests/reference_newton/robot/resident_tree_reference.py` 不 import Phymeo，采用独立齐次变换导数/逐部件惯性，Newton保 fixed joints；它不是 HOST 当前 FK 上传路径。所有未来 pass、原失败、修复、准确 bytes/launch/allocation 和设备版本由父实际收据补充。
 
@@ -99,4 +99,4 @@ current accepted pose 宽相不等于 CCD、TOI、窄相材料接触或反力反
 
 两消费者均核415个安装产品文件的完整成员与全部字节及275个实际import模块的来源/字节。保留原失败：221因主环境无pip，在安装前退出；223因消费者错误要求可选的direct_url archive hash，在首个物理步前退出。225–227只修消费者的元数据兼容与静态；5faf7f9现在强制本地archive路径、实际archive SHA、完整安装文件/metadata及每个import模块绑定，installer hash存在时另核，缺省不伪造。依据[Python直接URL记录规范](https://packaging.python.org/en/latest/specifications/direct-url-data-structure/)。224仅准备，未执行。没有重建或重装产品来消除消费者错误。
 
-完整记录与10个原始consumer文件已经逐字归档至[installed-wheel-evidence](../../artifacts/p65-generic-collision-20261107-01/installed-wheel-evidence/receipt.json)，压缩轨迹保留，不重新展开/求解。当前接受仍受各片原范围限制；无全设备接触反馈、自动材料chart迁移、通用旋转摩擦或总体Newton性能领先结论。
+完整记录与10个原始consumer文件已经逐字归档至installed-wheel-evidence（本地产物 `artifacts/p65-generic-collision-20261107-01/installed-wheel-evidence/receipt.json`），压缩轨迹保留，不重新展开/求解。当前接受仍受各片原范围限制；无全设备接触反馈、自动材料chart迁移、通用旋转摩擦或总体Newton性能领先结论。

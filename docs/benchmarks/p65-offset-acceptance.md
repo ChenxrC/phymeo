@@ -4,7 +4,7 @@
 
 ## 实现与物理证据
 
-入口`TriangleOffsetPointPort(base, triangles, weights, offsets)`，实现[p=B*x+s*n的完整块Jacobian合同](../superpowers/specs/2026-10-28-p65-offset-port-design.md)。不只是移动渲染位置：材料速度为J*v，冲量用J.T传给底层，响应为J*R*J.T；共享节点/关节先合并载荷，整域候选动能只审计一次。
+入口`TriangleOffsetPointPort(base, triangles, weights, offsets)`，实现[p=B*x+s*n的完整块Jacobian合同](../archive/specs/2026-10-28-p65-offset-port-design.md)。不只是移动渲染位置：材料速度为J*v，冲量用J.T传给底层，响应为J*R*J.T；共享节点/关节先合并载荷，整域候选动能只审计一次。
 
 35项新核心测试包括独立单位三角形解析载荷/力矩/能量、24组中心差分、平移旋转虚功、共享节点交叉响应、机器人直接附件对照、复制所有权、退化/精度损失拒绝。3项实际tyx测试验证正负偏置与双侧纯角冲量；interpret/C++/CUDA实际完成launch，不以主机结果覆盖设备结果。映射及几何是host FP64，底层响应为实际tyx FP32路径；不称整体GPU原生。
 

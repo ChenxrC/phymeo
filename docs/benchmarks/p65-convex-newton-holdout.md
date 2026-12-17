@@ -4,7 +4,7 @@
 
 ## 输入及独立期望
 
-依照 [本阶段计划 §4.3](../superpowers/plans/2026-11-07-generic-collision-until-0800.md)，只新增 [独立脚本](../../tests/reference_newton/rr/convex_family_holdout.py)，不修改旧参考目录的任何 catalog、runner 或 oracle。坐标为 m，四姿态均为独立当前姿态采样；没有物理时间推进。A 在原点，B 在表内高度；n 恒指 A→B。
+依照 [本阶段计划 §4.3](../archive/plans/2026-11-07-generic-collision-until-0800.md)，只新增 [独立脚本](../../tests/reference_newton/rr/convex_family_holdout.py)，不修改旧参考目录的任何 catalog、runner 或 oracle。坐标为 m，四姿态均为独立当前姿态采样；没有物理时间推进。A 在原点，B 在表内高度；n 恒指 A→B。
 
 | 组 | 姿态 | 固定几何 / 位置 | 手推期望 |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 # G1 共址世界的隔离与查询成本
 
-2026-11-03，在同一台 Windows 11 主机和 RTX 4060 Laptop GPU 上，Phymeo HOST、tyx CUDA、Newton 1.7.0 CPU 与 Warp 1.17.0 CUDA 都完成了 W=1、2、8、32、64 的逐世界调用和单模型查询，共 40 个配置。这里测量四球的**静态碰撞查询**。宽相使用 Phymeo 原有 `all_pairs` 与 Newton `nxn`。[冻结输入及断言](../../tests/scale/cases.py) · [测量入口](../../scripts/benchmark_worlds.py) · [阶段计划](../superpowers/plans/2026-11-03-tyx-gpu-multiworld.md)
+2026-11-03，在同一台 Windows 11 主机和 RTX 4060 Laptop GPU 上，Phymeo HOST、tyx CUDA、Newton 1.7.0 CPU 与 Warp 1.17.0 CUDA 都完成了 W=1、2、8、32、64 的逐世界调用和单模型查询，共 40 个配置。这里测量四球的**静态碰撞查询**。宽相使用 Phymeo 原有 `all_pairs` 与 Newton `nxn`。[冻结输入及断言](../../tests/scale/cases.py) · [测量入口](../../scripts/benchmark_worlds.py) · [阶段计划](../archive/plans/2026-11-03-tyx-gpu-multiworld.md)
 
 ## 世界归属及负控
 
@@ -18,7 +18,7 @@
 
 ## Phymeo 查询墙钟
 
-每格为**逐世界串行 / 同模型**的暖态中位数，单位 ms。两种布局都保留各自的工作区，每次从同一固定姿态调用公开 `detect`。逐世界布局返回 W 份六行诊断，同模型返回一份全形状配对诊断。tyx CUDA 计算包围归约和配对标记，随后同步、读回。外向包络、静态球面见证与公开分类行在 HOST 生成。[HOST 原始样本](../../artifacts/p65-wave4-scale-20261103-01/g1-host/report.json) · [CUDA 小档](../../artifacts/p65-wave4-scale-20261103-01/g1-tyx-cuda-small/report.json) · [CUDA 大档](../../artifacts/p65-wave4-scale-20261103-01/g1-tyx-cuda-large/report.json)
+每格为**逐世界串行 / 同模型**的暖态中位数，单位 ms。两种布局都保留各自的工作区，每次从同一固定姿态调用公开 `detect`。逐世界布局返回 W 份六行诊断，同模型返回一份全形状配对诊断。tyx CUDA 计算包围归约和配对标记，随后同步、读回。外向包络、静态球面见证与公开分类行在 HOST 生成。HOST 原始样本（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-host/report.json`） · CUDA 小档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-tyx-cuda-small/report.json`） · CUDA 大档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-tyx-cuda-large/report.json`）
 
 | W | HOST | tyx CUDA |
 | ---: | ---: | ---: |
@@ -42,7 +42,7 @@ W=64 的 tyx CUDA 工作区构造墙钟为 40.230 / 20.742 ms，首次完整查�
 
 ## Newton 活动缓冲对照
 
-同一坐标用 Newton 的独立模型逐次调用，或用 `ModelBuilder.replicate(spacing=(0,0,0))` 生成一个模型。计时覆盖 `collide`、`eval_rigid_contact_kinematics`、显式设备同步和活动候选/接触读回。用实测原始 support 点、有效 margins 和法向恢复两个球面点。Newton 发布活动对，不生成 Phymeo 的跨世界过滤诊断行。因此这里单列其测量，不计算跨引擎速度比。[CPU 小档](../../artifacts/p65-wave4-scale-20261103-01/g1-newton-cpu-small/report.json) · [CPU 大档](../../artifacts/p65-wave4-scale-20261103-01/g1-newton-cpu-large/report.json) · [CUDA 小档](../../artifacts/p65-wave4-scale-20261103-01/g1-newton-cuda-small/report.json) · [CUDA 大档](../../artifacts/p65-wave4-scale-20261103-01/g1-newton-cuda-large/report.json) · [Newton 多世界合同](https://newton-physics.github.io/newton/1.7.0/concepts/worlds.html)
+同一坐标用 Newton 的独立模型逐次调用，或用 `ModelBuilder.replicate(spacing=(0,0,0))` 生成一个模型。计时覆盖 `collide`、`eval_rigid_contact_kinematics`、显式设备同步和活动候选/接触读回。用实测原始 support 点、有效 margins 和法向恢复两个球面点。Newton 发布活动对，不生成 Phymeo 的跨世界过滤诊断行。因此这里单列其测量，不计算跨引擎速度比。CPU 小档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-newton-cpu-small/report.json`） · CPU 大档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-newton-cpu-large/report.json`） · CUDA 小档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-newton-cuda-small/report.json`） · CUDA 大档（本地产物 `artifacts/p65-wave4-scale-20261103-01/g1-newton-cuda-large/report.json`） · [Newton 多世界合同](https://newton-physics.github.io/newton/1.7.0/concepts/worlds.html)
 
 | W | CPU 暖态中位 ms，逐世界 / 同模型 | CUDA 暖态中位 ms，逐世界 / 同模型 |
 | ---: | ---: | ---: |

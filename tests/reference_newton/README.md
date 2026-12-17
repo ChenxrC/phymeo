@@ -6,7 +6,7 @@
 
 2026-11-03 在 Windows 上使用 Python 3.12.13、Newton 1.7.0、Warp 1.17.0 和 NumPy 2.5.4。CPU 和 RTX 4060 Laptop GPU（驱动 566.07）都实测了球–地面接触和一个 XPBD 重力步。Phymeo 对照使用原有 Python 3.12.14 与 tyx。URDF、MJCF、USD 的小型资产随案例库提交，运行无需下载机器人模型。
 
-[35 个案例逐项实测](../../docs/benchmarks/newton-1.7-reference-baseline.md) · [完整物理读数与失败记录](../../docs/benchmarks/newton-1.7-reference-observations.json) · [按依赖和难度排列的开发计划](../../docs/superpowers/plans/2026-11-03-newton-reference-development.md)
+[35 个案例逐项实测](../../docs/benchmarks/newton-1.7-reference-baseline.md) · [完整物理读数与失败记录](../../docs/benchmarks/newton-1.7-reference-observations.json) · [按依赖和难度排列的开发计划](../../docs/archive/plans/2026-11-03-newton-reference-development.md)
 
 初始 35 行表保留当时的实测。后续在同一数值判据下，固定地形与球的 4 项、URDF/MJCF 的 2 项已从 Phymeo 的入口缺口变为可执行。[本次增量与复现](../../docs/benchmarks/p65-robot-terrain-20261103.md)
 

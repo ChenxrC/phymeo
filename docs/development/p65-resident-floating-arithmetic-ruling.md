@@ -80,7 +80,7 @@ excludes its same-world dynamic material pairs, as the existing default
 static-only query contract requires. This does not change the model,
 materials, integration, collision filter semantics or contact support.
 
-Sources: [C9 plan](../superpowers/plans/2026-11-08-resident-floating-tree.md),
+Sources: [C9 plan](../archive/plans/2026-11-08-resident-floating-tree.md),
 [source integration review](../benchmarks/p65-resident-floating-integration-review.md),
 [test authoring report](../benchmarks/p65-resident-floating-tree-tests.md).
 Execution records are under `artifacts/p65-generic-collision-20261107-01`.

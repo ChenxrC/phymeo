@@ -2,7 +2,7 @@
 
 当前状态：Task1 已提交 `736fb21` / `2e222d1`，父已核对原始日志、退出码、142 个源码逐文件摘要与测试/smoke 摘要。唯一 fresh review 的 1 Important / 1 Minor 已由 `d6b302e` 定向修复并经父核对闭环；源码外 wheel、有界 C++ 均已退出0；已交付 `131855f91f941c451af029340c9f16eb7a583238`，远程 SHA 一致，准确 CI40884138347 和 Documentation40884138390 均 completed success。合同基线的成功记录与本次产品交付分开。
 
-依据：[冻结设计](../superpowers/specs/2026-10-29-p65-finite-fk-design.md)、[计划与选测](../superpowers/plans/2026-10-29-p65-finite-fk.md)、[分层验收政策](../development/p65-validation-policy.md)、[工程记录](p65-finite-fk-engineering.json)、[唯一审阅](p65-finite-fk-review.md)。
+依据：[冻结设计](../archive/specs/2026-10-29-p65-finite-fk-design.md)、[计划与选测](../archive/plans/2026-10-29-p65-finite-fk.md)、[分层验收政策](../development/p65-validation-policy.md)、[工程记录](p65-finite-fk-engineering.json)、[唯一审阅](p65-finite-fk-review.md)。
 
 ## 实现与支持域
 

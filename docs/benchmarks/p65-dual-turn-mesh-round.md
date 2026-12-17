@@ -41,7 +41,7 @@ TYX专项固定四个共址world：B01/B02/B03/B06，复用局部body/shape编�
 
 ## 有效 RED 与实现候选
 
-父已保存 `artifacts/p65-top-three-batch6-20261106-01/01-b-public-red`：source `2c596cc` 的 before/after 全部相同，独立首根、两端净空、实际轴向改变、旧静态 overlap 和双侧材料重建先通过，只有新双方转动公共路径返回 unsupported 而期望 hit。**1 failed / 1.45 s / RAW_EXIT 1**，不是模块缺失。原始[stdout](../../artifacts/p65-top-three-batch6-20261106-01/01-b-public-red/stdout.log)及[退出码](../../artifacts/p65-top-three-batch6-20261106-01/01-b-public-red/RAW_EXIT.txt)保留。
+父已保存 `artifacts/p65-top-three-batch6-20261106-01/01-b-public-red`：source `2c596cc` 的 before/after 全部相同，独立首根、两端净空、实际轴向改变、旧静态 overlap 和双侧材料重建先通过，只有新双方转动公共路径返回 unsupported 而期望 hit。**1 failed / 1.45 s / RAW_EXIT 1**，不是模块缺失。原始stdout（本地产物 `artifacts/p65-top-three-batch6-20261106-01/01-b-public-red/stdout.log`）及退出码（本地产物 `artifacts/p65-top-three-batch6-20261106-01/01-b-public-red/RAW_EXIT.txt`）保留。
 
 新增 `geometry/_dual_turn_mesh_round.py` 的候选 API：
 
@@ -80,22 +80,22 @@ DualTurnMeshRoundQuery(prepared_mesh, round_shape, mesh_path, round_path, mesh_f
 
 | 父实际作业 | 结果与限定 |
 | --- | --- |
-| [04-b-host-first](../../artifacts/p65-top-three-batch6-20261106-01/04-b-host-first/stdout.log) | 首次完整 HOST：18 passed / 18.17 s / RAW_EXIT 0。 |
+| 04-b-host-first（本地产物 `artifacts/p65-top-three-batch6-20261106-01/04-b-host-first/stdout.log`） | 首次完整 HOST：18 passed / 18.17 s / RAW_EXIT 0。 |
 | 05-b-ruff-first、06-b-format-first | 首次静态检查分别为 HOST test 的 I001 导入顺序、四个 NEW Python 文件需格式化；原失败收据保留。 |
 | 07-b-import-fix、08-b-format | 父仅修导入别名顺序和格式，没有几何、输入或判据修复。 |
-| 09-b-ruff-final、10-b-format-final、[11-b-style-ast](../../artifacts/p65-top-three-batch6-20261106-01/11-b-style-ast/stdout.log) | 最终 Ruff/format 均 RAW_EXIT 0；六个受核文件中五个原始 AST 相同，HOST test 仅 import alias order 改变。复用 04 的物理验收，没有为样式重跑 HOST。 |
-| [12-b-interpret](../../artifacts/p65-top-three-batch6-20261106-01/12-b-interpret/stdout.log) | 实际 interpret 专项：1 passed / 10.52 s / RAW_EXIT 0。 |
-| [13-b-cuda](../../artifacts/p65-top-three-batch6-20261106-01/13-b-cuda/stdout.log) | 实际 CUDA 专项：1 passed / 11.14 s / RAW_EXIT 0，检查真实宽相提交、读回/同步及完整 HOST 结果对照。 |
-| [14-b-dispatch-compat](../../artifacts/p65-top-three-batch6-20261106-01/14-b-dispatch-compat/stdout.log) | 四项受影响旧路由兼容：4 passed / 2.79 s / RAW_EXIT 0。旧 two_turns 输入保留，按 t=1/2 的独立贯穿判据迁移能力预期；不是删除历史控制。 |
+| 09-b-ruff-final、10-b-format-final、11-b-style-ast（本地产物 `artifacts/p65-top-three-batch6-20261106-01/11-b-style-ast/stdout.log`） | 最终 Ruff/format 均 RAW_EXIT 0；六个受核文件中五个原始 AST 相同，HOST test 仅 import alias order 改变。复用 04 的物理验收，没有为样式重跑 HOST。 |
+| 12-b-interpret（本地产物 `artifacts/p65-top-three-batch6-20261106-01/12-b-interpret/stdout.log`） | 实际 interpret 专项：1 passed / 10.52 s / RAW_EXIT 0。 |
+| 13-b-cuda（本地产物 `artifacts/p65-top-three-batch6-20261106-01/13-b-cuda/stdout.log`） | 实际 CUDA 专项：1 passed / 11.14 s / RAW_EXIT 0，检查真实宽相提交、读回/同步及完整 HOST 结果对照。 |
+| 14-b-dispatch-compat（本地产物 `artifacts/p65-top-three-batch6-20261106-01/14-b-dispatch-compat/stdout.log`） | 四项受影响旧路由兼容：4 passed / 2.79 s / RAW_EXIT 0。旧 two_turns 输入保留，按 t=1/2 的独立贯穿判据迁移能力预期；不是删除历史控制。 |
 
 A 原作者另对 B 实现作独立文本交叉复核，未报告本片范围内的阻断；该复核不计为新的数值验证。
 
-父集成产品快照为 `3e6dff494d898ad19a3a3695d1de0c368b511805`。[47-integrated-wheel-build](../../artifacts/p65-top-three-batch6-20261106-01/47-integrated-wheel-build/stdout.log) 实际构建成功，RAW_EXIT 0。wheel 为 `phymeo-0.1.0a0-py3-none-any.whl`，大小 **1,115,791 B**，父保存的 SHA-256 为：
+父集成产品快照为 `3e6dff494d898ad19a3a3695d1de0c368b511805`。47-integrated-wheel-build（本地产物 `artifacts/p65-top-three-batch6-20261106-01/47-integrated-wheel-build/stdout.log`） 实际构建成功，RAW_EXIT 0。wheel 为 `phymeo-0.1.0a0-py3-none-any.whl`，大小 **1,115,791 B**，父保存的 SHA-256 为：
 
 ```text
 5cd405e970bd1ef5709769d7b439f143613be69c23c1b9cc58c87c11b775aa09
 ```
 
-[48-outside-wheel-integration](../../artifacts/p65-top-three-batch6-20261106-01/48-outside-wheel-integration/stdout.log) 在源码外解包目录运行，RAW_EXIT 0；所有已加载 Phymeo 模块都位于 wheel 解包目录。B 检查使用 B01 两个不交换旋转轴，核最早首触括区和同一采样时刻的双侧材料重建；同次集成还完成 A 的原登记反序 40 步实际直接接触例程。这里是打包后的有限集成留出，不声称从 wheel 重跑八输入矩阵或全部 CUDA 窄相。
+48-outside-wheel-integration（本地产物 `artifacts/p65-top-three-batch6-20261106-01/48-outside-wheel-integration/stdout.log`） 在源码外解包目录运行，RAW_EXIT 0；所有已加载 Phymeo 模块都位于 wheel 解包目录。B 检查使用 B01 两个不交换旋转轴，核最早首触括区和同一采样时刻的双侧材料重建；同次集成还完成 A 的原登记反序 40 步实际直接接触例程。这里是打包后的有限集成留出，不声称从 wheel 重跑八输入矩阵或全部 CUDA 窄相。
 
 最终交付范围保持为**两个独立 RigidTurn 的闭网格–球/有限胶囊 HOST 保守连续窄相，以及真实 TYX 宽相**。完整路径速度与旋转/存储误差界、首态实体关系、实际占用采样、材料寻址和 unknown/容量失败语义均保留；孤立擦触仍可明确 unresolved。没有新增接触响应、摩擦流形或设备窄相，也不把 Newton 的离散/speculative 接触称为连续首触真值。本次最终报告只追加验收证据，不改变已测产品与测试源码。

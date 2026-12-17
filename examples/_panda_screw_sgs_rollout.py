@@ -3,19 +3,25 @@
 The 85 measured features have screw-task semantics. The network and masked
 PPO update are shared with full assembly. Only target attainment pays reward.
 """
-from collections import Counter
 import math
+from collections import Counter
 
 import mujoco as mj
 import numpy as np
 import torch
-
-from _panda_multiturn_scene import ANGLE, DEPTH, PAD_NAMES, _motor_indices, passive_thread_forces, servo_parameters
+from _panda_multiturn_scene import (
+    ANGLE,
+    DEPTH,
+    PAD_NAMES,
+    _motor_indices,
+    passive_thread_forces,
+    servo_parameters,
+)
 from _panda_pickup_rl_actor import _rotvec
 from _panda_ppo_reach import _mm, _mv, _pose
 from _panda_thread_guide import LEAD_M_PER_RAD, PITCH_M_PER_TURN
-from phymeo.backends.mujoco_runtime import MuJoCoInitialState, MuJoCoRuntime
 
+from phymeo.backends.mujoco_runtime import MuJoCoInitialState, MuJoCoRuntime
 
 SCHEMA = "dual-panda-engaged-screw-sparse-ppo-v1"
 GOAL_RAD = 2.*math.tau

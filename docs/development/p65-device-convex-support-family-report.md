@@ -82,7 +82,7 @@ patch/load/CCD remain unsupported. N2 training and ROB1b can proceed independent
 
 Status: **CODE_READY_TESTS_PENDING / AUTHORING_SLOT_RELEASED**. No project import, collection, numeric probe, test, lint, formatter, compile, build, installation or native execution was performed by this lane. The parent retains the sole execution slot. Git text diff checks are not functional validation.
 
-Contract: [device convex support-family plan](../superpowers/plans/2026-11-11-device-convex-support-family.md), frozen parent `a33a09ef911ddd974ba1ff999b93a3b76c9b0cc7`. Branch `codex/p65-col1a-20261111`, isolated `p65-h1-actuator/phymeo`. Existing K1 untracked material was not used or changed.
+Contract: [device convex support-family plan](../archive/plans/2026-11-11-device-convex-support-family.md), frozen parent `a33a09ef911ddd974ba1ff999b93a3b76c9b0cc7`. Branch `codex/p65-col1a-20261111`, isolated `p65-h1-actuator/phymeo`. Existing K1 untracked material was not used or changed.
 
 ## Checkpoints and exact ownership
 

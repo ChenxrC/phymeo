@@ -4,7 +4,7 @@
 
 **11月11日已验基线：** [MuJoCo-TYX T4](../benchmarks/p65-mujoco-tyx-mixed-constraints.md)已实现设备端九类 primitive 接触、pyramidal condim1/3/4/6、soft limits、dry friction、完整共享 M/J 约束求解及力/运动共同发布；单free-root加0–29 scalar joints或已声明固定根域。G1原策略20秒及h细化/双向推扰共14000接受步、0拒步；210个最终测试节点、新wheel公共ENV/reset/clone均通过。它采用明确命名的bounded active-set算法，不冒MuJoCo原Newton/CG；CPU MjSpec编译、脱离设备的CPU观察与示例ONNX仍在链上。全量已推codex/dev，详细边界见[统一架构](../architecture/unified-scene-compilation.md)。
 
-**当前进行中，不提前计通过：** 用户确认的[至今日08:00计划](../superpowers/plans/2026-11-11-newton-parity-until-0800.md)并行补公共精确中途恢复、K1设备patch及浮根/affine来源、真实受载W256分页；父单槽验证原G1全131.48秒。最高主线仍为训练/规模，原八大模块顺序是覆盖台账。下述11月10日HOST/旧resident记录保留其原后端边界；旧“CUDA仅2秒”不再代表新MuJoCo-TYX当前范围。
+**当前进行中，不提前计通过：** 用户确认的[至今日08:00计划](../archive/plans/2026-11-11-newton-parity-until-0800.md)并行补公共精确中途恢复、K1设备patch及浮根/affine来源、真实受载W256分页；父单槽验证原G1全131.48秒。最高主线仍为训练/规模，原八大模块顺序是覆盖台账。下述11月10日HOST/旧resident记录保留其原后端边界；旧“CUDA仅2秒”不再代表新MuJoCo-TYX当前范围。
 
 [当前已实现连接图](../architecture/robot-environment-connections-2026-11-10.html) · [本批实际结果](../benchmarks/p65-robot-environment-connections-20261110.md) · [11月9日历史全景图](phymeo-newton-panorama-2026-11-07.html) · [C11浮根affine接受](../benchmarks/p65-resident-floating-affine.md)
 
@@ -12,7 +12,7 @@
 
 后续同批已追加[CUDA G1真实受载2秒](../benchmarks/p65-g1-resident-policy.md)和[新安装包真实接触PPO](../benchmarks/p65-contact-ppo-connections.md)，均通过。当前K0 accepted-source仍不接floating/affine；K1可选patch实现存在但未完成本批认证/受力消费。见[下一步研究](p65-static-contact-throughput-next.md)，不把原guard删除或K0距离点当完整设备斑块。
 
-**当前状态：K0默认设备查询已限域验收并提交 b3f4cf3。** 最终两端各142项通过、284完整记录留存，新wheel两端各4接受、440产品成员同源。用户已将大规模训练与G1舞蹈提升为K0后的最高优先级；见[新主线计划](../superpowers/plans/2026-11-09-training-humanoid-priority.md)。
+**当前状态：K0默认设备查询已限域验收并提交 b3f4cf3。** 最终两端各142项通过、284完整记录留存，新wheel两端各4接受、440产品成员同源。用户已将大规模训练与G1舞蹈提升为K0后的最高优先级；见[新主线计划](../archive/plans/2026-11-09-training-humanoid-priority.md)。
 
 **当前最大差距是设备链路的通用组合、持续工作流和后续物理族。** 已完成能力不能继续列为缺项：HOST浮根mimic、fixed工具/根惯量、通用非球双侧响应、转动逐面设备候选、固定根普通/affine设备树及同树双动态接触都已分别验收。
 
@@ -62,7 +62,7 @@ C10每backend76唯一节点、133完整保存gzip（含原失败前缀）、Newt
 1. **C10已完成限定验收**：真实root/child完整载荷、有限静态及同树双动态接触、两bank事务与源码外调用已验证；来源限定见正式报告，不再重跑已绿组。
 2. **C11浮根affine/mimic已接受**：两backend各52核心节点、相邻6及W32；原生每端9步、新wheel每端266接受/2预期拒绝world-step完成。587保存审计核102完整输出与3原失败产物，435产品成员字节同源；不重复已绿组。
 3. **K0默认查询已验收**：b3f4cf3；两端各142通过，284份完整明细保留，源码外wheel与440产品成员同源。见[验收报告](../benchmarks/p65-device-convex-query-acceptance.md)。
-4. **训练与人形提升为最高优先主线**：先T0向量接口与H0 G1资产/策略；再29关节设备容量、必要足地接触、真实舞蹈和PPO闭环。K1已有可选作者代码但未验收，按人形与通用场景实际依赖推进。详见[新计划](../superpowers/plans/2026-11-09-training-humanoid-priority.md)。
+4. **训练与人形提升为最高优先主线**：先T0向量接口与H0 G1资产/策略；再29关节设备容量、必要足地接触、真实舞蹈和PPO闭环。K1已有可选作者代码但未验收，按人形与通用场景实际依赖推进。详见[新计划](../archive/plans/2026-11-09-training-humanoid-priority.md)。
 5. 前三项继续补同world独立participants的设备共同求解、持续材料换接与更广CCD；吞吐以同物理、同输出、同容差、同硬件对照。
 6. 训练闭环与规模优先，传感、通用编排和其它物理族随后；原抓取释放与软布失败继续保留，不能以人形一个案例替代多案例验收。
 
@@ -76,15 +76,15 @@ C10每backend76唯一节点、133完整保存gzip（含原失败前缀）、Newt
 ## 证据与边界
 
 - [C8正式接受](../benchmarks/p65-resident-tree-dynamic-contacts.md)
-- [C9正式限域接受](../benchmarks/p65-resident-floating-tree.md) · [原计划](../superpowers/plans/2026-11-08-resident-floating-tree.md)
-- [C10正式接受与来源限定](../benchmarks/p65-resident-floating-contacts.md) · [C11正式接受](../benchmarks/p65-resident-floating-affine.md) · [C11开发计划](../superpowers/plans/2026-11-08-resident-floating-affine.md)
+- [C9正式限域接受](../benchmarks/p65-resident-floating-tree.md) · [原计划](../archive/plans/2026-11-08-resident-floating-tree.md)
+- [C10正式接受与来源限定](../benchmarks/p65-resident-floating-contacts.md) · [C11正式接受](../benchmarks/p65-resident-floating-affine.md) · [C11开发计划](../archive/plans/2026-11-08-resident-floating-affine.md)
 - [浮根mimic HOST场景](../benchmarks/p65-floating-mimic-scene.md)
 - [浮根惯量与工具](../benchmarks/p65-floating-root-inertia-frame.md)
 - [通用共同场景摩擦](../benchmarks/p65-general-scene-friction.md)
 - [抓取工程精度边界](../benchmarks/p65-tangent-application-reference.md)
-- [K0共享接缝兼容记录](../../artifacts/p65-generic-collision-20261107-01/k0-parent-adjacent-01.json) · [执行前142身份清单](../../artifacts/p65-generic-collision-20261107-01/k0-predeclared-execution-membership-v1.json)
-- [K0 Newton短参照](../../artifacts/p65-generic-collision-20261107-01/k0-closeout/newton-short.json) · [安装包解释器记录](../../artifacts/p65-generic-collision-20261107-01/k0-closeout/wheel-interpret.json.gz) · [安装包CUDA记录](../../artifacts/p65-generic-collision-20261107-01/k0-closeout/wheel-cuda.json.gz) · [只读审计](../../artifacts/p65-generic-collision-20261107-01/k0-closeout/audit.json)
-- [K1 冻结范围](../superpowers/plans/2026-11-08-device-convex-patch.md)
+- K0共享接缝兼容记录（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-parent-adjacent-01.json`） · 执行前142身份清单（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-predeclared-execution-membership-v1.json`）
+- K0 Newton短参照（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-closeout/newton-short.json`） · 安装包解释器记录（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-closeout/wheel-interpret.json.gz`） · 安装包CUDA记录（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-closeout/wheel-cuda.json.gz`） · 只读审计（本地产物 `artifacts/p65-generic-collision-20261107-01/k0-closeout/audit.json`）
+- K1 冻结范围（未入库的 `2026-11-08-device-convex-patch.md`）
 - [当前保存与续作入口](p65-continuation.md)
 
 Newton参照沿已调研固定1.7文档与本机源码：[求解器矩阵](https://newton-physics.github.io/newton/1.7.0/solvers/index.html)、[碰撞](https://newton-physics.github.io/newton/1.7.0/concepts/collisions.html)、[多世界](https://newton-physics.github.io/newton/1.7.0/concepts/worlds.html)、[传感器](https://newton-physics.github.io/newton/1.7.0/concepts/sensors.html)、[耦合](https://newton-physics.github.io/newton/1.7.0/concepts/coupling.html)、[可变形/杆](https://newton-physics.github.io/newton/1.7.0/concepts/deformable_objects.html)。Newton也按后端/配置分域；不照搬其依赖。测试工具开源继续列后续优化。2026-11-08重新核对上述固定版的求解器矩阵、碰撞和多世界官方页面；保持后端/配置限定，不把页面所述所有能力冒成本机逐项实测。当前没有活动长期目标或周期任务。

@@ -6,13 +6,16 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 import torch
-
 from _panda_ppo_reach import FEATURE_COUNT, ReachTask, audit_numpy
 from panda_state_ppo import (
-    _check_fp32_gae_returns, _sha, _write, generalized_advantage,
-    load_checkpoint, model_digest, networks,
+    _check_fp32_gae_returns,
+    _sha,
+    _write,
+    generalized_advantage,
+    load_checkpoint,
+    model_digest,
+    networks,
 )
-
 
 FEATURE_RTOL, FEATURE_ATOL = 2e-4, 2e-5
 

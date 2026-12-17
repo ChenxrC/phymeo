@@ -39,14 +39,12 @@ def prepare_imported_actuator_controls(runtime, stream):
     runtime._imported_controls_finite = np.empty((runtime.nworld, count), dtype=bool)
     if stream is None:
         return
-    first = compilation.imported_actuator_offset
     target = runtime._banks[0].ctrl
-    # Scratch for full typed writes and the existing tendon-only command, if
-    # present. Initial source actuator inputs are zero in both native banks.
+    # Warm each upload on its own scratch. The active bank may hold a saved MJCF command.
     for width in sorted({count, len(getattr(compilation, "tendon_actuators", ()))} - {0}):
         source = tx.zeros(runtime.nworld * width, tx.f32, device=target.device)
         runtime._actuator_control_uploads[width] = source
-        _write_imported_controls(source, target.flatten(), first, width, target.shape[1],
+        _write_imported_controls(source, source, 0, width, width,
                                  mode="cuda", stream=stream)
 
 

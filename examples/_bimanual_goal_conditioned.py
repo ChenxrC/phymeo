@@ -18,7 +18,6 @@ from types import SimpleNamespace
 
 import numpy as np
 
-
 SOURCE = "registered_task_command_xy_once_per_episode"
 
 

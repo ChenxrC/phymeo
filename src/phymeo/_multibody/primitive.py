@@ -5,6 +5,13 @@ from dataclasses import dataclass, fields, replace
 import numpy as np
 from tyx.compat import warp as wp
 
+from .._joint_constraints import (
+    DEFAULT_IMP,
+    DEFAULT_REF,
+    JointConstraint,
+    compile_constraints,
+    tree_constraints,
+)
 from ._arrays import _create_array, _is_array_spec
 from ._native_mesh import mesh_fields
 from ._src import types
@@ -38,8 +45,8 @@ ARTICULATED_BODY_EQUALITY_INPUT_CONTRACT = 1
 JOINT_EQUALITY_INPUT_CONTRACT = 1
 EXTENDED_EQUALITY_INPUT_CONTRACT = 1
 _IDENTITY = (1.0, 0.0, 0.0, 0.0)
-_SOLREF = (0.02, 1.0)
-_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2.0)
+_SOLREF, _SOLIMP = DEFAULT_REF, DEFAULT_IMP
+
 _TYPES = {"sphere": types.GeomType.SPHERE, "box": types.GeomType.BOX,
           "cylinder": types.GeomType.CYLINDER,
           "ellipsoid": types.GeomType.ELLIPSOID, "capsule": types.GeomType.CAPSULE,
@@ -65,6 +72,9 @@ class Geometry:
     priority: int = 0
     margin: float = 0.
     gap: float = 0.
+    contype: int = 1
+    conaffinity: int = 1
+    heightfield_base: float = 1e-4
 
 
 @dataclass(frozen=True)
@@ -300,7 +310,8 @@ def _collision_fields(geometries, body_ids, weld_ids, *, parents=None, self_coll
                 raise ValueError("native heightfield requires a static normalized elevation grid")
             # 保留 MuJoCo Heightfield 的局部 Z 范围和独立的薄底座。
             hx, hy, top = geom.size
-            base = 1e-4
+            base = geom.heightfield_base
+            geom_size[i, 2] = (top + 2 * base) / 4
             centers[i, 2], extents[i] = (top - base) / 2., (hx, hy, (top + base) / 2.)
             radii[i] = np.linalg.norm((hx, hy, max(top, base)))
             data_ids[i] = len(heightfields)
@@ -326,6 +337,9 @@ def _collision_fields(geometries, body_ids, weld_ids, *, parents=None, self_coll
     body_ids = np.asarray(body_ids, dtype=np.int32)
     geom_welds = np.asarray(weld_ids)[body_ids]
     active = geom_welds[first] != geom_welds[second]
+    contype = np.asarray([g.contype for g in geometries], dtype=np.int32)
+    affinity = np.asarray([g.conaffinity for g in geometries], dtype=np.int32)
+    active &= ((contype[first] & affinity[second]) | (contype[second] & affinity[first])) != 0
     if parents is not None:
         left, right = body_ids[first], body_ids[second]
         parent_weld = np.asarray(weld_ids)[np.asarray(parents)[geom_welds[second]]]
@@ -399,9 +413,14 @@ def _collision_fields(geometries, body_ids, weld_ids, *, parents=None, self_coll
                        hfield_ncol=[grid.shape[1] for grid in grids],
                        hfield_adr=np.r_[0, np.cumsum(lengths[:-1], dtype=np.int32)],
                        hfield_data=np.concatenate([grid.ravel() for grid in grids]))
+    body_types = np.zeros(len(weld_ids), dtype=np.int32)
+    body_affinities = np.zeros_like(body_types)
+    np.bitwise_or.at(body_types, body_ids, contype)
+    np.bitwise_or.at(body_affinities, body_ids, affinity)
     return dict(
+        body_contype=body_types, body_conaffinity=body_affinities,
         ngeom=n, nmaxcondim=maximum, nmaxpyramid=max(1, 2 * (maximum - 1)),
-        geom_type=codes, geom_contype=np.ones(n), geom_conaffinity=np.ones(n),
+        geom_type=codes, geom_contype=contype, geom_conaffinity=affinity,
         geom_condim=condim, geom_bodyid=body_ids,
         geom_dataid=data_ids, geom_matid=np.full(n, -1), geom_plugin_index=np.full(n, -1),
         geom_priority=[g.priority for g in geometries], geom_solmix=[g.solmix for g in geometries],
@@ -526,10 +545,12 @@ def _upload_model(model, timestep, gravity, integrator):
         opt=_upload(types.Option, option, {"*": 1}),
         stat=_upload(types.Statistic, {"meaninertia": model.pop("meaninertia")}, {"*": 1}),
         callback=types.Callback(), block_dim=types.BlockDim(),
-        jnt_solref=model.get("jnt_solref", np.tile(_SOLREF, (n, 1))),
-        jnt_solimp=np.tile(_SOLIMP, (n, 1)),
-        dof_solref=np.tile(_SOLREF, (model["nv"], 1)), dof_solimp=np.tile(_SOLIMP, (model["nv"], 1)),
     )
+    if "jnt_solref" not in model:
+        # Primitive-only scenes have no authored constraints.
+        model.update(jnt_solref=np.tile(_SOLREF, (n, 1)), jnt_solimp=np.tile(_SOLIMP, (n, 1)),
+                     dof_solref=np.tile(_SOLREF, (model["nv"], 1)),
+                     dof_solimp=np.tile(_SOLIMP, (model["nv"], 1)))
     model.setdefault("ten_wrapadr_site", [0])
     sizes = {"*": 1, **{f.name: model.get(f.name, 0) for f in fields(types.Model) if f.type is int}}
     result = _upload(types.Model, model, sizes)
@@ -548,7 +569,7 @@ SPARSE_TENDON_ARMATURE_INPUT_CONTRACT = 1
 
 
 def make_primitive_data(model, qpos, static_positions, static_rotations, *, nworld, nconmax, njmax,
-                        qvel=None, ctrl=None, generalized_force=None, static_geom_ids=None):
+                        qvel=None, ctrl=None, generalized_force=None, static_geom_ids=None, keyframe_reset=None):
     """Allocate one bank with authored state and the static frames skipped by forward."""
     # Dense Jacobian pads DOFs to four and constraints to the JTDAJ tile.
     sizes = {"*": 1, **{f.name: getattr(model, f.name) for f in fields(types.Model) if f.type is int}}
@@ -583,7 +604,23 @@ def make_primitive_data(model, qpos, static_positions, static_rotations, *, nwor
     xmat[static_geoms] = np.asarray(static_rotations).reshape(-1, 3, 3)
     xquat = np.tile(_IDENTITY, (nworld, model.nbody, 1))
     matrices = np.tile(identity3, (nworld, model.nbody, 1, 1))
-    return _upload(types.Data, dict(
+    inputs = {}
+    if model.nmocap:
+        ids = model.mocap_bodyid.numpy()
+        inputs["mocap_pos"] = np.tile(model.body_pos.numpy().reshape(-1, 3)[ids], (nworld, 1, 1))
+        inputs["mocap_quat"] = np.tile(model.body_quat.numpy().reshape(-1, 4)[ids], (nworld, 1, 1))
+    if keyframe_reset is not None:
+        ctrl = np.array(ctrl, dtype=float, copy=True)
+        for index, value in keyframe_reset.ctrl:
+            ctrl[index] = value
+        act = np.zeros((nworld, model.na))
+        for index, value in keyframe_reset.act:
+            act[:, index] = value
+        inputs.update(time=np.full(nworld, keyframe_reset.time), act=act)
+        for index, position, rotation in keyframe_reset.mocap:
+            inputs["mocap_pos"][:, index] = position
+            inputs["mocap_quat"][:, index] = rotation
+    return _upload(types.Data, dict(**inputs,
         nworld=nworld, naconmax=nworld * nconmax, naccdmax=nworld * nconmax,
         njmax=njmax, njmax_pad=njpad, njmax_nnz=njmax * nv,
         contact=contact, efc=constraints, qpos=np.tile(qpos, (nworld, 1)),
@@ -615,6 +652,7 @@ class ScalarJoint:
     kp: float
     kd: float
     effort_limit: float
+    constraint: JointConstraint = JointConstraint()
 
 
 def _articulated_topology(parents, limited, *, floating=False, free_count=0,
@@ -764,7 +802,7 @@ def put_stage_joint_model(bodies, statics, joints, qpos, weights, inertia_trace,
                           welds=(), connects=(), excluded_geom_pairs=(), no_self_groups=(),
                           sites=(), spatial_actuators=(), actuator_acceleration=(), joint_equalities=(),
                           tendons=(), tendon_actuators=(), tendon_equalities=(),
-                          managed_drives=(), mimic=(), geom_contacts=(), contact_pairs=()):
+                          managed_drives=(), mimic=(), geom_contacts=(), contact_pairs=(), mocap_ids=()):
     """Build native joint blocks directly on their owning authored body."""
     joint_body = np.asarray([row[0] for row in joints], dtype=np.int32)
     kinds = {"free": (types.JointType.FREE, 7, 6), "ball": (types.JointType.BALL, 4, 3),
@@ -844,11 +882,14 @@ def put_stage_joint_model(bodies, statics, joints, qpos, weights, inertia_trace,
         jnt_limited=limited, jnt_range=[row[4] or (0., 0.) for row in joints],
         jnt_limited_ball_adr=np.flatnonzero(limited & ball),
         jnt_limited_slide_hinge_adr=np.flatnonzero(limited & ~ball),
-        jnt_solref=[row[7][0] or _SOLREF if row[7] else _SOLREF for row in joints],
         dof_armature=[v for row, width in zip(joints, vwidths) for v in (row[5] or (0.,)*width)],
         dof_frictionloss=[v for row, width in zip(joints, vwidths) for v in (row[6] or (0.,)*width)],
         dof_damping=[damping for row in joints for damping in row[8]],
     )
+    compile_constraints(model, tree_constraints(joints))
+    if mocap_ids:
+        model["body_mocapid"][list(mocap_ids)] = np.arange(len(mocap_ids))
+        model.update(nmocap=len(mocap_ids), mocap_bodyid=mocap_ids)
     geometries = (*statics, *(geom for body in bodies for geom in body.shapes))
     owners = np.repeat(np.arange(nbody), counts)
     collision_parents = np.where((False, *parent_filters), body_parents, 0)
@@ -1364,6 +1405,8 @@ def put_articulated_model(geometries, body_ids, *, base_pose, link_poses, parent
     )
     if n:
         _set_managed_joint_actuators(model, np.arange(n) + int(floating), joints, actuator_acc)
+    specs = [JointConstraint()] * int(floating) + [j.constraint for j in joints]
+    compile_constraints(model, specs + [JointConstraint()] * free_count)
     if fixed_bodies:
         _retain_fixed_bodies(model, fixed_bodies, body_weights, floating=floating)
         free_start = len(fixed_bodies) + 1
@@ -1384,7 +1427,6 @@ def put_articulated_model(geometries, body_ids, *, base_pose, link_poses, parent
                                    no_self_groups=no_self_groups, geom_contacts=geom_contacts,
                                    contact_pairs=contact_pairs))
     model.update(body_geomnum=counts, body_geomadr=np.where(counts, starts, -1),
-                 body_contype=(counts != 0), body_conaffinity=(counts != 0),
                  body_subtreemass=subtree_mass)
     if sites:
         bodies, positions, rotations = zip(*sites, strict=True)

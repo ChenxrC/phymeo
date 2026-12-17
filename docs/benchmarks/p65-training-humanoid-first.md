@@ -1,6 +1,6 @@
 # 训练接口与 G1 驱动策略：首批结果（2026-11-09）
 
-用户新优先级已落在[主线计划](../superpowers/plans/2026-11-09-training-humanoid-priority.md)。[K0 默认距离/见证已验收](p65-device-convex-query-acceptance.md)，提交 `b3f4cf3`；优先级文档提交 `625e715`。
+用户新优先级已落在[主线计划](../archive/plans/2026-11-09-training-humanoid-priority.md)。[K0 默认距离/见证已验收](p65-device-convex-query-acceptance.md)，提交 `b3f4cf3`；优先级文档提交 `625e715`。
 
 ## 通用训练入口
 
@@ -24,7 +24,7 @@
 
 完整官方 `scene_g1.xml` 和全部物理网格实际运行 **20秒 / 10000步**：50Hz策略、500Hz物理、1000份真实状态；未触发 root height<.35m 或倾角>1rad 的跌倒检查。根高度 .6692–.7799m；关节跟踪RMSE平均 .1060rad、最大 .1975rad。此参照不是能量/接触力或跨引擎一致性验收。
 
-[打开实际状态回放](../../artifacts/p65-g1-research-20261109-01/g1-dance-reference.html)。回放只从已保存 q/v 做 FK 绘制骨架，无新物理步，无动作参考替换。桌面截图和UI检查保留；播放器/拖动/8秒位置检查通过，无文档横向溢出。
+打开实际状态回放（本地产物 `artifacts/p65-g1-research-20261109-01/g1-dance-reference.html`）。回放只从已保存 q/v 做 FK 绘制骨架，无新物理步，无动作参考替换。桌面截图和UI检查保留；播放器/拖动/8秒位置检查通过，无文档横向溢出。
 
 ## Phymeo 仍未跳舞：具体失败和下一依赖
 

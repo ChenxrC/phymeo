@@ -42,13 +42,13 @@
 
 旧接触链路可按影响选择短的自动法向解析、静/滑摩擦解析、材料斜撞、多面生命周期，以及实际 FP32 与 terminal 一次施加控制，例如：
 
-- `tests/test_dynamic_robot_normal_tyx.py::test_actual_automatic_two_stage`
-- `tests/test_dynamic_robot_friction_tyx.py::test_actual_support`
-- `tests/test_dynamic_robot_friction_tyx.py::test_actual_material_impact`
-- `tests/test_dynamic_robot_friction_tyx.py::test_actual_two_planes_and_lifecycle`
-- `tests/test_dynamic_robot_friction_tyx.py::test_actual_all_native_trials_counted_once`
-- `tests/test_dynamic_robot_friction_transaction.py::test_late_failure_full_rollback_and_retry_fresh`
-- `tests/test_terminal_impulse_tyx.py::test_actual_terminal_analytic_and_original_material_ledger_only_accepts_pre`
+- `tests/contact_laws/test_dynamic_robot_normal_tyx.py::test_actual_automatic_two_stage`
+- `tests/contact_laws/test_dynamic_robot_friction_tyx.py::test_actual_support`
+- `tests/contact_laws/test_dynamic_robot_friction_tyx.py::test_actual_material_impact`
+- `tests/contact_laws/test_dynamic_robot_friction_tyx.py::test_actual_two_planes_and_lifecycle`
+- `tests/contact_laws/test_dynamic_robot_friction_tyx.py::test_actual_all_native_trials_counted_once`
+- `tests/contact_laws/test_dynamic_robot_friction_transaction.py::test_late_failure_full_rollback_and_retry_fresh`
+- `tests/contact_laws/test_terminal_impulse_tyx.py::test_actual_terminal_analytic_and_original_material_ledger_only_accepts_pre`
 
 这不是永远固定的白名单。若改了旧材料响应、末速度、精度或相关公共路径，旧高/低摩擦长窗仍要重新纳入。未触及且已有合格基线时，移到下一受影响里程碑全量，不在每个小切片重跑。
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..backends.physolve_initial import NativeInitialState
+from ..backends.phycore_initial import NativeInitialState
 from .mujoco_compiler import compile_mujoco_spec
 from .native_resources import bind_attached_resources, load_asset_source, own_spec_resources
 
@@ -20,6 +20,11 @@ def _vector(value, size, name):
     if a.shape != (size,) or not np.isfinite(a).all():
         raise ValueError(f"{name} requires finite shape ({size},)")
     return tuple(float(x) for x in a)
+
+
+def bounded_velocity_target(requested, limit):
+    """Bound a scalar servo setpoint, never the physical velocity or external force."""
+    return requested if limit is None else min(max(requested, -limit), limit)
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,8 @@ class NativeJointInput:
     lower_limit: float | None = None
     upper_limit: float | None = None
     velocity_limit: float | None = None
+    limit_ke: float | None = None
+    limit_kd: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name or "::" in self.name:
@@ -73,8 +80,8 @@ class NativeJointInput:
                 raise ValueError(f"joint {self.name}.{key} must be nonnegative")
             object.__setattr__(self, key, value)
         if self.lower_limit is not None and self.upper_limit is not None:
-            if self.lower_limit >= self.upper_limit:
-                raise ValueError("native position limits require lower < upper")
+            if self.lower_limit > self.upper_limit:
+                raise ValueError("native position limits require lower <= upper")
 
 
 @dataclass(frozen=True)
@@ -97,6 +104,22 @@ class NativeAssetInstance:
     # Authored multidimensional q/qd in the public joint frame; checked against
     # the compiled binding before publication. Quaternions are XYZW.
     joint_coordinates: tuple = ()
+    # Frozen primary input; USD lowering carries its original source identity.
+    model_xml: bytes | None = None
+    source_format: str | None = None
+    source_digest: str | None = None
+    excluded_links: tuple = ()
+    mesh_files: tuple = ()
+    source_paths: tuple = ()
+    joint_aliases: tuple = ()
+    keyframe_fields: tuple = ()
+    include_dependencies: tuple = ()
+    joint_motors: tuple = ()
+
+    def mesh_bytes(self, path):
+        if not self.mesh_files:
+            return None
+        return {Path(name): data for name, data in self.mesh_files}.get(Path(path).resolve())
 
     def __post_init__(self):
         if type(self.prepare_follower_drives) is not bool:
@@ -158,6 +181,8 @@ class NativeAssetInstance:
         object.__setattr__(self, "joint_coordinates", tuple(coordinates))
         defaults = dict(self.joint_defaults)
         if len(defaults) != len(self.joint_defaults) or set(defaults) - {
+            "limit_ke",
+            "limit_kd",
             "kp",
             "kd",
             "armature",
@@ -194,6 +219,7 @@ class NativeStaticShape:
     contact_dim: int = 6
     mesh: object = field(default=None, kw_only=True, repr=False)
     heightfield: object = field(default=None, kw_only=True, repr=False)
+    heightfield_base: float = field(default=1e-4, kw_only=True, repr=False)
     visible: bool = field(default=True, kw_only=True)
 
     def __post_init__(self):
@@ -214,6 +240,8 @@ class NativeStaticShape:
         elif self.mesh is not None:
             raise ValueError("only mesh shapes accept mesh data")
         if self.kind == "heightfield":
+            if not np.isfinite(self.heightfield_base) or self.heightfield_base <= 0:
+                raise ValueError("heightfield base thickness must be finite and positive")
             elevations = np.array(self.heightfield, dtype=np.float32, copy=True, order="C")
             if (elevations.ndim != 2 or min(elevations.shape) < 2 or not np.isfinite(elevations).all()
                     or np.any((elevations < 0) | (elevations > 1))):
@@ -329,6 +357,32 @@ class JointEffortLayout:
         return tuple(i for _, _, start, _, width in self.joints for i in range(start, start + width))
 
     @property
+    def position_indices(self):
+        indices = []
+        for _, start, _, nq, nv in self.joints:
+            row = list(range(start, start + nq))
+            if (nq, nv) in {(4, 3), (7, 6)}:
+                row[-4:] = (*row[-3:], row[-4])
+            indices.extend(row)
+        return tuple(indices)
+
+    @property
+    def public_slices(self):
+        q = v = 0
+        result = {}
+        for name, _, _, nq, nv in self.joints:
+            result[name] = (slice(q, q + nq), slice(v, v + nv))
+            q += nq
+            v += nv
+        return result
+
+    @property
+    def quaternion_starts(self):
+        slices = self.public_slices
+        return tuple(slices[name][0].stop - 4 for name, _, _, nq, nv in self.joints
+                     if (nq, nv) in {(4, 3), (7, 6)})
+
+    @property
     def scalar_coordinates(self):
         return {name: (q, v) for name, q, v, nq, nv in self.joints if (nq, nv) == (1, 1)}
 
@@ -345,7 +399,7 @@ class NativeTemplate:
     body_bindings: tuple
     shape_bindings: tuple
     asset_sources: tuple  # instance, path, primary SHA256
-    qualification: str = "native-only/physolve; resident-unqualified"
+    qualification: str = "native-only; resident-unqualified"
     contract_version: int = 1
     collision_plans: tuple = ()
     # (public joint, native actuator, kp, kd, initial target q, initial target qd).
@@ -449,6 +503,20 @@ class NativeTemplate:
     def joint_effort_layout(self):
         return JointEffortLayout(tuple((name, q, v, nq, nv)
                                        for (name, _, q, v, _), (nq, nv) in self.public_joint_bindings))
+
+    @property
+    def joint_followers(self):
+        """Physical affine relations in public joint names, independent of servo configuration."""
+        names = {jid: name for (name, jid, *_), width in self.public_joint_bindings if width == (1, 1)}
+        offset = getattr(self.compilation, "scalar_offsets", (0, 0, 0))[0]
+        return tuple((names[leader + offset], names[follower + offset], ratio, bias)
+                     for leader, follower, ratio, bias in getattr(self.compilation, "mimic", ()))
+
+    @property
+    def target_names_by_dof(self):
+        axes = dict(self.joint_axis_controls)
+        return tuple(name for row, (_, width) in self.public_joint_bindings
+                     for name in axes.get(row[0], (row[0],) * width))
 
     def scalar_drive_catalog(self):
         """Named scalar drive readback addresses, affine target mappings and joint limits."""
@@ -556,6 +624,7 @@ class HomogeneousNativeBinding:
 
     template: NativeTemplate
     nworld: int
+    model: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         if not isinstance(self.template, NativeTemplate):
@@ -568,44 +637,50 @@ class HomogeneousNativeBinding:
 
         """Resolve public collision names in this template's frozen geom index space."""
         geom_ids = dict(self.template.shape_bindings)
-        rows = []
+        rows = dict(self.template.compilation.geom_contacts)
         for name, properties in overrides.items():
             if name not in geom_ids:
                 raise ValueError(f"unknown autonomous collision shape {name!r}")
             parameters = native_contact_parameters(properties)
             if parameters:
-                rows.append((geom_ids[name], tuple(parameters.items())))
-        pair_rows = []
+                idx = geom_ids[name]
+                rows[idx] = tuple((dict(rows.get(idx, ())) | parameters).items())
+        pair_rows = {(a, b): fields for a, b, fields in self.template.compilation.contact_pairs}
+        seen = set()
         for first, second, fields in pairs:
             if first not in geom_ids or second not in geom_ids:
                 raise ValueError(f"unknown shape in autonomous contact pair {first!r}, {second!r}")
             left, right = sorted((geom_ids[first], geom_ids[second]))
             if left == right:
                 raise ValueError("autonomous contact pair requires distinct native shapes")
-            pair_rows.append((left, right, tuple(fields.items())))
-        compilation = replace(self.template.compilation, geom_contacts=tuple(rows),
-                              contact_pairs=tuple(pair_rows))
+            if (left, right) in seen:
+                raise ValueError("duplicate explicit contact pair")
+            seen.add((left, right))
+            pair_rows[left, right] = tuple(fields.items())
+        compilation = replace(self.template.compilation, geom_contacts=tuple(rows.items()),
+                              contact_pairs=tuple((a, b, v) for (a, b), v in pair_rows.items()))
         template = replace(self.template, compilation=compilation)
+        if self.model is not None:
+            from ..core.scene import fingerprint
+            identity = fingerprint((self.model.physical_fingerprint, compilation.geom_contacts, compilation.contact_pairs))
+            updated = replace(self.model, _scene_identity=identity)
+            object.__setattr__(updated, "_multibody_layout", replace(self.model._multibody_layout, template=template))
+            return updated.bind_multibody(self.nworld)
         return replace(self, template=template)
 
     def create_runtime(self, *, payload, **options):
-        from ..backends.physolve_runtime import PhySolveRuntime
-
-        return self._create_runtime(PhySolveRuntime, payload, options)
+        return self.create_phycore_runtime(payload=payload, **options)
 
     def create_phycore_runtime(self, *, payload, **options):
         from ..backends.phycore_runtime import PhyCoreRuntime
 
-        return self._create_runtime(PhyCoreRuntime, payload, options)
-
-    def _create_runtime(self, runtime_type, payload, options):
         if self.template.contract_version != 1:
             raise ValueError("unsupported native integration contract")
         if type(self.template.complete_scene_contract_version) is not int or self.template.complete_scene_contract_version not in (0, 1):
             raise ValueError("unsupported complete scene contract")
         if self.template.follower_drive_contract_version != 1:
             raise ValueError("unsupported follower drive contract")
-        return runtime_type(
+        return PhyCoreRuntime(
             self.template.compilation,
             payload=payload,
             initial_state=self.template.initial_state,
@@ -618,10 +693,11 @@ class HomogeneousNativeBinding:
 
     def create_cpu_runtime(self, *, nconmax=64, njmax=None, body_measurements=False, substep_pd=None,
                            joint_velocity_limit_scale=None, body_wrench_lifetime="persistent",
-                           initial_body_wrenches=None):
+                           initial_body_wrenches=None, use_cpu_cg_default=True):
         """Create the synchronous autonomous CPU profile with managed scalar controls."""
         from ..backends.phycore_cpu_runtime import PhyCoreCpuRuntime
-        from .scalar_phycore import CUDA_DENSE_SCALAR_DOFS, ScalarCompilation
+        from .phycore_options import CUDA_DENSE_DOFS
+        from .scalar_phycore import ScalarCompilation
 
         template = self.template
         if (template.contract_version != 1 or template.initial_state is not None
@@ -632,7 +708,7 @@ class HomogeneousNativeBinding:
         compilation = template.compilation
         if njmax is None:
             njmax = 256
-            if isinstance(compilation, ScalarCompilation) and len(compilation.joints) > CUDA_DENSE_SCALAR_DOFS:
+            if isinstance(compilation, ScalarCompilation) and len(compilation.joints) > CUDA_DENSE_DOFS:
                 # A bounded joint and a friction loss can each contribute one
                 # row. Reserve model rows per world, independently of contacts.
                 njmax += sum((row.lower_limit is not None) or (row.upper_limit is not None)
@@ -646,6 +722,7 @@ class HomogeneousNativeBinding:
             joint_velocity_limit_scale=joint_velocity_limit_scale,
             body_wrench_lifetime=body_wrench_lifetime,
             initial_body_wrenches=initial_body_wrenches,
+            use_cpu_cg_default=use_cpu_cg_default,
         )
 
 
@@ -869,7 +946,7 @@ def compile_native_template(
         target = data.qpos[qa] if row.target_position is None else row.target_position
         actuator = model.actuator(prefix + "__drive_" + row.name)
         target_velocity = 0.0 if row.target_velocity is None else row.target_velocity
-        data.ctrl[actuator.id] = row.kp * target + row.kd * target_velocity
+        data.ctrl[actuator.id] = row.kp * target + row.kd * bounded_velocity_target(target_velocity, row.velocity_limit)
         actuator_ids[joint.id] = actuator.id
         scalar_controls.append(
             (prefix + row.name, actuator.id, row.kp, row.kd, float(target), target_velocity)
@@ -885,7 +962,7 @@ def compile_native_template(
             continue
         index = control_ids[leader]
         q, v = scalar_controls[index][4:6]
-        data.ctrl[actuator] = row.kp * (ratio * q + offset) + row.kd * ratio * v
+        data.ctrl[actuator] = row.kp * (ratio * q + offset) + row.kd * bounded_velocity_target(ratio * v, row.velocity_limit)
         follower_drives.append((name, actuator, index, ratio, offset, row.kp, row.kd))
         actuator_ids[model.joint(name).id] = actuator
     joints = tuple(

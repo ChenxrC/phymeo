@@ -1,4 +1,4 @@
-"""Retained-candidate stagnation publication; tests first, UNEXECUTED.
+"""Complete candidate publication for the original stagnation regressions.
 
 The nine original inputs and independent query/patch gates are reused verbatim.
 Synthetic predicate inputs below are branch tests, not physical trajectories.
@@ -168,11 +168,11 @@ def assert_fixed_publication(trace, mode):
     assert i[20] == 0
     decision = int(i[9])
     if mode == "interpret":
-        # These nine actual paired captures froze this backend's stagnation exit.
-        assert decision == 3
+        # Compensated simplex projections now certify the support plane on
+        # all nine frozen inputs before the fallback stagnation check.
+        assert decision == 2
     else:
-        # CUDA rounding can satisfy the earlier plane gate on the same input.
-        # It still must publish that plane's complete entry candidate.
+        # CUDA rounding can still require the retained-candidate fallback.
         assert mode == "cuda" and decision in (2, 3)
     if decision == 3:
         assert i[6] == 1

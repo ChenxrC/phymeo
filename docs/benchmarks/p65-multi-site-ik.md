@@ -32,7 +32,7 @@ goal_q = solution.configuration
 | 单轴方向与半周姿态 | 关节位于上界时仍可沿负向转到 −π；绕工具轴的已有滚转保留。三根空间转轴的完整安装姿态单独核对。 |
 | 同一站点要求身份姿态及 +Y 指向 | 绕 Z 的最佳折中为 π/4，同体的两个方向要求不能同时满足。 |
 
-复现使用原有真实限力 PD 和停止力学，把 IK 求得的关节目标保持 1.5 s，推进 192 个物理子步。关节力/力矩上限依次为 (12 N,1.5 N·m,4 N,1.5 N·m,4 N)。跟踪试验从同一个非解种子出发，逐子步检查驱动力上限，并从实际接受的关节状态重新做 FK。[专项与执行器试片](../../tests/test_multi_site_ik.py) · [实际驱动程序](../../src/phymeo/solvers/driven_robot.py)
+复现使用原有真实限力 PD 和停止力学，把 IK 求得的关节目标保持 1.5 s，推进 192 个物理子步。关节力/力矩上限依次为 (12 N,1.5 N·m,4 N,1.5 N·m,4 N)。跟踪试验从同一个非解种子出发，逐子步检查驱动力上限，并从实际接受的关节状态重新做 FK。[专项与执行器试片](../../tests/robotics/test_multi_site_ik.py) · [实际驱动程序](../../src/phymeo/solvers/driven_robot.py)
 
 ## Newton 的可比范围
 
@@ -54,7 +54,7 @@ Newton 1.7.0 / Warp 1.17.0 在 CPU 和 RTX 4060 Laptop 的 CUDA 上各完成 5 �
 ## 复现
 
 ```powershell
-python -m pytest -s -q tests/test_multi_site_ik.py
+python -m pytest -s -q tests/robotics/test_multi_site_ik.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/multi_site_ik.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/multi_site_ik.py --device cuda:0
 ```

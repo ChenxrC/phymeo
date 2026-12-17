@@ -1,7 +1,7 @@
 # BALL-S: scalar limits and native DOF dry friction composition
 
 Status: **SOURCE_AND_INSTALLED_VERIFIED / VALIDATED_ACCEPTED_SLOT_RELEASED**.
-See the [parent acceptance](p65-ball-scalar-constraints-report-20261113.md).
+See the [parent acceptance](../archive/reports/p65-ball-scalar-constraints-report-20261113.md).
 The original contract and grants below remain historical, not new execution permission.
 2026-11-13. User instruction:
 continue the next functional batch. Parent baseline c6a76052; no new deadline.
@@ -45,8 +45,8 @@ Preserve unrelated untracked review. No shared runtime/dispatch edits.
 Original tests author /root/mtyx_t2_tests reuses p65-h1-actuator on a new
 codex/p65-balls-tests-20261113 branch from this parent contract commit.
 First author NEW docs/development/p65-ball-scalar-constraints-cases-20261113.md,
-then NEW tests/test_mujoco_tyx_ball_constraints.py,
-tests/test_mujoco_tyx_ball_constraints_transactions.py,
+then NEW tests/mj_compat/test_mujoco_tyx_ball_constraints.py,
+tests/mj_compat/test_mujoco_tyx_ball_constraints_transactions.py,
 tests/installed/check_ball_constraints.py. If an independent helper is needed,
 NEW tests/ball_constraint_cases.py is allowed. Existing tests may be changed only
 to promote exact scalar-limit/dry rejection cases into positive route successors;

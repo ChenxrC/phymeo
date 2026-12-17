@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import venv
+from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -36,9 +37,20 @@ def check_source_parity(wheel, root):
                 name.startswith(("mujoco_tyx/", "mpm_tyx/")) or (name.startswith("phymeo/") and name.endswith(".py"))
             )
         ]
-        if len(names) != len(set(names)) or set(names) != set(expected):
+        counts = Counter(names)
+        differences = {
+            "extra": sorted(counts.keys() - expected.keys()),
+            "missing": sorted(expected.keys() - counts.keys()),
+            "duplicate": sorted(name for name, count in counts.items() if count > 1),
+        }
+        if any(differences.values()):
+            details = "; ".join(
+                f"{kind} ({len(paths)}): {', '.join(paths[:8])}"
+                for kind, paths in differences.items() if paths
+            )
             raise SystemExit(
-                "Wheel source file set differs from this checkout; rebuild before verification"
+                f"Wheel source file set differs from this checkout: {details}. "
+                "Check for stale build/lib files and rebuild from a fresh sdist before verification"
             )
         changed = [
             name for name, path in expected.items() if archive.read(name) != path.read_bytes()

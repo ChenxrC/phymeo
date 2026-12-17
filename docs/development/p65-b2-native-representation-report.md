@@ -149,7 +149,7 @@ host reuse only where the dependency closure remains unchanged. Reuse the old
 five interpret bending primitives only at their original version/unchanged
 closure; CUDA primitives remain required. Keep the original pending v1 bending
 cpu_cpp node and add
-`tests/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction`.
+`tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction`.
 No long C++ stress, full old suite, remote CI or extra physics solely for reports.
 A real failure requires original log/source/exit and evidence-led scoped diagnosis.
 
@@ -174,49 +174,49 @@ self-referential table; their final hashes are supplied with the handoff.
 | src/phymeo/backends/tyx_represented_material.py | 8146c7cdafc6494f3cfea75b41e70c1a4dbb47543ca05bec692b40e000d5d486 |
 | src/phymeo/validation/material_representation.py | 116f73f1124293a73e7f560d9f3ce9a95889739a34d4f2147803d5c9fa5d44e2 |
 | src/phymeo/backends/tyx_composite_cloth.py | ba66a0f7db16ac279b50a83f5786dc2dda56f0df581f5b54cbdc8fa4af760aa1 |
-| tests/test_material_representation.py | 0417438054a5be4d36b243ac3cd40c88d05ab7757d7fac4a864d77a597b89cab |
-| tests/test_composite_representation_path.py | d5bb98baf0f58ef5d17fcb896b69422ed75568099a10e71395ecce2fd7d1fe1e |
-| tests/test_tyx_represented_composite_material.py | 2eb65955848b45d7dd8c4f14235b8cbc17b69ccc6ff1104758bec1e38472bacb |
-| tests/test_composite_cloth.py | f3e01502fafba1adaa49ca31c7a8624f9d42623d210191c983329a1ce33605d7 |
-| tests/test_composite_material_physics.py | 5a8ff377e79d221d3bcc3b2dccbad7a333362c140950f97ac7d0b237e1139a95 |
-| tests/test_tyx_composite_material.py | 966cd1c8ac86529408de4efbc3f0ee413d2bfcd9fea8d7a1fa6b353d34271a4f |
+| tests/deformables/test_material_representation.py | 0417438054a5be4d36b243ac3cd40c88d05ab7757d7fac4a864d77a597b89cab |
+| tests/deformables/test_composite_representation_path.py | d5bb98baf0f58ef5d17fcb896b69422ed75568099a10e71395ecce2fd7d1fe1e |
+| tests/tyx_ops/test_tyx_represented_composite_material.py | 2eb65955848b45d7dd8c4f14235b8cbc17b69ccc6ff1104758bec1e38472bacb |
+| tests/deformables/test_composite_cloth.py | f3e01502fafba1adaa49ca31c7a8624f9d42623d210191c983329a1ce33605d7 |
+| tests/contact_laws/test_composite_material_physics.py | 5a8ff377e79d221d3bcc3b2dccbad7a333362c140950f97ac7d0b237e1139a95 |
+| tests/tyx_ops/test_tyx_composite_material.py | 966cd1c8ac86529408de4efbc3f0ee413d2bfcd9fea8d7a1fa6b353d34271a4f |
 
 ## Authored test nodes (text inventory, not collection)
 
-- tests/test_material_representation.py::test_exact_tie_even_codec_and_independent_cells
-- tests/test_material_representation.py::test_reference_displacement_retains_literal_small_update_and_inverse
-- tests/test_material_representation.py::test_large_reference_decoder_loss_is_explicit_and_noncancelling
-- tests/test_material_representation.py::test_native_codec_normal_range_failures
-- tests/test_material_representation.py::test_finite_codec_resources_and_world_subnormals_are_distinct
-- tests/test_material_representation.py::test_owned_boundary_exact_serialization_and_policy_rejection
-- tests/test_material_representation.py::test_generic_references_permute_disconnect_and_keep_original_signed_zero
-- tests/test_material_representation.py::test_default_factories_preserve_host_and_v1_signatures_without_runtime
-- tests/test_composite_representation_path.py::test_literal_complete_world_path_zero_charge_and_original_units
-- tests/test_composite_representation_path.py::test_each_raw_and_derived_family_is_independently_bound
-- tests/test_composite_representation_path.py::test_sequence_native_operations_and_hidden_provenance_reject
-- tests/test_composite_representation_path.py::test_unknown_v1_schema_and_mutable_aliases_do_not_become_v2
-- tests/test_composite_representation_path.py::test_conservative_charge_uses_both_decoder_residuals_without_double_count
-- tests/test_composite_representation_path.py::test_complete_sweep_reader_has_no_acceptance_side_effect_on_failure
-- tests/test_composite_representation_path.py::test_success_only_status_and_complete_order_types_reject_prefixes
-- tests/test_tyx_represented_composite_material.py::test_actual_represented_unit_hinge_literal_first_sweep
-- tests/test_tyx_represented_composite_material.py::test_actual_small_displacement_translation_and_scale
-- tests/test_tyx_represented_composite_material.py::test_actual_decoder_loss_rejects_without_host_world_repair
-- tests/test_tyx_represented_composite_material.py::test_default_v1_preserves_original_interpret_rejection
-- tests/test_tyx_represented_composite_material.py::test_actual_represented_path_forbids_host_solver_and_reconstruction
-- tests/test_tyx_represented_composite_material.py::test_actual_late_failure_rolls_back_encoded_state_and_retry
-- tests/test_tyx_represented_composite_material.py::test_actual_represented_hidden_mutation_and_raw_wire_round_trip
-- tests/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction
-- tests/test_tyx_represented_composite_material.py::test_actual_second_hinge_native_failure_retains_raw_receipt_and_rolls_back
-- tests/test_tyx_represented_composite_material.py::test_actual_reconstruction_failure_keeps_hidden_publication_atomic
-- tests/test_tyx_represented_composite_material.py::test_actual_terminal_candidate_failure_rolls_back_receipts_and_retry
-- tests/test_tyx_composite_material.py::test_actual_composite_complete_operation_receipts_and_storage
-- tests/test_tyx_composite_material.py::test_actual_native_frozen_windows_two_rebuilds
-- tests/test_tyx_composite_material.py::test_actual_native_perturbation_windows_original_budgets
-- tests/test_tyx_composite_material.py::test_actual_native_external_replay_and_terminal_retry
-- tests/test_tyx_composite_material.py::test_late_native_launch_failure_discards_complete_sweep_and_retry_is_fresh
-- tests/test_tyx_composite_material.py::test_native_participant_rejects_unrecorded_position_load
-- tests/test_tyx_composite_material.py::test_actual_native_late_substep_failure_preserves_outer_state_and_retry
-- tests/test_tyx_composite_material.py::test_actual_native_two_disconnected_copies_no_double_application
+- tests/deformables/test_material_representation.py::test_exact_tie_even_codec_and_independent_cells
+- tests/deformables/test_material_representation.py::test_reference_displacement_retains_literal_small_update_and_inverse
+- tests/deformables/test_material_representation.py::test_large_reference_decoder_loss_is_explicit_and_noncancelling
+- tests/deformables/test_material_representation.py::test_native_codec_normal_range_failures
+- tests/deformables/test_material_representation.py::test_finite_codec_resources_and_world_subnormals_are_distinct
+- tests/deformables/test_material_representation.py::test_owned_boundary_exact_serialization_and_policy_rejection
+- tests/deformables/test_material_representation.py::test_generic_references_permute_disconnect_and_keep_original_signed_zero
+- tests/deformables/test_material_representation.py::test_default_factories_preserve_host_and_v1_signatures_without_runtime
+- tests/deformables/test_composite_representation_path.py::test_literal_complete_world_path_zero_charge_and_original_units
+- tests/deformables/test_composite_representation_path.py::test_each_raw_and_derived_family_is_independently_bound
+- tests/deformables/test_composite_representation_path.py::test_sequence_native_operations_and_hidden_provenance_reject
+- tests/deformables/test_composite_representation_path.py::test_unknown_v1_schema_and_mutable_aliases_do_not_become_v2
+- tests/deformables/test_composite_representation_path.py::test_conservative_charge_uses_both_decoder_residuals_without_double_count
+- tests/deformables/test_composite_representation_path.py::test_complete_sweep_reader_has_no_acceptance_side_effect_on_failure
+- tests/deformables/test_composite_representation_path.py::test_success_only_status_and_complete_order_types_reject_prefixes
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_unit_hinge_literal_first_sweep
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_small_displacement_translation_and_scale
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_decoder_loss_rejects_without_host_world_repair
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_default_v1_preserves_original_interpret_rejection
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_path_forbids_host_solver_and_reconstruction
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_late_failure_rolls_back_encoded_state_and_retry
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_hidden_mutation_and_raw_wire_round_trip
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_second_hinge_native_failure_retains_raw_receipt_and_rolls_back
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_reconstruction_failure_keeps_hidden_publication_atomic
+- tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_terminal_candidate_failure_rolls_back_receipts_and_retry
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_composite_complete_operation_receipts_and_storage
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_native_frozen_windows_two_rebuilds
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_native_perturbation_windows_original_budgets
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_native_external_replay_and_terminal_retry
+- tests/tyx_ops/test_tyx_composite_material.py::test_late_native_launch_failure_discards_complete_sweep_and_retry_is_fresh
+- tests/tyx_ops/test_tyx_composite_material.py::test_native_participant_rejects_unrecorded_position_load
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_native_late_substep_failure_preserves_outer_state_and_retry
+- tests/tyx_ops/test_tyx_composite_material.py::test_actual_native_two_disconnected_copies_no_double_application
 
 Authoring is released at CODE_READY_TESTS_PENDING. No executable slot is taken.
 
@@ -354,12 +354,12 @@ process0 and report hashes, formally releasing this lane's executable slot.
 | src/phymeo/backends/tyx_represented_material.py | 2acb748db34f9af8abf8d443ba0d125402ba8a34184566030bbd839dd2102ecc |
 | src/phymeo/validation/material_representation.py | 7824567116ad782662a5e996819c6d6e565462f27bc2e31a3b0cb4b0139e2a9d |
 | src/phymeo/backends/tyx_composite_cloth.py | a6283af1f5c8d727d50869b4da3d1d4286082e8a22599e6ed65a9b971e16a3f9 |
-| tests/test_material_representation.py | aaab25e44e6c6ceb1fad6fe3494ff950e099b772c44cdb97377f38d498b33b0f |
-| tests/test_composite_representation_path.py | e2a4fe54a056278c95c08aa20c26cf4dcf0cb0a3c81ff4c89a753bdfedb867f0 |
-| tests/test_tyx_represented_composite_material.py | 81dfd714a2c447533e62e71d8e06d8a189c5c958d4a8b04ac2ad93813b11f2cc |
-| tests/test_composite_cloth.py | 6b2970e27f31d892194a4d1c8bd4feac964590c62850671864dab1c67df69173 |
-| tests/test_composite_material_physics.py | 697865342854946621f015d226795feb84db0a875740789e2e1903c3f4a95cf7 |
-| tests/test_tyx_composite_material.py | 3e15ea04c33f34c12e2362d2fa7ccf0f5d53755f499205c8ffa6733998bc7ecc |
+| tests/deformables/test_material_representation.py | aaab25e44e6c6ceb1fad6fe3494ff950e099b772c44cdb97377f38d498b33b0f |
+| tests/deformables/test_composite_representation_path.py | e2a4fe54a056278c95c08aa20c26cf4dcf0cb0a3c81ff4c89a753bdfedb867f0 |
+| tests/tyx_ops/test_tyx_represented_composite_material.py | 81dfd714a2c447533e62e71d8e06d8a189c5c958d4a8b04ac2ad93813b11f2cc |
+| tests/deformables/test_composite_cloth.py | 6b2970e27f31d892194a4d1c8bd4feac964590c62850671864dab1c67df69173 |
+| tests/contact_laws/test_composite_material_physics.py | 697865342854946621f015d226795feb84db0a875740789e2e1903c3f4a95cf7 |
+| tests/tyx_ops/test_tyx_composite_material.py | 3e15ea04c33f34c12e2362d2fa7ccf0f5d53755f499205c8ffa6733998bc7ecc |
 
 ## Recorded complete acceptance commands
 
@@ -368,35 +368,35 @@ Completed commands follow; their basetemps must not be reused. Numbered JSON rec
 ### 11-host-complete-after-fixture-fix
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-11-host-complete-after-fixture-fix' 'tests/test_material_representation.py' 'tests/test_composite_representation_path.py'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-11-host-complete-after-fixture-fix' 'tests/deformables/test_material_representation.py' 'tests/deformables/test_composite_representation_path.py'
 ```
 
 ### 12-first-complete-interpret
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-12-first-complete-interpret' '--tyx-mode' 'interpret' '--require-tyx' 'tests/test_tyx_composite_material.py' 'tests/test_tyx_represented_composite_material.py' 'tests/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss' 'tests/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction' 'tests/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-12-first-complete-interpret' '--tyx-mode' 'interpret' '--require-tyx' 'tests/tyx_ops/test_tyx_composite_material.py' 'tests/tyx_ops/test_tyx_represented_composite_material.py' 'tests/tyx_ops/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss' 'tests/tyx_ops/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction' 'tests/tyx_ops/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state'
 ```
 
 ### 13-complete-cuda
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-13-complete-cuda' '--tyx-mode' 'cuda' '--require-tyx' 'tests/test_tyx_composite_material.py' 'tests/test_tyx_represented_composite_material.py' 'tests/test_tyx_bending.py' 'tests/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss' 'tests/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction' 'tests/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state' '-k' 'not test_default_v1_preserves_original_interpret_rejection'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-13-complete-cuda' '--tyx-mode' 'cuda' '--require-tyx' 'tests/tyx_ops/test_tyx_composite_material.py' 'tests/tyx_ops/test_tyx_represented_composite_material.py' 'tests/tyx_ops/test_tyx_bending.py' 'tests/tyx_ops/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss' 'tests/tyx_ops/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction' 'tests/tyx_ops/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state' '-k' 'not test_default_v1_preserves_original_interpret_rejection'
 ```
 
 ### 14-bounded-cpu-cpp
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-14-bounded-cpu-cpp' '--tyx-mode' 'cpu_cpp' '--require-tyx' 'tests/test_tyx_bending.py::test_actual_bending_first_sweep_and_launch_receipt' 'tests/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv\Scripts\python.exe' '-B' '-m' 'pytest' '-vv' '-x' '-p' 'no:cacheprovider' '--basetemp' 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b2-r7-validation-20261031-001500\basetemp-14-bounded-cpu-cpp' '--tyx-mode' 'cpu_cpp' '--require-tyx' 'tests/tyx_ops/test_tyx_bending.py::test_actual_bending_first_sweep_and_launch_receipt' 'tests/tyx_ops/test_tyx_represented_composite_material.py::test_actual_represented_bounded_mixed_sweep_and_reconstruction'
 ```
 
 ### 17-final-ruff
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'ruff' 'check' '--no-cache' 'src/phymeo/constraints/material_representation.py' 'src/phymeo/backends/_tyx_represented_material_kernels.py' 'src/phymeo/backends/tyx_represented_material.py' 'src/phymeo/validation/material_representation.py' 'src/phymeo/backends/tyx_composite_cloth.py' 'tests/test_material_representation.py' 'tests/test_composite_representation_path.py' 'tests/test_tyx_represented_composite_material.py' 'tests/test_composite_cloth.py' 'tests/test_composite_material_physics.py' 'tests/test_tyx_composite_material.py'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'ruff' 'check' '--no-cache' 'src/phymeo/constraints/material_representation.py' 'src/phymeo/backends/_tyx_represented_material_kernels.py' 'src/phymeo/backends/tyx_represented_material.py' 'src/phymeo/validation/material_representation.py' 'src/phymeo/backends/tyx_composite_cloth.py' 'tests/deformables/test_material_representation.py' 'tests/deformables/test_composite_representation_path.py' 'tests/tyx_ops/test_tyx_represented_composite_material.py' 'tests/deformables/test_composite_cloth.py' 'tests/contact_laws/test_composite_material_physics.py' 'tests/tyx_ops/test_tyx_composite_material.py'
 ```
 
 ### 18-final-format-check
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'ruff' 'format' '--no-cache' '--check' 'src/phymeo/constraints/material_representation.py' 'src/phymeo/backends/_tyx_represented_material_kernels.py' 'src/phymeo/backends/tyx_represented_material.py' 'src/phymeo/validation/material_representation.py' 'src/phymeo/backends/tyx_composite_cloth.py' 'tests/test_material_representation.py' 'tests/test_composite_representation_path.py' 'tests/test_tyx_represented_composite_material.py' 'tests/test_composite_cloth.py' 'tests/test_composite_material_physics.py' 'tests/test_tyx_composite_material.py'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' '-B' '-m' 'ruff' 'format' '--no-cache' '--check' 'src/phymeo/constraints/material_representation.py' 'src/phymeo/backends/_tyx_represented_material_kernels.py' 'src/phymeo/backends/tyx_represented_material.py' 'src/phymeo/validation/material_representation.py' 'src/phymeo/backends/tyx_composite_cloth.py' 'tests/deformables/test_material_representation.py' 'tests/deformables/test_composite_representation_path.py' 'tests/tyx_ops/test_tyx_represented_composite_material.py' 'tests/deformables/test_composite_cloth.py' 'tests/contact_laws/test_composite_material_physics.py' 'tests/tyx_ops/test_tyx_composite_material.py'
 ```

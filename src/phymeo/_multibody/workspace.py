@@ -116,5 +116,9 @@ def prepare_workspace(model, data):
         raise ValueError("workspace preparation requires the Data device scope")
     # 局部构造成功后才发布；不改变 Data 的任何求解字段或原生描述符。
     workspace = _ExecutionWorkspace(model, data)
+    if getattr(model, "_native_dense_order", False):
+        from ._src.constraint_order import prepare_order
+
+        data._native_row_order = prepare_order(model, data)
     data._execution_workspace = workspace
     return workspace

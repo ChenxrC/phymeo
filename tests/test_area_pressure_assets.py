@@ -14,7 +14,7 @@ from hashlib import sha256
 
 import numpy as np
 import pytest
-from test_mujoco_tyx_area_pressure_lifecycle import _same
+from mj_compat.test_mujoco_tyx_area_pressure_lifecycle import _same
 
 from phymeo.backends.area_pressure_assets import AreaPressureAssetBundle
 from phymeo.backends.mujoco_area_pressure_scene import BodyAreaPressureAsset

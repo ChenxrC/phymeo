@@ -29,13 +29,13 @@ EFC = ("type", "id", "J", "D", "aref", "force", "pos", "vel", "margin")
 
 
 def payload_from_sources(path):
-    from phymeo import PhySolvePayload
+    from phymeo import PhyCorePayload
 
     path = Path(path)
     sources = json.loads(path.read_text(encoding="utf-8-sig"))
     frozen = json.loads((path.parent / "evidence/payload-baseline.json").read_text(
         encoding="utf-8-sig"))
-    return PhySolvePayload(
+    return PhyCorePayload(
         sources["native_host"], sources["cubins"], frozen["native_host"]["sha256"],
         tuple((row["name"], row["sha256"]) for row in frozen["cubins"]),
     )
@@ -139,7 +139,10 @@ def open_route(route, nworld, case, source_path):
     case = Path(case)
     with ExitStack() as stack:
         if route == "runtime":
-            from test_panda_collision_model import panda_connection_plan, panda_template
+            from native_assets.test_panda_collision_model import (
+                panda_connection_plan,
+                panda_template,
+            )
 
             template = panda_template()
             template = template.with_collision_exclusions(panda_connection_plan(template))
@@ -173,10 +176,10 @@ def open_route(route, nworld, case, source_path):
             stack.enter_context(compute.ScopedStream(stream))
             native = handle = None
         else:
-            import physolve_tyx as frontend
+            import phycore_tyx as frontend
             import tyx as compute
 
-            assert route == "physolve"
+            assert route == "phycore"
             native = payload_from_sources(source_path).load()
             device = compute.get_device("cuda:0")
             stack.enter_context(compute.use_device(device))
@@ -187,7 +190,7 @@ def open_route(route, nworld, case, source_path):
         model.opt.graph_conditional = True
         assert model.callback.control is None
         data = frontend.put_data(cpu, initial, nworld=nworld, nconmax=128, njmax=256)
-        if route == "physolve":
+        if route == "phycore":
             frontend.prepare_workspace(model, data)
             handle = native._create_runtime(model, data, "tyx", "tyx")
             stack.callback(native._close_runtime, handle, True)

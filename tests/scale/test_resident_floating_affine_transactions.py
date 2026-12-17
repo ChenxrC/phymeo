@@ -392,6 +392,7 @@ def test_w1_w4_affine_contact_replay(variant, tyx_mode, tmp_path):
         _compare_world(single[w], combined, w, 40)
 
 
+@pytest.mark.slow
 @pytest.mark.tyx
 @pytest.mark.parametrize("variant", ("contact",), ids=("contact",))
 def test_w32_bounded_affine_contact_batch(variant, tyx_mode, tmp_path):

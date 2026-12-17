@@ -5,9 +5,9 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from test_mujoco_tyx_activation import save
-from test_mujoco_tyx_body_observation import POSE_TOL, TWIST_TOL, native_bodies
-from test_mujoco_tyx_checkpoint import exact
+from mj_compat.test_mujoco_tyx_activation import save
+from mj_compat.test_mujoco_tyx_body_observation import POSE_TOL, TWIST_TOL, native_bodies
+from mj_compat.test_mujoco_tyx_checkpoint import exact
 
 from phymeo.backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,
@@ -55,6 +55,7 @@ def loads(scene, model, receipt):
     return np.asarray(normal), max(0.0, force)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mode", MODES)
 def test_eight_scenes_consume_same_input_once_and_restore_cursor(mode, tmp_path):
     mj = pytest.importorskip("mujoco", exc_type=ModuleNotFoundError)

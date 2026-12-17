@@ -1,6 +1,6 @@
 # C11 浮根 affine/mimic 常驻树与接触：正式限域接受
 
-**LOCAL_VERIFIED / EXECUTION_SLOT_RELEASED，2026-11-08。** 产品与父共享接缝为 `17769c5`；后续 `593a81d`、`5856404`、`45868ba` 只修保存表示、审计排版和源码外观察器。完整执行依据为[冻结计划](../superpowers/plans/2026-11-08-resident-floating-affine.md)与[案例清单](../development/p65-resident-floating-affine-case-manifest.md)。不是整个 P6.5 或 Newton 功能对齐完成。
+**LOCAL_VERIFIED / EXECUTION_SLOT_RELEASED，2026-11-08。** 产品与父共享接缝为 `17769c5`；后续 `593a81d`、`5856404`、`45868ba` 只修保存表示、审计排版和源码外观察器。完整执行依据为[冻结计划](../archive/plans/2026-11-08-resident-floating-affine.md)与[案例清单](../development/p65-resident-floating-affine-case-manifest.md)。不是整个 P6.5 或 Newton 功能对齐完成。
 
 ## 已交付能力
 
@@ -12,7 +12,7 @@
 
 ## 实际验证
 
-以下均为父唯一串行执行，原始记录在 [C11 所在证据目录](../../artifacts/p65-generic-collision-20261107-01/)；分组联合覆盖按固定身份和实际日志确认，同源已绿节点没有为了计数重复运行。
+以下均为父唯一串行执行，原始记录在 C11 所在证据目录（本地产物 `artifacts/p65-generic-collision-20261107-01`）；分组联合覆盖按固定身份和实际日志确认，同源已绿节点没有为了计数重复运行。
 
 | 层 | 实际结果 |
 |---|---|
@@ -33,13 +33,13 @@
 
 ## 同次保存与发布证据
 
-[587 保存审计](../../artifacts/p65-generic-collision-20261107-01/587-c11-saved-audit/audit/audit.json) RAW0，status=complete-saved-evidence、errors=0。固定20原任务、7751绑定文件、177194314计费解码/输入字节；这是来源、结构、协议与已保存独立比较的一致性审计，不是重新求解。
+587 保存审计（本地产物 `artifacts/p65-generic-collision-20261107-01/587-c11-saved-audit/audit/audit.json`） RAW0，status=complete-saved-evidence、errors=0。固定20原任务、7751绑定文件、177194314计费解码/输入字节；这是来源、结构、协议与已保存独立比较的一致性审计，不是重新求解。
 
 共105个 gzip 物理文件：102份完整输出（92核心、2 W32、6原生、2成功wheel），另有543有效RED前缀、580失败wheel前缀，以及553不能解码的原始不完整gzip。**不能把105全叫完整通过。** 无保存 preflight、只读标记及回调时序依原实际 pytest 断言，不声称能从 JSON 重建。
 
-新 wheel SHA256 `0b851953ba6f04ad34105384c4cdfb2c040b84f3ef5746e79a943e2c68f77919`，1291063 bytes。[源码/构建/包内逐字节核对](../../artifacts/p65-generic-collision-20261107-01/c11-wheel-source-parity-01.json) 覆盖435产品成员，0 mismatch。原 C11 四个 URDF 已包含在当次源快照，C10 独立的 retrospective qualification 历史不改写。
+新 wheel SHA256 `0b851953ba6f04ad34105384c4cdfb2c040b84f3ef5746e79a943e2c68f77919`，1291063 bytes。源码/构建/包内逐字节核对（本地产物 `artifacts/p65-generic-collision-20261107-01/c11-wheel-source-parity-01.json`） 覆盖435产品成员，0 mismatch。原 C11 四个 URDF 已包含在当次源快照，C10 独立的 retrospective qualification 历史不改写。
 
-保存审计 SHA256 `3bb37f7f94290511a026bc703c73ae0ccbcbfb3965371cf24b3940695b745fac`；正式原文件为权威。来源核对收据 SHA256 `4e65bc125be22162d0306854b2296b7fcf1d9e14bf3e06a72de6bdaa14ed411`。[执行释放](../../artifacts/p65-generic-collision-20261107-01/c11-execution-release.json) 为 10:42:31+08，matching execution=0。全部原 session 结束，禁止重启旧任务、重算已通过证据或重打同源包。
+保存审计 SHA256 `3bb37f7f94290511a026bc703c73ae0ccbcbfb3965371cf24b3940695b745fac`；正式原文件为权威。来源核对收据 SHA256 `4e65bc125be22162d0306854b2296b7fcf1d9e14bf3e06a72de6bdaa14ed411`。执行释放（本地产物 `artifacts/p65-generic-collision-20261107-01/c11-execution-release.json`） 为 10:42:31+08，matching execution=0。全部原 session 结束，禁止重启旧任务、重算已通过证据或重打同源包。
 
 ## 下一节点
 

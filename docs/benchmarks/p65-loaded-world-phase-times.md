@@ -55,9 +55,9 @@ CUDA 提交/等待一列包括提交与已有同步时 Python 调用的墙钟。
 
 | 世界数 | 每窗原生启动 | 材料 / 驻留组显式同步 | 原生 H2D / D2H，B | 完整四步轨迹 SHA256 |
 | ---: | ---: | ---: | ---: | --- |
-| 1 | 24 | 4 / 0 | 1,424 / 1,168 | [`e9a26aa7bc9ded46f7b0164ed2f64031380d5927f99b0842cea3816442319b38`](../../artifacts/p65-load-alignment-batch-20261104-01/w1.frames.json) |
-| 4 | 28 | 4 / 4 | 2,912 / 2,784 | [`c9d375032c7f066c97deccf325bbe4b3223c8f8b71b2790e2f2e02695cc40363`](../../artifacts/p65-load-alignment-batch-20261104-01/w4.frames.json) |
-| 16 | 28 | 4 / 4 | 11,648 / 11,136 | [`86a452e669a190926ce043d754e8f7dd0a73d2733dbd24ef1c34d920ebed3916`](../../artifacts/p65-load-alignment-batch-20261104-01/w16.frames.json) |
-| 32 | 28 | 4 / 4 | 23,296 / 22,272 | [`f1b988bc674fe443d4dad0963c21be9e8b93244e7ffc50cf0fac30cc8ba091ba`](../../artifacts/p65-load-alignment-batch-20261104-01/w32.frames.json) |
+| 1 | 24 | 4 / 0 | 1,424 / 1,168 | `e9a26aa7bc9ded46f7b0164ed2f64031380d5927f99b0842cea3816442319b38`（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w1.frames.json`） |
+| 4 | 28 | 4 / 4 | 2,912 / 2,784 | `c9d375032c7f066c97deccf325bbe4b3223c8f8b71b2790e2f2e02695cc40363`（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w4.frames.json`） |
+| 16 | 28 | 4 / 4 | 11,648 / 11,136 | `86a452e669a190926ce043d754e8f7dd0a73d2733dbd24ef1c34d920ebed3916`（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w16.frames.json`） |
+| 32 | 28 | 4 / 4 | 23,296 / 22,272 | `f1b988bc674fe443d4dad0963c21be9e8b93244e7ffc50cf0fac30cc8ba091ba`（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w32.frames.json`） |
 
-四档物理运行于 2026-11-04 北京时间 16:14，同一驱动的文件 SHA256 为 `b024ed9d8ffe6716dd7262d4593938bd3b095a196f314943c192e462cab99f22`，随后登记于提交 `bb0aa71`。离线审计的首轮要求 W1 首个独立窗口与暖窗的总设备计数相同，因此报错。修订版逐项保留冷建引擎成本，单独核对可比的动态计数，四档均通过。每档原始窗及运行收据、审计脚本和逐项输出均在同一证据目录。[W1](../../artifacts/p65-load-alignment-batch-20261104-01/w1.json) · [W4](../../artifacts/p65-load-alignment-batch-20261104-01/w4.json) · [W16](../../artifacts/p65-load-alignment-batch-20261104-01/w16.json) · [W32](../../artifacts/p65-load-alignment-batch-20261104-01/w32.json) · [独立复算明细](../../artifacts/p65-load-alignment-batch-20261104-01/independent-phases.json)
+四档物理运行于 2026-11-04 北京时间 16:14，同一驱动的文件 SHA256 为 `b024ed9d8ffe6716dd7262d4593938bd3b095a196f314943c192e462cab99f22`，随后登记于提交 `bb0aa71`。离线审计的首轮要求 W1 首个独立窗口与暖窗的总设备计数相同，因此报错。修订版逐项保留冷建引擎成本，单独核对可比的动态计数，四档均通过。每档原始窗及运行收据、审计脚本和逐项输出均在同一证据目录。W1（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w1.json`） · W4（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w4.json`） · W16（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w16.json`） · W32（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/w32.json`） · 独立复算明细（本地产物 `artifacts/p65-load-alignment-batch-20261104-01/independent-phases.json`）

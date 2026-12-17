@@ -109,6 +109,7 @@ def test_loaded_checkpoint_restores_all_domains_and_replays_same_step():
                                        expected.native.domains["sheet"].position)
 
 
+@pytest.mark.slow
 def test_whole_legacy_release_trajectory_uses_same_real_controls():
     from phymeo.experiments.convex_tool_transfer import run_tool_transfer
 

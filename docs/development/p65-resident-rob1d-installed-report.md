@@ -127,7 +127,7 @@ this report. The old untracked mujoco-tyx-t1-review.md is untouched. No product,
 packaging, shared source, fixture, solver or tolerance changed.
 
 The fixture declarations reproduce the qualified R02 and mixed R04/R06 input
-values from the [ROB contract](../superpowers/plans/2026-11-11-resident-multi-participant.md)
+values from the [ROB contract](../archive/plans/2026-11-11-resident-multi-participant.md)
 and the parent-corrected ROB1c cases at the baseline. They are declared in this
 consumer without importing tests, examples or reference engines. The two small
 windows complement the existing physical suite instead of duplicating it.

@@ -27,7 +27,7 @@ collection, numerical probe, pytest, static check, formatter, compiler or device
 execution was performed by this author. Parent alone owns validation.
 
 Base: `a33a09ef911ddd974ba1ff999b93a3b76c9b0cc7`.
-Contract: [resident multi-participant plan](../superpowers/plans/2026-11-11-resident-multi-participant.md).
+Contract: [resident multi-participant plan](../archive/plans/2026-11-11-resident-multi-participant.md).
 Tests-first checkpoint: `741f2726321e0f9030d5ea249c1914d85294b286`; that commit
 contains only the new tests, before either product module existed. A subsequent
 source-read-driven test adds the original from_asset shape/graph proof.
@@ -103,7 +103,7 @@ qualification, new world scale, contact law correctness or full ROB1 completion.
 ## Exact scope and parent handoff
 
 Only four new tracked paths:
-1. `tests/test_resident_participant_layout.py`
+1. `tests/scene_runtime/test_resident_participant_layout.py`
 2. `src/phymeo/backends/_resident_participant_layout.py`
 3. `src/phymeo/backends/resident_scene.py`
 4. `docs/development/p65-resident-multi-participant-report.md`
@@ -118,9 +118,9 @@ run the existing environment's Ruff check/format-check on exactly the three new
 Python files, followed by the one complete new test file:
 
 ```text
-ruff check --no-cache src/phymeo/backends/_resident_participant_layout.py src/phymeo/backends/resident_scene.py tests/test_resident_participant_layout.py
-ruff format --check --no-cache src/phymeo/backends/_resident_participant_layout.py src/phymeo/backends/resident_scene.py tests/test_resident_participant_layout.py
-python -B -m pytest tests/test_resident_participant_layout.py -q -x --tb=short -p no:cacheprovider
+ruff check --no-cache src/phymeo/backends/_resident_participant_layout.py src/phymeo/backends/resident_scene.py tests/scene_runtime/test_resident_participant_layout.py
+ruff format --check --no-cache src/phymeo/backends/_resident_participant_layout.py src/phymeo/backends/resident_scene.py tests/scene_runtime/test_resident_participant_layout.py
+python -B -m pytest tests/scene_runtime/test_resident_participant_layout.py -q -x --tb=short -p no:cacheprovider
 ```
 
 These are pending commands, not results. Existing PYTHONPATH/pin/environment and

@@ -2,7 +2,6 @@
 
 import numpy as np
 
-
 PHASES = ("settle", "approach", "descend", "close", "lift", "transfer", "insert", "seat", "release", "clear")
 SHAPES = dict(qpos=(23,), qvel=(22,), ctrl=(16,), pad_forces=(2,), wrist_xyz=(3,), part_xyz=(3,),
               pad_up_n=(), support_n=(), seat_n=(), other_up_n=(), depth_m=(), lateral_m=(),

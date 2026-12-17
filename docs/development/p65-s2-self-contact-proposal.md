@@ -638,8 +638,8 @@ proposal for approval, not permission to edit or execute them this turn.
 `geometry/prism_prism_sweep.py`, `geometry/self_contact_pairs.py`,
 `constraints/self_contact_pairs.py`, `coupling/self_contact_anchors.py`,
 `validation/self_contact_mapping.py`.
-New tests: `tests/test_prism_pair_exact.py`,
-`tests/test_prism_prism_manifold.py`, `tests/test_prism_prism_sweep.py`,
+New tests: `tests/contact_laws/test_prism_pair_exact.py`,
+`tests/contact_laws/test_prism_prism_manifold.py`, `tests/contact_laws/test_prism_prism_sweep.py`,
 `tests/test_self_contact_pairs.py`, `tests/test_self_contact_anchors.py`,
 `tests/test_self_contact_mapping.py`. Keep S1's public policy and tests intact.
 
@@ -647,7 +647,7 @@ New tests: `tests/test_prism_pair_exact.py`,
 `constraints/conforming_shell.py`, `geometry/shell_cell_geometry.py`,
 `geometry/shell_cell_sweep.py`, `geometry/shell_cell_patch.py`,
 `coupling/shell_director_port.py`, `validation/shell_director_mapping.py`, with
-`tests/test_conforming_shell.py`, `tests/test_shell_cell_geometry.py`,
+`tests/contact_laws/test_conforming_shell.py`, `tests/test_shell_cell_geometry.py`,
 `tests/test_shell_cell_sweep.py`, `tests/test_shell_cell_patch.py`,
 `tests/test_shell_director_port.py`, `tests/test_shell_director_mapping.py`.
 Own the reference atlas/director law here, not in rendering or scene scripts.
@@ -663,14 +663,14 @@ with `tests/test_cloth_contact_physics.py`,
 Do not remove old distance-ledger gates to claim composite support.
 
 **Existing regression impact for later serial scheduling, not runs now:**
-`tests/test_prism_exact.py` (different-Q rejection unchanged),
-`tests/test_thick_patch_geometry.py` (legacy primal/patch priority unchanged),
-`tests/test_thick_contact_mapping.py`, `tests/test_thick_robot_contact.py`,
-`tests/test_thick_robot_transaction.py`, `tests/test_thick_robot_tyx.py`,
-`tests/test_offset_port.py`, `tests/test_domain_point_graph.py`,
-`tests/test_cloth_self_candidates.py`, `tests/test_cloth_self_operator.py`,
-`tests/test_material_path.py`, `tests/test_material_ledger.py`,
-`tests/test_terminal_impulse.py`, plus new B2/G2 focused/native/transaction cases.
+`tests/contact_laws/test_prism_exact.py` (different-Q rejection unchanged),
+`tests/contact_laws/test_thick_patch_geometry.py` (legacy primal/patch priority unchanged),
+`tests/contact_laws/test_thick_contact_mapping.py`, `tests/contact_laws/test_thick_robot_contact.py`,
+`tests/contact_laws/test_thick_robot_transaction.py`, `tests/contact_laws/test_thick_robot_tyx.py`,
+`tests/deformables/test_offset_port.py`, `tests/deformables/test_domain_point_graph.py`,
+`tests/contact_laws/test_cloth_self_candidates.py`, `tests/contact_laws/test_cloth_self_operator.py`,
+`tests/deformables/test_material_path.py`, `tests/deformables/test_material_ledger.py`,
+`tests/contact_laws/test_terminal_impulse.py`, plus new B2/G2 focused/native/transaction cases.
 Parent selects affected subsets after final seams are known; no old full-suite
 rerun is proposed here.
 

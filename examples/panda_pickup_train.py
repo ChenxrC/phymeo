@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-
 from _panda_assembly_sgs import StateSampler
 from _panda_grasp_insert_scene import build_scene
 from _panda_pickup_policy import PickupPolicy

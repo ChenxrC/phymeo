@@ -17,15 +17,50 @@ def _array(data):
     return np.frombuffer(data, dtype=np.float64)
 
 
+class _BatchStamps:
+    """Between resets all worlds advance by the same number of committed frames."""
+
+    __slots__ = ("origin", "offset", "first", "_tuple")
+
+    def __init__(self, origin, offset=0):
+        self.origin = origin
+        self.offset = offset
+        self._tuple = None if offset else origin
+        self.first = self._advance(origin[0]) if offset else origin[0]
+
+    def _advance(self, stamp):
+        return CommitStamp(stamp.runtime_id, stamp.world_key, stamp.generation,
+                           stamp.epoch + self.offset, stamp.tick + self.offset)
+
+    def materialize(self):
+        if self._tuple is None:
+            self._tuple = (self.first, *(self._advance(s) for s in self.origin[1:]))
+        return self._tuple
+
+    def __len__(self):
+        return len(self.origin)
+
+    def __iter__(self):
+        return iter(self.materialize())
+
+    def __getitem__(self, key):
+        if key == 0:
+            return self.first
+        return self.materialize()[key]
+
+
 @dataclass(frozen=True, slots=True)
 class _Frame:
     q: bytes
     qd: bytes
     time: tuple[float, ...]
-    stamps: tuple[CommitStamp, ...]
+    stamps: tuple[CommitStamp, ...] | _BatchStamps
     drive_effort: bytes | None = None
     contact_effort: bytes | None = None
     actuation: tuple[ActuatorState, ...] = ()
+
+    def stamp_tuple(self):
+        return self.stamps.materialize() if isinstance(self.stamps, _BatchStamps) else self.stamps
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -56,7 +91,7 @@ class StateSnapshot:
 def _snapshot(model, frame):
     return StateSnapshot(
         model.model_id, model.world_keys, _array(frame.q).copy(), _array(frame.qd).copy(),
-        frame.time, frame.stamps,
+        frame.time, frame.stamp_tuple(),
         None if frame.drive_effort is None else _array(frame.drive_effort).copy(),
         None if frame.contact_effort is None else _array(frame.contact_effort).copy(),
         frame.actuation or None,
@@ -87,7 +122,7 @@ class State:
         self._frame = _Frame(
             model.initial_q.tobytes(),
             model.initial_qd.tobytes(),
-            (0.0,) * len(model.world_keys),
+            (model.initial_time,) * len(model.world_keys),
             (),
             actuation=model.actuation.initial,
         )
@@ -132,7 +167,7 @@ class State:
 
     @property
     def stamps(self):
-        return self._frame.stamps
+        return self._frame.stamp_tuple()
 
     @property
     def epoch(self):
@@ -325,7 +360,7 @@ class Control:
             model.world_drive_starts,
             model.initial_target_q.tobytes(),
             zeros,
-            zeros,
+            model._initial_feedforward().tobytes(),
             model.drive_effort_limit.tobytes(),
             actuator_commands=model.actuation.defaults,
         )
@@ -388,16 +423,22 @@ class Control:
             self._packet = replace(self._packet, actuator_commands=tuple(commands))
 
     def set_external_joint_effort(self, joint: SourceHandle, value: float):
-        """Hold an external load on a fixed-base scalar URDF joint; zero clears this joint."""
+        """Hold an external load on a scalar joint; zero clears this joint."""
         from ..builders._robot_asset import RobotAsset
+        from ..builders.floating_urdf import FloatingRobotAsset
+        from ._multibody_asset import MultibodyAsset
 
         if not isinstance(joint, SourceHandle) or joint.kind != "joint":
             raise TypeError("external joint effort requires a joint source handle")
         if self._model.lookup(joint.asset, "joint", joint.source_name) != joint:
             raise ValueError("joint source does not match the model")
         record = self._model.instance(joint.asset).record
-        if not isinstance(record.asset, RobotAsset) or record.nv != len(record.names["joint"]):
-            raise ValueError("external joint effort requires a fixed-base scalar robot joint")
+        asset = record.asset
+        if isinstance(asset, MultibodyAsset):
+            if asset.dimensions[joint.local_index] != (1, 1):
+                raise ValueError("external joint effort requires a scalar joint")
+        elif not isinstance(asset, (RobotAsset, FloatingRobotAsset)):
+            raise ValueError("external joint effort requires a scalar robot joint")
         value = finite_real(value, "external joint effort")
         with self._lock:
             loads = dict(self._packet.external_joint_efforts)

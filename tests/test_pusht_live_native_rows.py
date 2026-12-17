@@ -2,10 +2,10 @@
 
 from types import SimpleNamespace
 
+import mj_compat.test_mujoco_tyx_constraints as mixed
+import mj_compat.test_mujoco_tyx_normal_contacts as normal
 import numpy as np
 import pytest
-import test_mujoco_tyx_constraints as mixed
-import test_mujoco_tyx_normal_contacts as normal
 
 from experiments.area_pressure.pusht_entry_rows import assemble_entry, load_entries
 from phymeo.backends.mujoco_area_pressure import compile_area_native_rows

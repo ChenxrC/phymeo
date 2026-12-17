@@ -5,22 +5,24 @@ revolution nominally. A passive compliant coupling applies a force and its
 work-conjugate torque to the two-coordinate thread model on each backend. This models an
 engaged lead with clearance under load, not thread acquisition or flanks.
 """
-from dataclasses import dataclass
 import hashlib
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
-
 from _panda_assembly_scene import _numbers, _quaternion
 from _panda_grasp_insert_control import ARM_KD, ARM_KP, MAX_FINGER_EFFORT_N
 from _panda_grasp_insert_scene import PAD_NAMES
 from _panda_thread_guide import (
-    DAMPING_NS_PER_M, LEAD_M_PER_RAD, PITCH_M_PER_TURN, STIFFNESS_N_PER_M, TURN_DRAG_NM,
+    DAMPING_NS_PER_M,
+    LEAD_M_PER_RAD,
+    PITCH_M_PER_TURN,
+    STIFFNESS_N_PER_M,
+    TURN_DRAG_NM,
 )
-
 
 ANGLE = "screw_turn"
 DEPTH = "screw_travel"

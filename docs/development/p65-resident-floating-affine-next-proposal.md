@@ -64,8 +64,8 @@
 
 | ID | 声明与独立首步锚 | 区分能力 |
 |---|---|---|
-| A01 | 原 `floating_mimic_jaws.urdf`：root/两子质量2/1/2 kg，平行+X，`q2=-q1+.004`；零速/重力，独立1 N。平移块 `Mr=[[5,-1],[-1,3]]`，根 a=1/14、独立 a=5/14、从动 a=-5/14，原行 lambda=-4/7 N，root constraint=0。 | 负比例、非零偏置、完整根耦合和真实内部驱动。原 HOST 锚在 `tests/test_floating_mimic.py:76–115`。 |
-| A02 | 同 jaws 原右指有限+X面与原 HOST 首载球位姿，声明对手为有限静态体；先核原2048 N/m法向合计2 N。full load 的 root-X/right-joint 都为-2 N，reduced=(-2,+2)，根/独立 a=(-2/7,4/7)，lambda=2/7 N；静态反力+2 N。 | 从动体真实接触通过 full Jᵀ再Sᵀ影响自由根；新的静态窗口不冒称原双机器人窗口已验。原首载锚 `tests/test_floating_mimic_scene.py:214–242`。 |
+| A01 | 原 `floating_mimic_jaws.urdf`：root/两子质量2/1/2 kg，平行+X，`q2=-q1+.004`；零速/重力，独立1 N。平移块 `Mr=[[5,-1],[-1,3]]`，根 a=1/14、独立 a=5/14、从动 a=-5/14，原行 lambda=-4/7 N，root constraint=0。 | 负比例、非零偏置、完整根耦合和真实内部驱动。原 HOST 锚在 `tests/robotics/test_floating_mimic.py:76–115`。 |
+| A02 | 同 jaws 原右指有限+X面与原 HOST 首载球位姿，声明对手为有限静态体；先核原2048 N/m法向合计2 N。full load 的 root-X/right-joint 都为-2 N，reduced=(-2,+2)，根/独立 a=(-2/7,4/7)，lambda=2/7 N；静态反力+2 N。 | 从动体真实接触通过 full Jᵀ再Sᵀ影响自由根；新的静态窗口不冒称原双机器人窗口已验。原首载锚 `tests/robotics/test_floating_mimic_scene.py:214–242`。 |
 | A03 | 原 jaws 增0.5 kg gauge，所有COM/轴共X。fan 与 chain 的 P=(1,-1,1/2)，c分别(0,.004,.002)/(0,.004,0)。原物理4×4块：M00=5.5、M0j=mj=(1,2,.5)、关节块diag(mj)；原两C行、外力(1/8,1/4,-3/8,1/2) N、独立motor3/8 N、入速.02照 `test_floating_mimic.py:194–228`。直接用这些literal构造full鞍点oracle。 | 相同P不代表相同原图身份/逐行反力；联合限位/速度与非零入速。 |
 | A04 | 原 `floating_mimic_elbow.urdf`：非平行Z/Y转轴、ratio1.5/offset-1/8、偏心fixed工具；保原casebook三姿态/非零根及轴速度、部件质量/惯量、外载、h1/4096。独立从四 authored 部件求几何/J/惯性和，再用C9二阶time-jet路线构造bias和full KKT。 | 偏心COM、非主轴姿态、旋转和工具材料来源；不读产品M/J建立expected。原输入 `docs/development/p65-floating-mimic-casebook.md:44–67`。 |
 | A05 | C10 F03原root2/左2/右1 kg、球r1/8、offset±7/64、原mu0/k64首载±2 N；新增关系qR=-qL，初q/v=0。`Mr=[[5,1],[1,3]]`、reduced force=(0,-4)：根 a=2/7、独立 a=-10/7、从动 a=10/7，lambda=-2/7 N，总线动量增量0。 | 同一完整树两个真实动态body同时响应，不拿静态对手冒双侧；此新增约束系统不沿用普通C10的加速度expected。 |

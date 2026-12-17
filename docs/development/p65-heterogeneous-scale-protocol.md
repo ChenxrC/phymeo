@@ -103,7 +103,7 @@ CLI:
 --installed-root ABS_SITE --output FRESH_ABS`.
 The same entry accepts interpret. There is no steps override.
 Source command (parent serial owner only):
-`pytest tests/test_mujoco_tyx_heterogeneous_scale.py -q -x --tb=short`.
+`pytest tests/mj_compat/test_mujoco_tyx_heterogeneous_scale.py -q -x --tb=short`.
 Parent may execute selected cells while reporting the others UNEXECUTED.
 Any real force/state/reference or transaction failure preserves evidence and
 stops that qualification; this authoring grant does not authorize tuning.

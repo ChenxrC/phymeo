@@ -206,7 +206,7 @@ def reference_tendon_paths(tendons, bodies, fixed_joints, sites, geometries,
                     rate = 1. / parameter
                 elif tag == "site" and i + 1 < len(path) and path[i + 1][0] == "site":
                     first, last = site_point(index), site_point(path[i + 1][1])
-                    distance, slope = _segment(first, last, point_jacobian, tendon.name)
+                    distance, slope = _segment(first, last, point_jacobian)
                     length += rate * distance
                     jacobian += rate * slope
                 elif tag in {"sphere", "cylinder"}:
@@ -222,7 +222,7 @@ def reference_tendon_paths(tendons, bodies, fixed_joints, sites, geometries,
                     if arc >= 0.:
                         length += rate * arc
                     for start, end in segments:
-                        distance, slope = _segment(start, end, point_jacobian, tendon.name)
+                        distance, slope = _segment(start, end, point_jacobian)
                         length += rate * distance
                         jacobian += rate * slope
             columns = tuple(sorted(active))
@@ -241,8 +241,8 @@ def reference_tendon_parameters(paths, inverse):
     for tendon, path, columns, length, jacobian in paths:
         acceleration = inverse @ jacobian
         weight = float(jacobian @ acceleration)
-        if not columns or not np.isfinite((length, weight)).all() or weight <= 0.:
-            raise ValueError(f"{tendon.name}: tendon needs positive reference mobility")
+        if not columns or not np.isfinite((length, weight)).all() or weight < 0.:
+            raise ValueError(f"{tendon.name}: tendon requires structural DOFs and finite nonnegative reference mobility")
         if max(length, weight) > np.finfo(np.float32).max:
             raise ValueError(f"{tendon.name}: reference data exceed the float32 range")
         rows.append((tendon.kind, path, columns, length, weight, tendon.limits,
@@ -253,9 +253,9 @@ def reference_tendon_parameters(paths, inverse):
     return tuple(rows)
 
 
-def _segment(first, last, jacobian, name):
+def _segment(first, last, jacobian):
     segment = last[1] - first[1]
     distance = np.linalg.norm(segment)
-    if distance <= np.finfo(np.float32).eps:
-        raise ValueError(f"{name}: coincident reference waypoints")
-    return distance, (segment / distance) @ (jacobian(*last) - jacobian(*first))
+    # Match the spatial-tendon runtime at a coincident pair (MuJoCo mjMINVAL).
+    direction = np.array((1., 0., 0.)) if distance < 1e-15 else segment / distance
+    return distance, direction @ (jacobian(*last) - jacobian(*first))

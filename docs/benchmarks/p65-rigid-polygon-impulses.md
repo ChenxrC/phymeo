@@ -23,4 +23,4 @@ result = ph.solve_witness_impulses(
 
 单角分力可有多解，验收使用总动量、角动量、能量及接触点末速。适用域是已定位的静态硬接触多边形。软压层、转动中首次到达的面、穿透恢复和圆盘面均有各自的几何及受力条件。
 
-2026-11-04 以 11 项新增测试和 25 项相邻回归验收，36 项在 1.37 秒通过。最终格式和 lint 检查均正常退出。父目录 `artifacts/p65-20261104-hull-polygon/polygon-full-host/` 保存完整输出与双指八行原始冲量，旧行为的单项红测保存在 `artifacts/p65-20261104-panda-batch/rr-polygon-baseline/`。[独立公开入口测试](../../tests/test_floating_hull_polygon.py)
+2026-11-04 以 11 项新增测试和 25 项相邻回归验收，36 项在 1.37 秒通过。最终格式和 lint 检查均正常退出。父目录 `artifacts/p65-20261104-hull-polygon/polygon-full-host/` 保存完整输出与双指八行原始冲量，旧行为的单项红测保存在 `artifacts/p65-20261104-panda-batch/rr-polygon-baseline/`。[独立公开入口测试](../../tests/robotics/test_floating_hull_polygon.py)

@@ -1,17 +1,15 @@
 """Deterministic physical domain groups and supported pickup starts from reach handoffs."""
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass
-import hashlib
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
-
 from _panda_grasp_insert_scene import PAD_NAMES, RAIL_NAMES
 from panda_pickup_from_reach import HANDOFF_SHA256, Handoff, read_handoffs
-
 
 CANONICAL_XML_SHA256 = "130264683cc037ed3c2b36a01d2ec2fa1a4d8e21742fa280775cdb639ad50663"
 SPLITS = {

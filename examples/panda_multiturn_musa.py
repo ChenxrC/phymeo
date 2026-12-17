@@ -12,14 +12,19 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_multiturn_metrics import score_multiturn
 from _panda_multiturn_policy import load_policy, policy_action
 from _panda_multiturn_scene import (
-    ANGLE, DEPTH, PAD_NAMES, build_multiturn_scene, motor_effort,
-    passive_thread_forces, servo_parameters,
+    ANGLE,
+    DEPTH,
+    PAD_NAMES,
+    build_multiturn_scene,
+    motor_effort,
+    passive_thread_forces,
+    servo_parameters,
 )
 from panda_multiturn_train import GOAL, REPEAT, _obs, target_from_action
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 

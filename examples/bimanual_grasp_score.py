@@ -17,7 +17,6 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 
-
 SIDES = ("left", "right")
 MODES = ("face-alignment", "firm-grip", "stable-grasp")
 

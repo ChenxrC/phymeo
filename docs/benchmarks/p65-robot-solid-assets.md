@@ -32,7 +32,7 @@ with ph.CollisionWorkspace(asset.collision_model) as workspace:
 | −π/2 | +0.125000 | −0.062500 | +0.125000 |
 | π | +0.125000 | +0.375000 | +0.125000 |
 
-π−2⁻²⁴ 的姿态和经旋转、平移的固定根另作留出。真实动力学窗口给 URDF 转铰施加恒定 29/64 N·m 转矩，绕铰惯量为 29/128 kg·m²。24 个 1/32 s 已接受子步逐步用实际 q 进行 FK 和接触查询；第 19 步首次出现负间隙，末态 q=0.5859375 rad、圆柱间隙 −0.061517033 m。该窗口测的是随真实关节运动的几何查询，接触反力没有送回这次自由关节步进。[产品验收与非法资产](../../tests/test_robot_solid_assets.py)
+π−2⁻²⁴ 的姿态和经旋转、平移的固定根另作留出。真实动力学窗口给 URDF 转铰施加恒定 29/64 N·m 转矩，绕铰惯量为 29/128 kg·m²。24 个 1/32 s 已接受子步逐步用实际 q 进行 FK 和接触查询；第 19 步首次出现负间隙，末态 q=0.5859375 rad、圆柱间隙 −0.061517033 m。该窗口测的是随真实关节运动的几何查询，接触反力没有送回这次自由关节步进。[产品验收与非法资产](../../tests/robotics/test_robot_solid_assets.py)
 
 ## 后端证据
 
@@ -41,8 +41,8 @@ PhyMeo HOST 通过 20 项专项，另有 1 项真实 TYX CUDA 合同。后者实
 Newton 1.7.0 / Warp 1.17.0 使用原生 `add_urdf`/`add_mjcf`、`eval_fk`、`CollisionPipeline.collide` 在 CPU 和 RTX 4060 Laptop CUDA 上分别执行两资产各六姿态。几何 ID 按各引擎自身注册次序读取，同时验证真实本体归属、几何类型、三维尺寸、局部轴、质心、惯量和关节限位。对于斜姿，CPU 和 CUDA 的最低实体表面接触点分别为圆柱 −0.075000077、胶囊 −0.112500072、椭球 −0.015985340 m。已产生见证的几何姿态中，最大竖直误差小于 8.25×10⁻⁸ m。URDF 两端都记录到 4 个实际接触点；MJCF 在 CPU/CUDA 分别记录到 10/11 个，使用每个形状的最低表面点比较支持深度。约零的相切形态允许不同接触数量。对预期明显分离的姿态只核对无接触，不能把解析间隙标为 Newton 实测距离。[Newton 原生读回](../../tests/reference_newton/robot/solid_assets.py)
 
 ```powershell
-python -m pytest -s -q tests/test_robot_solid_assets.py -m "not tyx"
-python -m pytest -s -q tests/test_robot_solid_assets.py -m tyx --require-tyx --tyx-mode=cuda
+python -m pytest -s -q tests/robotics/test_robot_solid_assets.py -m "not tyx"
+python -m pytest -s -q tests/robotics/test_robot_solid_assets.py -m tyx --require-tyx --tyx-mode=cuda
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/solid_assets.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/solid_assets.py --device cuda:0
 ```

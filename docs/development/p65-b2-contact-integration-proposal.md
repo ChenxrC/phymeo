@@ -516,11 +516,11 @@ Do not disguise it as a material-type extension.
 Future focused validation, only after a separate sole serial grant:
 
 - Complete new host binding/physical files. Existing
-  tests/test_composite_material_path.py and test_composite_representation_path.py
+  tests/contact_laws/test_composite_material_path.py and test_composite_representation_path.py
   complete, because both readers change; include original independent bounded
   energy/power and external/internal receipt controls.
-- tests/test_thick_contact_mapping.py complete;
-  tests/test_thick_robot_transaction.py complete; original thick contact nodes
+- tests/contact_laws/test_thick_contact_mapping.py complete;
+  tests/contact_laws/test_thick_robot_transaction.py complete; original thick contact nodes
   test_two_jaws_static_and_low_friction_single_step,
   test_open_impact_full_three_corner_oracle,
   test_distance_material_pre_ledger_and_terminal_post,

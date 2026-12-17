@@ -10,9 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
-
 from _bimanual_visual_policy import PARAMETERS, PRIOR, VisualPolicy
-
 
 HOLDOUT = (43001, 43002, 43003, 43004)
 SELECTION = (32001, 32002)
@@ -107,8 +105,8 @@ class Runner:
         return [results[j["label"]] for j in jobs]
 
     def _batch(self, seed, group, keep):
-        from bimanual_musa_env import BimanualBatchEnv
         import bimanual_wrist_render as wrist_render
+        from bimanual_musa_env import BimanualBatchEnv
         from bimanual_wrist_render import BimanualWristRenderer
 
         args = self.args

@@ -24,7 +24,7 @@
 完整轨迹各40帧，分别保存在141的两个 `test_root_frame_actual_forty_s*` 目录。没有把两条短窗称一般机器人或全场景通过。receipt `f3-core-validation-receipt.json` SHA256：
 `049c433fa7f50b291c814cd2d1b5e91e2d24c3ae36c2a216bd282d0fdd7571b0`。
 
-后续按[原计划](../superpowers/plans/2026-11-07-floating-root-inertia-frame.md)先扩合法非对角URDF root / folded fixed-tool装配，再验真实场景。原100g持稳与软布失败继续保留，未因本核心通过而改写。
+后续按[原计划](../archive/plans/2026-11-07-floating-root-inertia-frame.md)先扩合法非对角URDF root / folded fixed-tool装配，再验真实场景。原100g持稳与软布失败继续保留，未因本核心通过而改写。
 
 ## T2 实际 URDF / fixed-tool / mimic 装配
 

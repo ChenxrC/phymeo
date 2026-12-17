@@ -1,6 +1,6 @@
 # C10：Newton 1.7 原生 FREE 树接触参照
 
-状态：CODE_READY / UNEXECUTED / AUTHORING_RELEASED。此文预声明输入、口径及验收门，未运行 Python/import、数值、静态检查或设备程序。权威合同为父 bdc5bd2 的 docs/superpowers/plans/2026-11-08-resident-floating-contacts.md 末节。现仅新增本报告与 tests/reference_newton/robot/resident_floating_contacts_native.py；其他 C9/C10 文件不变。
+状态：CODE_READY / UNEXECUTED / AUTHORING_RELEASED。此文预声明输入、口径及验收门，未运行 Python/import、数值、静态检查或设备程序。权威合同为父 bdc5bd2 的 docs/archive/plans/2026-11-08-resident-floating-contacts.md 末节。现仅新增本报告与 tests/reference_newton/robot/resident_floating_contacts_native.py；其他 C9/C10 文件不变。
 
 ## 固定案例与独立真值
 

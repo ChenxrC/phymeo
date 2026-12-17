@@ -30,7 +30,7 @@ if step.report.accepted:
 | 自由根世界外力与质心力矩 | 根质心在本体 +1/8 m，安装于 +3/8 m。2 kg 物体受世界 +2 N X 力和 +1.5 N·m Z 力矩，Izz=1/2 kg·m²，初速 ωz=2。首个瞬时比力为 (0.75,0,0) m/s²。后续按惯性世界力、变化的本体朝向、末角速率和固定安装轴逐项核对。 |
 | 转动–移动–转动斜轴子链 | 固定根与运动根各一组。由真实 FK 给出的世界安装点速度作独立中心差分，检查角加速度、移动关节科氏项、偏心向心项及站点轴变换。 |
 
-[Phymeo 专项](../../tests/test_robot_imu.py)
+[Phymeo 专项](../../tests/robotics/test_robot_imu.py)
 
 ## Newton 对照
 
@@ -51,7 +51,7 @@ Newton 两端各实际推进 8 个 1/64 s 步长，每步读 6 个站点的三�
 ## 复现
 
 ```powershell
-python -m pytest -s -q tests/test_robot_imu.py
+python -m pytest -s -q tests/robotics/test_robot_imu.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/imu.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/imu.py --device cuda:0
 ```

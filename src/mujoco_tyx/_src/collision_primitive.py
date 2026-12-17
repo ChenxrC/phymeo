@@ -17,6 +17,8 @@ from typing import Tuple
 
 from tyx.compat import warp as wp
 
+from mujoco_tyx._src.warp_util import device_function
+
 from mujoco_tyx._src.collision_core import CollisionContext
 from mujoco_tyx._src.collision_core import Geom
 from mujoco_tyx._src.collision_core import contact_params
@@ -48,7 +50,7 @@ from mujoco_tyx._src.warp_util import event_scope
 wp.set_module_options({"enable_backward": False})
 
 
-@wp.func
+@device_function
 def plane_convex(plane_normal: wp.vec3, plane_pos: wp.vec3, convex: Geom) -> Tuple[wp.vec4, mat43, wp.vec3]:
   """Core contact geometry calculation for plane-convex collision.
 
@@ -277,7 +279,7 @@ def plane_convex(plane_normal: wp.vec3, plane_pos: wp.vec3, convex: Geom) -> Tup
   return contact_dist, contact_pos, plane_normal
 
 
-@wp.func
+@device_function
 def plane_sphere_wrapper(
   # Data in:
   naconmax_in: int,
@@ -349,7 +351,7 @@ def plane_sphere_wrapper(
   )
 
 
-@wp.func
+@device_function
 def sphere_sphere_wrapper(
   # Data in:
   naconmax_in: int,
@@ -420,7 +422,7 @@ def sphere_sphere_wrapper(
   )
 
 
-@wp.func
+@device_function
 def sphere_capsule_wrapper(
   # Data in:
   naconmax_in: int,
@@ -494,7 +496,7 @@ def sphere_capsule_wrapper(
   )
 
 
-@wp.func
+@device_function
 def capsule_capsule_wrapper(
   # Data in:
   naconmax_in: int,
@@ -580,7 +582,7 @@ def capsule_capsule_wrapper(
     )
 
 
-@wp.func
+@device_function
 def plane_capsule_wrapper(
   # Data in:
   naconmax_in: int,
@@ -662,7 +664,7 @@ def plane_capsule_wrapper(
     )
 
 
-@wp.func
+@device_function
 def plane_ellipsoid_wrapper(
   # Data in:
   naconmax_in: int,
@@ -733,7 +735,7 @@ def plane_ellipsoid_wrapper(
   )
 
 
-@wp.func
+@device_function
 def plane_box_wrapper(
   # Data in:
   naconmax_in: int,
@@ -806,7 +808,7 @@ def plane_box_wrapper(
     )
 
 
-@wp.func
+@device_function
 def plane_convex_wrapper(
   # Data in:
   naconmax_in: int,
@@ -879,7 +881,7 @@ def plane_convex_wrapper(
     )
 
 
-@wp.func
+@device_function
 def sphere_cylinder_wrapper(
   # Data in:
   naconmax_in: int,
@@ -960,7 +962,7 @@ def sphere_cylinder_wrapper(
   )
 
 
-@wp.func
+@device_function
 def plane_cylinder_wrapper(
   # Data in:
   naconmax_in: int,
@@ -1043,7 +1045,7 @@ def plane_cylinder_wrapper(
     )
 
 
-@wp.func
+@device_function
 def sphere_box_wrapper(
   # Data in:
   naconmax_in: int,
@@ -1113,7 +1115,7 @@ def sphere_box_wrapper(
   )
 
 
-@wp.func
+@device_function
 def capsule_box_wrapper(
   # Data in:
   naconmax_in: int,
@@ -1198,7 +1200,7 @@ def capsule_box_wrapper(
     )
 
 
-@wp.func
+@device_function
 def box_box_wrapper(
   # Data in:
   naconmax_in: int,
@@ -1454,10 +1456,6 @@ def _primitive_narrowphase(primitive_collisions_types, primitive_collisions_func
   return primitive_narrowphase
 
 
-_PRIMITIVE_COLLISION_TYPES = []
-_PRIMITIVE_COLLISION_FUNC = []
-
-
 @event_scope
 def primitive_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table: list[tuple[GeomType, GeomType]]):
   """Runs collision detection on primitive geom pairs discovered during broadphase.
@@ -1477,16 +1475,18 @@ def primitive_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_ta
   # TODO(team): keep the overhead of this small - not launching anything
   # for pair types without collisions, as well as updating the launch dimensions.
 
-  for types, func in _PRIMITIVE_COLLISIONS.items():
+  # Freeze the selected dispatch table per model. Other scenes must never
+  # extend a closure that is already bound to a prepared CUDA command.
+  pairs = []
+  for types in _PRIMITIVE_COLLISIONS:
     if types not in collision_table:
       continue
     idx = upper_trid_index(len(GeomType), types[0].value, types[1].value)
-    if m.geom_pair_type_count[idx] and types not in _PRIMITIVE_COLLISION_TYPES:
-      _PRIMITIVE_COLLISION_TYPES.append(types)
-      _PRIMITIVE_COLLISION_FUNC.append(func)
+    if m.geom_pair_type_count[idx]:
+      pairs.append(types)
 
   wp.launch(
-    _primitive_narrowphase(_PRIMITIVE_COLLISION_TYPES, _PRIMITIVE_COLLISION_FUNC),
+    _primitive_narrowphase(tuple(pairs), tuple(_PRIMITIVE_COLLISIONS[pair] for pair in pairs)),
     dim=d.naconmax,
     inputs=[
       m.geom_type,

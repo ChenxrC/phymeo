@@ -1,6 +1,6 @@
 # Phymeo / Newton 功能差异全景（2026-11-13更新）
 
-本页更新至**2026-11-13 G2b-A共享数组预算与32构型CUDA展示资格**。最新已验产品e1401fbf，新包536成员同源；源码64项、包外interpret32×12与CUDA32×256均STRICT_PASS，真实257帧视频已生成。BALL-S/M-B2及此前各片只按原结果复用，不称新包全量回归。[当前功能矩阵](p65-feature-acceptance-matrix-20261113.md)和[G2b-A报告](p65-g2ba-resource-gallery-report-20261113.md)区分范围、精度与完整应用。
+本页更新至**2026-11-13 G2b-A共享数组预算与32构型CUDA展示资格**。最新已验产品e1401fbf，新包536成员同源；源码64项、包外interpret32×12与CUDA32×256均STRICT_PASS，真实257帧视频已生成。BALL-S/M-B2及此前各片只按原结果复用，不称新包全量回归。[当前功能矩阵](p65-feature-acceptance-matrix-20261113.md)和[G2b-A报告](../archive/reports/p65-g2ba-resource-gallery-report-20261113.md)区分范围、精度与完整应用。
 
 **D4原无阻尼N1两后端3秒稳态仍FAIL；D6-A包外是FUNCTIONAL_PASS并保留strict_elastic_precision=FAIL_RECORDED。** 新c4096持续载荷应用D6-B的run143已完成N1 interpret原3072步/3秒，仍为DIAGNOSTIC_ONLY / FAIL；停止该系数CUDA和其余案例，不扫参数。没有从耗散算子或短窗通过推导持续支撑。最新[架构图](p65-feature-architecture-draft-20261113.md)和[统一编译架构](../architecture/unified-scene-compilation.md)区分三条runtime；旧07:20 HTML与Batch A/B/C报告仍是各自版本的历史证据。
 
@@ -84,7 +84,7 @@ Newton 本身也按 solver/backend 配置提供能力；上表不把所有 Newto
 
 ## 后续三条主线：从剩余依赖开始
 
-沿用户既定三主线推进，[原路线图](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md)中的D1/D2/D3、S1–S3、D5-A、R3-N/P和G2a已有当前限定资格，不再重复安排为从零实施。[当前功能矩阵](p65-feature-acceptance-matrix-20261113.md)与[本轮计划](../superpowers/plans/2026-11-13-feature-completion-until-0730.md)记录本次结果及执行队列。
+沿用户既定三主线推进，[原路线图](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md)中的D1/D2/D3、S1–S3、D5-A、R3-N/P和G2a已有当前限定资格，不再重复安排为从零实施。[当前功能矩阵](p65-feature-acceptance-matrix-20261113.md)与[本轮计划](../archive/plans/2026-11-13-feature-completion-until-0730.md)记录本次结果及执行队列。
 
 | 优先方向 / 难度 | 已接通的公共节点 | 下一可交付节点与验收依赖 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ D6-B run143已结束，3072 attempted/returned/checked步、3 controls、close1�
 ## 固定依据与入口
 
 - [当前功能矩阵](p65-feature-acceptance-matrix-20261113.md)、[当前架构](p65-feature-architecture-draft-20261113.md)、[D5](p65-deformable-scene-report.md)、[R3-N](p65-free-ball-normal-report.md)、[R3-P](p65-free-ball-pyramidal-report.md)、[G2a](p65-heterogeneous-scale-protocol.md)、[D6-A](p65-distance-dissipation-report.md)、[D6-B预登记](p65-damped-normal-load-application-20261113.md)。产品/结果依据父b1e95c70功能矩阵及e25df478报告，D6-B状态据父run143已闭结果追加。
-- [历史Batch C实际结果](p65-three-track-batch-c-20261112.md)、[本批计划](../superpowers/plans/2026-11-12-three-track-batch-c.md)、[Batch B](p65-three-track-batch-b-20261112.md)、[Batch A](p65-three-track-batch-a-20261112.md)、[上一批保存证据](p65-parity-motor-asset-20261112.md)、[上一批](p65-parity-m1-assembly-20261112.md)、[旧07:20记录](p65-parity-until-0720-20261112.md)；父执行事实优先于旧作者TESTS_PENDING标签。
+- [历史Batch C实际结果](p65-three-track-batch-c-20261112.md)、[本批计划](../archive/plans/2026-11-12-three-track-batch-c.md)、[Batch B](p65-three-track-batch-b-20261112.md)、[Batch A](p65-three-track-batch-a-20261112.md)、[上一批保存证据](p65-parity-motor-asset-20261112.md)、[上一批](p65-parity-m1-assembly-20261112.md)、[旧07:20记录](p65-parity-until-0720-20261112.md)；父执行事实优先于旧作者TESTS_PENDING标签。
 - [公共三角边界查询](../architecture/triangle-boundary-query.md)、[COL2 报告](p65-device-triangle-distance-report.md)、[COL3 报告](p65-triangle-distance-dispatch-report.md)。
 - [BALL-C 后继合同](p65-ball-next-composition-contract.md)、[M1/M2 设备来源合同](p65-device-mesh-source-next-contract.md)、[N7 组合规模](p65-window-scale-report.md)。
 - [ROB2b 组合](p65-rob2b-actuator-composition-report.md)、[BALL1](p65-native-ball-joint-report.md)、[BALL-A](p65-ball-scalar-actuation-report.md)。
@@ -136,20 +136,20 @@ D6-B run143已结束，3072 attempted/returned/checked步、3 controls、close1�
 
 ## 本轮新增的共同发布与资源边界
 
-[M-B1](p65-multibody-deformable-report-20261113.md)新增的是逐participant稳定body槽、全部真实设备来源、逐体COM wrench与一次共同运动发布；32个新唯一源码节点包括满8参与者/混合布局，旧单体兼容各8仍通过。不是把多个独立step包在循环里，也没有新增RR响应、关节树或摩擦。第四包两后端基础44worldsteps＋容量24worldsteps均通过，完整独立参考、模块来源与关闭证据保存。
+[M-B1](../archive/reports/p65-multibody-deformable-report-20261113.md)新增的是逐participant稳定body槽、全部真实设备来源、逐体COM wrench与一次共同运动发布；32个新唯一源码节点包括满8参与者/混合布局，旧单体兼容各8仍通过。不是把多个独立step包在循环里，也没有新增RR响应、关节树或摩擦。第四包两后端基础44worldsteps＋容量24worldsteps均通过，完整独立参考、模块来源与关闭证据保存。
 
-[G2-R0](p65-restore-cleanup-report-20261113.md)修复restore候选验证失败且cleanup再失败时的错误丢失/资源归属；原发布保持，源码及安装各12通过。它不是整个显存预算。后继G2b-A已完成上述solver-bank payload与W32限定资格；完整HOST/native/context资源及更大规模仍待G2b-B。
+[G2-R0](../archive/reports/p65-restore-cleanup-report-20261113.md)修复restore候选验证失败且cleanup再失败时的错误丢失/资源归属；原发布保持，源码及安装各12通过。它不是整个显存预算。后继G2b-A已完成上述solver-bank payload与W32限定资格；完整HOST/native/context资源及更大规模仍待G2b-B。
 
 D4/D6-B稳态FAIL保持；[短试样后继](p65-sustained-support-next-experiments-20261113.md)先区分材料模态、接触共同/相对运动与步内离散，不能把调研建议当已证根因或继续盲扫阻尼。当前没有新的Newton性能比较。
 
 ## 最新增量：M-B2 非根连杆已经接通
 
-新R/P串联与非对称分支使用真实设备FK，按原body来源取得非根COM点速，把完整B×6载荷投影到整树J/M，与节点状态一次发布。新源码25执行与受影响兼容39执行通过；新包两后端各40worldsteps、恢复/reset真实后继与关闭通过。[报告](p65-articulated-deformable-report-20261113.md)及[用法](p65-articulated-deformable-usage-20261113.md)给出范围。
+新R/P串联与非对称分支使用真实设备FK，按原body来源取得非根COM点速，把完整B×6载荷投影到整树J/M，与节点状态一次发布。新源码25执行与受影响兼容39执行通过；新包两后端各40worldsteps、恢复/reset真实后继与关闭通过。[报告](../archive/reports/p65-articulated-deformable-report-20261113.md)及[用法](p65-articulated-deformable-usage-20261113.md)给出范围。
 
 BALL树标量限位/DOF干摩擦组合已由BALL-S完成限定源码与安装资格；G2b-A已补solver-bank allocation/释放/峰值账目并完成32构型；下一独立优先级是G2b-B完整资源观察，再扩大规模与性能资格。刚柔后继是更多机器人组合、切向历史/换面/CCD及持续支撑应用，不再把“非根连杆完全未接”列为缺口。没有新增Newton版本调查或性能对比结论。
 
 ## 最新增量：BALL-S 已接完整混合约束
 
-fixed/FREE BALL/R/P、scalar HINGE/SLIDE软限位及native DOF dry、NONE/FILTEREXACT与原primitive condim1/3共用T4，joint-only与混合接触均已验证。新源码132唯一节点、公共checkpoint修复兼容8项；源码外两端各448worldsteps、1181完整事件、332模块均来自新site。产品d7105a9d的534成员source/wheel/installed同字节。详见[BALL-S验收](p65-ball-scalar-constraints-report-20261113.md)与[公共用法](p65-ball-scalar-constraints-usage-20261113.md)。
+fixed/FREE BALL/R/P、scalar HINGE/SLIDE软限位及native DOF dry、NONE/FILTEREXACT与原primitive condim1/3共用T4，joint-only与混合接触均已验证。新源码132唯一节点、公共checkpoint修复兼容8项；源码外两端各448worldsteps、1181完整事件、332模块均来自新site。产品d7105a9d的534成员source/wheel/installed同字节。详见[BALL-S验收](../archive/reports/p65-ball-scalar-constraints-report-20261113.md)与[公共用法](p65-ball-scalar-constraints-usage-20261113.md)。
 
 前文BALL/R3表格列出各原首片的历史边界，其中scalar limits/DOF dry的缺口已由本后继覆盖；真正BALL角限位、BALL spring/affine bias、新形状/摩擦维度、BALL刚柔、G1长舞和更大异构规模仍缺。首事务失败揭示的receipt/mirror力与加速度绑定已修复，不改变原物理算子或阈值。原D4/D6-B持续支撑失败保持；无新增Newton版本调查或公平性能结论。

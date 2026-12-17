@@ -4,15 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "phymeo"
-version = "0.1.0a0"
+version = "0.1.0a5.dev9"
 description = "Experimental physics engine with explicit mathematical and learned solver contracts."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=2,<3"]
 
 [project.optional-dependencies]
+png = ["pillow>=10"]
+mpm-tyx = ["tyx-compute[cuda]==0.2.0a2"]
 actuation-tyx = ["tyx-compute[cuda]==0.2.0a2"]
-mpm-tyx = ["newton==1.2.0rc3", "warp-lang==1.13.0", "tyx-compute[cuda]==0.2.0a2"]
 usd = ["usd-core==26.8"]
 mujoco = ["mujoco==3.3.7"]
 mujoco-warp = ["mujoco==3.3.7", "mujoco-warp==0.0.2", "warp-lang==1.17.0"]
@@ -36,6 +37,10 @@ where = ["src"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
+    "numerical: strict numerical qualification, including difficult raw asset configurations",
+    "mujoco_reference: native MuJoCo comparisons and legacy MuJoCo compilation checks",
+    "mesh_compiler: needs optional native mesh compiler dependencies",
+    "slow: long trajectories, parameter sweeps or training runs (independent of backend)",
     "tyx: requires the separately installed pinned tyx runtime",
     "cuda: requires actual CUDA hardware execution",
     "musa: requires actual Moore Threads hardware and MCC",
@@ -65,6 +70,10 @@ select = ["E4", "E7", "E9", "F", "I"]
 "mujoco_tyx" = ["LICENSE", "AUTHORS", "NOTICE", "test_data/**/*"]
 "phymeo.backends.mujoco_tyx" = ["LICENSE", "NOTICE", "AUTHORS"]
 "phymeo.builders" = ["panda_assets/*.urdf", "panda_assets/LICENSE", "panda_assets/NOTICE", "panda_assets/SOURCES.md"]
+
+[tool.setuptools.exclude-package-data]
+# Local test runs and compileall leave interpreter-specific bytecode in solver fixtures.
+"*" = ["*.pyc", "*.pyo", "**/__pycache__/*"]
 
 [tool.setuptools.data-files]
 "share/phymeo/requirements" = ["requirements/tyx-core-solver.txt"]

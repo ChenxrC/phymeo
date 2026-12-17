@@ -17,6 +17,8 @@ from typing import Any, Tuple
 
 from tyx.compat import warp as wp
 
+from mujoco_tyx._src.warp_util import device_function
+
 from mujoco_tyx._src import math
 from mujoco_tyx._src import ray
 from mujoco_tyx._src import smooth
@@ -51,7 +53,7 @@ from mujoco_tyx._src.warp_util import event_scope
 wp.set_module_options({"enable_backward": False})
 
 
-@wp.func
+@device_function
 def _write_scalar(
   # Model:
   sensor_type: wp.array[int],
@@ -79,7 +81,7 @@ def _write_scalar(
   out[adr] = sensor
 
 
-@wp.func
+@device_function
 def _write_vector(
   # Model:
   sensor_type: wp.array[int],
@@ -111,7 +113,7 @@ def _write_vector(
     out[adr + i] = sensor[i]
 
 
-@wp.func
+@device_function
 def _magnetometer(
   # Model:
   opt_magnetic: wp.array[wp.vec3],
@@ -125,7 +127,7 @@ def _magnetometer(
   return wp.transpose(site_xmat_in[worldid, objid]) @ magnetic
 
 
-@wp.func
+@device_function
 def _cam_projection(
   # Model:
   cam_fovy: wp.array2d[float],
@@ -214,22 +216,22 @@ def _sensor_rangefinder_init(
   vec_out[worldid, rfid] = wp.vec3(site_xmat[0, 2], site_xmat[1, 2], site_xmat[2, 2])
 
 
-@wp.func
+@device_function
 def _joint_pos(jnt_qposadr: wp.array[int], qpos_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return qpos_in[worldid, jnt_qposadr[objid]]
 
 
-@wp.func
+@device_function
 def _tendon_pos(ten_length_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return ten_length_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _actuator_pos(actuator_length_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return actuator_length_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _ball_quat(jnt_qposadr: wp.array[int], qpos_in: wp.array2d[float], worldid: int, objid: int) -> wp.quat:
   adr = jnt_qposadr[objid]
   quat = wp.quat(
@@ -279,7 +281,7 @@ def _limit_pos(
       _write_scalar(sensor_type, sensor_datatype, sensor_adr, sensor_cutoff, sensorid, val, sensordata_out[worldid])
 
 
-@wp.func
+@device_function
 def _frame_pos(
   # Data in:
   xpos_in: wp.array2d[wp.vec3],
@@ -338,7 +340,7 @@ def _frame_pos(
   return wp.transpose(xmat_ref) @ (xpos - xpos_ref)
 
 
-@wp.func
+@device_function
 def _frame_axis(
   # Data in:
   xmat_in: wp.array2d[wp.mat33],
@@ -391,7 +393,7 @@ def _frame_axis(
   return wp.transpose(xmat_ref) @ axis
 
 
-@wp.func
+@device_function
 def _frame_quat(
   # Model:
   body_iquat: wp.array2d[wp.quat],
@@ -446,12 +448,12 @@ def _frame_quat(
   return math.mul_quat(math.quat_inv(refquat), quat)
 
 
-@wp.func
+@device_function
 def _subtree_com(subtree_com_in: wp.array2d[wp.vec3], worldid: int, objid: int) -> wp.vec3:
   return subtree_com_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _clock(time_in: wp.array[float], worldid: int) -> float:
   return time_in[worldid]
 
@@ -921,7 +923,7 @@ def sensor_pos(m: Model, d: Data):
     m.callback.sensor(m, d, Stage.POS)
 
 
-@wp.func
+@device_function
 def _velocimeter(
   # Model:
   body_rootid: wp.array[int],
@@ -946,7 +948,7 @@ def _velocimeter(
   return wp.transpose(rot) @ (lin - wp.cross(dif, ang))
 
 
-@wp.func
+@device_function
 def _gyro(
   # Model:
   site_bodyid: wp.array[int],
@@ -964,22 +966,22 @@ def _gyro(
   return wp.transpose(rot) @ ang
 
 
-@wp.func
+@device_function
 def _joint_vel(jnt_dofadr: wp.array[int], qvel_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return qvel_in[worldid, jnt_dofadr[objid]]
 
 
-@wp.func
+@device_function
 def _tendon_vel(ten_velocity_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return ten_velocity_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _actuator_vel(actuator_velocity_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return actuator_velocity_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _ball_ang_vel(jnt_dofadr: wp.array[int], qvel_in: wp.array2d[float], worldid: int, objid: int) -> wp.vec3:
   adr = jnt_dofadr[objid]
   return wp.vec3(qvel_in[worldid, adr + 0], qvel_in[worldid, adr + 1], qvel_in[worldid, adr + 2])
@@ -1023,7 +1025,7 @@ def _limit_vel(
       )
 
 
-@wp.func
+@device_function
 def _cvel_offset(
   # Model:
   body_rootid: wp.array[int],
@@ -1065,7 +1067,7 @@ def _cvel_offset(
   return cvel_in[worldid, bodyid], pos - subtree_com_in[worldid, body_rootid[bodyid]]
 
 
-@wp.func
+@device_function
 def _frame_linvel(
   # Model:
   body_rootid: wp.array[int],
@@ -1171,7 +1173,7 @@ def _frame_linvel(
     return xlinvel
 
 
-@wp.func
+@device_function
 def _frame_angvel(
   # Model:
   body_rootid: wp.array[int],
@@ -1253,12 +1255,12 @@ def _frame_angvel(
     return cangvel
 
 
-@wp.func
+@device_function
 def _subtree_linvel(subtree_linvel_in: wp.array2d[wp.vec3], worldid: int, objid: int) -> wp.vec3:
   return subtree_linvel_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _subtree_angmom(subtree_angmom_in: wp.array2d[wp.vec3], worldid: int, objid: int) -> wp.vec3:
   return subtree_angmom_in[worldid, objid]
 
@@ -1463,7 +1465,7 @@ def sensor_vel(m: Model, d: Data):
     m.callback.sensor(m, d, Stage.VEL)
 
 
-@wp.func
+@device_function
 def _accelerometer(
   # Model:
   body_rootid: wp.array[int],
@@ -1495,7 +1497,7 @@ def _accelerometer(
   return acc + correction
 
 
-@wp.func
+@device_function
 def _force(
   # Model:
   site_bodyid: wp.array[int],
@@ -1512,7 +1514,7 @@ def _force(
   return wp.transpose(site_xmat) @ wp.spatial_bottom(cfrc_int)
 
 
-@wp.func
+@device_function
 def _torque(
   # Model:
   body_rootid: wp.array[int],
@@ -1533,12 +1535,12 @@ def _torque(
   return wp.transpose(site_xmat) @ (wp.spatial_top(cfrc_int) - wp.cross(dif, wp.spatial_bottom(cfrc_int)))
 
 
-@wp.func
+@device_function
 def _actuator_force(actuator_force_in: wp.array2d[float], worldid: int, objid: int) -> float:
   return actuator_force_in[worldid, objid]
 
 
-@wp.func
+@device_function
 def _joint_actuator_force(
   # Model:
   jnt_dofadr: wp.array[int],
@@ -1631,7 +1633,7 @@ def _limit_frc(
       )
 
 
-@wp.func
+@device_function
 def _framelinacc(
   # Model:
   body_rootid: wp.array[int],
@@ -1682,7 +1684,7 @@ def _framelinacc(
   return acc + correction
 
 
-@wp.func
+@device_function
 def _frameangacc(
   # Model:
   geom_bodyid: wp.array[int],
@@ -2092,7 +2094,7 @@ def _sensor_touch(
       wp.atomic_add(sensordata_out[worldid], adr, normalforce)
 
 
-@wp.func
+@device_function
 def _transform_spatial(vec: wp.spatial_vector, dif: wp.vec3) -> wp.vec3:
   return wp.spatial_bottom(vec) - wp.cross(dif, wp.spatial_top(vec))
 
@@ -2268,7 +2270,7 @@ def _sensor_tactile(
     wp.atomic_add(sensordata_out, worldid, sensor_adr[sensor_id] + 2 * dim + vertid, forceT[2])
 
 
-@wp.func
+@device_function
 def _check_match(body_parentid: wp.array[int], body: int, geom: int, objtype: int, objid: int) -> bool:
   """Check if a contact body/geom matches a sensor spec (objtype, objid)."""
   if objtype == ObjType.UNKNOWN:
@@ -2463,6 +2465,8 @@ def _contact_sort(maxmatch: int):
 def sensor_acc(m: Model, d: Data):
   """Compute acceleration-dependent sensor values."""
   if m.opt.disableflags & DisableBit.SENSOR:
+    return
+  if not m.nsensor and not m.sensor_rne_postconstraint and not m.callback.sensor:
     return
 
   wp.launch(

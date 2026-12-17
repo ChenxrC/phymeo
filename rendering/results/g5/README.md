@@ -1,6 +1,6 @@
 # G5 · 源码外 wheel 复现
 
-**G5 已通过。** 2026 年 11 月 23 日，候选 `5fdf4ec37896153c93a5337a44663d581bd1b286` 在 Windows、CPython 3.11.9、RTX 4060 Laptop 上完成源码外离线安装。基础安装直接从 site-packages 核验 57 份 Panda 网格和 59 个实例，随后从安装包携带的 C++ 与 GLSL 编译出本机 DLL 和 12 个 SPIR-V。共执行 23 条外部命令，均返回 0。[已验 wheel](phymeo_rendering-0.1.0a0-py3-none-any.whl) · [30 项 HOST 原始结果](built-wheel-host.log) · [安装与设备完整记录](installed-report.json)
+**G5 已通过。** 2026 年 11 月 23 日，候选 `5fdf4ec37896153c93a5337a44663d581bd1b286` 在 Windows、CPython 3.11.9、RTX 4060 Laptop 上完成源码外离线安装。基础安装直接从 site-packages 核验 57 份 Panda 网格和 59 个实例，随后从安装包携带的 C++ 与 GLSL 编译出本机 DLL 和 12 个 SPIR-V。共执行 23 条外部命令，均返回 0。[已验 wheel（归档）](../../ARCHIVE.md) `phymeo_rendering-0.1.0a0-py3-none-any.whl` · [30 项 HOST 原始结果](built-wheel-host.log) · [安装与设备完整记录](installed-report.json)
 
 | 用同一张标定桌检验安装结果 | 实际输出 |
 | --- | --- |

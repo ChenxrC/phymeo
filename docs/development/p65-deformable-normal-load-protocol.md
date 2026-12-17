@@ -1,7 +1,7 @@
 # D4-N fixed continuous normal-load protocol
 
 Status: **PREDECLARED / AUTHORING_UNEXECUTED**, 2026-11-13. This is the single
-cases contract for the [07:30 plan](../superpowers/plans/2026-11-13-feature-completion-until-0730.md).
+cases contract for the [07:30 plan](../archive/plans/2026-11-13-feature-completion-until-0730.md).
 No project execution or parameter probe selected these values. Existing D3
 remains the product; this slice qualifies a reusable public continuous runner.
 
@@ -213,4 +213,4 @@ Nine original short velocity checks failed, maximum2.85153656e-5m/s; no strict P
 Run95 reads only these two closed windows, validates their logical trace bytes and extracts all6144 original observations into CSV and a three-panel PNG. It does not rerun a producer or recompute mechanics. Both FAIL labels and original support/peak/gap/RMS gates remain visible; observations cover t=0..T-h, with no invented terminal sample. The interpret run predates the explicit generated-load subnormal repair; CUDA runs with that narrow boundary repair, so they are not falsely labeled identical product snapshots.
 Plot: artifacts/p65-feature-until-0730-20261113-01/95-d4-closed-plot/render/normal-loads.png.
 
-The independent [D6-A contract](../superpowers/specs/2026-11-13-distance-dissipation-design.md) follows primary-source research on explicit internal material dissipation. It does not change this N1 material, its old results or its undeveloped three other grids. An axial-only material has real null modes and cannot promise steady support in this flat membrane.
+The independent [D6-A contract](../archive/specs/2026-11-13-distance-dissipation-design.md) follows primary-source research on explicit internal material dissipation. It does not change this N1 material, its old results or its undeveloped three other grids. An axial-only material has real null modes and cannot promise steady support in this flat membrane.

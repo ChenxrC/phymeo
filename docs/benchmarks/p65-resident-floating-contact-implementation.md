@@ -1,6 +1,6 @@
 # C10 浮根接触适配实现（纯作者，尚未执行）
 
-权威合同：父 `5013f70` 的 `docs/superpowers/plans/2026-11-08-resident-floating-contacts.md`；固定 F01–F10、原 h/工程门与测试作者域不变。子树起点 `874ff199b710d4bfdf844c0dcf9c1bd918f18ad6`。本片只 NEW `_resident_floating_contact.py`、`_tyx_resident_floating_contact.py` 和本报告。父独占旧接缝及全部项目执行，当前无物理/静态/编译通过声明。
+权威合同：父 `5013f70` 的 `docs/archive/plans/2026-11-08-resident-floating-contacts.md`；固定 F01–F10、原 h/工程门与测试作者域不变。子树起点 `874ff199b710d4bfdf844c0dcf9c1bd918f18ad6`。本片只 NEW `_resident_floating_contact.py`、`_tyx_resident_floating_contact.py` 和本报告。父独占旧接缝及全部项目执行，当前无物理/静态/编译通过声明。
 
 ## API 检查点
 

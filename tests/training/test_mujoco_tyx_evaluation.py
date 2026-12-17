@@ -161,6 +161,7 @@ def test_fixed_first_preflight(name, api, tmp_path):
         assert all(result["contact_seen"])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "name,seed",
     (
@@ -187,6 +188,7 @@ def test_fixed_learning_seed(name, seed, api, tmp_path):
     # an individual lucky seed; a completed weak seed remains visible evidence.
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ("J", "S", "R"))
 @pytest.mark.parametrize("worlds", (1, 8, 32, 64, 128, 256))
 @pytest.mark.cuda
@@ -372,6 +374,26 @@ def test_resettable_device_counter_drop_is_signed_snapshot_not_work():
     assert result["receipt_events"]["reset_worlds"] == 2
     assert result["receipt_events"]["resets"][0]["world_keys"] == (5, 41)
     assert before["counts"]["runtime"]["completed_kernels"] == 100
+
+
+def test_area_copy_counters_are_paired_runtime_deltas():
+    from phymeo.training.mujoco_tyx_evaluation import counter_accounting
+
+    before, after = _counter_fixture(), _counter_fixture()
+    old = counter_accounting(before, after, ())
+    assert "area_copies" not in old["monotonic_delta"]["runtime"]
+    after["counts"]["runtime"].update(area_copies=3, area_copy_bytes=600)
+    with pytest.raises(ValueError, match="unclassified runtime"):
+        counter_accounting(before, after, ())
+    before["counts"]["runtime"]["area_copies"] = 1
+    with pytest.raises(ValueError, match="unclassified runtime"):
+        counter_accounting(before, after, ())
+    before["counts"]["runtime"]["area_copy_bytes"] = 200
+    delta = counter_accounting(before, after, ())["monotonic_delta"]["runtime"]
+    assert delta["area_copies"] == 2
+    assert delta["area_copy_bytes"] == 400
+    with pytest.raises(ValueError):
+        counter_accounting(after, before, ())
 
 
 def test_unknown_counter_field_cannot_be_silently_called_monotonic():

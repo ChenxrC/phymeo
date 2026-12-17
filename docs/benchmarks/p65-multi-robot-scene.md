@@ -40,7 +40,7 @@
 父可用新路径运行：
 
 ```powershell
-python -m pytest tests/test_multi_robot_scene.py -q -x -p no:cacheprovider --basetemp <fresh-absolute-directory>
+python -m pytest tests/robotics/test_multi_robot_scene.py -q -x -p no:cacheprovider --basetemp <fresh-absolute-directory>
 python examples/multi_robot_push.py --output <fresh-absolute-json>
 ```
 

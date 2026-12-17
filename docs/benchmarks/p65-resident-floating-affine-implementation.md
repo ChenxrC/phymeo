@@ -1,7 +1,7 @@
 # C11 resident floating affine implementation
 
 Status: **CODE_READY / UNEXECUTED / AUTHORING_RELEASED**. The authoritative contract is
-[the C11 plan](../superpowers/plans/2026-11-08-resident-floating-affine.md), parent
+[the C11 plan](../archive/plans/2026-11-08-resident-floating-affine.md), parent
 `d8bbf40`. RD tests-first checkpoint `91099315bf6ee1c015327eaa7c7c68d592b73e03`
 precedes this product authoring. No import, collection, numerical probe, test,
 static check, formatter, build, installation or device execution is authorized

@@ -1,6 +1,6 @@
 # 固定基座机器人的止挡载荷与按物理子步延迟的 PD
 
-在 HOST 上，`DrivenRobotProgram` 把关节止挡、带延迟的执行器命令和外部载荷送进同一个固定基座机器人子步。每一行都能读回执行器力、止挡力、各自的冲量和积分后实际发布的关节状态。[公开模块](../../src/phymeo/solvers/driven_robot.py) · [专项测试](../../tests/test_driven_robot.py)
+在 HOST 上，`DrivenRobotProgram` 把关节止挡、带延迟的执行器命令和外部载荷送进同一个固定基座机器人子步。每一行都能读回执行器力、止挡力、各自的冲量和积分后实际发布的关节状态。[公开模块](../../src/phymeo/solvers/driven_robot.py) · [专项测试](../../tests/robotics/test_driven_robot.py)
 
 ## 物理子步
 
@@ -51,7 +51,7 @@ with p.stepper(StepSettings(substeps=4, record_substeps=True)) as rt:
 从仓库根目录，以项目解释器和对应源码路径运行专项。Newton 脚本使用独立 1.7.0 环境。
 
 ```powershell
-python -m pytest -q tests/test_driven_robot.py
+python -m pytest -q tests/robotics/test_driven_robot.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/physical_substeps.py
 ```
 

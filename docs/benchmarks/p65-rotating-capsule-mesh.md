@@ -58,13 +58,13 @@ python -m pytest tests/collision/test_tyx_rotating_capsule_mesh.py -q -x -p no:c
 
 | 阶段 | 父实际结果 | 原始收据 |
 |---|---|---|
-| 首次有效 RED | 1 failed / 1.12 s / RAW_EXIT 1；先通过静态材料正控，再在转弧得到 unsupported | [03-b-capsule-mesh-red](../../artifacts/p65-top-three-batch5-20261106-01/03-b-capsule-mesh-red/stdout.log) |
-| 首次完整 HOST | 19 passed / 15.72 s / RAW_EXIT 0 | [12-b-first-host](../../artifacts/p65-top-three-batch5-20261106-01/12-b-first-host/stdout.log) |
-| TYX interpret | 1 passed / 4.91 s / RAW_EXIT 0 | [13-b-interpret](../../artifacts/p65-top-three-batch5-20261106-01/13-b-interpret/stdout.log) |
-| 真实 TYX CUDA | 1 passed / 5.46 s / RAW_EXIT 0 | [14-b-cuda](../../artifacts/p65-top-three-batch5-20261106-01/14-b-cuda/stdout.log) |
-| 最终 Ruff | RAW_EXIT 0 | [19-abc-lint-final](../../artifacts/p65-top-three-batch5-20261106-01/19-abc-lint-final/stdout.log) |
-| 最终格式检查 | RAW_EXIT 0 | [20-abc-format-final](../../artifacts/p65-top-three-batch5-20261106-01/20-abc-format-final/stdout.log) |
-| 仅样式变化资格 | 非 import 语法树及作用域内 import 绑定全部相同，RAW_EXIT 0 | [21-qualified-style](../../artifacts/p65-top-three-batch5-20261106-01/21-qualified-style/stdout.log) |
+| 首次有效 RED | 1 failed / 1.12 s / RAW_EXIT 1；先通过静态材料正控，再在转弧得到 unsupported | 03-b-capsule-mesh-red（本地产物 `artifacts/p65-top-three-batch5-20261106-01/03-b-capsule-mesh-red/stdout.log`） |
+| 首次完整 HOST | 19 passed / 15.72 s / RAW_EXIT 0 | 12-b-first-host（本地产物 `artifacts/p65-top-three-batch5-20261106-01/12-b-first-host/stdout.log`） |
+| TYX interpret | 1 passed / 4.91 s / RAW_EXIT 0 | 13-b-interpret（本地产物 `artifacts/p65-top-three-batch5-20261106-01/13-b-interpret/stdout.log`） |
+| 真实 TYX CUDA | 1 passed / 5.46 s / RAW_EXIT 0 | 14-b-cuda（本地产物 `artifacts/p65-top-three-batch5-20261106-01/14-b-cuda/stdout.log`） |
+| 最终 Ruff | RAW_EXIT 0 | 19-abc-lint-final（本地产物 `artifacts/p65-top-three-batch5-20261106-01/19-abc-lint-final/stdout.log`） |
+| 最终格式检查 | RAW_EXIT 0 | 20-abc-format-final（本地产物 `artifacts/p65-top-three-batch5-20261106-01/20-abc-format-final/stdout.log`） |
+| 仅样式变化资格 | 非 import 语法树及作用域内 import 绑定全部相同，RAW_EXIT 0 | 21-qualified-style（本地产物 `artifacts/p65-top-three-batch5-20261106-01/21-qualified-style/stdout.log`） |
 
 物理三组绑定的 child HEAD 为 `58a5bf511f56f61f1aa1b01e82be4d1750189db4`，已合父薄 hook `bcc2b15`。首轮静态检查的 import 排序（15）与格式（16）差异原收据保留；父仅在17/18修样式，19/20/21确认完成，提交 `7a6fa0e`。没有数值、输入、oracle 或容差修复，也未为样式重跑物理。父正常合入 `49b2117`，B 实际范围恰为本文五个新文件及父独占的薄分派。
 

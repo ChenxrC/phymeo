@@ -102,6 +102,23 @@ class SolverCondition:
     ))
 
 
+def run_cpu_iterations(counter, iterations, body):
+  """CPU launches are synchronous, so one borrowed view tracks all remaining worlds."""
+  from tyx import CpuLaunchBatchError
+
+  try:
+    remaining = counter.host_view()
+  except CpuLaunchBatchError:
+    # A captured batch must also work for later inputs with different convergence.
+    for _ in range(iterations):
+      body()
+    return
+  for _ in range(iterations):
+    if remaining[0] == 0:
+      break
+    body()
+
+
 def run_device_while(wp, condition, counter, iterations, body, owners):
   """Run one device-conditioned body in a CUDA graph or check one int32 between eager iterations."""
   if iterations == 0:

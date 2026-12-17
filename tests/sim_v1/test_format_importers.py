@@ -228,7 +228,7 @@ def test_usd_changed_source_is_reparsed_and_cache_keeps_distinct_gravity(tmp_pat
     '#usda 1.0\ndef Xform "x" (references = @other.usda@</rig>) {}\n',
     '#usda 1.0\ndef Xform "x" (payload = @other.usda@</rig>) {}\n',
 ])
-def test_usd_external_composition_is_explicitly_outside_snapshot_subset(tmp_path, text):
+def test_unresolved_usd_composition_is_rejected_without_cache_entry(tmp_path, text):
     path = tmp_path / "external.usda"
     path.write_text(text, encoding="utf-8")
     cache = {}
@@ -237,7 +237,7 @@ def test_usd_external_composition_is_explicitly_outside_snapshot_subset(tmp_path
     assert cache == {}
 
 
-@pytest.mark.parametrize("suffix", ["usd", "usdc", "usdz"])
+@pytest.mark.parametrize("suffix", ["usdc", "usdz"])
 def test_usd_binary_or_package_extension_is_not_silently_treated_as_usda(tmp_path, suffix):
     path = tmp_path / f"arm.{suffix}"
     path.write_bytes((ASSETS / "arm.usda").read_bytes())
@@ -377,3 +377,113 @@ def test_byte_snapshot_does_not_change_legacy_floating_loader_disk_default(tmp_p
     assert len(load_floating_urdf(path).collisions) == 2
     with pytest.raises(ValueError, match="resource byte snapshot"):
         load_floating_urdf(path, source=path.read_bytes(), resource_bytes={})
+
+@pytest.mark.parametrize("representation", ["usd", "usdc", "usdz", "sublayer", "reference"])
+def test_composed_usd_articulation_binds_after_its_files_are_removed(tmp_path, representation):
+    pytest.importorskip("pxr.UsdUtils")
+    from pxr import Sdf, Usd, UsdUtils
+
+    from phymeo import sim
+
+    base = tmp_path / "source.usda"
+    base.write_bytes((ASSETS / "arm.usda").read_bytes())
+    if representation in {"usd", "usdc"}:
+        path = tmp_path / ("model." + representation)
+        assert Sdf.Layer.FindOrOpen(str(base)).Export(str(path))
+    elif representation == "usdz":
+        path = tmp_path / "model.usdz"
+        assert UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(base)), str(path))
+    elif representation == "sublayer":
+        path = tmp_path / "model.usda"
+        layer = Sdf.Layer.CreateNew(str(path))
+        layer.subLayerPaths = [base.name]
+        # Units and axes are root-layer metadata in OpenUSD.
+        from pxr import UsdGeom
+        stage = Usd.Stage.Open(layer)
+        UsdGeom.SetStageMetersPerUnit(stage, 1.)
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        layer.Save()
+    else:
+        from pxr import UsdGeom
+        path = tmp_path / "model.usda"
+        stage = Usd.Stage.CreateNew(str(path))
+        stage.DefinePrim("/arm", "Xform").GetReferences().AddReference(base.name, "/arm")
+        UsdGeom.SetStageMetersPerUnit(stage, 1.)
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        stage.GetRootLayer().Save()
+    builder = sim.ModelBuilder(gravity=(0, 0, 0))
+    arm = builder.add_usd(path, name="arm")
+    path.unlink()
+    base.unlink()
+    model = builder.finalize(device="cpu")
+    assert model.find_instance("arm") == arm
+    desc = model.joint_descriptions()["arm"]
+    assert desc.joint_names == ("yaw", "slide")
+    assert model.multibody_template.asset_identities[0].format == "usd"
+    np.testing.assert_allclose([row[1:3] for row in desc.limits],
+                               [[-np.pi/2, 2*np.pi/3], [-.1, .25]], atol=2e-7)
+
+def test_named_multibody_inputs_preserve_handles_and_world_layout(tmp_path):
+    from phymeo import sim
+    from phymeo.sim import ArticulationOptions
+
+    path = tmp_path / "arm.xml"
+    path.write_bytes((ASSETS / "arm.mjcf.xml").read_bytes())
+    b = sim.ModelBuilder(world_keys=(42, 10), gravity=(0, 0, 0))
+    handles = []
+    for key in b.world_keys:
+        handles.append(b.add_mjcf(path, name="arm", world=key, articulation=ArticulationOptions(
+            joint_inputs=({"name": "yaw", "position": .2},))))
+    path.unlink()
+    model = b.finalize()
+    for h in handles:
+        assert model.find_instance("arm", world=h.world) == h
+        np.testing.assert_allclose(model.state().joint_q[model.q_slice(h)], [.2, 0.], atol=2e-7)
+    assert model.world_q_starts == (0, 2, 4)
+    workspace = model.kinematics("arm")
+    first = workspace.published_transforms(model.state(), 42)
+    second = workspace.published_transforms(model.state(), 10)
+    np.testing.assert_array_equal(first["tool"], second["tool"])
+
+
+def test_default_mjcf_builder_accepts_authored_equality(tmp_path):
+    from phymeo import sim
+    xml = ET.fromstring((ASSETS / "arm.mjcf.xml").read_bytes())
+    eq = ET.SubElement(xml, "equality")
+    ET.SubElement(eq, "joint", name="pin", joint1="yaw", polycoef="0 0 0 0 0")
+    path = tmp_path / "with-equality.xml"
+    ET.ElementTree(xml).write(path)
+    b = sim.ModelBuilder()
+    h = b.add_mjcf(path, name="arm")
+    path.unlink()
+    model = b.finalize()
+    assert model.lookup(h, "joint", "yaw").local_index == 0
+    assert model.multibody_template.compilation.imported_equalities.joints
+
+
+@pytest.mark.parametrize("suffix", ["urdf", "xml"])
+def test_multibody_owns_external_mesh_at_asset_import(tmp_path, suffix):
+    from phymeo import sim
+    path = _mesh_asset(tmp_path, suffix)
+    builder = sim.ModelBuilder()
+    add = builder.add_urdf if suffix == "urdf" else builder.add_mjcf
+    handle = add(path, name="arm")
+    path.unlink()
+    for obj in path.parent.rglob("*.obj"):
+        obj.unlink()
+    model = builder.finalize()
+    assert model.find_instance("arm") == handle
+    assert len(model.multibody_template.shape_bindings) >= 1
+
+def test_urdf_builder_publishes_floating_base_on_the_shared_model():
+    from phymeo import sim
+    builder = sim.ModelBuilder(gravity=(0, 0, 0))
+    handle = builder.add_urdf(ASSETS / "arm.urdf", fixed_base=False, name="arm", base_position=(1., 2., 3.))
+    model = builder.finalize()
+    desc = model.joint_descriptions()["arm"]
+    assert desc.joint_names == ("free", "yaw", "slide")
+    assert desc.dimensions == ((7, 6), (1, 1), (1, 1))
+    assert model.find_instance("arm") == handle
+    np.testing.assert_array_equal(model.state().joint_q[:3], [1., 2., 3.])
+    assert (model.nq, model.nv, model.nd) == (9, 8, 2)
+    np.testing.assert_allclose(model.state().joint_q, desc.initial_q)

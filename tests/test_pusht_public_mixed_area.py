@@ -10,10 +10,10 @@ import json
 
 import numpy as np
 import pytest
-from test_damped_coupled_mixed_area_friction import _value
-from test_mujoco_area_friction_lifecycle import _same
-from test_mujoco_area_friction_live import _surface
-from test_mujoco_tyx_constraints import ROW_TOL, match_contacts
+from contact_laws.test_damped_coupled_mixed_area_friction import _value
+from mj_compat.test_mujoco_area_friction_lifecycle import _same
+from mj_compat.test_mujoco_area_friction_live import _surface
+from mj_compat.test_mujoco_tyx_constraints import ROW_TOL, match_contacts
 
 from experiments.area_pressure.capsule_box_reference import axis_box_clearance
 from phymeo.backends.area_friction_readback import AreaFrictionEntryReader

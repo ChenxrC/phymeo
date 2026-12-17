@@ -1,6 +1,6 @@
 {
   "source": "Newton-TYX, newton/_src/solvers/implicit_mpm, Newton 1.2.0rc3",
-  "normalization": "UTF-8 with LF; restore the original import paths before hashing",
+  "normalization": "Original hashes use UTF-8 LF and upstream import paths. PHYMEO adaptations to hosts and kernels are hashed separately under host_adaptations.",
   "import_replacements": {
     "from newton._mpm_backend import": "from ._compute import",
     "from ...core.types import": "from newton._src.core.types import",
@@ -17,5 +17,12 @@
     "rheology_solver_kernels.py": "3c7e1b2169c7dc2e5965705ce9c521bf7bb4c4561980f16ba00c037893be1326",
     "solve_rheology.py": "be07cee6732614e752341e4ad9e9d83a37d1ec16b779ee32ff510c4dec7e5789",
     "solver_implicit_mpm.py": "52055a351bafe6406bce7fbad1ab767dcf6bdb281daf4b48209b95f2313944cd"
+  },
+  "host_adaptations": {
+    "implicit_mpm_model.py": "76b4f4d0824cdeb5607bb1d9b97b7737374b53085935617a777aba7999d5f086",
+    "implicit_mpm_solver_kernels.py": "96c4fb9706d3f3ef956473f2e2f4ed4224b9aeecab40cef5d13d24c3c594b8f9",
+    "rheology_solver_kernels.py": "a5669d2ccb8f7c54fc5367f249cc2d98f189b61a9eb22e7f721f3c01b520bd4b",
+    "solve_rheology.py": "dece07993f26b64458438cec29fabd141fe95f639f6ff5ec1ac459d74c9a83e4",
+    "solver_implicit_mpm.py": "1ec6c9047fe9124502a3ec8a0fd23399d8525f065fc28beab0e0deb668f75cc1"
   }
 }

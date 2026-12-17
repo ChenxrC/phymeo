@@ -5,7 +5,7 @@ import json
 from dataclasses import FrozenInstanceError
 
 import pytest
-from test_mujoco_tyx_heterogeneous_io import declarations
+from mj_compat.test_mujoco_tyx_heterogeneous_io import declarations
 
 from phymeo.backends import mujoco_heterogeneous_checkpoint as physics_codec
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch

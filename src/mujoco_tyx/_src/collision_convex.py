@@ -16,6 +16,7 @@
 from typing import Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src.collision_core import CollisionContext
 from mujoco_tyx._src.collision_core import Geom
@@ -53,7 +54,7 @@ vec_maxconpair = wp.types.vector(length=MJ_MAXCONPAIR, dtype=float)
 mat_maxconpair = wp.types.matrix(shape=(MJ_MAXCONPAIR, 3), dtype=float)
 
 
-@wp.func
+@device_function
 def _hfield_filter(
   # The caller has checked both geometry types.
   geomtype2: int,
@@ -696,19 +697,43 @@ def ccd_hfield_kernel_builder(
   return ccd_hfield_kernel
 
 
-@cache_kernel
-def ccd_kernel_builder(
-  geomtype1: int,
-  geomtype2: int,
-  gjk_iterations: int,
-  epa_iterations: int,
-  use_multiccd: bool,
-  geomgeomid: int,
-):
-  """Kernel builder for non-heightfield CCD collisions (no hfield args)."""
+_ROUND_BOX = (GeomType.CYLINDER, GeomType.BOX)
 
-  @wp.func
+
+def share_cylinder_box_kernel(collision_table, pair_count):
+  """Only combine launches when at least two specializations would be compiled."""
+  return wp.get_device().is_cuda and sum(
+    bool(pair_count(a.value, b.value)[0])
+    for a, b in collision_table if a in _ROUND_BOX and b in _ROUND_BOX
+  ) > 1
+
+
+def ccd_kernel_builder(g1, g2, use_multiccd, share):
+  # Only box/mesh pairs can return a valid manifold index from ccd().
+  # Box-box always uses manifold generation, even with MULTICCD disabled.
+  if share and g1 in _ROUND_BOX and g2 in _ROUND_BOX:
+    return _ccd_kernel(0, 0, True, True)
+  manifold = (g1 == GeomType.BOX and g2 == GeomType.BOX) or (
+    use_multiccd and g1 in (GeomType.BOX, GeomType.MESH) and g2 in (GeomType.BOX, GeomType.MESH)
+  )
+  return _ccd_kernel(g1, g2, bool(manifold), False)
+
+
+@cache_kernel
+def _ccd_kernel(
+  type1: int,
+  type2: int,
+  use_multiccd: bool,
+  share: bool,
+):
+  """Share GJK/EPA code across pair types, keeping each pair's own launch and counter."""
+
+  @device_function
   def eval_ccd_write_contact(
+    geomtype1: int,
+    geomtype2: int,
+    gjk_iterations: int,
+    epa_iterations: int,
     # Model:
     opt_ccd_tolerance: wp.array[float],
     # Data in:
@@ -805,13 +830,13 @@ def ccd_kernel_builder(
     witness1[0] = w1
     witness2[0] = w2
 
-    if wp.static(use_multiccd or (geomtype1 == GeomType.BOX and geomtype2 == GeomType.BOX)):
-      if wp.static(geomtype1 == GeomType.MESH):
+    if wp.static(use_multiccd):
+      if geomtype1 == GeomType.MESH:
         # verify that geom1 mesh data is present for multicontact
         if geom1.mesh_polyadr < 0:
           multiccd_idx = -1
 
-      if wp.static(geomtype2 == GeomType.MESH):
+      if geomtype2 == GeomType.MESH:
         # verify that geom2 mesh data is present for multicontact
         if geom2.mesh_polyadr < 0:
           multiccd_idx = -1
@@ -891,6 +916,11 @@ def ccd_kernel_builder(
   # runs convex collision on a set of geom pairs to recover contact info (non-heightfield)
   @wp.kernel(module="unique", enable_backward=False)
   def ccd_kernel(
+    geomtype1: int,
+    geomtype2: int,
+    geomgeomid: int,
+    gjk_iterations: int,
+    epa_iterations: int,
     # Model:
     opt_ccd_tolerance: wp.array[float],
     geom_type: wp.array[int],
@@ -981,7 +1011,7 @@ def ccd_kernel_builder(
     if geom_type[g1] != geomtype1 or geom_type[g2] != geomtype2:
       return
 
-    ccdid = wp.atomic_add(nccd_in, wp.static(geomgeomid), 1)
+    ccdid = wp.atomic_add(nccd_in, geomgeomid, 1)
     if ccdid >= naccdmax_in:
       wp.printf("CCD overflow - please increase naccdmax to %u\n", ccdid)
       return
@@ -1034,7 +1064,18 @@ def ccd_kernel_builder(
       worldid,
     )
 
+    # Keep the set of possible support maps visible to the CUDA compiler.
+    if wp.static(share):
+      kind1 = wp.where(geomtype1 == GeomType.BOX, int(GeomType.BOX), int(GeomType.CYLINDER))
+      kind2 = wp.where(geomtype2 == GeomType.BOX, int(GeomType.BOX), int(GeomType.CYLINDER))
+    else:
+      kind1 = type1
+      kind2 = type2
     eval_ccd_write_contact(
+      kind1,
+      kind2,
+      gjk_iterations,
+      epa_iterations,
       opt_ccd_tolerance,
       naconmax_in,
       epa_vert_in,
@@ -1089,6 +1130,17 @@ def ccd_kernel_builder(
   return ccd_kernel
 
 
+def _launch_convex(kernel, *, dim, inputs, outputs, block_dim=None):
+  # TYX can restore the prepared CUDA launch contract without re-lowering
+  # the large inlined GJK/EPA kernels. Only the compiled code is reusable:
+  # bind this bank's current scratch and outputs on every launch/capture.
+  if dim and outputs[0].device.is_cuda:
+    command = wp.launch(kernel, dim=dim, inputs=inputs, outputs=outputs, block_dim=block_dim, record_cmd=True)
+    command.launch()
+  else:
+    wp.launch(kernel, dim=dim, inputs=inputs, outputs=outputs, block_dim=block_dim)
+
+
 @event_scope
 def convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table: list[tuple[GeomType, GeomType]]):
   """Runs narrowphase collision detection for convex geom pairs.
@@ -1101,9 +1153,8 @@ def convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table
   The convex geom types handled by this function are `SPHERE`, `CAPSULE`, `ELLIPSOID`, `CYLINDER`,
   `BOX`, `MESH`, `HFIELD`.
 
-  To optimize performance, this function dynamically builds and launches a specialized
-  kernel for each type of convex collision pair present in the model, avoiding unnecessary
-  computations for non-existent pair types.
+  Active pair types keep their original order and independent scratch counters.
+  Cylinder/box pairs can share one compiled kernel on CUDA.
   """
 
   def _pair_count(p1: int, p2: int) -> Tuple[int, int]:
@@ -1116,6 +1167,7 @@ def convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table
   if ncollision == 0:
     return
 
+  share = share_cylinder_box_kernel(collision_table, _pair_count)
   # compute nmaxpolygon and nmaxmeshdeg given the geom pairs for the model
   nboxbox, _ = _pair_count(GeomType.BOX.value, GeomType.BOX.value)
   if (GeomType.BOX, GeomType.BOX) not in collision_table:
@@ -1186,7 +1238,7 @@ def convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table
     g2 = geom_pair[1].value
     count, geomgeomid = _pair_count(g1, g2)
     if (g1 == GeomType.HFIELD or g2 == GeomType.HFIELD) and count:
-      wp.launch(
+      _launch_convex(
         ccd_hfield_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, geomgeomid),
         dim=hfield_capacity,
         block_dim=hfield_block,
@@ -1279,10 +1331,15 @@ def convex_narrowphase(m: Model, d: Data, ctx: CollisionContext, collision_table
     g2 = geom_pair[1].value
     count, geomgeomid = _pair_count(g1, g2)
     if g1 != GeomType.HFIELD and g2 != GeomType.HFIELD and count:
-      wp.launch(
-        ccd_kernel_builder(g1, g2, m.opt.ccd_iterations, epa_iterations, use_multiccd, geomgeomid),
+      _launch_convex(
+        ccd_kernel_builder(g1, g2, use_multiccd, share),
         dim=d.naconmax,
         inputs=[
+          g1,
+          g2,
+          geomgeomid,
+          m.opt.ccd_iterations,
+          epa_iterations,
           m.opt.ccd_tolerance,
           m.geom_type,
           m.geom_condim,

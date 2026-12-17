@@ -38,7 +38,7 @@ Windows、Python3.12.14/NumPy2.5.4、tyx pin99f6df7c；完整环境及执行模�
 
 - `src/phymeo/solvers/dynamic_robot_normal_contact.py::_evaluate/_position_metrics/_terminal_energy`：两个阶段完整重算、几何与能量审计。优先统计各trial执行、输入构建、材料认证和接触认证的独立成本。
 - `src/phymeo/runtime/terminal_impulse.py::velocity_metrics`及`validation/terminal_impulse.py::_require`：真实末速度冲量和独立跳跃账本；端口响应、快照及精确求解占比未隔离。
-- `tests/test_tyx_initial_robot_material.py::test_actual_material_friction_step_refinement`及`tests/test_initial_robot_material.py`的滑动参照：未来按物理步、重放数量和阶段耗时定位长窗口，先观察现有迭代与传输结构，不无理由再跑相同长压力。
+- `tests/tyx_ops/test_tyx_initial_robot_material.py::test_actual_material_friction_step_refinement`及`tests/robotics/test_initial_robot_material.py`的滑动参照：未来按物理步、重放数量和阶段耗时定位长窗口，先观察现有迭代与传输结构，不无理由再跑相同长压力。
 - `scripts/benchmark_dynamic_normal_contact.py`：固定free/chain解析负载、计时与断言边界。增加真实网格后需重新观测规模趋势。
 
 候选优化必须保留同域交叉响应、真实后端、反作用一次记账、完整回滚、独立物理预算和精度门槛。本轮只记录；host重放/审计成本不写成tyx_flaw，TYX-003/004独立问题保持开放。

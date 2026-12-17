@@ -4,13 +4,13 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_grasp_insert_scene import build_scene
 from _panda_pickup_loads import BEARING_WEIGHT, PickupLoads
 from _panda_pickup_rl_reward import ResidentPickupLoads
 from panda_pickup_from_reach import DT, PUBLISHED, effort, read_handoffs
 from panda_pickup_musa_compare import handoff_reset, solved_row
 from panda_state_ppo import _sha, _write, require_musa
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoRuntime
 
 

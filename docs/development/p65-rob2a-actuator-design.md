@@ -57,7 +57,7 @@ Author owns NEW:
 - `src/phymeo/backends/mujoco_tyx/_actuator_model.py`
 - `src/phymeo/backends/mujoco_tyx/_actuator_kernels.py`
 - `src/phymeo/backends/mujoco_actuation.py`
-- `tests/test_mujoco_tyx_activation.py` (tests first)
+- `tests/mj_compat/test_mujoco_tyx_activation.py` (tests first)
 - `docs/development/p65-rob2a-actuator-report.md`
 
 Author may narrowly modify `_tree_model.py` (explicit stateful admission keyword) and `_tree_device.py` (optional act banks, fourth stage, complete actual download). No other existing product/test file changes.
@@ -75,6 +75,6 @@ Both interpret and CUDA use the same authored cases and native MuJoCo 3.3.7 inde
 5. Late candidate-download/publication failure after real activation computation: accepted whole batch and old receipt remain unchanged; same request retry agrees with an independent uninterrupted copy. Restore failure after replacement bank upload/readback retains the destination.
 6. One existing stateless T1/A1 focused compatibility selection; no rerun of unrelated accepted suites. An installed public smoke is part of the parent's next common wheel if this slice is accepted.
 
-Reuse current T1 same-input M/b/J/force and trajectory gates (`tests/test_mujoco_tyx_tree.py`), not a tightened FP64 target. Activation and scalar-force checks use FP32 engineering gates declared before first execution; exact same-backend clone/restore successors and input/output bindings are byte comparisons. Every requested physical gate, raw diagnostic and first failure is retained. No fixture/tau/gain changes to obtain a pass, no G1 requirement, no implicit expansion to contacts or floating trees.
+Reuse current T1 same-input M/b/J/force and trajectory gates (`tests/mj_compat/test_mujoco_tyx_tree.py`), not a tightened FP64 target. Activation and scalar-force checks use FP32 engineering gates declared before first execution; exact same-backend clone/restore successors and input/output bindings are byte comparisons. Every requested physical gate, raw diagnostic and first failure is retained. No fixture/tau/gain changes to obtain a pass, no G1 requirement, no implicit expansion to contacts or floating trees.
 
 Success is a connected, executed two-backend slice with real act/force/motion co-publication, bounded resource accounting and transactional continuation. Authoring or HOST parameter tests alone are not activation acceptance. After two unsuccessful diagnosed revisions, record the minimal concrete failing input/seam and return to parent rather than expanding the model or chasing unlimited precision.

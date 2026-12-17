@@ -2,7 +2,7 @@
 
 # K0 设备凸体查询：tests-first 固定案例与保存合同
 
-**AUTHORING_ONLY / UNEXECUTED。** 父权威计划为 `docs/superpowers/plans/2026-11-08-device-convex-query.md`（317cd41 及 source/wire/loss 补充）。本作者未 import、collection、数值执行、pytest、lint/format、编译、构建或运行 Newton。计数来自明确源码参数表，不冒称已 collection 或通过。父在这份作者检查点之后的执行记在计划 §12：每端 142 个身份有 pytest 通过记录，含后补的 10 个 touch；142 份 gzip 未留存，K0 未验收。本文件仍是作者检查点，不是那份执行记录。
+**AUTHORING_ONLY / UNEXECUTED。** 父权威计划为 `docs/archive/plans/2026-11-08-device-convex-query.md`（317cd41 及 source/wire/loss 补充）。本作者未 import、collection、数值执行、pytest、lint/format、编译、构建或运行 Newton。计数来自明确源码参数表，不冒称已 collection 或通过。父在这份作者检查点之后的执行记在计划 §12：每端 142 个身份有 pytest 通过记录，含后补的 10 个 touch；142 份 gzip 未留存，K0 未验收。本文件仍是作者检查点，不是那份执行记录。
 
 ## 1. 精确四 NEW 与执行分组
 

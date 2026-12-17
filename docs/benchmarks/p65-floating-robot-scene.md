@@ -31,7 +31,7 @@ HOST FP64、单 world，真实普通 bounded scalar joint 树。检测继续使�
 | A05 | 根2kg+子1kg Z滑轨，g=-1，初始根球压入台面1.5mm，32步h=1/8192、内部+1N，真实3N支撑且全树静止；随后8步h=1/128，根/子COM外力16/8N，无重置、真实分离。每步双方冲量、一次漂移、离散动能等式；末4步无接触，子关节保持独立运动。 |
 | A06 | 第二浮树越限、后置事件异常、非法外载/命令、重合无唯一法向均不得发布半步；修正输入重试与重建一致。loader原asset、两个build、已返回状态/外载/模型隔离；根惯量/浮mimic/pads/设备等具名拒绝。 |
 
-单步状态/漂移/动量绝对门1e-12（相应 SI 单位），接触力门1e-10N；实际窗口同门。输入和阈值均在实现/执行前提交，不从测量挑容差。测试源码为 `tests/test_floating_robot_scene.py`，公共例程 `examples/floating_robot_contact.py --output <json>`，可加 `--reverse-order`。例程每帧保留实际状态、载荷、命令、动态材料点、事件与同锁几何；最终JSON先统一转换 NumPy 标量，物理验收不由序列化隐式放行。
+单步状态/漂移/动量绝对门1e-12（相应 SI 单位），接触力门1e-10N；实际窗口同门。输入和阈值均在实现/执行前提交，不从测量挑容差。测试源码为 `tests/robotics/test_floating_robot_scene.py`，公共例程 `examples/floating_robot_contact.py --output <json>`，可加 `--reverse-order`。例程每帧保留实际状态、载荷、命令、动态材料点、事件与同锁几何；最终JSON先统一转换 NumPy 标量，物理验收不由序列化隐式放行。
 
 ## 当前验证记录
 
@@ -44,4 +44,4 @@ HOST FP64、单 world，真实普通 bounded scalar joint 树。检测继续使�
 
 父产品8128440。完整专项43 passed/1.18s，受改共享接口73 passed/2.12s，公开例程40连续步11门通过；源码外新wheel反序登记再通过同40步与两条新功能组合。16原contribution混淆广义速度与body数量由父修复；17新MJCF fixture缺固定父体仅修层级、原mass/axis/force oracle保持，全部首错保留。原RR作者跨模块只读审阅无新阻断。最终静态通过，style限定原AST或连续导入排序，不重跑已绿同源。
 
-[本批范围、失败、构建与下一项](p65-top-three-batch7.md)；[原始收据](../../artifacts/p65-top-three-batch7-20261106-01)。浮树设备、mimic/fixed折叠/pads/非球组合等仍未支持。
+[本批范围、失败、构建与下一项](p65-top-three-batch7.md)；原始收据（本地产物 `artifacts/p65-top-three-batch7-20261106-01`）。浮树设备、mimic/fixed折叠/pads/非球组合等仍未支持。

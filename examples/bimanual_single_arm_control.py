@@ -10,16 +10,22 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
 import time
+from pathlib import Path
 
 import numpy as np
-
 from bimanual_musa_env import (
-    ACTION_INCREMENT, BimanualBatchEnv, LOAD_PROFILES, PAD_RADIUS, SIDES, STANCES, TASKS, TIMESTEP, TOOL_PROFILES,
+    ACTION_INCREMENT,
+    LOAD_PROFILES,
+    PAD_RADIUS,
+    SIDES,
+    STANCES,
+    TASKS,
+    TIMESTEP,
+    TOOL_PROFILES,
+    BimanualBatchEnv,
 )
-
 
 HOLDOUT = (43001, 43002, 43003, 43004)
 PROBES = ("tracking", "saturated")

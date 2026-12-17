@@ -1,6 +1,6 @@
 # 候选：薄布面偏置材料点的完整块Jacobian
 
-本文件保留早期数学准备。2026-10-28恢复后，面材料点公式已实现为`TriangleOffsetPointPort`，参见[冻结合同](../superpowers/specs/2026-10-28-p65-offset-port-design.md)；工程验收另行记录，完整碰撞/动态夹持尚未完成。基于[续作入口](p65-continuation.md)中的力偶问题独立推导；不改当前H1a/H2b API或验收范围。
+本文件保留早期数学准备。2026-10-28恢复后，面材料点公式已实现为`TriangleOffsetPointPort`，参见[冻结合同](../archive/specs/2026-10-28-p65-offset-port-design.md)；工程验收另行记录，完整碰撞/动态夹持尚未完成。基于[续作入口](p65-continuation.md)中的力偶问题独立推导；不改当前H1a/H2b API或验收范围。
 
 ## 固定材料点的定义
 

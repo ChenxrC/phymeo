@@ -2,11 +2,11 @@
 
 本页描述codex/exp面积压力分支，以本轮源码和保存结果为准。全引擎其他模块沿既有全景与各自验收；不从本页推导Newton全功能对齐。dev未改，本轮未push。
 
-[离线架构图](assets/area-pressure-architecture-20261118.html) · [后续B1–B3计划](../superpowers/plans/2026-11-18-area-friction-production-integration.md) · [具体live接缝与准入](area-friction-live-integration-handoff-20261118.md)
+[离线架构图](assets/area-pressure-architecture-20261118.html) · [后续B1–B3计划](../archive/plans/2026-11-18-area-friction-production-integration.md) · [具体live接缝与准入](../archive/reports/area-friction-live-integration-handoff-20261118.md)
 
 ## 最新 B1/B2/B3 连接
 
-[本轮 live 报告](area-friction-live-report-20261118.md)已接通当前 Scene 的可选面积摩擦：当前状态→完整面→resident M/J→Fn/Ft共同解→共享原生坐标尾段→状态与载荷共同提交→v2观察/恢复。run23 29pass；双区40步、冲击和偏心支撑各150步、滑动/释放各20步与1/4/32world完整输出一致均通过；受影响旧接口20pass。32world有限整步吞吐约9.76 world-step/s，尚不代表大规模训练效率。[真实轨迹查看器](assets/area-friction-live-20261118.html)可查看冲击、支撑、滑动与卸载。普通有限边缘、更多DOF、同世界混合约束及训练特征仍待扩展。
+[本轮 live 报告](../archive/reports/area-friction-live-report-20261118.md)已接通当前 Scene 的可选面积摩擦：当前状态→完整面→resident M/J→Fn/Ft共同解→共享原生坐标尾段→状态与载荷共同提交→v2观察/恢复。run23 29pass；双区40步、冲击和偏心支撑各150步、滑动/释放各20步与1/4/32world完整输出一致均通过；受影响旧接口20pass。32world有限整步吞吐约9.76 world-step/s，尚不代表大规模训练效率。[真实轨迹查看器](assets/area-friction-live-20261118.html)可查看冲击、支撑、滑动与卸载。普通有限边缘、更多DOF、同世界混合约束及训练特征仍待扩展。
 
 下文和离线架构图保留07:10收尾时的 I3f–I3x 历史快照；其中“摩擦待接”已经由上述新报告取代。最终连续窗口/规模结果以新报告为准，不倒灌旧法向性能数字。
 
@@ -32,16 +32,16 @@
 
 | 连接 | 已验证的功能 | 证据 |
 | --- | --- | --- |
-| 当前几何批处理 | 严格空候选、跨world/pair请求、每步完整网格准备一次、晚失败不部分发布 | [I3f](area-pressure-batched-candidates-report-20261118.md)、[I3g](area-pressure-single-preparation-report-20261118.md) |
-| 完整步成本 | 固定5/20/32world同输出，24暖步成本减少约9.7–11.3% | [I3h](area-pressure-batch-scale-report-20261118.md) |
-| 应用与观察 | 自动当前面接Env；native+area多body合力/矩一次读回 | [I3j](area-pressure-manipulation-env-report-20261118.md)、[I3k](area-pressure-body-wrench-report-20261118.md)、[I3m](area-pressure-wrench-batch-report-20261118.md) |
-| 资产与生命周期 | 完整资产保存重载、身份与角色绑定、reset/paired restore | [I3n](area-pressure-assets-report-20261118.md)、[I3i](area-pressure-success-reader-report-20261118.md) |
-| 连续运动 | 4world/3model的450批次步；三可动物体双区释放；3种FREE初态各150步 | [I3l](area-pressure-heterogeneous-support-report-20261118.md)、[I3o](area-pressure-three-body-release-report-20261118.md)、[I3s视频](area-pressure-free-body-support-report-20261118.md) |
-| 源码外运行 | 新wheel中的自动几何混合场景、检查点、重演与reset | [I3t](area-pressure-wheel-report-20261118.md) |
-| 共同摩擦backend | 最终Fn与Ft同解、完整非对称导数、6DOF/128完整点/32world边界 | [选型](area-pressure-friction-model-report-20261118.md)、[I3u](area-pressure-backend-friction-report-20261118.md) |
-| 实际入步与设备装配 | 历史真实M/J桥；resident布局→共同kernel，中间无HOST数值读回；13类错误与retry | [I3v](area-pressure-entry-friction-report-20261118.md)、[I3w](area-pressure-resident-friction-pack-report-20261118.md) |
-| 摩擦安装包验证 | 源码外128点13数组逐字节同；新resident完整组直接在安装包通过 | [wheel](area-pressure-friction-wheel-report-20261118.md)、[resident报告](area-pressure-resident-friction-pack-report-20261118.md) |
-| 原生积分接缝 | 四个实际历史入口，存储共同载荷经过原native核后actualv力律/方程与坐标通过 | [I3x](area-pressure-native-friction-bridge-report-20261118.md) |
+| 当前几何批处理 | 严格空候选、跨world/pair请求、每步完整网格准备一次、晚失败不部分发布 | [I3f](../archive/reports/area-pressure-batched-candidates-report-20261118.md)、[I3g](../archive/reports/area-pressure-single-preparation-report-20261118.md) |
+| 完整步成本 | 固定5/20/32world同输出，24暖步成本减少约9.7–11.3% | [I3h](../archive/reports/area-pressure-batch-scale-report-20261118.md) |
+| 应用与观察 | 自动当前面接Env；native+area多body合力/矩一次读回 | [I3j](../archive/reports/area-pressure-manipulation-env-report-20261118.md)、[I3k](../archive/reports/area-pressure-body-wrench-report-20261118.md)、[I3m](../archive/reports/area-pressure-wrench-batch-report-20261118.md) |
+| 资产与生命周期 | 完整资产保存重载、身份与角色绑定、reset/paired restore | [I3n](../archive/reports/area-pressure-assets-report-20261118.md)、[I3i](../archive/reports/area-pressure-success-reader-report-20261118.md) |
+| 连续运动 | 4world/3model的450批次步；三可动物体双区释放；3种FREE初态各150步 | [I3l](../archive/reports/area-pressure-heterogeneous-support-report-20261118.md)、[I3o](../archive/reports/area-pressure-three-body-release-report-20261118.md)、[I3s视频](../archive/reports/area-pressure-free-body-support-report-20261118.md) |
+| 源码外运行 | 新wheel中的自动几何混合场景、检查点、重演与reset | [I3t](../archive/reports/area-pressure-wheel-report-20261118.md) |
+| 共同摩擦backend | 最终Fn与Ft同解、完整非对称导数、6DOF/128完整点/32world边界 | [选型](../archive/reports/area-pressure-friction-model-report-20261118.md)、[I3u](../archive/reports/area-pressure-backend-friction-report-20261118.md) |
+| 实际入步与设备装配 | 历史真实M/J桥；resident布局→共同kernel，中间无HOST数值读回；13类错误与retry | [I3v](../archive/reports/area-pressure-entry-friction-report-20261118.md)、[I3w](../archive/reports/area-pressure-resident-friction-pack-report-20261118.md) |
+| 摩擦安装包验证 | 源码外128点13数组逐字节同；新resident完整组直接在安装包通过 | [wheel](../archive/reports/area-pressure-friction-wheel-report-20261118.md)、[resident报告](../archive/reports/area-pressure-resident-friction-pack-report-20261118.md) |
+| 原生积分接缝 | 四个实际历史入口，存储共同载荷经过原native核后actualv力律/方程与坐标通过 | [I3x](../archive/reports/area-pressure-native-friction-bridge-report-20261118.md) |
 
 I3s初次轨迹保存后的oracle平面绑定失败已保留，修正只审原轨迹，没有重跑450world-step或把原失败pytest改称全绿。规模结果只针对固定有限模型，不等于任意32台复杂机器人，也不是Newton同机性能比较。
 
@@ -77,4 +77,4 @@ FFT的价值仍是非局部半空间响应与标定参考；Kamino是独立刚�
 3. **B3连续任务与成本**：滑动、卸载、偏心转动、两区接触；由同轨迹生成视频，再比较完整步成本。
 4. 再扩DOF/同世界一般约束、设备几何与规模、策略真实消费面积特征；最后另做变形体压力散射。
 
-具体文件、原案例复用、并行分工和停止条件已写入[后续计划](../superpowers/plans/2026-11-18-area-friction-production-integration.md)。当前无摩擦FREE支撑不等于真实自由抓持；薄布大折叠、一般软软、面积CCD和通用自动选型均未完成。每批按新增可观察能力收口，不以测试数量或几何证明数量替代功能。
+具体文件、原案例复用、并行分工和停止条件已写入[后续计划](../archive/plans/2026-11-18-area-friction-production-integration.md)。当前无摩擦FREE支撑不等于真实自由抓持；薄布大折叠、一般软软、面积CCD和通用自动选型均未完成。每批按新增可观察能力收口，不以测试数量或几何证明数量替代功能。

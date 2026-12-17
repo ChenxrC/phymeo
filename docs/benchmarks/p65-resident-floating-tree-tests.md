@@ -1,6 +1,6 @@
 # C9 普通浮根驻留树：独立测试与参考交接
 
-状态：**TEST/REFERENCE AUTHORING_RELEASED；新增完整矩阵 UNEXECUTED**。作者仅编写本批四个 NEW 文件，没有运行 import、collection、数值、pytest、静态、构建或 native 程序，没有合并父源码。权威范围是父 [C9 冻结计划](../superpowers/plans/2026-11-08-resident-floating-tree.md) 及其 `local_origin_m`、顶层公开导出和统计名裁定。产品、唯一串行执行、原生 Newton 和源码外消费另由父调度。
+状态：**TEST/REFERENCE AUTHORING_RELEASED；新增完整矩阵 UNEXECUTED**。作者仅编写本批四个 NEW 文件，没有运行 import、collection、数值、pytest、静态、构建或 native 程序，没有合并父源码。权威范围是父 [C9 冻结计划](../archive/plans/2026-11-08-resident-floating-tree.md) 及其 `local_origin_m`、顶层公开导出和统计名裁定。产品、唯一串行执行、原生 Newton 和源码外消费另由父调度。
 
 ## 已发生的首节点证据
 

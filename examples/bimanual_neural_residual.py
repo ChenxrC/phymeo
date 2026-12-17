@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 
-
 HOLDOUT = tuple(range(63001, 63009))
 DEVELOPMENT = (62001, 62002)
 CONDITIONS = ("learned", "base_only", "frozen_init", "both_black", "first_frame", "residual_black")
@@ -116,6 +115,7 @@ def _update(head, directions, differences):
 def rollout(trainer, base, config, args, seed, jobs):
     """All lanes use one native physics step per substep and their own actual wrist capture."""
     import inspect
+
     from bimanual_musa_env import BimanualBatchEnv
     from bimanual_wrist_render import BimanualWristRenderer
 

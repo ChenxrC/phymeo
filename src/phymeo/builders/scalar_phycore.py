@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
+from .._joint_constraints import JointConstraint
 from ..constraints.collision_shapes import CollisionKey
 from ..core.robot import RobotModel
 from ..dynamics._mimic_coordinates import compile_mimic_coordinates
@@ -27,9 +28,15 @@ from .collision_sources import (
     native_exclusion_arguments,
 )
 from .floating_urdf import load_floating_urdf
-from .native_assembly import NativeAssetIdentity, NativeJointInput, NativeTemplate
+from .native_assembly import (
+    NativeAssetIdentity,
+    NativeJointInput,
+    NativeTemplate,
+    bounded_velocity_target,
+)
 from .native_frames import NativeFrameMetadata, NativeJointFrame
 from .phycore_equalities import ImportedEqualities
+from .phycore_options import CUDA_DENSE_DOFS
 from .primitive_phycore import (
     _compile_body_equalities,
     _free_body_input,
@@ -41,9 +48,12 @@ from .primitive_phycore import (
     require_rounded_primitives,
 )
 from .urdf import load_urdf
-from .urdf_import_options import authored_visuals, take_compiler_options
-
-CUDA_DENSE_SCALAR_DOFS = 60
+from .urdf_import_options import (
+    authored_visuals,
+    consume_control_metadata,
+    consume_joint_controller_tags,
+    take_compiler_options,
+)
 
 
 @dataclass(frozen=True)
@@ -85,9 +95,11 @@ class ScalarCompilation:
     site_rows: tuple = ()
     tendons: tuple = ()
     tendon_actuators: tuple = ()
+    keyframe_reset: object = None
     spatial_actuators: tuple = ()
     tendon_equalities: tuple = ()
     tendon_equality_names: tuple = ()
+    constraints: tuple = ()
 
     @property
     def imported_actuators(self):
@@ -204,7 +216,8 @@ class ScalarCompilation:
         require_rounded_primitives(frontend, (row[2] for row in self.geom_rows))
         require_rounded_primitives(frontend, (part.kind for body, _, _ in self.free_objects
                                              for part in local_shapes(body)))
-        statics = tuple(_geometry_input(frontend, shape) for shape in self.static_shapes)
+        mesh_inputs = {}
+        statics = tuple(_geometry_input(frontend, shape, mesh_inputs) for shape in self.static_shapes)
         robot_rows = self.geom_rows[len(statics):]
         extra = {}
         if self.mixed_roots and getattr(frontend, "MIXED_ROOT_INPUT_CONTRACT", None) != 1:
@@ -214,12 +227,11 @@ class ScalarCompilation:
                 raise ValueError("PhyCore collision group input contract v1 is required")
             extra["no_self_groups"] = self.no_self_groups
         if self.extended:
-            from .._multibody._native_mesh import Mesh
+            from .primitive_phycore import _convex_mesh_input
 
             if self.has_free_root and getattr(frontend, "FLOATING_FIXED_INPUT_CONTRACT", None) != 1:
                 raise ValueError("PhyCore floating fixed-body input contract v1 is required")
-            meshes = tuple(Mesh(item.visual.vertices, item.visual.triangles, item.polygons, item.normals)
-                           for item in self.model.meshes)
+            meshes = tuple(_convex_mesh_input(item, mesh_inputs) for item in self.model.meshes)
             extra.update(
                 fixed_bodies=tuple(
                     (b.parent, b.dof, b.position, _wxyz(b.rotation), b.mass, b.com,
@@ -238,9 +250,9 @@ class ScalarCompilation:
             raise ValueError("PhyCore continuous joint input contract v1 is required")
         joints = tuple(
             frontend.ScalarJoint(kind, tuple(axis), limits[:2], row.armature, row.damping,
-                                 row.frictionloss, row.kp, row.kd, row.effort_limit)
-            for kind, axis, limits, row in zip(self.model.joint_types, self.model.joint_axis,
-                                               self.limits, self.joints, strict=True)
+                                 row.frictionloss, row.kp, row.kd, row.effort_limit, spec)
+            for kind, axis, limits, row, spec in zip(self.model.joint_types, self.model.joint_axis,
+                                                     self.limits, self.joints, self.constraints, strict=True)
         )
         base, orientation = self.robot_pose
         if self.extended:
@@ -290,7 +302,7 @@ class ScalarCompilation:
             root_body = self.model.bodies[0]
             free_root = root_body.mass, root_body.com, root_body.inertia, self.inertia_frames[0]
         free_objects = tuple(
-            _free_body_input(frontend, shape, mass, inertia)
+            _free_body_input(frontend, shape, mass, inertia, mesh_inputs)
             for shape, mass, inertia in self.free_objects
         )
         if ((self.weld_rows or self.connect_rows)
@@ -319,7 +331,7 @@ class ScalarCompilation:
             **native_exclusion_arguments(frontend, self.excluded_geom_pairs),
         )
 
-    def create_initial_bank(self, frontend, model, **capacity):
+    def initial_coordinates(self):
         _, _, root_dofs = self.scalar_offsets
         position, rotation = self.robot_pose
         root_q = () if not root_dofs else (*position, *_wxyz(rotation))
@@ -327,6 +339,12 @@ class ScalarCompilation:
         free_q = tuple(value for shape, _, _ in self.free_objects
                        for value in (*shape.position, *_wxyz(shape.orientation_xyzw)))
         free_v = (0.,) * (6 * len(self.free_objects))
+        return ((*root_q, *(row.position for row in self.joints), *free_q),
+                (*root_v, *(row.velocity for row in self.joints), *free_v))
+
+    def create_initial_bank(self, frontend, model, **capacity):
+        q, v = self.initial_coordinates()
+        root_dofs = self.scalar_offsets[2]
         ids = tuple(row[0] for row in self.static_geom_frames)
         poses = tuple(row[1] for row in self.static_geom_frames)
         rotations = np.asarray([row[2] for row in self.static_geom_frames]).reshape(-1, 3, 3)
@@ -334,13 +352,16 @@ class ScalarCompilation:
         if use_indices and getattr(frontend, "STATIC_GEOM_INPUT_CONTRACT", None) != 1:
             raise RuntimeError("autonomous static geometry indices require frontend contract v1")
         return frontend.make_primitive_data(
-            model, (*root_q, *(row.position for row in self.joints), *free_q),
+            model, q,
             poses, rotations, **capacity,
             **({"static_geom_ids": ids} if use_indices else {}),
-            qvel=(*root_v, *(row.velocity for row in self.joints), *free_v),
-            ctrl=(*(row.kp * row.target_position + row.kd * row.target_velocity for row in self.joints),
+            qvel=v,
+            ctrl=(*(row.kp * row.target_position + row.kd * bounded_velocity_target(
+                row.target_velocity, row.velocity_limit) for row in self.joints),
                   *((0.,) * len(self.imported_actuators))),
-            generalized_force=(*root_v, *(row.applied_force for row in self.joints), *free_v),
+            generalized_force=(*(0.,) * root_dofs, *(row.applied_force for row in self.joints),
+                               *(0.,) * (6 * len(self.free_objects))),
+            **({"keyframe_reset": self.keyframe_reset} if self.keyframe_reset is not None else {}),
         )
 
 
@@ -406,18 +427,25 @@ def _reference_inertia(model, armatures, *, floating, pose):
 def _resolved_joint(asset, robot, index, row, *, follower=False, native_actuated=False, passive=(None, None)):
     if row is None:
         row = NativeJointInput(robot.joint_names[index])
-    defaults = dict(asset.joint_defaults)
-    updates = {}
     full = isinstance(robot, FixedArticulation)
     damping, friction = (robot.damping[index], robot.friction[index]) if full else passive
-    damping = 0. if damping is None else damping
-    friction = 1e-5 if friction is None else friction
+    return resolve_scalar_input(row, dict(asset.joint_defaults), bounds=(robot.lower[index], robot.upper[index]),
+                                velocity_limit=robot.velocity_limit[index], effort_limit=robot.effort_limit[index],
+                                damping=0. if damping is None else damping, friction=1e-5 if friction is None else friction,
+                                armature=.01, continuous=full and robot.joint_types[index] == "continuous",
+                                follower=follower, native_actuated=native_actuated)
+
+
+def resolve_scalar_input(row, defaults, *, bounds, velocity_limit, effort_limit, damping, friction,
+                         armature, continuous=False, follower=False, native_actuated=False):
+    updates = {}
     kp, kd = (0., 0.) if native_actuated else (500., 50.)
     for key, default in (
-        ("kp", kp), ("kd", kd), ("armature", .01), ("damping", damping), ("frictionloss", friction),
+        ("kp", kp), ("kd", kd), ("armature", armature), ("damping", damping), ("frictionloss", friction),
+        ("limit_ke", None), ("limit_kd", None),
         ("position", 0.), ("velocity", 0.), ("target_velocity", 0.),
-        ("effort_limit", robot.effort_limit[index]), ("velocity_limit", robot.velocity_limit[index]),
-        ("lower_limit", robot.lower[index]), ("upper_limit", robot.upper[index]),
+        ("effort_limit", effort_limit), ("velocity_limit", velocity_limit),
+        ("lower_limit", bounds[0]), ("upper_limit", bounds[1]),
     ):
         if getattr(row, key) is None:
             updates[key] = 0. if follower and key in {"kp", "kd"} else defaults.get(key, default)
@@ -428,11 +456,16 @@ def _resolved_joint(asset, robot, index, row, *, follower=False, native_actuated
         row = replace(row, effort_limit=0.)
     with np.errstate(over="ignore", under="ignore"):
         position_limits = np.asarray([row.lower_limit, row.upper_limit], np.float32)
-        ctrl = np.asarray(row.kp * row.target_position + row.kd * row.target_velocity, np.float32)
-    continuous = full and robot.joint_types[index] == "continuous"
+        target_v = bounded_velocity_target(row.target_velocity, row.velocity_limit)
+        ctrl = np.asarray(row.kp * row.target_position + row.kd * target_v, np.float32)
     if continuous and (row.lower_limit is not None or row.upper_limit is not None):
         raise ValueError(f"continuous joint {row.name!r} cannot have position limits")
-    if not np.isfinite(ctrl) or (not continuous and not position_limits[0] < position_limits[1]):
+    # PhyCore builds the limit rows directly, so authored point intervals need
+    # no temporary padding. Reject distinct endpoints lost to FP32 rounding.
+    if not np.isfinite(ctrl) or (not continuous and (
+        not np.isfinite(position_limits).all()
+        or (row.lower_limit != row.upper_limit and position_limits[0] >= position_limits[1])
+    )):
         raise ValueError("autonomous position limits and initial ctrl must be valid in FP32")
     return row
 
@@ -451,6 +484,7 @@ def _bind_mimic(robot, authored, joints):
     graph = compile_mimic_coordinates(
         select(robot.joint_names), select(robot.joint_types), select(robot.lower), select(robot.upper),
         select(robot.velocity_limit), select(robot.effort_limit), robot.relations,
+        allow_point_intersection=True,
     )
     constraints = tuple((members[d], members[f], gain, offset) for d, f, gain, offset in graph.indices)
     followers = {f for _, f, _, _ in constraints}
@@ -640,6 +674,7 @@ def _assemble_scalar_scene(pieces):
     compilation = replace(
         first, model=model, joint_names=joint_names, self_collision=True, geom_rows=tuple(geoms),
         collision_source=source, joints=tuple(row for p in pieces for row in p.compilation.joints),
+        constraints=tuple(row for p in pieces for row in p.compilation.constraints),
         limits=tuple(row for p in pieces for row in p.compilation.limits), mimic=tuple(mimic),
         imported_equalities=ImportedEqualities.combine(p.compilation.imported_equalities for p in pieces),
         sites=tuple(row for p in pieces for row in p.compilation.sites),
@@ -676,8 +711,23 @@ def _assemble_scalar_scene(pieces):
 
 
 def read_articulation_source(asset):
-    source = asset.urdf_xml.encode("utf8") if asset.urdf_xml is not None else Path(asset.path).read_bytes()
-    return source, ET.fromstring(source)
+    source = asset.model_xml if asset.model_xml is not None else (asset.urdf_xml.encode("utf8") if asset.urdf_xml is not None else Path(asset.path).read_bytes())
+    xml = ET.fromstring(source)
+    if xml.tag == "mujoco":
+        from ._mjcf_declarations import expand_articulation_defaults
+        from ._mjcf_include import expand_includes
+        from .mjcf import _pose
+        expand_includes(xml, asset.path)
+        expand_articulation_defaults(xml)
+        compiler = xml.find("compiler")
+        settings = {} if compiler is None else compiler.attrib
+        for node in xml.iter():
+            if node.tag in {"body", "inertial", "geom", "site"} and "euler" in node.attrib:
+                _, quat = _pose(node, node.get("name", node.tag), settings.get("angle", "degree") == "degree",
+                                settings.get("eulerseq", "xyz"))
+                del node.attrib["euler"]
+                node.set("quat", " ".join(map(str, quat[[3, 0, 1, 2]])))
+    return source, xml
 
 
 def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
@@ -691,13 +741,22 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
     if mjcf and (asset.floating or asset.urdf_xml is not None or asset.resource_roots):
         raise NotImplementedError("autonomous MJCF requires a fixed-base file without resource overrides")
     import_options = None if mjcf else take_compiler_options(xml)
+    import_notes = []
+    if mjcf:
+        from ._mjcf_declarations import consume_observers, validate_keyframe_activations
+        notes, keyframes = consume_observers(xml, asset.name)
+        import_notes.extend(notes)
+    else:
+        import_notes.extend(consume_joint_controller_tags(xml, asset.name))
+        consume_control_metadata(xml)
     display = (authored_visuals(xml, asset, import_options)
                if capture_visuals and import_options is not None and not import_options.discard_visual else None)
     extended = bool(
         mjcf
         # The native articulated importer does not build the separate generic
         # CCD table, whose fixed capacity is unrelated to PhyCore CPU storage.
-        or (cpu and len(xml.findall("joint")) > CUDA_DENSE_SCALAR_DOFS)
+        or len(xml.findall("joint")) + (6 if asset.floating else 0) > CUDA_DENSE_DOFS
+        or asset.joint_motors
         or retain_bodies
         or not xml.findall("joint")
         or xml.findall("joint[@type='fixed']")
@@ -717,7 +776,8 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
         from ._phycore_mjcf import read_mjcf_articulation
 
         (model, mjcf_frames, armatures, sites, imported_equalities, tendons,
-         tendon_actuators, spatial_actuators) = read_mjcf_articulation(asset, xml)
+         tendon_actuators, spatial_actuators, display) = read_mjcf_articulation(asset, xml)
+        validate_keyframe_activations(keyframes, (*tendon_actuators, *spatial_actuators), asset.name)
         robot = model
     if not extended:
         if any(geom.tag not in {"sphere", "box", "cylinder"}
@@ -749,9 +809,6 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
     if model is None:
         raise NotImplementedError("autonomous floating URDF requires scalar child joints")
     n = model.dof_count
-    # The frozen dense MathDx payload holds exact tiles for 1 through 60 DOFs.
-    if not cpu and n + (6 if asset.floating else 0) > CUDA_DENSE_SCALAR_DOFS:
-        raise NotImplementedError("autonomous PhyCore exceeds the frozen 60-DOF tile range")
     supplied = {row.name: row for row in asset.joints}
     if supplied.keys() - set(robot.joint_names):
         raise ValueError(f"{asset.name}: unknown autonomous joint inputs")
@@ -765,6 +822,12 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
         raise NotImplementedError("autonomous mimic requires prepared follower drives")
     from .phycore_actuators import JOINT_TRANSMISSIONS
 
+    if asset.joint_motors:
+        from .phycore_actuators import urdf_joint_motors
+
+        if mjcf:
+            raise ValueError("joint_motors requires URDF")
+        spatial_actuators = urdf_joint_motors(asset, robot.joint_names, followers, supplied)
     native_axes = {row.target for row in spatial_actuators if row.transmission in JOINT_TRANSMISSIONS}
     joints = tuple(_resolved_joint(asset, robot, i, supplied.get(name), follower=name in followers,
                                   native_actuated=f"{asset.name}::{name}" in native_axes,
@@ -811,6 +874,14 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
     surfaces = tuple(shape_identity(shape) for shape in statics if shape.mesh is not None)
     identity = _digest(identity_inputs + ((surfaces,) if surfaces else ()))
     collision = CollisionSourceMapping(identity, asset.name, 0, tuple(rows), ())
+    if mjcf:
+        from ._phycore_mjcf import joint_constraint
+
+        elements = {node.get("name"): node for node in xml.findall(".//worldbody//joint")}
+        constraints = tuple(joint_constraint(elements[row.name], row.limit_ke, row.limit_kd,
+                                             native_default=asset.source_format != "usd") for row in joints)
+    else:
+        constraints = tuple(JointConstraint.from_gains(row.limit_ke, row.limit_kd) for row in joints)
     compilation = ScalarCompilation(
         model, (asset.position, asset.orientation_xyzw), joint_names, joints,
         asset.self_collision, limits, geoms, collision, float(timestep), tuple(gravity), integrator,
@@ -818,7 +889,7 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
         tuple((shape, *_mass_and_inertia(shape)) for shape in free_objects),
         mimic,
         _static_geom_frames(geoms, model, asset),
-        static_shapes=statics,
+        static_shapes=statics, constraints=constraints,
         imported_equalities=imported_equalities,
         sites=sites,
         tendons=tendons,
@@ -865,16 +936,16 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
         for g in scene_geoms[len(statics):]
         if names[g[1]] not in authored_bodies and g[0] not in hidden_geoms
     ) + (() if display is None else display.instances),
-        (tuple(item.visual for item in model.meshes) if extended else ())
+        (tuple(item.visual for item in model.meshes) if extended and not mjcf else ())
         + tuple(visual_mesh(shape) for shape in statics if shape.mesh is not None and shape.visible)
         + tuple(part.mesh.visual for _, part in free_parts if part.mesh is not None and part.visible)
         + (() if display is None else display.meshes)) if capture_visuals else None
-    diagnostics = (model.diagnostics if extended else ()) + tuple(
+    diagnostics = tuple(import_notes) + (model.diagnostics if extended else ()) + tuple(
         f"initial_position_outside_limit: {name}: {row.position} outside {bound[:2]}; unchanged"
         for name, row, bound in zip(joint_names, joints, limits, strict=True)
         if bound[0] is not None and not bound[0] <= row.position <= bound[1]
     ) + tuple(
-        f"{name}: velocity_limit={row.velocity_limit} is declared metadata; native solver does not clamp velocity"
+        f"{name}: velocity_limit={row.velocity_limit} bounds the servo target; native solver does not clamp velocity"
         for name, row in zip(joint_names, joints, strict=True)
         if row.velocity_limit is not None
     )
@@ -887,7 +958,7 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
         + tuple((shape.name + "::free", j0 + n + i, q0 + n + 7*i, v0 + n + 6*i, None)
                 for i, shape in enumerate(free_objects)),
         body_bindings,
-        tuple((geom[0], i) for i, geom in enumerate(scene_geoms)), ((asset.name, asset.path, source_hash),),
+        tuple((geom[0], i) for i, geom in enumerate(scene_geoms)), ((asset.name, asset.path, asset.source_digest or source_hash),),
         qualification=f"native {'floating' if asset.floating else 'fixed-base'} PhyCore {integrator}",
         joint_dimensions=root_dimensions + ((1, 1),) * n + ((7, 6),) * len(free_objects),
         scalar_controls=tuple((joint_names[i], i, joints[i].kp, joints[i].kd,
@@ -898,7 +969,7 @@ def compile_scalar_template(asset, *, timestep, gravity, statics, integrator,
                               if i not in independent),
         joint_limits=tuple((name, *bound) for name, bound in zip(joint_names, limits, strict=True)),
         import_diagnostics=diagnostics,
-        asset_identities=(NativeAssetIdentity(asset.name, "mjcf" if mjcf else "urdf", robot.name, tuple(
+        asset_identities=(NativeAssetIdentity(asset.name, asset.source_format or ("mjcf" if mjcf else "urdf"), robot.name, tuple(
             (source_name, name, i + 1) for i, (source_name, name) in enumerate(zip(links, bodies, strict=True))
         )),),
         frame_metadata=frames if capture_frames else None, visual_scene=visuals,

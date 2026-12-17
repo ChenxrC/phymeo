@@ -26,8 +26,8 @@ MOD:
 - src/phymeo/backends/mujoco_tyx/_joint_transmission.py
 
 NEW:
-- tests/test_mujoco_tyx_free_ball.py
-- tests/test_mujoco_tyx_free_ball_transactions.py
+- tests/mj_compat/test_mujoco_tyx_free_ball.py
+- tests/mj_compat/test_mujoco_tyx_free_ball_transactions.py
 - tests/installed/check_free_ball.py
 - docs/development/p65-free-ball-composition-design.md
 - this report
@@ -80,7 +80,7 @@ Each step keeps full entry, requested/stored controls, same-entry native fields,
 No commands below were run by author.
 
 1. Parent static checks on four product and three new Python files, then qualified style-only fixes if needed.
-2. Complete tests/test_mujoco_tyx_free_ball.py and tests/test_mujoco_tyx_free_ball_transactions.py in the single serial interpret/CUDA queue, preserving actual collection and every first failure.
+2. Complete tests/mj_compat/test_mujoco_tyx_free_ball.py and tests/mj_compat/test_mujoco_tyx_free_ball_transactions.py in the single serial interpret/CUDA queue, preserving actual collection and every first failure.
 3. Narrow old no-BALL floating cases that exercise geometry/passive/integration; original kind3 normal/constraint/activation wrappers affected only by appended ABI. Select already identified source-relevant nodes instead of rerunning all old BALL or robot suites.
 4. Build/install once after shared integration, source/wheel/install parity, copy standalone consumer outside source, run each backend with original gates.
 5. Acceptance must name actual passed domain and unresolved first failures. These authored counts do not establish physical success, performance, Newton speed superiority, general contact or activation support.

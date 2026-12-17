@@ -1,6 +1,6 @@
 # D3 entry-sampled deformable / rigid response cases
 
-Status: **PREDECLARED_CASES_API_PENDING / UNEXECUTED**, 2026-11-12. This document fixes a small independent case library for Batch C. No query, numerical probe, collection, test or build was run to choose these data. Product/API authoring and all project execution remain with the parent/source owners. [Current roadmap](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md) and [Batch B acceptance](p65-three-track-batch-b-20261112.md) remain authoritative.
+Status: **PREDECLARED_CASES_API_PENDING / UNEXECUTED**, 2026-11-12. This document fixes a small independent case library for Batch C. No query, numerical probe, collection, test or build was run to choose these data. Product/API authoring and all project execution remain with the parent/source owners. [Current roadmap](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md) and [Batch B acceptance](p65-three-track-batch-b-20261112.md) remain authoritative.
 
 ## 1. Reused mechanics and scope
 
@@ -16,7 +16,7 @@ Local pinned Newton 1.7.0 source confirms the architectural comparison, not an i
 
 Useful existing independent gates and constructors:
 
-- `tests/test_tyx_deformable_batch.py::world/test_real_ordered_deformation`: real fixed-topology nodes, five ordered edges, fixed-node variant, saved per-sweep trace and continuous successor states.
+- `tests/tyx_ops/test_tyx_deformable_batch.py::world/test_real_ordered_deformation`: real fixed-topology nodes, five ordered edges, fixed-node variant, saved per-sweep trace and continuous successor states.
 - `tests/scale/test_resident_floating_contacts.py::test_f01_public_root_contact_keeps_full_six_coordinate_response`: `RigidBodyModel`, `FloatingRobotModel(root, root_com, None)`, `FloatingRobotState`, `FloatingRobotTree`, a true massive six-coordinate root and independent M / force / moment checks.
 - `tests/scale/test_resident_device_contacts.py`: physical gates 5e-6 absolute / 5e-5 relative, mass gate 2e-5, and a 2e-4 continuous-window position/velocity engineering comparison in the floating suite.
 - `tests/collision/test_deformable_boundary_query.py`: complete finite segment/triangle reference, stable source addresses, and the original distance/witness/normal gates. Its genuine oblique-parallel CONDITIONING case is retained below.

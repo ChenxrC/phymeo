@@ -26,7 +26,7 @@
 
 ## 执行记录与真实失败
 
-完整证据：[本批目录](../../artifacts/p65-scene-tangent-batch4-20261106-01)。全部项目执行由父串行完成，子 agent 只隔离编码及交叉源码审阅。
+完整证据：本批目录（本地产物 `artifacts/p65-scene-tangent-batch4-20261106-01`）。全部项目执行由父串行完成，子 agent 只隔离编码及交叉源码审阅。
 
 | 独立组 | 通过数 | 原始收据 |
 |---|---:|---|
@@ -58,6 +58,6 @@
 
 ## 源码外交付与剩余工作
 
-由 clean 产品提交 git archive 后，在独立临时源码目录构建 wheel/sdist，离线 no-deps 安装到独立 site；Python -I 从源码外运行公共例程。七个实际模块均来自安装 site，主环境和依赖 pin 未改变。34/35/36 三次命令均 RAW0；[installed-scene-result.json](../../artifacts/p65-scene-tangent-batch4-20261106-01/installed-scene-result.json) 为实际两质量结果。wheel SHA256：`bb6226c65188b2224e548e9f7176aef1bb0cf5a89fec0add24deb0759d50014d`。
+由 clean 产品提交 git archive 后，在独立临时源码目录构建 wheel/sdist，离线 no-deps 安装到独立 site；Python -I 从源码外运行公共例程。七个实际模块均来自安装 site，主环境和依赖 pin 未改变。34/35/36 三次命令均 RAW0；installed-scene-result.json（本地产物 `artifacts/p65-scene-tangent-batch4-20261106-01/installed-scene-result.json`） 为实际两质量结果。wheel SHA256：`bb6226c65188b2224e548e9f7176aef1bb0cf5a89fec0add24deb0759d50014d`。
 
 本批已完成计划中的有限切片。下一优先项是旋转/铰接与 mimic 的真实运动摩擦、材料特征变化的自动管理，再接可变形材料；性能线继续整条管线的读回和 HOST 窄相，而非重复本次缓存矩阵。原软布双臂两初态尚未完成，不能用刚体样例替代。较大功能差异见[更新总览](../development/phymeo-newton-functional-overview-2026-11-06.md)。

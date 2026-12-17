@@ -59,17 +59,17 @@ restore, and precise three domain labels in the design.
 ## Authored matrix and exact pending commands
 
 Manual decorator enumeration, NOT collection:
-- tests/test_mujoco_tyx_ball_activation.py: 34 nodes:
+- tests/mj_compat/test_mujoco_tyx_ball_activation.py: 34 nodes:
   8 fixed continuous cases times 2 modes, 12 preallocation negatives,
   3 exact legacy input cases times 2 modes.
-- tests/test_mujoco_tyx_ball_activation_transactions.py: 36 nodes:
+- tests/mj_compat/test_mujoco_tyx_ball_activation_transactions.py: 36 nodes:
   3 lifecycle paths times 2 modes; 2 contact routes times 5 late faults times
   2 modes; 2 foreign-checkpoint cases; 2 routes times 2 independently tampered
   records times 2 modes.
 - Total 70; 41 non-CUDA and 29 CUDA marked selections.
 
 Parent pending commands, only under its unique serial slot and fresh guard:
-`python -B -m pytest tests/test_mujoco_tyx_ball_activation.py tests/test_mujoco_tyx_ball_activation_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider`
+`python -B -m pytest tests/mj_compat/test_mujoco_tyx_ball_activation.py tests/mj_compat/test_mujoco_tyx_ball_activation_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider`
 then the identical file list with `-m cuda`.
 These commands have NOT been run by the author; parent's actual environment,
 absolute fresh basetemp and complete source before/after receipts remain required.

@@ -11,10 +11,8 @@ from types import MappingProxyType
 
 import numpy as np
 import pytest
-from test_area_pressure_intersection import _case, _identity, _stamp
-from test_area_pressure_step_mesh_reuse import uncached_inputs
-from test_mujoco_tyx_area_pressure_heterogeneous import _exact_arrays
-from test_mujoco_tyx_area_pressure_heterogeneous_scene import (
+from mj_compat.test_mujoco_tyx_area_pressure_heterogeneous import _exact_arrays
+from mj_compat.test_mujoco_tyx_area_pressure_heterogeneous_scene import (
     AREA_KEYS,
     KEYS,
     MODES,
@@ -24,7 +22,9 @@ from test_mujoco_tyx_area_pressure_heterogeneous_scene import (
     _retained,
     _step,
 )
-from test_mujoco_tyx_area_pressure_lifecycle import _same
+from mj_compat.test_mujoco_tyx_area_pressure_lifecycle import _same
+from test_area_pressure_intersection import _case, _identity, _stamp
+from test_area_pressure_step_mesh_reuse import uncached_inputs
 
 import phymeo.backends.mujoco_area_pressure_scene as scene_geometry
 import phymeo.geometry.area_pressure_intersection as mesh_geometry

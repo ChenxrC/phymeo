@@ -5,13 +5,12 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import warnings
+from pathlib import Path
 
 import torch
-
 
 DEFAULT_BUDGET = 256 << 20
 HEAD = "assembly-checkpoints.json"

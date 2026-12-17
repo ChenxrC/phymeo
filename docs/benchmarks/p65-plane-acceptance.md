@@ -17,7 +17,7 @@
 
 [审阅记录](p65-plane-review.md)：0Critical/2Important/0Minor，两种隐藏舍入的错误接受路径均经RED→GREEN修复。原始/实际存储输入的精确积分减每个实际世界接触冲量的精确和，用L1绝对速度误差审计；另按NumPy FP64或当前tyx FP32的gamma16自由预测预算限制尺度。未知计算精度后端拒绝。
 
-预算是保守支持范围，可能拒绝一些恰好精确相消的输入，不代表材料全过程的数值误差已被证明。材料、实际位移/速度和最终接触原式门禁继续保留。详见[NUM-004](../legacy-issues/NUM-004-candidate-representability.md)及[冻结合同](../superpowers/specs/2026-10-28-p65-plane-replay-design.md)；错误接受已修复，极端尺度扩域留给后续研究，不按tyx缺陷登记。
+预算是保守支持范围，可能拒绝一些恰好精确相消的输入，不代表材料全过程的数值误差已被证明。材料、实际位移/速度和最终接触原式门禁继续保留。详见[NUM-004](../legacy-issues/NUM-004-candidate-representability.md)及[冻结合同](../archive/specs/2026-10-28-p65-plane-replay-design.md)；错误接受已修复，极端尺度扩域留给后续研究，不按tyx缺陷登记。
 
 ## 工程状态
 

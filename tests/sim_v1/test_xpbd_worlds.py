@@ -38,6 +38,28 @@ def test_particles_follow_the_public_builder_world_order():
     assert model.particles.world_gravity[2] == (0, 0, -4)
 
 
+@pytest.mark.tyx
+def test_shared_particle_ground_applies_to_copies_and_accepts_a_local_override(device):
+    template = sim.ModelBuilder()
+    template.add_particle((0, 0, .30), inverse_mass=1, velocity=(0, 0, -1), radius=.1)
+    builder = sim.ModelBuilder()
+    builder.add_ground_plane(height=.25)
+    with pytest.raises(ValueError, match="already"):
+        builder.add_ground_plane()
+    assert builder.replicate(template, copy_count=3) == (0, 1, 2)
+    builder.add_ground_plane(world=1, height=-1.)
+    model = builder.finalize(device=device)
+    assert model.particles.ground_heights == (.25, -1., .25)
+    with sim.solvers.SolverXPBD(model) as solver:
+        out = model.state()
+        receipt = solver.step(model.state(), out, model.control(), dt=.01)
+        assert all(receipt.accepted)
+        hits = receipt.diagnostics["contacts"]
+        assert sorted(c.world for c in hits if c.particle_b is None and c.normal_impulse > 0) == [0, 2]
+        np.testing.assert_allclose(out.position[:, 2], [.35, .289019, .35], atol=1e-6)
+
+
+@pytest.mark.tyx
 def test_overlapping_worlds_with_interleaved_particles(device):
     b = sim.ModelBuilder(world_key=17, gravity=(0, 0, -8))
     b.add_world(103, gravity=(0, 0, -4))
@@ -66,6 +88,7 @@ def test_overlapping_worlds_with_interleaved_particles(device):
     np.testing.assert_allclose(state.velocity[:, 1], [2, 0, 2, 0])
 
 
+@pytest.mark.tyx
 def test_rejected_world_preserves_input_and_all_worlds_can_retry(device):
     b = sim.ModelBuilder(world_key=7)
     b.add_world(42)

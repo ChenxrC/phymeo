@@ -1,6 +1,6 @@
 # G2b-A：共享设备预算与 32 构型展示用法
 
-2026-11-13 使用说明。HOST/解释40项、CUDA24项通过；包外32构型interpret12步及CUDA256步均STRICT_PASS，视频已经生成。此文中的示例未另行执行；实际执行记录见[验收报告](p65-g2ba-resource-gallery-report-20261113.md)。范围以[本批合同](p65-g2ba-resource-gallery-20261113.md)和[当前入口](p65-continuation.md)为准。
+2026-11-13 使用说明。HOST/解释40项、CUDA24项通过；包外32构型interpret12步及CUDA256步均STRICT_PASS，视频已经生成。此文中的示例未另行执行；实际执行记录见[验收报告](../archive/reports/p65-g2ba-resource-gallery-report-20261113.md)。范围以[本批合同](p65-g2ba-resource-gallery-20261113.md)和[当前入口](p65-continuation.md)为准。
 
 ## 一个共享预算，多个真实模型
 

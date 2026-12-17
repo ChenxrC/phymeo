@@ -33,4 +33,4 @@ run06先通过17项，然后关闭view负控失败：原测试只接收ValueErro
 
 证据目录：父 `artifacts/p65-env-refresh-20261111-01`。run11的八份完整 `trajectory.jsonl` 含声明、逐步完整payload和最终summary；保存清单 `n1-saved-inventory.json` 核实际文件/大小/SHA、八个预定模型/世界数/stream身份及关闭结果。运行前后源快照、原始stdout/stderr/RAW_EXIT均保留，不通过重跑物理补证据。
 
-该结果解除[GPU训练计划](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md)的N1前置门。下一步N2是独立device VecEnv、episode/timeout/reset/失败阶段语义，以及固定两任务的实际RSL CUDA PPO更新；不得把本批推理闭环称为训练或G1全动作完成。
+该结果解除[GPU训练计划](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md)的N1前置门。下一步N2是独立device VecEnv、episode/timeout/reset/失败阶段语义，以及固定两任务的实际RSL CUDA PPO更新；不得把本批推理闭环称为训练或G1全动作完成。

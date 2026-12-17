@@ -37,7 +37,7 @@
 父建议专项命令（本作者未执行）：
 
 ```text
-python -m pytest -q tests/test_resident_contact_bridge.py
+python -m pytest -q tests/scene_runtime/test_resident_contact_bridge.py
 ```
 
 tests-first `fc1b9dc`；schema-only checkpoint `f09bc26`。实现 source 绑定以最后交付提交为准；需要父当前已有 finite patch/law 模块，作者按授权未 merge 父。

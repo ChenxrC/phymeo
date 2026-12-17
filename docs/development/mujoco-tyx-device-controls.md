@@ -17,7 +17,7 @@ The parent owns focused serial validation after A1/C2 acceptance.
 Base: frozen C2 b318af40bdd14df8cbbb84086f274b3053467fd6.
 Tests-first: 5e0dc583a6923c43b9008d6d31cd28c9186aaef0.
 Product and final pre-execution case additions: f812f88e128f1dee527fe00f89eb6674aff06125.
-Authority: parent plan docs/superpowers/plans/2026-11-11-device-action-input.md at c6effef9.
+Authority: parent plan docs/archive/plans/2026-11-11-device-action-input.md at c6effef9.
 
 Exactly six paths: two modified runtime/transport seams, two new transport modules, one
 new test file and this report. No physics, geometry, constraint, integration, admission,
@@ -144,8 +144,8 @@ Parent commands, only after the unique serial slot is granted:
 ```text
 ruff check --no-cache <exact five changed Python files>
 ruff format --check --no-cache <exact five changed Python files>
-pytest tests/test_mujoco_tyx_device_controls.py -q -x --tb=short -m "not cuda" -p no:cacheprovider --basetemp <fresh-absolute-interpret>
-pytest tests/test_mujoco_tyx_device_controls.py -q -x --tb=short -m cuda -p no:cacheprovider --basetemp <fresh-absolute-cuda>
+pytest tests/mj_compat/test_mujoco_tyx_device_controls.py -q -x --tb=short -m "not cuda" -p no:cacheprovider --basetemp <fresh-absolute-interpret>
+pytest tests/mj_compat/test_mujoco_tyx_device_controls.py -q -x --tb=short -m cuda -p no:cacheprovider --basetemp <fresh-absolute-cuda>
 ```
 Do not rerun accepted complete older suites. Parent may select narrowly affected A1/C2 consumers.
 Any necessary style-only repair receives its own qualified source binding before execution.
@@ -161,7 +161,7 @@ blobs equal their corresponding HEAD blobs.
 | src/phymeo/backends/mujoco_tyx/_device.py | 7ae2589e79bf106799105515fc69282c4c53e3cb05ce084e424f61be28ed1e11 | 0d3554dee983280b456c161456affa66b4354f4f |
 | src/phymeo/backends/mujoco_device_controls.py | 0da5f0178e1ec9c56dd7dede3feb9806f2a7c4bacbd339686bac2b8e08a8bf36 | 9aa5aa4fccd96a2685cc0462b3ccdee319784881 |
 | src/phymeo/backends/mujoco_tyx/_control_kernels.py | 2323e42a4d86422ba98447d41c85a450e6ac1df1b83fa6e44de112b1521a41a9 | c7ce79b4c82db71d35e7c2bbe4476b485bf55085 |
-| tests/test_mujoco_tyx_device_controls.py | 07f9359716180829d0c2e8c6c7f1ed6dd350be2d8f086b425415fbc1013facff | a5cedc2c9336f729bf8548602fea68b109244ef6 |
+| tests/mj_compat/test_mujoco_tyx_device_controls.py | 07f9359716180829d0c2e8c6c7f1ed6dd350be2d8f086b425415fbc1013facff | a5cedc2c9336f729bf8548602fea68b109244ef6 |
 
 This report's own SHA/blob belongs in the final handoff manifest after its commit, avoiding
 self-referential content. Author-string readback and git diff --check were the only checks;

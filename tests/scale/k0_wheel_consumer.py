@@ -14,7 +14,6 @@ from pathlib import Path
 
 import numpy as np
 
-
 CASES = (
     ("K0-Q01-SS-sep", "SS", 0.02),
     ("K0-Q01-SS-overlap", "SS", -0.01),

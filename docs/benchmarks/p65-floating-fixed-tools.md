@@ -44,9 +44,9 @@ Newton 仅引用已验收的 pinned 1.7.0 机制边界；本片未运行新的�
 例程输出完整逐步入态/末态、全部接触点与双侧材料地址、实际力/COM矩/功率、事件入步和提交时间、自由球冲量、真实线/角动量残差和动能。动能及角动量为观测诊断，不添加未授权“通过预算”；不会把功率等式说成整个离散算法严格守恒。JSON写入在全窗口之后；正常数值但阶段门失败时仍保存全输出并返回2。运行异常仍由父守卫保原异常，未声称可恢复中途失败的完整JSON。
 
 父接好两旧hook后，建议先跑轻量组：
-python -m pytest -q tests/test_floating_fixed_tools.py -k "not a03"
+python -m pytest -q tests/robotics/test_floating_fixed_tools.py -k "not a03"
 再跑4个冻结窗口：
-python -m pytest -q tests/test_floating_fixed_tools.py -k a03
+python -m pytest -q tests/robotics/test_floating_fixed_tools.py -k a03
 公开归档例程：
 python examples/floating_fixed_tools.py --dt 0.00048828125 --out <新的绝对路径.json>
 h/2用0.000244140625；反向/变换分别用 --reverse-registration / --transformed。这些是待执行命令，作者没有运行。

@@ -18,6 +18,7 @@ from math import ceil
 from math import sqrt
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import smooth
@@ -43,7 +44,6 @@ class InverseContext:
   search_dot: wp.array[float]
   gauss: wp.array[float]
   cost: wp.array[float]
-  prev_cost: wp.array[float]
   done: wp.array[bool]
   changed_efc_ids: wp.array2d[int]
   changed_efc_count: wp.array[int]
@@ -57,7 +57,6 @@ class SolverContext:
   search_dot: wp.array[float]
   gauss: wp.array[float]
   cost: wp.array[float]
-  prev_cost: wp.array[float]
   done: wp.array[bool]
   grad: wp.array2d[float]
   grad_dot: wp.array[float]
@@ -68,6 +67,7 @@ class SolverContext:
   quad: wp.array2d[wp.vec3]
   quad_gauss: wp.array[wp.vec3]
   alpha: wp.array[float]
+  improvement: wp.array[float]
   prev_grad: wp.array2d[float]
   prev_Mgrad: wp.array2d[float]
   beta: wp.array[float]
@@ -96,7 +96,6 @@ def create_inverse_context(m: types.Model, d: types.Data) -> InverseContext:
     search_dot=wp.empty((nworld,), dtype=float),
     gauss=wp.empty((nworld,), dtype=float),
     cost=wp.empty((nworld,), dtype=float),
-    prev_cost=wp.empty((nworld,), dtype=float),
     done=wp.empty((nworld,), dtype=bool),
     changed_efc_ids=wp.empty((nworld, 0), dtype=int),
     changed_efc_count=wp.empty((0,), dtype=int),
@@ -126,7 +125,6 @@ def create_solver_context(m: types.Model, d: types.Data) -> SolverContext:
     search_dot=wp.empty((nworld,), dtype=float),
     gauss=wp.empty((nworld,), dtype=float),
     cost=wp.empty((nworld,), dtype=float),
-    prev_cost=wp.empty((nworld,), dtype=float),
     done=wp.empty((nworld,), dtype=bool),
     grad=wp.zeros((nworld, nv_pad), dtype=float),
     grad_dot=wp.empty((nworld,), dtype=float),
@@ -137,6 +135,7 @@ def create_solver_context(m: types.Model, d: types.Data) -> SolverContext:
     quad=wp.empty((nworld, njmax), dtype=wp.vec3),
     quad_gauss=wp.empty((nworld,), dtype=wp.vec3),
     alpha=wp.empty((nworld,), dtype=float),
+    improvement=wp.empty((nworld,), dtype=float),
     prev_grad=wp.empty((nworld, nv), dtype=float),
     prev_Mgrad=wp.empty((nworld, nv), dtype=float),
     beta=wp.empty((nworld,), dtype=float),
@@ -147,55 +146,44 @@ def create_solver_context(m: types.Model, d: types.Data) -> SolverContext:
   )
 
 
-@wp.func
+@device_function
 def _rescale(nv: int, meaninertia: float, value: float) -> float:
   return value / (meaninertia * float(nv))
 
 
-@wp.func
+@device_function
 def _in_bracket(x: wp.vec3, y: wp.vec3) -> bool:
   return (x[1] < y[1] and y[1] < 0.0) or (x[1] > y[1] and y[1] > 0.0)
 
 
-@wp.func
+# Compare changes from alpha=0. Forming an absolute FP32 objective first
+# loses small Newton corrections when the starting cost is large.
+@device_function
 def _eval_pt_direct(jaref: float, jv: float, d: float, alpha: float) -> wp.vec3:
-  """Eval quadratic constraint, return (cost, grad, hessian)."""
-  x = jaref + alpha * jv
+  dx = alpha * jv
   jvD = jv * d
-  return wp.vec3(0.5 * d * x * x, jvD * x, jv * jvD)
+  return wp.vec3(d * dx * (jaref + 0.5 * dx), jvD * (jaref + dx), jv * jvD)
 
 
-@wp.func
-def _eval_pt_direct_alpha_zero(jaref: float, jv: float, d: float) -> wp.vec3:
-  """Eval quadratic constraint at alpha=0."""
-  jvD = jv * d
-  return wp.vec3(0.5 * d * jaref * jaref, jvD * jaref, jv * jvD)
+@device_function
+def _eval_limit(start: float, jv: float, d: float, alpha: float) -> wp.vec3:
+  """Unilateral row. Crossing the boundary changes which endpoint pays the cost."""
+  x = start + alpha * jv
+  if x >= 0.0:
+    initial = wp.min(start, 0.0)
+    return wp.vec3(-0.5 * d * initial * initial, 0.0, 0.0)
+  if start >= 0.0:
+    return wp.vec3(0.5 * d * x * x, d * jv * x, d * jv * jv)
+  return _eval_pt_direct(start, jv, d, alpha)
 
 
-@wp.func
-def _eval_pt_direct_3alphas(
-  jaref: float, jv: float, d: float, lo_alpha: float, hi_alpha: float, mid_alpha: float
-) -> tuple[wp.vec3, wp.vec3, wp.vec3]:
-  """Eval quadratic constraint for 3 alphas."""
-  x_lo = jaref + lo_alpha * jv
-  x_hi = jaref + hi_alpha * jv
-  x_mid = jaref + mid_alpha * jv
-  jvD = jv * d
-  hessian = jv * jvD
-  half_d = 0.5 * d
-  return (
-    wp.vec3(half_d * x_lo * x_lo, jvD * x_lo, hessian),
-    wp.vec3(half_d * x_hi * x_hi, jvD * x_hi, hessian),
-    wp.vec3(half_d * x_mid * x_mid, jvD * x_mid, hessian),
-  )
-
-
-@wp.func
+@device_function
 def _eval_cost(quad: wp.vec3, alpha: float) -> float:
-  return alpha * alpha * quad[2] + alpha * quad[1] + quad[0]
+  """Cost change of a quadratic active on the entire segment."""
+  return alpha * (quad[1] + alpha * quad[2])
 
 
-@wp.func
+@device_function
 def _eval_pt(quad: wp.vec3, alpha: float) -> wp.vec3:
   """Eval quad polynomial at alpha, return (cost, grad, hessian)."""
   aq2 = alpha * quad[2]
@@ -206,7 +194,7 @@ def _eval_pt(quad: wp.vec3, alpha: float) -> wp.vec3:
   )
 
 
-@wp.func
+@device_function
 def _eval_pt_3alphas(quad: wp.vec3, lo_alpha: float, hi_alpha: float, mid_alpha: float) -> tuple[wp.vec3, wp.vec3, wp.vec3]:
   """Eval quad polynomial for 3 alphas."""
   q0, q1, q2 = quad[0], quad[1], quad[2]
@@ -221,46 +209,30 @@ def _eval_pt_3alphas(quad: wp.vec3, lo_alpha: float, hi_alpha: float, mid_alpha:
   )
 
 
-@wp.func
-def _eval_frictionloss_pt(x: float, f: float, rf: float, jv: float, d: float) -> wp.vec3:
-  """Eval frictionloss and return (cost, grad, hessian). x = Jaref + alpha * jv."""
-  if (-rf < x) and (x < rf):
-    jvD = jv * d
-    return wp.vec3(0.5 * d * x * x, jvD * x, jv * jvD)
-  elif x <= -rf:
-    return wp.vec3(f * (-0.5 * rf - x), -f * jv, 0.0)
-  else:
-    return wp.vec3(f * (-0.5 * rf + x), f * jv, 0.0)
+@device_function
+def _eval_frictionloss_pt(start: float, jv: float, d: float, f: float, rf: float, alpha: float) -> wp.vec3:
+  """Integrate the clipped slope, including crossings of one or both bounds."""
+  dx = alpha * jv
+  x = start + dx
+  if -rf < x and x < rf:
+    if -rf < start and start < rf:
+      return _eval_pt_direct(start, jv, d, alpha)
+    sign0 = wp.where(start <= -rf, -1.0, 1.0)
+    tail = x - sign0 * rf
+    delta = sign0 * f * dx + 0.5 * d * tail * tail
+    return wp.vec3(delta, d * jv * x, d * jv * jv)
+
+  sign = wp.where(x <= -rf, -1.0, 1.0)
+  distance = sign * start
+  change = sign * f * dx
+  if distance <= -rf:
+    change = f * (sign * dx + 2.0 * distance)
+  elif distance < rf:
+    change -= 0.5 * d * (distance - rf) * (distance - rf)
+  return wp.vec3(change, sign * f * jv, 0.0)
 
 
-@wp.func
-def _eval_frictionloss_pt_one(x: float, f: float, rf: float, half_d: float, jvD: float, hessian: float, f_jv: float) -> wp.vec3:
-  """Eval frictionloss with precomputed shared values."""
-  if (-rf < x) and (x < rf):
-    return wp.vec3(half_d * x * x, jvD * x, hessian)
-  elif x <= -rf:
-    return wp.vec3(f * (-0.5 * rf - x), -f_jv, 0.0)
-  else:
-    return wp.vec3(f * (-0.5 * rf + x), f_jv, 0.0)
-
-
-@wp.func
-def _eval_frictionloss_pt_3alphas(
-  x_lo: float, x_hi: float, x_mid: float, f: float, rf: float, jv: float, d: float
-) -> tuple[wp.vec3, wp.vec3, wp.vec3]:
-  """Eval frictionloss for 3 x values with shared precomputation."""
-  jvD = jv * d
-  half_d = 0.5 * d
-  hessian = jv * jvD
-  f_jv = f * jv
-  return (
-    _eval_frictionloss_pt_one(x_lo, f, rf, half_d, jvD, hessian, f_jv),
-    _eval_frictionloss_pt_one(x_hi, f, rf, half_d, jvD, hessian, f_jv),
-    _eval_frictionloss_pt_one(x_mid, f, rf, half_d, jvD, hessian, f_jv),
-  )
-
-
-@wp.func
+@device_function
 def _eval_elliptic(
   # In:
   impratio_invsqrt: float,
@@ -279,50 +251,34 @@ def _eval_elliptic(
   vv = quad2[1]
   dm = quad2[2]
 
-  # compute N, Tsqr
+  # Keep the initial cost offset when moving between cone regions. Within
+  # the middle region use the difference of squared tangential norms so
+  # that a small change is not lost in sqrt(uu + change) - sqrt(uu).
   N = u0 + alpha * v0
-  Tsqr = uu + alpha * (2.0 * uv + alpha * vv)
+  delta_sq = alpha * (2.0 * uv + alpha * vv)
+  T = wp.sqrt(wp.max(0.0, uu + delta_sq))
+  T0 = wp.sqrt(wp.max(0.0, uu))
+  bottom0 = u0 < 0.0 and mu * u0 + T0 <= 0.0
+  gap0 = wp.min(0.0, u0 - mu * T0)
+  initial = wp.where(bottom0, quad[0], 0.5 * dm * gap0 * gap0)
+  if N >= mu * T:
+    return wp.vec3(-initial, 0.0, 0.0)
+  if T == 0.0 or mu * N + T <= 0.0:
+    offset = wp.where(bottom0, 0.0, quad[0] - initial)
+    return _eval_pt(wp.vec3(offset, quad[1], quad[2]), alpha)
 
-  # no tangential force: top or bottom zone
-  if Tsqr <= 0.0:
-    # bottom zone: quadratic cost
-    if N < 0.0:
-      return _eval_pt(quad, alpha)
-
-    # top zone: nothing to do
-  # otherwise regular processing
-  else:
-    # tangential force
-    T = wp.sqrt(Tsqr)
-
-    # N >= mu * T : top zone
-    if N >= mu * T:
-      # nothing to do
-      pass
-    # mu * N + T <= 0 : bottom zone
-    elif mu * N + T <= 0.0:
-      return _eval_pt(quad, alpha)
-
-    # otherwise middle zone
-    else:
-      # derivatives
-      N1 = v0
-      T1 = (uv + alpha * vv) / T
-      T2 = vv / T - (uv + alpha * vv) * T1 / (T * T)
-
-      # add to cost
-      cost = wp.vec3(
-        0.5 * dm * (N - mu * T) * (N - mu * T),
-        dm * (N - mu * T) * (N1 - mu * T1),
-        dm * ((N1 - mu * T1) * (N1 - mu * T1) + (N - mu * T) * (-mu * T2)),
-      )
-
-      return cost
-
-  return wp.vec3(0.0, 0.0, 0.0)
+  gap = N - mu * T
+  delta = 0.5 * dm * gap * gap - initial
+  if not bottom0 and gap0 < 0.0:
+    dg = alpha * v0 - mu * delta_sq / (T + T0)
+    delta = dm * dg * (gap0 + 0.5 * dg)
+  T1 = (uv + alpha * vv) / T
+  T2 = (vv - T1 * T1) / T
+  slope = v0 - mu * T1
+  return wp.vec3(delta, dm * gap * slope, dm * (slope * slope - gap * mu * T2))
 
 
-@wp.func
+@device_function
 def _log_scale(min_value: float, max_value: float, num_values: int, i: int) -> float:
   step = (wp.log(max_value) - wp.log(min_value)) / wp.max(1.0, float(num_values - 1))
   return wp.exp(wp.log(min_value) + float(i) * step)
@@ -374,24 +330,11 @@ def linesearch_parallel_fused(
       out += _eval_cost(ctx_quad_in[worldid, efcid], alpha)
     # friction
     elif efcid < ne + nf:
-      # search point, friction loss, bound (rf)
       start = ctx_Jaref_in[worldid, efcid]
-      dir = ctx_jv_in[worldid, efcid]
-      x = start + alpha * dir
+      jv = ctx_jv_in[worldid, efcid]
       f = efc_frictionloss_in[worldid, efcid]
-      rf = math.safe_div(f, efc_D_in[worldid, efcid])
-
-      # -bound < x < bound : quadratic
-      if (-rf < x) and (x < rf):
-        quad = ctx_quad_in[worldid, efcid]
-      # x < -bound: linear negative
-      elif x <= -rf:
-        quad = wp.vec3(f * (-0.5 * rf - start), -f * dir, 0.0)
-      # bound < x : linear positive
-      else:
-        quad = wp.vec3(f * (-0.5 * rf + start), f * dir, 0.0)
-
-      out += _eval_cost(quad, alpha)
+      d = efc_D_in[worldid, efcid]
+      out += _eval_frictionloss_pt(start, jv, d, f, math.safe_div(f, d), alpha)[0]
     # limit and contact
     elif efc_type_in[worldid, efcid] == types.ConstraintType.CONTACT_ELLIPTIC:
       # extract contact info
@@ -404,50 +347,16 @@ def linesearch_parallel_fused(
       if efcid != efcid0:
         continue
 
-      friction = contact_friction_in[conid]
-      mu = friction[0] * opt_impratio_invsqrt[worldid % opt_impratio_invsqrt.shape[0]]
-
-      # unpack quad
-      efcid1 = contact_efc_address_in[conid, 1]
-      efcid2 = contact_efc_address_in[conid, 2]
-      u0 = ctx_quad_in[worldid, efcid1][0]
-      v0 = ctx_quad_in[worldid, efcid1][1]
-      uu = ctx_quad_in[worldid, efcid1][2]
-      uv = ctx_quad_in[worldid, efcid2][0]
-      vv = ctx_quad_in[worldid, efcid2][1]
-      dm = ctx_quad_in[worldid, efcid2][2]
-
-      # compute N, Tsqr
-      N = u0 + alpha * v0
-      Tsqr = uu + alpha * (2.0 * uv + alpha * vv)
-
-      # no tangential force: top or bottom zone
-      if Tsqr <= 0.0:
-        # bottom zone: quadratic cost
-        if N < 0.0:
-          out += _eval_cost(ctx_quad_in[worldid, efcid], alpha)
-      # otherwise regular processing
-      else:
-        # tangential force
-        T = wp.sqrt(Tsqr)
-
-        # N >= mu * T : top zone
-        if N >= mu * T:
-          # nothing to do
-          pass
-        # mu * N + T <= 0 : bottom zone
-        elif mu * N + T <= 0.0:
-          out += _eval_cost(ctx_quad_in[worldid, efcid], alpha)
-        # otherwise middle zone
-        else:
-          out += 0.5 * dm * (N - mu * T) * (N - mu * T)
+      out += _eval_elliptic(
+        opt_impratio_invsqrt[worldid % opt_impratio_invsqrt.shape[0]],
+        contact_friction_in[conid],
+        ctx_quad_in[worldid, efcid],
+        ctx_quad_in[worldid, contact_efc_address_in[conid, 1]],
+        ctx_quad_in[worldid, contact_efc_address_in[conid, 2]],
+        alpha,
+      )[0]
     else:
-      # search point
-      x = ctx_Jaref_in[worldid, efcid] + alpha * ctx_jv_in[worldid, efcid]
-
-      # active
-      if x < 0.0:
-        out += _eval_cost(ctx_quad_in[worldid, efcid], alpha)
+      out += _eval_limit(ctx_Jaref_in[worldid, efcid], ctx_jv_in[worldid, efcid], efc_D_in[worldid, efcid], alpha)[0]
 
   cost_out[worldid, alphaid] = out
 
@@ -462,6 +371,7 @@ def linesearch_parallel_best_alpha(
   cost_in: wp.array2d[float],
   # Out:
   ctx_alpha_out: wp.array[float],
+  improvement_out: wp.array[float],
 ):
   worldid = wp.tid()
 
@@ -469,14 +379,16 @@ def linesearch_parallel_best_alpha(
     return
 
   bestid = int(0)
-  best_cost = float(types.MJ_MAXVAL)
+  best_cost = float(0.0)  # alpha=0 is always a valid fallback
   for i in range(opt_ls_iterations):
     cost = cost_in[worldid, i]
     if cost < best_cost:
       best_cost = cost
       bestid = i
 
-  ctx_alpha_out[worldid] = _log_scale(opt_ls_parallel_min_step, 1.0, opt_ls_iterations, bestid)
+  best_alpha = _log_scale(opt_ls_parallel_min_step, 1.0, opt_ls_iterations, bestid)
+  ctx_alpha_out[worldid] = wp.where(best_cost < 0.0, best_alpha, 0.0)
+  improvement_out[worldid] = -best_cost
 
 
 def _linesearch_parallel(m: types.Model, d: types.Data, ctx: SolverContext, cost: wp.array2d[float]):
@@ -484,14 +396,14 @@ def _linesearch_parallel(m: types.Model, d: types.Data, ctx: SolverContext, cost
   dofs_per_thread = 20 if m.nv > 50 else 50
   threads_per_efc = ceil(m.nv / dofs_per_thread)
 
-  # quad_gauss = [gauss, search.T @ Ma - search.T @ qfrc_smooth, 0.5 * search.T @ mv]
+  # quad_gauss = [0, search.T @ Ma - search.T @ qfrc_smooth, 0.5 * search.T @ mv]
   if threads_per_efc > 1:
     ctx.quad_gauss.zero_()
 
   wp.launch(
     linesearch_prepare_gauss(m.nv, dofs_per_thread),
     dim=(d.nworld, threads_per_efc),
-    inputs=[d.qfrc_smooth, d.efc.Ma, ctx.search, ctx.gauss, ctx.mv, ctx.done],
+    inputs=[d.qfrc_smooth, d.efc.Ma, ctx.search, ctx.mv, ctx.done],
     outputs=[ctx.quad_gauss],
   )
 
@@ -548,7 +460,7 @@ def _linesearch_parallel(m: types.Model, d: types.Data, ctx: SolverContext, cost
     linesearch_parallel_best_alpha,
     dim=(d.nworld),
     inputs=[m.opt.ls_iterations, m.opt.ls_parallel_min_step, ctx.done, cost],
-    outputs=[ctx.alpha],
+    outputs=[ctx.alpha, ctx.improvement],
   )
 
   # Teardown: update qacc, Ma, Jaref
@@ -568,7 +480,7 @@ def _linesearch_parallel(m: types.Model, d: types.Data, ctx: SolverContext, cost
 
 
 # kernel_analyzer: off
-@wp.func
+@device_function
 def _compute_efc_eval_pt_pyramidal(
   efcid: int,
   alpha: float,
@@ -583,23 +495,19 @@ def _compute_efc_eval_pt_pyramidal(
   """Compute for pyramidal cones (no elliptic contact data needed)."""
   # Limit/other constraint
   if efcid >= ne + nf:
-    x = ctx_Jaref + alpha * ctx_jv
-    if x < 0.0:
-      return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, alpha)
-    return wp.vec3(0.0)
+    return _eval_limit(ctx_Jaref, ctx_jv, efc_D, alpha)
 
   # Friction constraint - needs quad for frictionloss computation
   if efcid >= ne:
     f = efc_frictionloss[efcid]
-    x = ctx_Jaref + alpha * ctx_jv
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt(x, f, rf, ctx_jv, efc_D)
+    return _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, alpha)
 
   # Equality constraint
   return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, alpha)
 
 
-@wp.func
+@device_function
 def _compute_efc_eval_pt_elliptic(
   efcid: int,
   alpha: float,
@@ -629,24 +537,20 @@ def _compute_efc_eval_pt_elliptic(
       return _eval_elliptic(impratio_invsqrt, contact_friction, ctx_quad, quad1, quad2, alpha)
 
     # Limit/other constraint — direct eval (no quad read)
-    x = ctx_Jaref + alpha * ctx_jv
-    if x < 0.0:
-      return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], alpha)
-    return wp.vec3(0.0)
+    return _eval_limit(ctx_Jaref, ctx_jv, efc_D_in[efcid], alpha)
 
   # Friction constraint - load D and frictionloss only here
   if efcid >= ne:
     efc_D = efc_D_in[efcid]
     f = efc_frictionloss[efcid]
-    x = ctx_Jaref + alpha * ctx_jv
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt(x, f, rf, ctx_jv, efc_D)
+    return _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, alpha)
 
   # Equality constraint — direct eval (no quad read)
   return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], alpha)
 
 
-@wp.func
+@device_function
 def _compute_efc_eval_pt_alpha_zero_pyramidal(
   efcid: int,
   ne: int,
@@ -661,20 +565,20 @@ def _compute_efc_eval_pt_alpha_zero_pyramidal(
   # Limit/other constraint
   if efcid >= ne + nf:
     if ctx_Jaref < 0.0:
-      return _eval_pt_direct_alpha_zero(ctx_Jaref, ctx_jv, efc_D)
+      return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, 0.0)
     return wp.vec3(0.0)
 
   # Friction constraint - needs quad for frictionloss computation
   if efcid >= ne:
     f = efc_frictionloss[efcid]
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt(ctx_Jaref, f, rf, ctx_jv, efc_D)
+    return _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, 0.0)
 
   # Equality constraint
-  return _eval_pt_direct_alpha_zero(ctx_Jaref, ctx_jv, efc_D)
+  return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, 0.0)
 
 
-@wp.func
+@device_function
 def _compute_efc_eval_pt_alpha_zero_elliptic(
   efcid: int,
   ne: int,
@@ -704,7 +608,7 @@ def _compute_efc_eval_pt_alpha_zero_elliptic(
 
     # Limit/other constraint — direct eval (no quad read)
     if ctx_Jaref < 0.0:
-      return _eval_pt_direct_alpha_zero(ctx_Jaref, ctx_jv, efc_D_in[efcid])
+      return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], 0.0)
     return wp.vec3(0.0)
 
   # Friction constraint - load D and frictionloss only here
@@ -712,13 +616,13 @@ def _compute_efc_eval_pt_alpha_zero_elliptic(
     efc_D = efc_D_in[efcid]
     f = efc_frictionloss[efcid]
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt(ctx_Jaref, f, rf, ctx_jv, efc_D)
+    return _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, 0.0)
 
   # Equality constraint — direct eval (no quad read)
-  return _eval_pt_direct_alpha_zero(ctx_Jaref, ctx_jv, efc_D_in[efcid])
+  return _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], 0.0)
 
 
-@wp.func
+@device_function
 def _compute_efc_eval_pt_3alphas_pyramidal(
   efcid: int,
   lo_alpha: float,
@@ -739,29 +643,31 @@ def _compute_efc_eval_pt_3alphas_pyramidal(
   """
   # Limit/other constraints: active only when x < 0
   if efcid >= ne + nf:
-    x_lo = ctx_Jaref + lo_alpha * ctx_jv
-    x_hi = ctx_Jaref + hi_alpha * ctx_jv
-    x_mid = ctx_Jaref + mid_alpha * ctx_jv
-    pt_lo, pt_hi, pt_mid = _eval_pt_direct_3alphas(ctx_Jaref, ctx_jv, efc_D, lo_alpha, hi_alpha, mid_alpha)
-    r_lo = wp.where(x_lo < 0.0, pt_lo, wp.vec3(0.0))
-    r_hi = wp.where(x_hi < 0.0, pt_hi, wp.vec3(0.0))
-    r_mid = wp.where(x_mid < 0.0, pt_mid, wp.vec3(0.0))
-    return (r_lo, r_hi, r_mid)
+    return (
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, lo_alpha),
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, hi_alpha),
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, mid_alpha),
+    )
 
   # Friction constraint - needs quad for frictionloss computation
   if efcid >= ne:
-    x_lo = ctx_Jaref + lo_alpha * ctx_jv
-    x_hi = ctx_Jaref + hi_alpha * ctx_jv
-    x_mid = ctx_Jaref + mid_alpha * ctx_jv
     f = efc_frictionloss[efcid]
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt_3alphas(x_lo, x_hi, x_mid, f, rf, ctx_jv, efc_D)
+    return (
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, lo_alpha),
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, hi_alpha),
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, mid_alpha),
+    )
 
   # Equality constraint: always active
-  return _eval_pt_direct_3alphas(ctx_Jaref, ctx_jv, efc_D, lo_alpha, hi_alpha, mid_alpha)
+  return (
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, lo_alpha),
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, hi_alpha),
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D, mid_alpha),
+  )
 
 
-@wp.func
+@device_function
 def _compute_efc_eval_pt_3alphas_elliptic(
   efcid: int,
   lo_alpha: float,
@@ -788,11 +694,6 @@ def _compute_efc_eval_pt_3alphas_elliptic(
   Returns a tuple of 3 vec3s for (lo_alpha, hi_alpha, mid_alpha).
   Constraint types checked in order: contact elliptic/limit/other -> friction -> equality.
   """
-  # x = search point, needed for friction and limit constraints
-  x_lo = ctx_Jaref + lo_alpha * ctx_jv
-  x_hi = ctx_Jaref + hi_alpha * ctx_jv
-  x_mid = ctx_Jaref + mid_alpha * ctx_jv
-
   # Contact/limit/other constraints
   if efcid >= ne + nf:
     # Contact elliptic: uses special elliptic cone evaluation
@@ -807,21 +708,29 @@ def _compute_efc_eval_pt_3alphas_elliptic(
 
     # Limit/other constraints — direct eval (no quad read)
     efc_D = efc_D_in[efcid]
-    pt_lo, pt_hi, pt_mid = _eval_pt_direct_3alphas(ctx_Jaref, ctx_jv, efc_D, lo_alpha, hi_alpha, mid_alpha)
-    r_lo = wp.where(x_lo < 0.0, pt_lo, wp.vec3(0.0))
-    r_hi = wp.where(x_hi < 0.0, pt_hi, wp.vec3(0.0))
-    r_mid = wp.where(x_mid < 0.0, pt_mid, wp.vec3(0.0))
-    return (r_lo, r_hi, r_mid)
+    return (
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, lo_alpha),
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, hi_alpha),
+      _eval_limit(ctx_Jaref, ctx_jv, efc_D, mid_alpha),
+    )
 
   # Friction constraint - load D and frictionloss only here
   if efcid >= ne:
     efc_D = efc_D_in[efcid]
     f = efc_frictionloss[efcid]
     rf = math.safe_div(f, efc_D)
-    return _eval_frictionloss_pt_3alphas(x_lo, x_hi, x_mid, f, rf, ctx_jv, efc_D)
+    return (
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, lo_alpha),
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, hi_alpha),
+      _eval_frictionloss_pt(ctx_Jaref, ctx_jv, efc_D, f, rf, mid_alpha),
+    )
 
   # Equality constraint — direct eval (no quad read)
-  return _eval_pt_direct_3alphas(ctx_Jaref, ctx_jv, efc_D_in[efcid], lo_alpha, hi_alpha, mid_alpha)
+  return (
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], lo_alpha),
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], hi_alpha),
+    _eval_pt_direct(ctx_Jaref, ctx_jv, efc_D_in[efcid], mid_alpha),
+  )
 
 
 # kernel_analyzer: on
@@ -864,7 +773,7 @@ def _compute_efc_eval_pt_3alphas_elliptic(
 #    - Performs constraint type branching once per row
 #    - Loads efc_D, efc_frictionloss, contact data once
 #    - Computes x = Jaref + alpha * jv for all 3 alphas
-#    - For pyramidal direct evaluation: shares jvD = jv * efc_D, hessian = jv * jvD
+#    - For unilateral rows: accounts for activation separately at each endpoint
 #    - For quad-based evaluation: uses _eval_pt_3alphas which computes the
 #      constant hessian (2.0 * quad[2]) once and reuses for all 3 alphas
 #
@@ -885,7 +794,7 @@ def _compute_efc_eval_pt_3alphas_elliptic(
 
 
 @cache_kernel
-def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv: bool, is_sparse: bool):
+def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv: bool, is_sparse: bool, serial: bool = False):
   """Factory for iterative linesearch kernel.
 
   Args:
@@ -944,7 +853,6 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
     ctx_Jaref_in: wp.array2d[float],
     ctx_search_in: wp.array2d[float],
     ctx_search_dot_in: wp.array[float],
-    ctx_gauss_in: wp.array[float],
     ctx_mv_in: wp.array2d[float],
     ctx_jv_in: wp.array2d[float],
     ctx_quad_in: wp.array2d[wp.vec3],
@@ -956,6 +864,7 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
     ctx_Jaref_out: wp.array2d[float],
     ctx_jv_out: wp.array2d[float],
     ctx_quad_out: wp.array2d[wp.vec3],
+    improvement_out: wp.array[float],
   ):
     worldid, tid = wp.tid()
 
@@ -982,7 +891,8 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
             jv += efc_J_in[worldid, efcid, i] * ctx_search_in[worldid, i]
         ctx_jv_out[worldid, efcid] = jv
 
-      _syncthreads()  # ensure all jv values are written before reading
+      if wp.static(not serial):
+        _syncthreads()  # wait for the other lanes to finish writing jv
 
     # quad coefficients (elliptic contacts only, requires barrier sync)
     # Non-elliptic constraints (equality, friction, limit) now use direct
@@ -1045,7 +955,8 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
               efcid2 = contact_efc_address_in[conid, 2]
               ctx_quad_out[worldid, efcid2] = wp.vec3(uv, vv, efc_D / (mu2 * (1.0 + mu2)))
 
-      _syncthreads()  # ensure all quads are written before reading
+      if wp.static(not serial):
+        _syncthreads()  # wait for the other lanes to finish writing quads
 
     # gtol (tolerance values loaded here, deferred from kernel start)
     tolerance = opt_tolerance[worldid % opt_tolerance.shape[0]]
@@ -1108,11 +1019,14 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
     # at this point, every thread has computed some contributions to p0 in local_p0
     # we now create a tile of all local_p0 contributions and reduce them to a single value
     # this is done in parallel using a tile reduction
-    p0_tile = wp.tile(local_p0, preserve_type=True)
-    p0_sum = wp.tile_reduce(wp.add, p0_tile)
+    if wp.static(serial):
+      p0_reduced = local_p0
+    else:
+      p0_tile = wp.tile(local_p0, preserve_type=True)
+      p0_reduced = wp.tile_reduce(wp.add, p0_tile)[0]
 
-    # quad_gauss = [gauss, search.T @ Ma - search.T @ qfrc_smooth, 0.5 * search.T @ mv]
-    local_gauss = wp.vec2(0.0)  # vec2 since component 0 is constant (ctx_gauss_in)
+    # quad_gauss = [0, search.T @ Ma - search.T @ qfrc_smooth, 0.5 * search.T @ mv]
+    local_gauss = wp.vec2(0.0)
     for dofid in range(tid, nv, wp.block_dim()):
       search = ctx_search_in[worldid, dofid]
       local_gauss += wp.vec2(
@@ -1120,13 +1034,15 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
         0.5 * search * ctx_mv_in[worldid, dofid],
       )
 
-    gauss_tile = wp.tile(local_gauss, preserve_type=True)
-    gauss_sum = wp.tile_reduce(wp.add, gauss_tile)
-    gauss_reduced = gauss_sum[0]
-    ctx_quad_gauss = wp.vec3(ctx_gauss_in[worldid], gauss_reduced[0], gauss_reduced[1])
+    if wp.static(serial):
+      gauss_reduced = local_gauss
+    else:
+      gauss_tile = wp.tile(local_gauss, preserve_type=True)
+      gauss_reduced = wp.tile_reduce(wp.add, gauss_tile)[0]
+    ctx_quad_gauss = wp.vec3(0.0, gauss_reduced[0], gauss_reduced[1])
 
     # add quad_gauss contribution to p0
-    p0 = wp.vec3(ctx_quad_gauss[0], ctx_quad_gauss[1], 2.0 * ctx_quad_gauss[2]) + p0_sum[0]
+    p0 = wp.vec3(ctx_quad_gauss[0], ctx_quad_gauss[1], 2.0 * ctx_quad_gauss[2]) + p0_reduced
 
     # lo_in at lo_alpha_in = -p0[1] / p0[2]
     lo_alpha_in = -math.safe_div(p0[1], p0[2])
@@ -1182,14 +1098,18 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
           ctx_jv_in[worldid, efcid],
         )
 
-    lo_in_tile = wp.tile(local_lo_in, preserve_type=True)
-    lo_in_sum = wp.tile_reduce(wp.add, lo_in_tile)
-    lo_in = _eval_pt(ctx_quad_gauss, lo_alpha_in) + lo_in_sum[0]
+    if wp.static(serial):
+      lo_reduced = local_lo_in
+    else:
+      lo_in_tile = wp.tile(local_lo_in, preserve_type=True)
+      lo_reduced = wp.tile_reduce(wp.add, lo_in_tile)[0]
+    lo_in = _eval_pt(ctx_quad_gauss, lo_alpha_in) + lo_reduced
 
     # accept Newton step if derivative is small and cost improved
     initial_converged = wp.abs(lo_in[1]) < gtol and lo_in[0] < p0[0]
 
     # main iterative loop - skip if already converged
+    improvement = float(0.0)
     if not initial_converged:
       alpha = float(0.0)
 
@@ -1281,9 +1201,11 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
 
         # reduce with packed mat33 (3 vec3s into columns: col0=lo, col1=hi, col2=mid)
         # this is faster than 3 vec3 reductions because it avoids synchronization barriers
-        combined_tile = wp.tile(local_combined, preserve_type=True)
-        combined_sum = wp.tile_reduce(wp.add, combined_tile)
-        result = combined_sum[0]
+        if wp.static(serial):
+          result = local_combined
+        else:
+          combined_tile = wp.tile(local_combined, preserve_type=True)
+          result = wp.tile_reduce(wp.add, combined_tile)[0]
 
         # extract columns back to vec3s and add quad_gauss contributions
         gauss_lo, gauss_hi, gauss_mid = _eval_pt_3alphas(ctx_quad_gauss, lo_next_alpha, hi_next_alpha, mid_alpha)
@@ -1320,15 +1242,21 @@ def linesearch_iterative(ls_iterations: int, cone_type: types.ConeType, fuse_jv:
         ls_done = (not swap_lo and not swap_hi) or (lo[1] < 0.0 and lo[1] > -gtol) or (hi[1] > 0.0 and hi[1] < gtol)
 
         # update alpha if improved
-        improved = lo[0] < p0[0] or hi[0] < p0[0]
+        improved = lo[0] < -improvement or hi[0] < -improvement
         lo_better = lo[0] < hi[0]
         alpha = wp.where(improved and lo_better, lo_alpha, alpha)
         alpha = wp.where(improved and not lo_better, hi_alpha, alpha)
 
+        if improved:
+          improvement = -wp.where(lo_better, lo[0], hi[0])
         if ls_done:
           break
     else:
       alpha = lo_alpha_in
+      improvement = -lo_in[0]
+
+    if tid == 0:
+      improvement_out[worldid] = improvement
 
     # qacc and Ma update
     for dofid in range(tid, nv, wp.block_dim()):
@@ -1351,8 +1279,10 @@ def _linesearch_iterative(m: types.Model, d: types.Data, ctx: SolverContext, fus
     ctx: SolverContext.
     fuse_jv: Whether jv is computed in-kernel (True) or pre-computed (False).
   """
+  # A single CPU lane owns each world and traverses all its rows.
+  serial = d.qpos.device.is_cpu
   wp.launch_tiled(
-    linesearch_iterative(m.opt.ls_iterations, m.opt.cone, fuse_jv, m.is_sparse),
+    linesearch_iterative(m.opt.ls_iterations, m.opt.cone, fuse_jv, m.is_sparse, serial),
     dim=d.nworld,
     inputs=[
       m.nv,
@@ -1380,14 +1310,13 @@ def _linesearch_iterative(m: types.Model, d: types.Data, ctx: SolverContext, fus
       ctx.Jaref,
       ctx.search,
       ctx.search_dot,
-      ctx.gauss,
       ctx.mv,
       ctx.jv,
       ctx.quad,
       ctx.done,
     ],
-    outputs=[d.qacc, d.efc.Ma, ctx.Jaref, ctx.jv, ctx.quad],
-    block_dim=m.block_dim.linesearch_iterative,
+    outputs=[d.qacc, d.efc.Ma, ctx.Jaref, ctx.jv, ctx.quad, ctx.improvement],
+    block_dim=1 if serial else m.block_dim.linesearch_iterative,
   )
 
 
@@ -1481,7 +1410,6 @@ def linesearch_prepare_gauss(nv: int, dofs_per_thread: int):
     efc_Ma_in: wp.array2d[float],
     # In:
     ctx_search_in: wp.array2d[float],
-    ctx_gauss_in: wp.array[float],
     ctx_mv_in: wp.array2d[float],
     ctx_done_in: wp.array[bool],
     # Out:
@@ -1501,8 +1429,7 @@ def linesearch_prepare_gauss(nv: int, dofs_per_thread: int):
         quad_gauss_1 += search * (efc_Ma_in[worldid, i] - qfrc_smooth_in[worldid, i])
         quad_gauss_2 += 0.5 * search * ctx_mv_in[worldid, i]
 
-      quad_gauss_0 = ctx_gauss_in[worldid]
-      ctx_quad_gauss_out[worldid] = wp.vec3(quad_gauss_0, quad_gauss_1, quad_gauss_2)
+      ctx_quad_gauss_out[worldid] = wp.vec3(0.0, quad_gauss_1, quad_gauss_2)
 
     else:
       for i in range(wp.static(dofs_per_thread)):
@@ -1512,11 +1439,7 @@ def linesearch_prepare_gauss(nv: int, dofs_per_thread: int):
           quad_gauss_1 += search * (efc_Ma_in[worldid, ii] - qfrc_smooth_in[worldid, ii])
           quad_gauss_2 += 0.5 * search * ctx_mv_in[worldid, ii]
 
-      if dofstart == 0:
-        quad_gauss_0 = ctx_gauss_in[worldid]
-        wp.atomic_add(ctx_quad_gauss_out, worldid, wp.vec3(quad_gauss_0, quad_gauss_1, quad_gauss_2))
-      else:
-        wp.atomic_add(ctx_quad_gauss_out, worldid, wp.vec3(0.0, quad_gauss_1, quad_gauss_2))
+      wp.atomic_add(ctx_quad_gauss_out, worldid, wp.vec3(0.0, quad_gauss_1, quad_gauss_2))
 
   return kernel
 
@@ -1788,12 +1711,10 @@ def update_constraint_init_cost(
   # In:
   forward: bool,
   track_changes: bool,
-  ctx_cost_in: wp.array[float],
   ctx_done_in: wp.array[bool],
   # Out:
   ctx_gauss_out: wp.array[float],
   ctx_cost_out: wp.array[float],
-  ctx_prev_cost_out: wp.array[float],
   grad_dot: wp.array[float],
   search_dot: wp.array[float],
   changed: wp.array[int],
@@ -1809,7 +1730,6 @@ def update_constraint_init_cost(
     grad_dot[worldid] = 0.0
     search_dot[worldid] = 0.0
   ctx_gauss_out[worldid] = 0.0
-  ctx_prev_cost_out[worldid] = ctx_cost_in[worldid]
   ctx_cost_out[worldid] = 0.0
 
 
@@ -2174,8 +2094,8 @@ def _update_constraint(m: types.Model, d: types.Data, ctx: SolverContext | Inver
   wp.launch(
     update_constraint_init_cost,
     dim=(d.nworld),
-    inputs=[isinstance(ctx, SolverContext), track_changes, ctx.cost, ctx.done],
-    outputs=[ctx.gauss, ctx.cost, ctx.prev_cost, getattr(ctx, 'grad_dot', ctx.search_dot), ctx.search_dot, ctx.changed_efc_count],
+    inputs=[isinstance(ctx, SolverContext), track_changes, ctx.done],
+    outputs=[ctx.gauss, ctx.cost, getattr(ctx, 'grad_dot', ctx.search_dot), ctx.search_dot, ctx.changed_efc_count],
   )
 
   efc_inputs = [
@@ -2296,7 +2216,7 @@ def update_gradient_set_h_qM_lower_sparse(
   ctx_h_out[worldid, i, j] += qM_in[worldid, 0, elementid]
 
 
-@wp.func
+@device_function
 def state_check(D: float, state: int) -> float:
   if state == types.ConstraintState.QUADRATIC.value:
     return D
@@ -2304,7 +2224,7 @@ def state_check(D: float, state: int) -> float:
     return 0.0
 
 
-@wp.func
+@device_function
 def active_check(tid: int, threshold: int) -> float:
   if tid >= threshold:
     return 0.0
@@ -3241,8 +3161,7 @@ def solve_done(
   stat_meaninertia: wp.array[float],
   # In:
   ctx_grad_dot_in: wp.array[float],
-  ctx_cost_in: wp.array[float],
-  ctx_prev_cost_in: wp.array[float],
+  improvement_in: wp.array[float],
   ctx_done_in: wp.array[bool],
   # Data out:
   solver_niter_out: wp.array[int],
@@ -3259,7 +3178,9 @@ def solve_done(
   tolerance = opt_tolerance[worldid % opt_tolerance.shape[0]]
   meaninertia = stat_meaninertia[worldid % stat_meaninertia.shape[0]]
 
-  improvement = _rescale(nv, meaninertia, ctx_prev_cost_in[worldid] - ctx_cost_in[worldid])
+  # Use the accepted change directly. Subtracting two rounded absolute
+  # costs here can still falsely report convergence after a valid step.
+  improvement = _rescale(nv, meaninertia, improvement_in[worldid])
   gradient = _rescale(nv, meaninertia, wp.sqrt(ctx_grad_dot_in[worldid]))
   done = (improvement < tolerance) or (gradient < tolerance)
   if done or solver_niter_out[worldid] == opt_iterations:
@@ -3325,8 +3246,7 @@ def _solver_iteration(
       m.opt.iterations,
       m.stat.meaninertia,
       ctx.grad_dot,
-      ctx.cost,
-      ctx.prev_cost,
+      ctx.improvement,
       ctx.done,
     ],
     outputs=[d.solver_niter, nsolving, ctx.done],
@@ -3385,8 +3305,7 @@ def solve(m: types.Model, d: types.Data):
     _solve(m, d, ctx)
 
 
-def _solve(m: types.Model, d: types.Data, ctx: SolverContext):
-  """Finds forces that satisfy constraints."""
+def _initialize_search(m: types.Model, d: types.Data, ctx: SolverContext):
   if not (m.opt.disableflags & types.DisableBit.WARMSTART):
     wp.copy(d.qacc, d.qacc_warmstart)
   else:
@@ -3403,11 +3322,19 @@ def _solve(m: types.Model, d: types.Data, ctx: SolverContext):
     outputs=[ctx.search, ctx.search_dot],
   )
 
+
+def _solve(m: types.Model, d: types.Data, ctx: SolverContext):
+  """Finds forces that satisfy constraints."""
+  _initialize_search(m, d, ctx)
   step_size_cost = wp.empty((d.nworld, m.opt.ls_iterations if m.opt.ls_parallel else 0), dtype=float)
 
   nsolving = wp.full(shape=(1,), value=d.nworld, dtype=int)
   condition = getattr(m, "_public_solver_condition", None)
-  if m.opt.graph_conditional and condition is not None:
+  if nsolving.device.is_cpu:
+    solver_condition.run_cpu_iterations(
+      nsolving, m.opt.iterations, lambda: _solver_iteration(m, d, ctx, step_size_cost, nsolving)
+    )
+  elif m.opt.graph_conditional and condition is not None:
     solver_condition.run_device_while(
       wp, condition, nsolving, m.opt.iterations, lambda: _solver_iteration(m, d, ctx, step_size_cost, nsolving),
       (m, d, ctx, step_size_cost),

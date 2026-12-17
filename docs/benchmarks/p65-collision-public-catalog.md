@@ -39,4 +39,4 @@ python -m pytest tests/collision/test_public_collision_catalog.py::test_complete
 
 原始记录在 `artifacts/p65-collision-m2-public-catalog-local-20261102-01`。三个命令收据为 `05-host-pytest-202547219`、`06-interpret-pytest-202603923` 和 `07-cuda-pytest-202651013`。同次保存的 `catalog.json` 公开每个构型的完整目标记录。比较收据 `all-families-parity.json` 的 SHA-256 为 `ac4a83aed4216dea05a0a83b7ad603b582b0f1c19262f2e6a612154dacf6aa9f`。
 
-M2 的验收范围是上表列出的几何与运动。M3 接下来对照这份全对基线测量 SAP/BVH 的筛选效果、更新成本及更多连续运动。M4 独立验证三族的力和运动，再进入单爪与双臂应用回归。[后续计划](../superpowers/plans/2026-11-02-p65-tyx-collision-pipeline.md)
+M2 的验收范围是上表列出的几何与运动。M3 接下来对照这份全对基线测量 SAP/BVH 的筛选效果、更新成本及更多连续运动。M4 独立验证三族的力和运动，再进入单爪与双臂应用回归。[后续计划](../archive/plans/2026-11-02-p65-tyx-collision-pipeline.md)

@@ -446,6 +446,12 @@ def _qfrc_actuator_gravcomp_limits(
 @event_scope
 def fwd_actuation(m: Model, d: Data):
   """Actuation-dependent computations."""
+  order = getattr(d, "_native_row_order", None)
+  if order is not None:
+    # Native Host reaches this hook after row allocation, before the solve,
+    # including unactuated models and captured executions.
+    from .constraint_order import order_dense_rows
+    order_dense_rows(order, d)
   if getattr(m, "_wrapped_armature_segments", None) is not None:
     from .tendon_inertia import add_wrapped_bias
 

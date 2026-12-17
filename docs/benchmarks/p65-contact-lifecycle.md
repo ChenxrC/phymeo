@@ -2,7 +2,7 @@
 
 本批为普通 `ContactScene` 增加 `contact_history`，记录同一次实际入步的正法向载荷、材料见证与代次。它复用原有 `NormalLayer`、摩擦和积分，不新增静摩擦记忆、恢复系数或持续约束求解；原计划 B 的其余部分仍未完成。
 
-源基线为 `104e49a`，父维护的场景事务接缝 `dbfa815` 在作者树对应 `ab9a736`。本报告同提交的新增源为 [contact_history.py](../../src/phymeo/runtime/contact_history.py)，专项为 [test_contact_history.py](../../tests/test_contact_history.py)。本批执行由父串行完成，作者没有并发运行项目。
+源基线为 `104e49a`，父维护的场景事务接缝 `dbfa815` 在作者树对应 `ab9a736`。本报告同提交的新增源为 [contact_history.py](../../src/phymeo/runtime/contact_history.py)，专项为 [test_contact_history.py](../../tests/contact_laws/test_contact_history.py)。本批执行由父串行完成，作者没有并发运行项目。
 
 ## 公开语义
 
@@ -42,9 +42,9 @@
 专项选择为：
 
 ```powershell
-python -m pytest tests/test_contact_history.py -m "not tyx" -q
-python -m pytest tests/test_contact_history.py -m tyx --tyx-mode interpret --require-tyx -q
-python -m pytest tests/test_contact_history.py -m tyx --tyx-mode cuda --require-tyx -q
+python -m pytest tests/contact_laws/test_contact_history.py -m "not tyx" -q
+python -m pytest tests/contact_laws/test_contact_history.py -m tyx --tyx-mode interpret --require-tyx -q
+python -m pytest tests/contact_laws/test_contact_history.py -m tyx --tyx-mode cuda --require-tyx -q
 ```
 
 本切片不自动覆盖 A1 的另一种机器人场景返回类型，不改变普通 sample/last_frame 原义。源码外 wheel 与跨组组合由父后续验收；这里仅报告已完成的作者树专项。

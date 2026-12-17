@@ -51,3 +51,4 @@ class NativeTargetActuator:
     position_feedback: float
     velocity_feedback: float
     general: NativeGeneralActuation | None = None
+    authored_motor: bool = False

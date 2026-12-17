@@ -15,20 +15,20 @@
 
 从当前源码能确定：
 
-- [DistanceConstraints](../../src/phymeo/constraints/distance.py:13)只保存
+- [DistanceConstraints](../../src/phymeo/constraints/distance.py#L13)只保存
   indices/rest_length/compliance；没有显式材料阻尼参数。
-- [project_node_distances](../../src/phymeo/backends/_tyx_node_kernels.py:58)
-  和[原 traced 行](../../src/phymeo/backends/_tyx_distance_trace.py:12)
+- [project_node_distances](../../src/phymeo/backends/_tyx_node_kernels.py#L58)
+  和[原 traced 行](../../src/phymeo/backends/_tyx_distance_trace.py#L12)
   使用 C+alpha_tilde*lambda，没有速度/应变率耗散项。
-- [D1 _stage_step](../../src/phymeo/backends/tyx_deformable_batch.py:767)
+- [D1 _stage_step](../../src/phymeo/backends/tyx_deformable_batch.py#L767)
   先预测、ordered projection，再
-  [reconstruct_nodes](../../src/phymeo/backends/_tyx_node_kernels.py:24)重建速度。
+  [reconstruct_nodes](../../src/phymeo/backends/_tyx_node_kernels.py#L24)重建速度。
   有积分/有限迭代/FP32的数值耗散，不等于已标定的材料粘性。
-- [NormalLayer](../../src/phymeo/backends/_tyx_normal_layer.py:7)已经有接触耗散。
+- [NormalLayer](../../src/phymeo/backends/_tyx_normal_layer.py#L7)已经有接触耗散。
   在未被截断的分支，法向力是 k*compression*(1-d*rate)，d 的单位 s/m；
   等效速度项系数 k*compression*d 随压缩量变化，离层时为零。
   它只观察接触点相对法向速度，不能代替所有内部材料应变率的耗散。
-- [D3共同候选/发布](../../src/phymeo/backends/tyx_deformable_contact.py:605)
+- [D3共同候选/发布](../../src/phymeo/backends/tyx_deformable_contact.py#L605)
   已有完整节点材料 impulse、固定反力和双 owner 发布；新耗散应加入这里的
   候选及账本，不得提交后再改 accepted velocity 或伪造能量 credit。
 

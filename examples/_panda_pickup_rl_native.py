@@ -5,7 +5,6 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 import torch
-
 from _panda_pickup_loads import PickupLoads
 from _panda_pickup_rl_actor import rollout_action
 from _panda_pickup_rl_reward import PickupFunnel, PickupRLReward

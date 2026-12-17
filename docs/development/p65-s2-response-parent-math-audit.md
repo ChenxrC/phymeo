@@ -10,7 +10,7 @@ Read source snapshot: child bcf4c1d343df2ee0a15be9f62f1bd1e50ca087d4,
 `capacity_witness`, `_ideal_capacity_error`, and
 `validation/cloth_self_response.py` functions `_residual_global`,
 `_residual_speed`, `_extreme_velocity` and `_exact_phase`.
-The authority remains the frozen [self-response design](../superpowers/specs/2026-10-30-p65-self-response-design.md),
+The authority remains the frozen [self-response design](../archive/specs/2026-10-30-p65-self-response-design.md),
 including R1/R2 and all original budgets. No threshold, fixture, phase law or
 supported physical domain changes here.
 

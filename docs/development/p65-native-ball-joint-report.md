@@ -120,8 +120,8 @@ profile or native execution occurred. Parent must review and run original first
 static checks, then the complete two new files under its single execution slot:
 
 ```
-python -B -m pytest tests/test_mujoco_tyx_ball.py tests/test_mujoco_tyx_ball_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider
-python -B -m pytest tests/test_mujoco_tyx_ball.py tests/test_mujoco_tyx_ball_transactions.py -m cuda -q -x --tb=short -p no:cacheprovider
+python -B -m pytest tests/mj_compat/test_mujoco_tyx_ball.py tests/mj_compat/test_mujoco_tyx_ball_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider
+python -B -m pytest tests/mj_compat/test_mujoco_tyx_ball.py tests/mj_compat/test_mujoco_tyx_ball_transactions.py -m cuda -q -x --tb=short -p no:cacheprovider
 ```
 
 Each actual run needs its own fresh absolute basetemp and source/command receipts.

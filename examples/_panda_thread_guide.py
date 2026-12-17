@@ -9,7 +9,6 @@ import math
 
 import numpy as np
 
-
 PITCH_M_PER_TURN = .0015
 LEAD_M_PER_RAD = PITCH_M_PER_TURN / math.tau
 STIFFNESS_N_PER_M = 12_000.

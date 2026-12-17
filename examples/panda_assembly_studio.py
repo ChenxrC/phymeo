@@ -4,17 +4,15 @@ Supply the original replay.json and its two XML/NPZ pairs in chapter order.
 The archive binds the simulation clock and original inputs to every exposure.
 """
 import argparse
-from contextlib import ExitStack, closing
-from dataclasses import replace
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from contextlib import ExitStack, closing
+from dataclasses import replace
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
 from _panda_assembly_appearance import build_appearance
 from panda_assembly_replay import assembly_motion, axes, digest, load_episode
 from phymeo_rendering.cameras import Camera
@@ -22,7 +20,7 @@ from phymeo_rendering.outputs import Channel
 from phymeo_rendering.photography import StudioRenderer, studio_lighting
 from phymeo_rendering.pipeline import CaptureRequest, RenderPath
 from phymeo_rendering.scene import Pose
-
+from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1920, 1080
 PANEL = (960, 912)

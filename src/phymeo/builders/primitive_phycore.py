@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from .._joint_constraints import DEFAULT_REF
 from ..constraints.collision_shapes import CollisionKey
 from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
 from ..geometry.visual import VisualScene
@@ -24,7 +25,7 @@ from .collision_sources import (
 from .native_assembly import NativeRigidShape, NativeStaticShape, NativeTemplate
 from .native_frames import NativeFrameMetadata
 from .phycore_gravity import compile_world_gravity
-from .phycore_options import compile_solver_options
+from .phycore_options import compile_solver_options, resolve_jacobian
 
 
 def _wxyz(q):
@@ -78,11 +79,11 @@ def _mass_and_inertia(shape):
     return float(mass), tuple(map(float, inertia))
 
 
-def _free_body_input(frontend, shape, mass, inertia):
+def _free_body_input(frontend, shape, mass, inertia, meshes):
     if isinstance(shape, NativeCompoundBody):
         if getattr(frontend, "COMPOUND_FREE_BODY_CONTRACT", None) != 1:
             raise ValueError("PhyCore compound free body input contract v1 is required")
-        parts = tuple(_geometry_input(frontend, part) for part in shape.shapes)
+        parts = tuple(_geometry_input(frontend, part, meshes) for part in shape.shapes)
         # The first argument continues to carry the body's initial pose.
         root = replace(parts[0], position=shape.position, rotation=_wxyz(shape.orientation_xyzw))
         return frontend.FreeBody(root, mass, inertia, local_shapes=parts, com=shape.com,
@@ -100,24 +101,33 @@ def _free_body_input(frontend, shape, mass, inertia):
     )
 
 
-def _geometry_input(frontend, shape):
+def _convex_mesh_input(compiled, meshes):
+    from .._multibody._native_mesh import Mesh
+
+    key = id(compiled)
+    if key not in meshes:
+        meshes[key] = Mesh(compiled.visual.vertices, compiled.visual.triangles, compiled.polygons, compiled.normals)
+    return meshes[key]
+
+
+def _geometry_input(frontend, shape, meshes):
     kwargs = {}
     kind = shape.kind
     if kind == "heightfield":
         if getattr(frontend, "HEIGHTFIELD_INPUT_CONTRACT", None) != 1:
             raise ValueError("PhyCore heightfield input contract v1 is required")
         kwargs["heightfield"] = shape.heightfield
+        kwargs["heightfield_base"] = shape.heightfield_base
     elif kind == "triangle_mesh":
         if getattr(frontend, "TRIANGLE_SURFACE_INPUT_CONTRACT", None) != 1:
             raise ValueError("PhyCore triangle surface input contract v1 is required")
         kind = "mesh"
-        kwargs["mesh"] = frontend.TriangleMesh(shape.mesh.vertices, shape.mesh.triangles)
+        key = id(shape.mesh)
+        if key not in meshes:
+            meshes[key] = frontend.TriangleMesh(shape.mesh.vertices, shape.mesh.triangles)
+        kwargs["mesh"] = meshes[key]
     elif shape.mesh is not None:
-        from .._multibody._native_mesh import Mesh
-
-        compiled = shape.mesh
-        kwargs["mesh"] = Mesh(compiled.visual.vertices, compiled.visual.triangles,
-                              compiled.polygons, compiled.normals)
+        kwargs["mesh"] = _convex_mesh_input(shape.mesh, meshes)
     return frontend.Geometry(kind, shape.size, shape.position, _wxyz(shape.orientation_xyzw),
                              shape.friction, shape.contact_dim, **kwargs)
 
@@ -147,7 +157,7 @@ def native_contact_parameters(properties):
             raise ValueError("restitution and explicit solref cannot be set on the same shape")
         # Retain the default 20 ms critically damped contact stiffness.
         # Change only damping using the underdamped oscillator's log decrement.
-        time_constant = .02
+        time_constant = DEFAULT_REF[0]
         decay = -math.log(coefficient)
         ratio = decay / math.hypot(math.pi, decay)
         parameters["solref"] = (-1. / time_constant ** 2, -2. * ratio / time_constant)
@@ -189,22 +199,25 @@ class PrimitiveCompilation:
             raise ValueError("PhyCore cylinder input contract v1 is required")
         require_rounded_primitives(frontend, kinds)
 
+        meshes = {}
         return frontend.put_primitive_model(
-            tuple(_free_body_input(frontend, shape, mass, inertia)
+            tuple(_free_body_input(frontend, shape, mass, inertia, meshes)
                   for shape, mass, inertia in zip(self.bodies, self.mass, self.principal_inertia)),
-            tuple(_geometry_input(frontend, shape) for shape in self.statics), timestep=self.timestep,
+            tuple(_geometry_input(frontend, shape, meshes) for shape in self.statics), timestep=self.timestep,
             gravity=self.gravity, integrator=self.integrator,
             **body_equality_arguments(frontend, self.weld_rows, self.connect_rows),
             **native_contact_arguments(frontend, self.geom_contacts, self.contact_pairs),
             **native_exclusion_arguments(frontend, self.excluded_geom_pairs),
         )
 
+    def initial_coordinates(self):
+        q = tuple(value for body in self.bodies for value in
+                  (*body.position, body.orientation_xyzw[3], *body.orientation_xyzw[:3]))
+        return q, (0.,) * (6 * len(self.bodies))
+
     def create_initial_bank(self, frontend, model, **capacity):
         """Seed authored pose plus static frames; the Host computes derived observations."""
-        qpos = []
-        for body in self.bodies:
-            x, y, z, w = body.orientation_xyzw
-            qpos.extend((*body.position, w, x, y, z))
+        qpos, _ = self.initial_coordinates()
         static_q = np.asarray([shape.orientation_xyzw for shape in self.statics]).reshape(-1, 4)
         return frontend.make_primitive_data(
             model, qpos, tuple(shape.position for shape in self.statics),
@@ -365,6 +378,7 @@ def compile_phymeo_native(*, timestep, gravity, static_shapes, rigid_shapes,
 
         sources = tuple(read_articulation_source(asset) for asset in assets)
     if assets or stage_joints:
+        from ._mjcf_contact import bind_mjcf_contacts
         from .mjcf_tree_phycore import compile_joint_tree_scene, uses_mjcf_joint_tree
 
         multiple_free_roots = sum(asset.floating for asset in assets) > 1
@@ -374,15 +388,17 @@ def compile_phymeo_native(*, timestep, gravity, static_shapes, rigid_shapes,
             ))
             for _, xml in sources
         ) or any(asset.joint_coordinates for asset in assets):
-            return compile_joint_tree_scene(
+            template = compile_joint_tree_scene(
                 assets, sources, statics=statics, authored_bodies=bodies, stage_joints=stage_joints,
                 timestep=timestep, gravity=gravity, integrator=integrator,
                 capture_visuals=capture_visuals, capture_frames=capture_frames,
                 solver_options=native_options, world_gravity=gravity_rows,
-                welds=welds, connects=connects, joint_equalities=joint_equalities,
+                welds=welds, connects=connects, joint_equalities=joint_equalities, cpu=cpu,
             )
 
-        from .scalar_phycore import CUDA_DENSE_SCALAR_DOFS, compile_scalar_scene
+            return bind_mjcf_contacts(template, assets, sources)
+
+        from .scalar_phycore import compile_scalar_scene
 
         template = compile_scalar_scene(
             assets, timestep=timestep, gravity=gravity, statics=statics, integrator=integrator,
@@ -390,21 +406,20 @@ def compile_phymeo_native(*, timestep, gravity, static_shapes, rigid_shapes,
             sources=sources, cpu=cpu,
         )
         compiled = template.compilation
-        if cpu and sum(width[1] for _, width in template.public_joint_bindings) > CUDA_DENSE_SCALAR_DOFS:
-            options = dict(native_options)
-            if options.get("jacobian", "auto") == "auto":
-                options["jacobian"] = "sparse"
-            native_options = tuple(sorted(options.items()))
+        nv = sum(nv for _, nv in template.joint_dimensions)
+        native_options = resolve_jacobian(native_options, nv, cpu=cpu)
         constraints = compiled.bind_equalities(template.body_bindings, welds, connects, joint_equalities)
-        return replace(template, compilation=replace(
+        template = replace(template, compilation=replace(
             compiled, solver_options=native_options, world_gravity=gravity_rows, **constraints
         ))
+        return bind_mjcf_contacts(template, assets, sources)
     if joint_equalities:
         raise ValueError("PhyCore scalar joint equalities require an articulated model")
     return build_primitive_template(
         bodies, statics, timestep=timestep, gravity=gravity, integrator=integrator,
         capture_visuals=capture_visuals, capture_frames=capture_frames,
-        native_options=native_options, gravity_rows=gravity_rows, welds=welds, connects=connects,
+        native_options=resolve_jacobian(native_options, 6 * len(bodies), cpu=cpu),
+        gravity_rows=gravity_rows, welds=welds, connects=connects,
     )
 
 

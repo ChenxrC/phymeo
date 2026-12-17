@@ -103,12 +103,12 @@ G2b-A已按六solver-bank数组生命周期预算获得32模型/32world限定资
 
 ### 第三、第四包的后继范围
 
-第三包08d7a1b6/532成员、R3-A164/165各352worldsteps已接受。第四包23757ae6/534成员，190 parity BYTE_IDENTICAL/issues0；新M-B1及容量191/192/201/202、R0故障193已接受。第四包没有重新跑完整历史功能；旧资格按对应版本保留。详见[M-B1报告](p65-multibody-deformable-report-20261113.md)、[用法](p65-multibody-deformable-usage-20261113.md)、[恢复清理报告](p65-restore-cleanup-report-20261113.md)。完整canonical结果在本轮evidence的installed-closed-archive-04/wheel-04。
+第三包08d7a1b6/532成员、R3-A164/165各352worldsteps已接受。第四包23757ae6/534成员，190 parity BYTE_IDENTICAL/issues0；新M-B1及容量191/192/201/202、R0故障193已接受。第四包没有重新跑完整历史功能；旧资格按对应版本保留。详见[M-B1报告](../archive/reports/p65-multibody-deformable-report-20261113.md)、[用法](p65-multibody-deformable-usage-20261113.md)、[恢复清理报告](../archive/reports/p65-restore-cleanup-report-20261113.md)。完整canonical结果在本轮evidence的installed-closed-archive-04/wheel-04。
 
 ### M-B2 后继包
 
-产品6b4a639c，534成员完整 source/wheel/installed parity、issues0；wheel SHA256 `c8cdf8d182e120a8c687e9ded18408852135ff475ab57ce0f05b5d47b4e6d642`。新源码25和受影响兼容39全部通过，安装20/21各40worldsteps。完整结果见[M-B2报告](p65-articulated-deformable-report-20261113.md)，新canonical证据为 `artifacts/p65-articulated-deformable-20261113-01`。原D4/D6-B和历史strict失败保持；本包不冒充全部旧功能重新验收。
+产品6b4a639c，534成员完整 source/wheel/installed parity、issues0；wheel SHA256 `c8cdf8d182e120a8c687e9ded18408852135ff475ab57ce0f05b5d47b4e6d642`。新源码25和受影响兼容39全部通过，安装20/21各40worldsteps。完整结果见[M-B2报告](../archive/reports/p65-articulated-deformable-report-20261113.md)，新canonical证据为 `artifacts/p65-articulated-deformable-20261113-01`。原D4/D6-B和历史strict失败保持；本包不冒充全部旧功能重新验收。
 
 ### BALL-S 后继包
 
-产品d7105a9d，534成员同字节，wheel SHA256 `567a8e98bf93be01d38687b8e7ea3fbfc485bfc36c73181ef18582563c806c37`。新增132唯一节点＋受影响恢复8项，包外两端各448worldsteps/1181事件/332模块strict origins。run15暴露并修复receipt与accepted mirror输出不一致可恢复的问题，未改物理核或门限。完整[验收报告](p65-ball-scalar-constraints-report-20261113.md)及25份已闭命令在 `artifacts/p65-ball-scalar-constraints-20261113-01`。在BALL-S包的版本边界内尚无G2b资源预算，不由本包获得扩容或峰值显存资格。后继G2b-A已独立验收32模型/32world及已登记数组current/peak预算，仍不代表全进程总内存/总显存资格。
+产品d7105a9d，534成员同字节，wheel SHA256 `567a8e98bf93be01d38687b8e7ea3fbfc485bfc36c73181ef18582563c806c37`。新增132唯一节点＋受影响恢复8项，包外两端各448worldsteps/1181事件/332模块strict origins。run15暴露并修复receipt与accepted mirror输出不一致可恢复的问题，未改物理核或门限。完整[验收报告](../archive/reports/p65-ball-scalar-constraints-report-20261113.md)及25份已闭命令在 `artifacts/p65-ball-scalar-constraints-20261113-01`。在BALL-S包的版本边界内尚无G2b资源预算，不由本包获得扩容或峰值显存资格。后继G2b-A已独立验收32模型/32world及已登记数组current/peak预算，仍不代表全进程总内存/总显存资格。

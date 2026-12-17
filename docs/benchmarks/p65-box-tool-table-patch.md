@@ -4,7 +4,7 @@
 
 凸多边形分成若干以内部点为共同顶点的三角形，每片用三个对称的二阶面积采样点。每行记录 `patch_area_m2`、实际 `area_weight_m2` 和归一化 `weight`。原材料仍按每对刚度 N/m 和阻尼 N·s/m 解释，归一化权重之和为 1。这样既保留了均匀压力对应的实际面积质心，也保留线性点速场产生的力矩。使用 N/m³ 面压刚度属于另一个材料模型。
 
-独立菱形试片被一条台边切去三角形，裁剪后面积为 7r²/4，质心 X 为 −2r/21，而五个顶点的简单平均值为零。中心矩形另一控制中，绕竖轴以 0.125 rad/s 自转只改变切向力矩，切向合力为零，实际纯偶矩 −0.02604167 N·m。倾转阻尼、棱边、顶点、分离及球与箱同时支撑均有独立断言。曾在整体施加一般刚体旋转后看到原平面退化为点。现以桌面局部帧作比较，仅在点积的逐分量舍入界内恢复本应抵消的分量。该同面变换通过，实际 2⁻²⁵ rad 的小倾斜仍给出两点边接触。[独立证书](../../tests/test_table_box_patch.py) · [原始协变失配](../../artifacts/p65-night-table-patch-20261105-01/14-oblique-covariance/final.json) · [修正后六项](../../artifacts/p65-night-table-patch-20261105-01/16-cov-proof/final.json)
+独立菱形试片被一条台边切去三角形，裁剪后面积为 7r²/4，质心 X 为 −2r/21，而五个顶点的简单平均值为零。中心矩形另一控制中，绕竖轴以 0.125 rad/s 自转只改变切向力矩，切向合力为零，实际纯偶矩 −0.02604167 N·m。倾转阻尼、棱边、顶点、分离及球与箱同时支撑均有独立断言。曾在整体施加一般刚体旋转后看到原平面退化为点。现以桌面局部帧作比较，仅在点积的逐分量舍入界内恢复本应抵消的分量。该同面变换通过，实际 2⁻²⁵ rad 的小倾斜仍给出两点边接触。[独立证书](../../tests/contact_laws/test_table_box_patch.py) · 原始协变失配（本地产物 `artifacts/p65-night-table-patch-20261105-01/14-oblique-covariance/final.json`） · 修正后六项（本地产物 `artifacts/p65-night-table-patch-20261105-01/16-cov-proof/final.json`）
 
 ## 静持、扭转和抬离
 
@@ -21,8 +21,8 @@
 | 单步最大线冲量残差（N·s） | 1.31×10⁻¹⁷ | 3.18×10⁻⁹ |
 | 单步最大角冲量残差（N·m·s） | 3.39×10⁻²⁰ | 1.78×10⁻¹¹ |
 
-固定台面始终零功。双方力和关于同一世界原点的合力矩相消，力矩余额最高 1.74×10⁻¹⁷ N·m。通过材料点速度得到的连杆功率和通过实际关节载荷得到的功率相差不超过 2.78×10⁻¹⁷ W。[Phymeo 轨迹](../../artifacts/p65-night-table-patch-20261105-01/final-shoe-phy.json) · [Newton 轨迹与原生首步](../../artifacts/p65-night-table-patch-20261105-01/final-shoe-newton.json) · [Phymeo 冲量账](../../artifacts/p65-night-table-patch-20261105-01/final-phy-impulses.json) · [Newton 冲量账](../../artifacts/p65-night-table-patch-20261105-01/final-newton-impulses.json)
+固定台面始终零功。双方力和关于同一世界原点的合力矩相消，力矩余额最高 1.74×10⁻¹⁷ N·m。通过材料点速度得到的连杆功率和通过实际关节载荷得到的功率相差不超过 2.78×10⁻¹⁷ W。Phymeo 轨迹（本地产物 `artifacts/p65-night-table-patch-20261105-01/final-shoe-phy.json`） · Newton 轨迹与原生首步（本地产物 `artifacts/p65-night-table-patch-20261105-01/final-shoe-newton.json`） · Phymeo 冲量账（本地产物 `artifacts/p65-night-table-patch-20261105-01/final-phy-impulses.json`） · Newton 冲量账（本地产物 `artifacts/p65-night-table-patch-20261105-01/final-newton-impulses.json`）
 
 ## 同一入步的 Newton 原生流形
 
-另由 Newton 原生 BOX–BOX 检测生成 4 个实际点，间隙均约 −0.975968 mm，桌面指向箱鞋的法向约 (−6.44×10⁻⁶, −5.98×10⁻⁶, 1)。用真实原生流形推进一步，再把已安装的接触力核重算到独立缓存。每行约 +3.99757 N 竖向力，箱鞋总竖向力 +15.990265 N，独立按滑台动量读得 +15.990261 N。原生设置按每行使用同一刚度，面积归一的共同接触律则将一对材料的刚度分给面片，得到 +4 N。两种模型的承重结果在原始文件中分开保存。[同姿态实际点、六维力和原生出步](../../artifacts/p65-night-table-patch-20261105-01/18-updated-newton/final.json)
+另由 Newton 原生 BOX–BOX 检测生成 4 个实际点，间隙均约 −0.975968 mm，桌面指向箱鞋的法向约 (−6.44×10⁻⁶, −5.98×10⁻⁶, 1)。用真实原生流形推进一步，再把已安装的接触力核重算到独立缓存。每行约 +3.99757 N 竖向力，箱鞋总竖向力 +15.990265 N，独立按滑台动量读得 +15.990261 N。原生设置按每行使用同一刚度，面积归一的共同接触律则将一对材料的刚度分给面片，得到 +4 N。两种模型的承重结果在原始文件中分开保存。同姿态实际点、六维力和原生出步（本地产物 `artifacts/p65-night-table-patch-20261105-01/18-updated-newton/final.json`）

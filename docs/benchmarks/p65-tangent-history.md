@@ -13,7 +13,7 @@
 首份产品 `19d2392` 已由父实际执行原专项 `15 passed / 1.11 s`；父样式提交 `52975a8` 对两个 Python 文件核得 raw AST 不变，Ruff/format 通过。独立审查随后发现完整 trial 内容未绑定及 owner 字段可能持有外部可变引用。回归提交 `6793619` 的 9 个新增实例在 `artifacts/p65-postnight-batch3-20261105-01/b3-review-red` 实际得到 `9 failed / 1.28 s / RAW1`：释放记录/能量篡改 1 项、四个求解数组替换 4 项、非机器人或固定根 owner 字段 4 项。本次修复候选待父完整 24 实例验收，不用先前 15 绿代替修复验证。作者未运行 import、测试、数值、lint 或格式化。新增文件仅：
 
 - `src/phymeo/solvers/tangent_history.py`
-- `tests/test_tangent_history.py`
+- `tests/contact_laws/test_tangent_history.py`
 - 本报告
 
 ## 已有机制与 pinned Newton 证据

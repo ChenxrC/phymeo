@@ -9,7 +9,8 @@ phase, in metres, seconds, newtons and world-frame velocities; quaternions WXYZ.
 
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
+from dataclasses import field as dataclass_field
 from hashlib import sha256
 from itertools import combinations, product
 from xml.etree import ElementTree as ET
@@ -131,8 +132,8 @@ class Scene:
     object_label_zh: str = "物体"
     object_label_en: str = "object"
     initial_object_wxyz: tuple = (1.0, 0.0, 0.0, 0.0)
-    default_ground: bool = field(default=True, kw_only=True)
-    terrain_geom: str | None = field(default=None, kw_only=True)
+    default_ground: bool = dataclass_field(default=True, kw_only=True)
+    terrain_geom: str | None = dataclass_field(default=None, kw_only=True)
 
     def __post_init__(self):
         for field in (

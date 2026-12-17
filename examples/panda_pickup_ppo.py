@@ -1,12 +1,12 @@
 """Train a residual pickup policy and compare paired deterministic rollouts on reserved domains."""
 import argparse
 import hashlib
+import importlib
 import json
 import time
 from pathlib import Path
 
 import torch
-
 from _panda_pickup_rl_actor import ResidualPickupActorCritic
 from _panda_pickup_rl_domains import make_batch
 from _panda_pickup_rl_optimize import update_policy
@@ -24,7 +24,7 @@ def run(args):
     args.out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(args.seed)
     if args.backend == "musa":
-        import torch_musa  # registers torch.musa
+        importlib.import_module("torch_musa")  # registers torch.musa
         from _panda_pickup_rl_musa import run_musa
         torch.musa.manual_seed_all(args.seed)
         def rollout(domain, actor, mode):

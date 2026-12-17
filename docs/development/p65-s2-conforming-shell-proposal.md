@@ -327,8 +327,8 @@ Suggested exact NEW file ownership by dependency:
 
 | Stage / future owner | NEW production paths | NEW test paths |
 |---|---|---|
-| F0 topology/law/exact static geometry, shell owner | src/phymeo/constraints/conforming_shell.py; src/phymeo/geometry/shell_directors.py; src/phymeo/geometry/_shell_exact.py; src/phymeo/geometry/shell_embedding.py | tests/test_conforming_shell.py; tests/test_shell_directors.py; tests/test_shell_exact.py; tests/test_shell_embedding.py |
-| F1 continuous incidence proof, shell owner | src/phymeo/geometry/shell_sweep.py; src/phymeo/validation/shell_embedding.py | tests/test_shell_sweep.py; tests/test_shell_embedding_verifier.py |
+| F0 topology/law/exact static geometry, shell owner | src/phymeo/constraints/conforming_shell.py; src/phymeo/geometry/shell_directors.py; src/phymeo/geometry/_shell_exact.py; src/phymeo/geometry/shell_embedding.py | tests/contact_laws/test_conforming_shell.py; tests/contact_laws/test_shell_directors.py; tests/test_shell_exact.py; tests/contact_laws/test_shell_embedding.py |
+| F1 continuous incidence proof, shell owner | src/phymeo/geometry/shell_sweep.py; src/phymeo/validation/shell_embedding.py | tests/contact_laws/test_shell_sweep.py; tests/test_shell_embedding_verifier.py |
 | F2 full-star point/robot geometry and independent mapping, shell owner | src/phymeo/coupling/shell_director_port.py; src/phymeo/validation/shell_director_mapping.py; src/phymeo/geometry/shell_robot_manifold.py; src/phymeo/geometry/shell_robot_sweep.py | tests/test_shell_director_port.py; tests/test_shell_mapping.py; tests/test_shell_robot_manifold.py; tests/test_shell_robot_sweep.py |
 | Physical coordinator/transactions/native acceptance, parent-owned separate grant | src/phymeo/solvers/conforming_shell_contact.py; src/phymeo/validation/conforming_shell_contact.py | tests/test_shell_physics.py; tests/test_shell_transaction.py; tests/test_shell_tyx.py |
 

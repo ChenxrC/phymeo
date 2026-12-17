@@ -2,7 +2,7 @@
 
 2026-10-29。有限凸面/FK阶段 `131855f91f941c451af029340c9f16eb7a583238` 已推送，准确 CI40884138347/Documentation40884138390 均成功。本页是下一阶段的数学与接口准备，**尚非冻结生产 spec、实现或数值验收**。主 agent 与只读 `thick_contact_contract_probe` 核对方程；本轮没有运行物理探针、旧套件或性能计量。一般机器人仍需后续独立合同。
 
-依据：[框架交付要求](p65-framework-capabilities.md)、[分层验收](p65-validation-policy.md)、[已交付厚度端口](../benchmarks/p65-offset-acceptance.md)、[旧端口推导](p65-offset-attachment-candidate.md)、[有限/FK合同](../superpowers/specs/2026-10-29-p65-finite-fk-design.md)。不另做静态端口阶段；下一实现应同时交付自动摩擦、原生反作用、有限特征身份和最终路径认证。
+依据：[框架交付要求](p65-framework-capabilities.md)、[分层验收](p65-validation-policy.md)、[已交付厚度端口](../benchmarks/p65-offset-acceptance.md)、[旧端口推导](p65-offset-attachment-candidate.md)、[有限/FK合同](../archive/specs/2026-10-29-p65-finite-fk-design.md)。不另做静态端口阶段；下一实现应同时交付自动摩擦、原生反作用、有限特征身份和最终路径认证。
 
 ## 路线与范围
 
@@ -76,4 +76,4 @@ held 使用初态真实 B0/s0/J0：先按所有接触精确聚合节点载荷，
 
 只读 thick_contact_contract_probe 已结束并释放资源，未写文件、未运行数值、未进行 code review。下一步直接完成这些 geometry/identity 规则并写一份完整生产 spec/计划，经过一次 builder 再派实现。不能把本页纯解析结论标为生产支持、实际 CUDA 通过或完整 H1。
 
-后续入口：[生产设计稿](../superpowers/specs/2026-10-29-p65-thick-friction-design.md)和[实施计划稿](../superpowers/plans/2026-10-29-p65-thick-friction.md)已完成唯一builder检查，R1/R2/R3已裁定并冻结，下一步分派实现。本页保留纯解析候选历史，不代替生产合同。
+后续入口：[生产设计稿](../archive/specs/2026-10-29-p65-thick-friction-design.md)和[实施计划稿](../archive/plans/2026-10-29-p65-thick-friction.md)已完成唯一builder检查，R1/R2/R3已裁定并冻结，下一步分派实现。本页保留纯解析候选历史，不代替生产合同。

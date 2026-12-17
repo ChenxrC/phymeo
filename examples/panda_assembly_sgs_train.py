@@ -5,17 +5,17 @@ controller. Only the reset uses poses computed by IK. Controls and reciprocal
 tool loads advance dynamics thereafter, including the independent free part.
 """
 import argparse
-from dataclasses import dataclass
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_assembly_scene import HOME, PART_COM, PIN_TIP_Z, build_scene, initial_qpos_for_arms
 from _panda_assembly_sgs import StateSampler, TerminalCEM, uniform_validation
 from _panda_thread_guide import LEAD_M_PER_RAD, implicit_turn_drag, thread_reaction
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 
 
@@ -138,7 +138,11 @@ KD=np.array([26,29,22,18,6,5,3.]*2)
 def run_batch(task, scene, comp, kin, specs, params, mode, cache, steps, monitor=None):
     n=len(specs)
     keys=tuple(range(n))
-    init={}; starts=[]; targets=[]; ref=[]; records=[]
+    init={}
+    starts=[]
+    targets=[]
+    ref=[]
+    records=[]
     for k,(s,par) in enumerate(zip(specs,params,strict=True)):
         pos=np.asarray(s["xyz"])
         q=kin.ik(HOME,pos,s["turn"])

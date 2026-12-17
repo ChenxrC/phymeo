@@ -4,7 +4,7 @@
 
 本说明整理 2026-11-10 这批统一入口。核对基线为父集成 `fab6961fe345fd4699336a8dd9ac40568bafb9cb` 及当时父工作副本；不将未提交的后续修改自动计入已验证结果。这里只做源码和文本整理，没有重新运行项目命令。
 
-先读[架构与使用示例](../architecture/unified-scene-compilation.md)，再读[实施计划](../superpowers/plans/2026-11-10-unified-scene-compilation.md)。具体能力以 `scene_capabilities`、MuJoCo 编译记录的 `lowering_issues` 和每个后端各自的实际验收为准。
+先读[架构与使用示例](../architecture/unified-scene-compilation.md)，再读[实施计划](../archive/plans/2026-11-10-unified-scene-compilation.md)。具体能力以 `scene_capabilities`、MuJoCo 编译记录的 `lowering_issues` 和每个后端各自的实际验收为准。
 
 ## 数据流和所有权
 
@@ -60,7 +60,7 @@ M1 的 `shape_keys` 保留源 collider 到运行时 key 的映射，`collision_m
 - `.source` 保存原 top-level XML、规范化归档和 MJB。它不声称逐字保存所有原 include 文件。`mj_spec/mj_model` 可变；`fresh_native_model()` 从拥有的 MJB 建独立模型，runtime 不依赖共享可写对象或原路径继续存在。
 - tendon/equality、复杂传动、球关节、未折叠固定子体、当前公共模型不支持的固定根 a/D 等，不能因 native 模型合法就归入 Phymeo/TYX 支持域。`require_asset=False` 是保留 native 路线，不是静默降级。
 
-M1 的实现入口在 [`scene_compiler.py`](../../src/phymeo/builders/scene_compiler.py)，专项合同在 [`test_scene_compiler.py`](../../tests/test_scene_compiler.py)。M1 已由父报告验收 HOST 13、TYX interpret 4、CUDA 4；M2 资产进入 M1 的同源短步组合，HOST/interpret/CUDA 各 1 已由父报告通过。这些是限定案例和路径的验收，不是任意 native 模型、任意环境或大规模训练的总完成证明；本文没有重跑这些组。
+M1 的实现入口在 [`scene_compiler.py`](../../src/phymeo/builders/scene_compiler.py)，专项合同在 [`test_scene_compiler.py`](../../tests/scene_runtime/test_scene_compiler.py)。M1 已由父报告验收 HOST 13、TYX interpret 4、CUDA 4；M2 资产进入 M1 的同源短步组合，HOST/interpret/CUDA 各 1 已由父报告通过。这些是限定案例和路径的验收，不是任意 native 模型、任意环境或大规模训练的总完成证明；本文没有重跑这些组。
 
 M3 入口在 [`mujoco_runtime.py`](../../src/phymeo/backends/mujoco_runtime.py) 和独立的 [`_mujoco_warp_runtime.py`](../../src/phymeo/backends/_mujoco_warp_runtime.py)。它们已有各自的父验证边界；后续修改和新 TYX 移植仍须分别验收。
 

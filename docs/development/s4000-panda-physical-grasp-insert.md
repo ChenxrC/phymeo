@@ -34,13 +34,13 @@
 | 末 0.1 s 单指最大法向力 | 0 N | 0 N |
 | 主张指对照与闭指腕轨迹最大偏差 | 2.113 mm | 2.105 mm |
 
-在 S4000 上，销最高离开初始高度 86.35 mm。双指承载区间的两侧最小法向力分别为 14.80 N 和 15.40 N，两指合计向上的平均分力为 1.171 N。撤回阶段销深度为 10.00–10.07 mm，末 0.1 s 的工件平移速度低于 0.009 mm/s。匹配位置目标的张指对照中，销的水平坐标在设备发布精度下始终与沉降基准相同。[S4000 逐项结果](../../artifacts/s4000-panda-grasp-insert-20261126/musa02-summary.json) · [CPU 逐项结果](../../artifacts/s4000-panda-grasp-insert-20261126/cpu03-summary.json)
+在 S4000 上，销最高离开初始高度 86.35 mm。双指承载区间的两侧最小法向力分别为 14.80 N 和 15.40 N，两指合计向上的平均分力为 1.171 N。撤回阶段销深度为 10.00–10.07 mm，末 0.1 s 的工件平移速度低于 0.009 mm/s。匹配位置目标的张指对照中，销的水平坐标在设备发布精度下始终与沉降基准相同。S4000 逐项结果（本地产物 `artifacts/s4000-panda-grasp-insert-20261126/musa02-summary.json`） · CPU 逐项结果（本地产物 `artifacts/s4000-panda-grasp-insert-20261126/cpu03-summary.json`）
 
-复制臂力矩的张指对照在两种后端都未通过持续张指门槛。S4000 上空载腕路径最大偏离闭指路径 1.159 m，销仍未被搬运。这个失败说明改变手部受载后，复制同一串电机力矩无法保持相同运动。影片采用匹配位置目标的张指对照。专项的盒–盒面接触、分离、摩擦和准入回归在 S4000 上共 6 项通过。[设备测试记录](../../artifacts/s4000-panda-grasp-insert-20261126/musa-contact-tests.log)
+复制臂力矩的张指对照在两种后端都未通过持续张指门槛。S4000 上空载腕路径最大偏离闭指路径 1.159 m，销仍未被搬运。这个失败说明改变手部受载后，复制同一串电机力矩无法保持相同运动。影片采用匹配位置目标的张指对照。专项的盒–盒面接触、分离、摩擦和准入回归在 S4000 上共 6 项通过。设备测试记录（本地产物 `artifacts/s4000-panda-grasp-insert-20261126/musa-contact-tests.log`）
 
 本次给出了固定起点的反馈控制基线。更换销的初始姿态、视觉估计控制、碰孔边后的搜索与恢复，以及 SGS 训练和留出起点成功率，都需要独立实验。
 
-30 秒影片的前半段跟随闭指工件，后半段以相同播放速度展示张指对照。约第 6 秒与第 21 秒对照看右侧近景，能同时看到工件、指垫和叉托。S4000 提供物理轨迹，本机 Phymeo Vulkan 渲染器在 RTX 4060 Laptop GPU 上完成全景与近景，使用光线查询阴影和 4× MSAA。影片共 720 帧，两个章节各有 12 个阶段抽检画面。[中文对照影片](../../artifacts/s4000-panda-grasp-insert-20261126/film01/panda-grasp-insert.mp4) · [逐帧来源和摄影记录](../../artifacts/s4000-panda-grasp-insert-20261126/film01/film.json)
+30 秒影片的前半段跟随闭指工件，后半段以相同播放速度展示张指对照。约第 6 秒与第 21 秒对照看右侧近景，能同时看到工件、指垫和叉托。S4000 提供物理轨迹，本机 Phymeo Vulkan 渲染器在 RTX 4060 Laptop GPU 上完成全景与近景，使用光线查询阴影和 4× MSAA。影片共 720 帧，两个章节各有 12 个阶段抽检画面。中文对照影片（本地产物 `artifacts/s4000-panda-grasp-insert-20261126/film01/panda-grasp-insert.mp4`） · 逐帧来源和摄影记录（本地产物 `artifacts/s4000-panda-grasp-insert-20261126/film01/film.json`）
 
 ## 复现
 
@@ -51,4 +51,4 @@ python examples/panda_grasp_insert.py --mode musa --urdf /path/to/panda.urdf --c
 python examples/panda_grasp_insert_film.py --scene runs/panda-grasp-musa/scene.xml --trace runs/panda-grasp-musa/closed.npz --control-trace runs/panda-grasp-musa/open.npz --library /path/to/phymeo_native.dll --font /path/to/chinese-font.ttc --out runs/panda-grasp-movie
 ```
 
-原生 MuJoCo 参考使用同一入口和 `--mode cpu`。设备测试使用 `PHYMEO_TEST_MUSA=1` 运行 `tests/test_mujoco_tyx_musa_box_box.py` 和 `tests/test_mujoco_tyx_musa_capsule_box.py`，包括活跃面接触、分离世界、原生合力和力矩对照，以及六维盒接触的拒绝检查。
+原生 MuJoCo 参考使用同一入口和 `--mode cpu`。设备测试使用 `PHYMEO_TEST_MUSA=1` 运行 `tests/mj_compat/test_mujoco_tyx_musa_box_box.py` 和 `tests/mj_compat/test_mujoco_tyx_musa_capsule_box.py`，包括活跃面接触、分离世界、原生合力和力矩对照，以及六维盒接触的拒绝检查。

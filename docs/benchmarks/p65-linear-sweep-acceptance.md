@@ -1,6 +1,6 @@
 # P6.5 仿射特征整段净距认证验收
 
-状态2026-10-29：第16项有限能力已完成本地验收，准确远程交付待闭环。产品`700fd325c3a61b20202a4994c25336e3bfe9524a`，最终测试/计量快照`61ea634`，126源码hash `67ae299638326bf2018ee781a3bceadb5f54fbd84a7238f0740d9c27be3a6b60`。依据[冻结设计](../superpowers/specs/2026-10-29-p65-linear-sweep-design.md)与[实施计划](../superpowers/plans/2026-10-29-p65-linear-sweep.md)，工程数据在[JSON](p65-linear-sweep-engineering.json)。
+状态2026-10-29：第16项有限能力已完成本地验收，准确远程交付待闭环。产品`700fd325c3a61b20202a4994c25336e3bfe9524a`，最终测试/计量快照`61ea634`，126源码hash `67ae299638326bf2018ee781a3bceadb5f54fbd84a7238f0740d9c27be3a6b60`。依据[冻结设计](../archive/specs/2026-10-29-p65-linear-sweep-design.md)与[实施计划](../archive/plans/2026-10-29-p65-linear-sweep.md)，工程数据在[JSON](p65-linear-sweep-engineering.json)。
 
 ## 已验收合同
 

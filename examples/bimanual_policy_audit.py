@@ -13,7 +13,6 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
-
 CONDITIONS = ("normal", "frozen_first", "left_masked", "right_masked", "both_masked")
 SIDES = ("left", "right")
 MODEL_DEFAULTS = {"tool_profile": "single-pad", "load_profile": "standard", "stance": "original"}

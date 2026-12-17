@@ -22,7 +22,7 @@ Only two NEW files are authored:
 - this report, `docs/development/p65-ball-scalar-installed-report.md`
 
 The product seam is parent `3b9072e4`, frozen in the BALL-A section of
-[the 07:20 plan](../superpowers/plans/2026-11-12-newton-parity-until-0720.md).
+[the 07:20 plan](../archive/plans/2026-11-12-newton-parity-until-0720.md).
 The consumer is standalone: it imports no checkout test/example and uses public
 `compile_mujoco_xml`, `MuJoCoRuntime`, full/integration observations, held controls,
 clone, exact checkpoint serialization/restore and partial reset. Inline geometry

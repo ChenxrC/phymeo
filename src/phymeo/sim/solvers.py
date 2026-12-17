@@ -10,11 +10,12 @@ from ._model import Model
 from ._mujoco_model_runtime import SolverMuJoCo
 from ._phycore import SolverPhyCore
 from ._publication import FramePublisher
+from ._vbd import SolverVBD
 from ._xpbd import SolverXPBD
 
 __all__ = [
     "SOLVER_REGISTRY", "SolverArticulation", "SolverHostWorlds", "SolverImplicitMPM",
-    "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD", "create_solver",
+    "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD", "SolverVBD", "create_solver",
 ]
 
 
@@ -121,6 +122,7 @@ SOLVER_REGISTRY = MappingProxyType({
     "mujoco": SolverMuJoCo,
     "phycore": SolverPhyCore,
     "xpbd": SolverXPBD,
+    "vbd": SolverVBD,
 })
 
 

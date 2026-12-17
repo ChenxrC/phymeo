@@ -13,8 +13,8 @@ from time import perf_counter
 
 import numpy as np
 import pytest
-from test_mujoco_tyx_area_pressure_heterogeneous_scene import H, _declarations
-from test_mujoco_tyx_area_pressure_lifecycle import _same
+from mj_compat.test_mujoco_tyx_area_pressure_heterogeneous_scene import H, _declarations
+from mj_compat.test_mujoco_tyx_area_pressure_lifecycle import _same
 
 from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch
 from phymeo.backends.mujoco_heterogeneous_area_scene import (

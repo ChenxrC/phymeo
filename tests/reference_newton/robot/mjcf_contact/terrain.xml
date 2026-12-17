@@ -1,0 +1,17 @@
+<mujoco>
+  <option timestep="0.001" gravity="0 0 -9.81" />
+  <asset>
+    <hfield name="hill" size="1 1 .2 .04" nrow="4" ncol="4" elevation="5 5 5 5 5 5 5 5 1 1 1 1 1 1 1 1" />
+  </asset>
+  <worldbody>
+    <geom type="hfield" name="hill_shape" hfield="hill" />
+    <body name="low" pos="0.27 -0.77 0.048">
+      <joint name="low_z" type="slide" axis="0 0 1" />
+      <geom name="low_ball" type="sphere" size=".05" mass="1" />
+    </body>
+    <body name="high" pos="0.27 0.77 0.248">
+      <joint name="high_z" type="slide" axis="0 0 1" />
+      <geom name="high_ball" type="sphere" size=".05" mass="1" />
+    </body>
+  </worldbody>
+</mujoco>

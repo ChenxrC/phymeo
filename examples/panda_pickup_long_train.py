@@ -1,25 +1,23 @@
 """Resumable finite-horizon residual pickup PPO on native CPU or resident S4000 physics."""
 
 import argparse
-from contextlib import contextmanager
-from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import random
 import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
 import torch
-
 from _panda_pickup_rl_actor import ResidualPickupActorCritic
 from _panda_pickup_rl_domains import make_batch
 from _panda_pickup_rl_optimize import update_policy
 from panda_pickup_from_reach import DT, sha
-
 
 HERE = Path(__file__).resolve().parent
 TRAIN_BATCH_START, SELECT_BATCH, BLIND_BATCH = 1000, 510, 610

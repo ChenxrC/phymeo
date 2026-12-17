@@ -72,7 +72,7 @@ Parent-owned seams:
 ## 5. Ownership
 
 Author MOD only: mujoco_tyx/_floating_model.py, _floating_kernels.py, _floating_device.py, _joint_transmission.py.
-Author NEW: tests/test_mujoco_tyx_free_ball.py, tests/test_mujoco_tyx_free_ball_transactions.py, tests/installed/check_free_ball.py, this design and p65-free-ball-composition-report.md.
+Author NEW: tests/mj_compat/test_mujoco_tyx_free_ball.py, tests/mj_compat/test_mujoco_tyx_free_ball_transactions.py, tests/installed/check_free_ball.py, this design and p65-free-ball-composition-report.md.
 Parent owns _model/runtime/public receipt/checkpoint/exports and normal/constraint callsites. No other product file, dependency, pin or old test changes by this author.
 
 ## 6. Frozen cases and evidence

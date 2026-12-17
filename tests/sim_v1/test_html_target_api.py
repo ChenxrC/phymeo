@@ -1,9 +1,9 @@
 """H01: original displayed HOST code and additive public read/export contracts."""
 
-from dataclasses import replace
-from hashlib import sha256
 import importlib.util
 import json
+from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,6 @@ import pytest
 
 import phymeo as ph
 from phymeo import sim
-
 
 FIXTURES = Path(__file__).with_name("h01")
 

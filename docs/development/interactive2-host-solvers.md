@@ -53,14 +53,14 @@ with sim.solvers.SolverArticulation(model, adapter="host_robot") as solver:
 | --- | --- |
 | `sim.solvers.SolverArticulation` | FP64 机械臂 → HOST → 发布到 `out` |
 | `sim.solvers.SolverXPBD` | FP32 粒子 → TYX CPU LLVM 或 CUDA；固定基座标量关节树 → FP64 TYX CPU LLVM 或 CUDA |
-| `sim.solvers.SolverPhyCore` | 自包含固定基座标量 URDF → PHYMEO 多体模型编译器 → 原生 PhyCore CUDA 或 `mujoco_tyx` CPU/CUDA → 发布到 `out` |
+| `sim.solvers.SolverPhyCore` | 公共 URDF、MJCF、USD 多体模型 → PHYMEO 多体模型编译器 → 原生 PhyCore CUDA 或 `mujoco_tyx` CPU/CUDA → 发布到 `out` |
 
 粒子 XPBD 的接触冲量在 `receipt.diagnostics["contacts"]` 中。PhyCore 用编译时的固定步长，
 可通过 `observe_joint_effort(out, joint)` 读取已接受的关节采样。
 当前 PhyCore CPU 使用 `mujoco_tyx`，`device="cuda:0"` 默认使用原生 CUDA，
 传入 `use_mujoco_tyx=True` 可在同一 GPU 模型上切换。原生执行需要匹配硬件的
 codedev 载荷，通过 `PHYMEO_PHYCORE_SOURCES` 指定清单，schema 4 清单校验并加载随包 Host。
-原生绑定支持一个世界，TYX 绑定支持同构世界。
+两条 CUDA 路径都支持同构多世界。用目标 builder 的 `add_ground_plane()` 设置共享地面，再用 `replicate(template, copy_count=1024)` 复制模板并 finalize 一次。单个世界可以独立施力和 reset。各格式的关节、执行器和几何支持范围见[兼容性矩阵](../architecture/multibody-compatibility.md)。
 
 ```bash
 python examples/newton_style/solver_step.py --joint-device cpu

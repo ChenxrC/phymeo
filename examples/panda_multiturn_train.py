@@ -5,21 +5,23 @@ Training uses CPU MuJoCo on the training host. Evaluation records measured
 contact forces at every physical tick, including a matched open-jaw control.
 """
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 import math
 import os
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-
 from _panda_multiturn_metrics import compare_multiturn, score_multiturn
 from _panda_multiturn_policy import (
-    MultiturnSearch, load_policy, observation, policy_action, policy_payload,
+    MultiturnSearch,
+    load_policy,
+    observation,
+    policy_action,
+    policy_payload,
 )
 from _panda_multiturn_scene import NativeMultiTurn, build_multiturn_scene
-
 
 GOAL = 2. * math.tau
 REPEAT = 20

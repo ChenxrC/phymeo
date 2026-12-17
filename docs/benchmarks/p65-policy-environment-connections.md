@@ -47,7 +47,7 @@ runner 保留环境的原异常，尤其 accepted_worlds、acceptance_known、ph
 
 ## 待执行测试
 
-tests/test_policy_runner.py 是独立可观测环境测试，覆盖：
+tests/research/test_policy_runner.py 是独立可观测环境测试，覆盖：
 
 - 无隐式 reset、显式初始观察所有权，一次 runner step 对应一次环境物理调用。
 - 保持三个物理子步，只有到期才推理；只复位一个世界不改变另一个世界下一次到期时间。
@@ -62,7 +62,7 @@ tests/scale/test_resident_policy_runner.py 是实际 TYX 多世界链路，不�
 
 父整合 N2/N3 后，在唯一执行槽按需运行：
 
-    python -m pytest tests/test_policy_runner.py -q -x
+    python -m pytest tests/research/test_policy_runner.py -q -x
     python -m pytest tests/scale/test_resident_policy_runner.py --tyx-mode interpret --require-tyx -q -x
     python -m pytest tests/scale/test_resident_policy_runner.py --tyx-mode cuda --require-tyx -q -x
 

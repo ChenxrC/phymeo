@@ -88,7 +88,7 @@ mixed 行和独立 physical-M KKT 使用原 fixed BALL-MC/T4 参考口径，
 
 ## 4. 预登记测试节点
 
-[test_mujoco_tyx_free_ball_pyramidal.py](../../tests/test_mujoco_tyx_free_ball_pyramidal.py)：
+[test_mujoco_tyx_free_ball_pyramidal.py](../../tests/mj_compat/test_mujoco_tyx_free_ball_pyramidal.py)：
 - 2族×2backend连续24步；
 - 17个unsupported-before-device负控；
 - 6个直接floating flags不能绕过准入；
@@ -98,7 +98,7 @@ mixed 行和独立 physical-M KKT 使用原 fixed BALL-MC/T4 参考口径，
 - 2backend×pair/slot exact capacity，至少一个真实step完整参考；
 - 2族原输入完整绑定。
 
-[test_mujoco_tyx_free_ball_pyramidal_transactions.py](../../tests/test_mujoco_tyx_free_ball_pyramidal_transactions.py)：
+[test_mujoco_tyx_free_ball_pyramidal_transactions.py](../../tests/mj_compat/test_mujoco_tyx_free_ball_pyramidal_transactions.py)：
 - 2族×2backend checkpoint/clone/partial-reset及真实后继；
 - 2族×2backend×status/readback/final-world motor publication/late restore四种晚失败；
 - 每backend完整bad-control/foreign-checkpoint拒绝及真实后继。

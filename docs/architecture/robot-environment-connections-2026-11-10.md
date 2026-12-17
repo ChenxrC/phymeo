@@ -2,7 +2,7 @@
 
 2026-11-10批次实际连接：公共接口HOST72与interpret/CUDA各12通过；G1公共HOST20秒、CUDA受载2秒均过全部原工程门；原HOST入口完成官方全131.48秒无跌倒，但峰值力/参考XY两门未过。CPU PPO三任务（含安装包真实接触/两质量组）、checkpoint重载、W256混合运动、wheel调用和实际HOST轨迹回放均已运行。实线表示核实的调用，不代表所有后端/工程门或性能都通过。
 
-[离线架构图](robot-environment-connections-2026-11-10.html) · [批次计划](../superpowers/plans/2026-11-10-0800-robot-environment-connections.md) · [本批前已验收H1](../benchmarks/p65-h1-actuator-capacity-support.md)
+[离线架构图](robot-environment-connections-2026-11-10.html) · [批次计划](../archive/plans/2026-11-10-0800-robot-environment-connections.md) · [本批前已验收H1](../benchmarks/p65-h1-actuator-capacity-support.md)
 
 ## 可调用边界与真实所有权
 

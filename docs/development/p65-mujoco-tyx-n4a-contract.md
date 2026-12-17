@@ -7,7 +7,7 @@ This is new N4 evidence, not a rerun of accepted N1/N2/N3.
 
 ## 1. Source basis and scope
 
-- [Continuous plan N4](../superpowers/plans/2026-11-11-newton-parity-continuous.md#n1n4真实训练与规模):
+- [Continuous plan N4](../archive/plans/2026-11-11-newton-parity-continuous.md#n1n4真实训练与规模):
   three task classes, three seeds, then W1/8/32/64/128/256; learning and throughput are separate.
 - Existing public examples: `examples/train_mujoco_tyx_ppo.py`,
   `examples/mujoco_tyx_cuda_policy.py`, `examples/restore_mujoco_tyx_ppo.py`.
@@ -20,7 +20,7 @@ This is new N4 evidence, not a rerun of accepted N1/N2/N3.
 - Pinned RSL source is the parent's qualified `.venv-training-cuda313/.../rsl_rl`:
   `algorithms/ppo.py::construct_algorithm/act/process_env_step/update`,
   `models/mlp_model.py` and the original rollout storage. No PPO copy is proposed.
-- Accepted T1 source `tests/test_mujoco_tyx_tree.py::FORK_XML` supplies the
+- Accepted T1 source `tests/mj_compat/test_mujoco_tyx_tree.py::FORK_XML` supplies the
   branching topology/inertia reference. The new example will contain its own
   explicit model, never import a test helper.
 - Old HOST contact PPO demonstrated a separate learning benchmark, but its

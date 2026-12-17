@@ -119,8 +119,8 @@ Author NEW only:
 
 - `src/phymeo/backends/mujoco_heterogeneous.py`
 - `src/phymeo/backends/mujoco_heterogeneous_checkpoint.py`
-- `tests/test_mujoco_tyx_heterogeneous.py`
-- `tests/test_mujoco_tyx_heterogeneous_transactions.py`
+- `tests/mj_compat/test_mujoco_tyx_heterogeneous.py`
+- `tests/mj_compat/test_mujoco_tyx_heterogeneous_transactions.py`
 - `tests/installed/check_mujoco_tyx_heterogeneous.py`
 - this design and `docs/development/p65-heterogeneous-batch-report.md`.
 

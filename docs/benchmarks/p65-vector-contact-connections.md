@@ -10,7 +10,7 @@ The first exact16-file lint found one import-order issue and four E402 diagnosti
 
 The author handoff below is historical.
 
-**AUTHORING_ONLY / UNEXECUTED.** This handoff is based on clean author branch `codex/h1-device-capacity` at `73c48f37d2d3d9e73a8effc69188545369348cfd`. The parent plan is [the 08:00 robot/environment connections plan](../superpowers/plans/2026-11-10-0800-robot-environment-connections.md). That plan and the current HOST actuator/support integrations are read from the parent; no parent merge, reset, old WIP edit or project execution occurred here.
+**AUTHORING_ONLY / UNEXECUTED.** This handoff is based on clean author branch `codex/h1-device-capacity` at `73c48f37d2d3d9e73a8effc69188545369348cfd`. The parent plan is [the 08:00 robot/environment connections plan](../archive/plans/2026-11-10-0800-robot-environment-connections.md). That plan and the current HOST actuator/support integrations are read from the parent; no parent merge, reset, old WIP edit or project execution occurred here.
 
 The original environment called `batch.step(dt)` and discarded its returned per-world flags. The batch can preserve one rejected world's physical state while another world advances. Advancing the reward/episode clock for both would manufacture a transition. This change consumes the actual map before any post-step observation or task evaluation and introduces a public, reusable failure protocol.
 
@@ -62,7 +62,7 @@ The error mask reports **physical publication**, not a fictitious rollback. On p
 
 All tests below are **uncollected and unexecuted**. Eighteen small protocol cases are handwritten from public failure categories, plus five real TYX cases. The original `tests/scale/test_resident_vector_env.py` is unchanged and remains the compatibility selection.
 
-[test_resident_env_acceptance.py](../../tests/test_resident_env_acceptance.py) uses only logical publication clocks, never a synthetic numerical dynamics oracle. It covers returned/raised all-False, returned/raised partial acceptance, invalid/missing/extra/non-bool maps, unknown and incomplete exceptions, late all-True failure, post-accept task failure, immutable owned masks, and explicit/default stepper dispatch. It checks that no task evaluation or counters are fabricated for failed transitions, partial state is retained, and reset/retry behavior is exact.
+[test_resident_env_acceptance.py](../../tests/scene_runtime/test_resident_env_acceptance.py) uses only logical publication clocks, never a synthetic numerical dynamics oracle. It covers returned/raised all-False, returned/raised partial acceptance, invalid/missing/extra/non-bool maps, unknown and incomplete exceptions, late all-True failure, post-accept task failure, immutable owned masks, and explicit/default stepper dispatch. It checks that no task evaluation or counters are fabricated for failed transitions, partial state is retained, and reset/retry behavior is exact.
 
 [test_resident_env_contacts.py](../../tests/scale/test_resident_env_contacts.py) exercises real backend execution:
 
@@ -83,7 +83,7 @@ The parent is the sole project execution owner; the running G1 long window must 
 Suggested order after source review/import, with fresh guard and new absolute basetemps:
 
 ```text
-python -m pytest tests/test_resident_env_acceptance.py -q -x --tb=short -p no:cacheprovider
+python -m pytest tests/scene_runtime/test_resident_env_acceptance.py -q -x --tb=short -p no:cacheprovider
 python -m pytest tests/scale/test_resident_env_contacts.py tests/scale/test_resident_vector_env.py --require-tyx --tyx-mode=interpret -q -x --tb=short -p no:cacheprovider --basetemp=<fresh absolute path>
 ```
 

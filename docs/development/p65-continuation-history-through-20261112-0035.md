@@ -2,7 +2,7 @@
 
 ## 当前状态：2026-11-12 00:35
 
-先读[07:20执行计划](../superpowers/plans/2026-11-12-newton-parity-until-0720.md)、[上一批实际记录](p65-parity-batch-n4b-rob2a-col-stop.md)与[八方向全景](phymeo-newton-panorama-2026-11-11.md)。用户最新要求执行到北京时间11月12日07:20，本节覆盖历史deadline/pending。原历史验收保留在各报告/Git，不重跑同源绿组。
+先读[07:20执行计划](../archive/plans/2026-11-12-newton-parity-until-0720.md)、[上一批实际记录](p65-parity-batch-n4b-rob2a-col-stop.md)与[八方向全景](phymeo-newton-panorama-2026-11-11.md)。用户最新要求执行到北京时间11月12日07:20，本节覆盖历史deadline/pending。原历史验收保留在各报告/Git，不重跑同源绿组。
 
 上一批已关闭：N4b固定九份保存学习诊断成功（S通过、J/R仍未学得）；ROB2a固定根一阶执行器力/运动/act共同发布及源码外安装通过；integration observation显式选择资格通过。499产品文件与新wheel/安装相同，解释/CUDA安装消费者各40 world-steps。COL同候选停止实验9个旧资源回归，NOT_ACCEPTED、产品未合入，四Y原缺口仍在。
 
@@ -15,7 +15,7 @@
 以下是历史状态，仅用于追溯；已经关闭的任务不再派发。当前以本节及07:20计划为准。
 ## 当前续作（2026-11-11，N4a完成评价、ROB1d新包通过、COL两HN修复）
 
-先读[本批实际记录](p65-parity-batch-n4a-rob1d-col-reducer.md)、[当前全景](phymeo-newton-panorama-2026-11-11.md)与[持续计划](../superpowers/plans/2026-11-11-newton-parity-continuous.md)。本节优先于下面历史pending；无截止或周期任务。用户Torch和当前环境继续保留，旧证据Junction不动。
+先读[本批实际记录](p65-parity-batch-n4a-rob1d-col-reducer.md)、[当前全景](phymeo-newton-panorama-2026-11-11.md)与[持续计划](../archive/plans/2026-11-11-newton-parity-continuous.md)。本节优先于下面历史pending；无截止或周期任务。用户Torch和当前环境继续保留，旧证据Junction不动。
 
 **N4a学习与规模已分别评价**：三任务各三种子全部完成原128更新，共294912训练转移。持续接触支撑S通过原学习门，中位成本下降26.4%；关节J下降5.6%、分支机器人R下降8.2%，两者未达原门。保留所有种子及zero诊断，不追加预算追绿。W1/8/32/64/128/256的18格规模均通过；含完整trace关闭的W256吞吐约J693、S219、R560 transitions/s，三任务均低于W128。本机单次有界测量，不是256台G1或Newton性能优势。详[N4报告](p65-mujoco-tyx-n4a-report.md)。
 
@@ -29,7 +29,7 @@
 
 ## 历史基线（2026-11-11，N3恢复完成，ROB1c限域，COL诊断完成）
 
-先读[本批记录](p65-parity-batch-n3-rob1c-col-trace.md)、[当前全景](phymeo-newton-panorama-2026-11-11.md)和[持续计划](../superpowers/plans/2026-11-11-newton-parity-continuous.md)。下面旧pending不覆盖本节；不建周期任务或新deadline，不重复清理活跃Torch环境或旧证据Junction。
+先读[本批记录](p65-parity-batch-n3-rob1c-col-trace.md)、[当前全景](phymeo-newton-panorama-2026-11-11.md)和[持续计划](../archive/plans/2026-11-11-newton-parity-continuous.md)。下面旧pending不覆盖本节；不建周期任务或新deadline，不重复清理活跃Torch环境或旧证据Junction。
 
 **N3已完成同配置真实CUDA续训资格**：24项通过，两原W8任务更新2保存并重现更新3，GRU非零hidden保存并重现更新2；完整物理/控制、episode、PPO/Adam、normalizer、CPU/CUDA及自有RNG、RNN均绑定。CAS前拒绝保原状态，CAS后失败明确poison。只限同设备/依赖/配置、完整更新边界，不冒学习有效性、任意时刻或跨平台恢复。见[N3报告](p65-mujoco-tyx-n3-report.md)。下一训练主线N4任务/种子/预算与规模测量。
 
@@ -41,7 +41,7 @@
 
 ## 历史基线（2026-11-11，N2 / ROB1b完成，COL有限改进）
 
-先读[本批实际结果](p65-parity-batch-n2-rob1b-col1a.md)、[持续推进计划](../superpowers/plans/2026-11-11-newton-parity-continuous.md)、[八方向全景](phymeo-newton-panorama-2026-11-11.md)。用户取消固定截止，按节点验收推进，不建周期任务。原物理/安装验收d6a5c383、产品e3d15707只按原范围复用；本批没有新wheel或远程CI，不重跑旧全套。
+先读[本批实际结果](p65-parity-batch-n2-rob1b-col1a.md)、[持续推进计划](../archive/plans/2026-11-11-newton-parity-continuous.md)、[八方向全景](phymeo-newton-panorama-2026-11-11.md)。用户取消固定截止，按节点验收推进，不建周期任务。原物理/安装验收d6a5c383、产品e3d15707只按原范围复用；本批没有新wheel或远程CI，不重跑旧全套。
 
 用户指定的Python313 Torch2.12.0+cu126实际可用，保留；父`.venv-training-cuda313`借用它并隔离NumPy/MuJoCo/RSL/TensorDict/cp313 CUDA bindings，TYX保持99f6。五个明确退役的P65环境已清理，观察释放约0.48GB，事务后C盘约24.15GB；此前大幅背景增长不归功于本次清理。原环境、pins、源码、构建及证据保留，旧Temp Junction不动。详[清理/环境记录](p65-environment-refresh-20261111.md)。不能再删除被新profile借用的用户Torch目录。
 
@@ -112,11 +112,11 @@ G1兼容侧线保持原46.29秒/23145步的1米参考XY门失败，原完整131.
 **训练首批入口保持**：ResidentVectorEnv的interpret/CUDA各5项、独立MuJoCo完整G1参考20秒已完成；不是大规模训练或Phymeo完整舞蹈验收。详[首批历史](../benchmarks/p65-training-humanoid-first.md)。
 
 
-用户最新要求：立即收束 K0，提高大规模训练优先级，并使用真实人形机器人和公开驱动策略完成舞蹈。**K0 默认距离/见证已完成本机限域验收**：最终 interpret/CUDA 各142通过，284完整gzip留存，新wheel源码外各4接受，440产品成员同源；见[正式报告](../benchmarks/p65-device-convex-query-acceptance.md)。新的最高优先主线是[训练与G1舞蹈计划](../superpowers/plans/2026-11-09-training-humanoid-priority.md)。不重建长期goal或周期任务。所有项目执行仍父唯一owner、严格串行；已有可选K1作者内容继续保持未验收。原11月8日缺明细记录见K0计划§12，本轮完整留档见§13。
+用户最新要求：立即收束 K0，提高大规模训练优先级，并使用真实人形机器人和公开驱动策略完成舞蹈。**K0 默认距离/见证已完成本机限域验收**：最终 interpret/CUDA 各142通过，284完整gzip留存，新wheel源码外各4接受，440产品成员同源；见[正式报告](../benchmarks/p65-device-convex-query-acceptance.md)。新的最高优先主线是[训练与G1舞蹈计划](../archive/plans/2026-11-09-training-humanoid-priority.md)。不重建长期goal或周期任务。所有项目执行仍父唯一owner、严格串行；已有可选K1作者内容继续保持未验收。原11月8日缺明细记录见K0计划§12，本轮完整留档见§13。
 
 **C5固定根affine-mimic设备树已正式限域接受**：HOST13、解释89、CUDA89，独立Newton CPU/CUDA共400步，301固定保存审计及新wheel源码外五混合世界305 world-steps完成。详[验收报告](../benchmarks/p65-resident-affine-tree.md)。C4普通完整树、F3浮根惯量与F01–F06摩擦接受继续复用；禁止重复同源已绿组、旧wheel或完整证据审计。C5不是设备接触反馈、浮根设备树或CCD通过。
 
-**抓取应用当前边界**：原material模式四窗280–283均已执行，Panda完成3006步/1.87875s，原八门通过；G01/G02/G03在594/618/580接受步因原功/运动门拒绝。297精确复现三个原请求，312/319新作用点模型和相邻兼容通过。新显式motion_reference=application使J/W/力矩/弹簧功使用同一对入口作用点；默认material保旧门，模式绑定episode，不热切换。320只对297已保存候选做独立功坐标算术对照：三组application门成立，0物理步、无历史重新解释；这不等于新模型可达轨迹或持稳通过。321–323从原初态的application完整窗口已结束：G01实现原获取/20mm抬升/100ms持稳，1420步后释放阶段总功门拒绝；G02零摩擦1681步完整滑落、释放并恢复台面支撑，通过原八门；G03超载597步后总功门拒绝，不能叫完整负控通过。324仅精确复现两拒绝请求，七字段保留，原总功残差为+1.002949414e-8/-1.165306988e-8 J，逐站与运动门通过；没有重复释放证据。该工程精度边界保留，独立C6继续，不再重复绿窗或长前缀。详[原四窗计划T3](../superpowers/plans/2026-11-07-persistent-grasp-holdouts.md)及[专项报告](../benchmarks/p65-tangent-application-reference.md)。
+**抓取应用当前边界**：原material模式四窗280–283均已执行，Panda完成3006步/1.87875s，原八门通过；G01/G02/G03在594/618/580接受步因原功/运动门拒绝。297精确复现三个原请求，312/319新作用点模型和相邻兼容通过。新显式motion_reference=application使J/W/力矩/弹簧功使用同一对入口作用点；默认material保旧门，模式绑定episode，不热切换。320只对297已保存候选做独立功坐标算术对照：三组application门成立，0物理步、无历史重新解释；这不等于新模型可达轨迹或持稳通过。321–323从原初态的application完整窗口已结束：G01实现原获取/20mm抬升/100ms持稳，1420步后释放阶段总功门拒绝；G02零摩擦1681步完整滑落、释放并恢复台面支撑，通过原八门；G03超载597步后总功门拒绝，不能叫完整负控通过。324仅精确复现两拒绝请求，七字段保留，原总功残差为+1.002949414e-8/-1.165306988e-8 J，逐站与运动门通过；没有重复释放证据。该工程精度边界保留，独立C6继续，不再重复绿窗或长前缀。详[原四窗计划T3](../archive/plans/2026-11-07-persistent-grasp-holdouts.md)及[专项报告](../benchmarks/p65-tangent-application-reference.md)。
 
 **C6常驻有限静态接触反馈已正式限域接受**：产品48eeb89，HOST桥50、解释74分组、实际CUDA74、相邻15通过；112完整payload审计与新wheel两backend各41 batch/164 world-steps完成。包含有限球/胶囊/凸体、真实偏心转动/跨分支惯量、732/1463步卸载重入、W1/W4及容量/晚故障共同发布。详[正式接受](../benchmarks/p65-resident-tree-contacts.md#2026-11-08-父执行与正式限域接受)。本片不是affine/floating接触、动态双侧、持续摩擦、CCD或全GPU窄相，不重复已绿组/旧审计。
 
@@ -135,59 +135,59 @@ G1兼容侧线保持原46.29秒/23145步的1米参考XY门失败，原完整131.
 
 [第七批：浮根共同场景、逐面设备候选与局部复用](../benchmarks/p65-top-three-batch7.md)已本地集成，产品8128440，新wheel已在源码外通过三线组合。浮根专项43+共享回归73与40步承重/撤离通过；B逐面HOST44+故障1、interpret4/CUDA4通过；C复用HOST29、interpret2/CUDA2通过。三原作者交叉审阅完成。
 
-C的W1F8/W32F8三对AB/BA/AB共3960 world-substeps完整输出与计数一致；W32 p50比值1.008/0.957/1.006，无稳定规模收益，默认False并收束此候选。下一项先调研/冻结非球机器人互碰多案例、转动mesh–round逐面候选、已接受设备状态直接供宽相的公共合同。浮mimic/fixed折叠/pads、全设备窄相、目标软布两初态放台及原mimic受载失败仍开放。所有本批执行槽释放，无自动任务。[已执行计划](../superpowers/plans/2026-11-06-top-three-batch7.md) · [大模块差异](phymeo-newton-functional-overview-2026-11-06.md)
+C的W1F8/W32F8三对AB/BA/AB共3960 world-substeps完整输出与计数一致；W32 p50比值1.008/0.957/1.006，无稳定规模收益，默认False并收束此候选。下一项先调研/冻结非球机器人互碰多案例、转动mesh–round逐面候选、已接受设备状态直接供宽相的公共合同。浮mimic/fixed折叠/pads、全设备窄相、目标软布两初态放台及原mimic受载失败仍开放。所有本批执行槽释放，无自动任务。[已执行计划](../archive/plans/2026-11-06-top-three-batch7.md) · [大模块差异](phymeo-newton-functional-overview-2026-11-06.md)
 
 ### 11月6日第六批（历史）
 
 [第六批：真实机器人互碰、双转轴与分页成本](../benchmarks/p65-top-three-batch6.md)已本地集成，产品 `3e6dff4`，新wheel在源码外通过。多固定根普通/mimic树可直接球–球/有限胶囊/OBB双侧受力；闭网格与球/有限胶囊支持双方独立旋转和移动枢轴。A专项25+共享21、B HOST18+interpret1+CUDA1+受影响兼容4通过，公开40步保持/撤离通过。
 
-C工具27协议+解释7+CUDA7通过，五档正式CUDA与独立未插桩完整输出一致。稠密W32×8面额外分页仅占0.155%，未触发15%优化门，默认保持；后续优先分析HOST几何/材料装配。原作者交叉审阅和父证据读取结束，所有执行槽释放，无自动任务。下一项是A3浮根共同事务、B3逐面设备候选及C热点拆解，先处理B/C接口依赖。非球机器人互碰、全设备窄相、原软布两初态放台及mimic原失败仍开放。[本批计划](../superpowers/plans/2026-11-06-top-three-batch6.md) · [当前大模块差异](phymeo-newton-functional-overview-2026-11-06.md)
+C工具27协议+解释7+CUDA7通过，五档正式CUDA与独立未插桩完整输出一致。稠密W32×8面额外分页仅占0.155%，未触发15%优化门，默认保持；后续优先分析HOST几何/材料装配。原作者交叉审阅和父证据读取结束，所有执行槽释放，无自动任务。下一项是A3浮根共同事务、B3逐面设备候选及C热点拆解，先处理B/C接口依赖。非球机器人互碰、全设备窄相、原软布两初态放台及mimic原失败仍开放。[本批计划](../archive/plans/2026-11-06-top-three-batch6.md) · [当前大模块差异](phymeo-newton-functional-overview-2026-11-06.md)
 
 ### 11月6日第五批（历史）
 
 [第五批：多机器人、胶囊转动与选择观测](../benchmarks/p65-top-three-batch5.md)已本地集成，产品 `dddb612`，源码外 wheel 通过。新增同一 HOST world 内多个普通/mimic 固定根机器人共同作用与原子发布；胶囊自身转弧对无转动闭网格的有限特征连续检测；显式 TYX 选择读回计划。三原作者隔离编码、父串行验证与共享接缝集成。
 
-18组同输出配对在W32/W128选8个世界的完整snapshot显示4.44–4.81倍p50局部收益；W1及kinematics更慢，全部旧默认保持。关闭异常负控发现并修复了剩余计划未清理问题。多机器人直接互碰/浮根、双方独立转轴和更广设备驻留仍未覆盖；软布两初态放台与原mimic受载失败不变。下一批按优先顺序推进A2双机器人直接接触、B2双方独立转轴、C2材料/力读回合并，先冻结各自新案例与不交叉文件范围。[已实施的前三线计划](../superpowers/plans/2026-11-06-priority-top-three-parallel.md) · [较大功能差异](phymeo-newton-functional-overview-2026-11-06.md)。本批所有项目执行已结束，无新执行槽或自动任务。
+18组同输出配对在W32/W128选8个世界的完整snapshot显示4.44–4.81倍p50局部收益；W1及kinematics更慢，全部旧默认保持。关闭异常负控发现并修复了剩余计划未清理问题。多机器人直接互碰/浮根、双方独立转轴和更广设备驻留仍未覆盖；软布两初态放台与原mimic受载失败不变。下一批按优先顺序推进A2双机器人直接接触、B2双方独立转轴、C2材料/力读回合并，先冻结各自新案例与不交叉文件范围。[已实施的前三线计划](../archive/plans/2026-11-06-priority-top-three-parallel.md) · [较大功能差异](phymeo-newton-functional-overview-2026-11-06.md)。本批所有项目执行已结束，无新执行槽或自动任务。
 
 ### 11月6日第四批
 
 [第四批：真实场景耦合切向与固定凸包复用](../benchmarks/p65-scene-tangent-batch4.md)已完成本地集成、119 HOST + interpret 1 + CUDA 1、静态检查及源码外 wheel 使用验证。产品 8c4a7db：真实法向、全跨站点响应、材料/施力点实际位移和功审核进入同一步共同发布；两质量压载、URDF 双站点、卸载重入与回滚均有实测。新模式仍限显式材料站点的 HOST 刚体/普通移动关节，不覆盖粒子/柔体、mimic 或 revolute 机器人；原 mimic 100g 失败与两种软布未放台保持。
 
-固定 hull 边界/chart 在完整绑定后复用，四档24帧输出一致；W32 CUDA 的两个暖态观察 step+geometry p50 为207.183→89.495ms，只是本引擎局部对照。所有本批执行结束，原 agents 已释放。[已完成计划](../superpowers/plans/2026-11-06-scene-coupled-tangent-batch4.md) · [较大功能差异与下一优先级](phymeo-newton-functional-overview-2026-11-06.md)。
+固定 hull 边界/chart 在完整绑定后复用，四档24帧输出一致；W32 CUDA 的两个暖态观察 step+geometry p50 为207.183→89.495ms，只是本引擎局部对照。所有本批执行结束，原 agents 已释放。[已完成计划](../archive/plans/2026-11-06-scene-coupled-tangent-batch4.md) · [较大功能差异与下一优先级](phymeo-newton-functional-overview-2026-11-06.md)。
 
-用户已重新指定顺序：场景与机器人 → 碰撞检测 → GPU与多场景 → 可微仿真与训练工具 → 传感与交互 → 跨域求解编排 → 布与体软体 → 杆缆、MPM/流体，覆盖旧优先级。前三线按 [子 agent 分工计划](../superpowers/plans/2026-11-06-priority-top-three-parallel.md) 的首片已完成实施与本地验收；后续依旧采用独立编码并行、父验证串行。持续摩擦随相关场景的实际阻塞推进，不另置于整个路线之前。相机、在线Python控制和mimic图已存在，不能按旧清单重复开发。
+用户已重新指定顺序：场景与机器人 → 碰撞检测 → GPU与多场景 → 可微仿真与训练工具 → 传感与交互 → 跨域求解编排 → 布与体软体 → 杆缆、MPM/流体，覆盖旧优先级。前三线按 [子 agent 分工计划](../archive/plans/2026-11-06-priority-top-three-parallel.md) 的首片已完成实施与本地验收；后续依旧采用独立编码并行、父验证串行。持续摩擦随相关场景的实际阻塞推进，不另置于整个路线之前。相机、在线Python控制和mimic图已存在，不能按旧清单重复开发。
 
 ### 11月6日第三批
 
-[第三批：耦合切向状态与受载诊断](../benchmarks/p65-coupled-tangent-loaded-batch3.md)已完成本地集成、63项专项、193步真实组合窗口和源码外wheel使用验证。新增HOST完整交叉W切向核、显式材料站点历史与纯事务；默认scene摩擦未自动改变，原100g mimic失败仍保留。CUDA同进程4档256帧完整一致，W32受载/出生有局部过滤收益，W1无一致收益；发现重复HullShape边界/chart构造，插桩时间不当无插桩占比。下一批从共享场景适配继续：真实法向采样、完整自由运动与反作用、实际材料位移/能量审核、共同发布；用有限双面压载、双站点URDF滑轨、偏心转动留出分别验收。性能可并行做不变hull边界/chart复用，但先保完整输出与全部检查。详见[本批已执行计划](../superpowers/plans/2026-11-05-coupled-tangent-loaded-batch3.md)。
+[第三批：耦合切向状态与受载诊断](../benchmarks/p65-coupled-tangent-loaded-batch3.md)已完成本地集成、63项专项、193步真实组合窗口和源码外wheel使用验证。新增HOST完整交叉W切向核、显式材料站点历史与纯事务；默认scene摩擦未自动改变，原100g mimic失败仍保留。CUDA同进程4档256帧完整一致，W32受载/出生有局部过滤收益，W1无一致收益；发现重复HullShape边界/chart构造，插桩时间不当无插桩占比。下一批从共享场景适配继续：真实法向采样、完整自由运动与反作用、实际材料位移/能量审核、共同发布；用有限双面压载、双站点URDF滑轨、偏心转动留出分别验收。性能可并行做不变hull边界/chart复用，但先保完整输出与全部检查。详见[本批已执行计划](../archive/plans/2026-11-05-coupled-tangent-loaded-batch3.md)。
 
 ### 11月5日第二批
 
-[获取控制、统一事件与过滤复用第二批](../benchmarks/p65-force-events-filtered-batch2.md)已合入并通过源码外wheel使用验证。新增接受步力反馈控制、完整多component的两scene统一contact_events，以及保全局输出的过滤行复用；80项专项分组通过，九档576帧与旧版完整相同。Panda无预压获取/抬持/释放通过，mimic100g箱在1.048s滑移超3mm，原RAW1保持；零摩擦/超载负控符合预期。性能只在free W128观察到1.56x，受载/出生本次更慢，不作整体加速结论。下一批优先通用持续切向摩擦/材料身份和受载窄相成本，而不是调原夹力或重复旧窗口。[本批计划与收尾](../superpowers/plans/2026-11-05-force-events-filtered-batch2.md)。
+[获取控制、统一事件与过滤复用第二批](../benchmarks/p65-force-events-filtered-batch2.md)已合入并通过源码外wheel使用验证。新增接受步力反馈控制、完整多component的两scene统一contact_events，以及保全局输出的过滤行复用；80项专项分组通过，九档576帧与旧版完整相同。Panda无预压获取/抬持/释放通过，mimic100g箱在1.048s滑移超3mm，原RAW1保持；零摩擦/超载负控符合预期。性能只在free W128观察到1.56x，受载/出生本次更慢，不作整体加速结论。下一批优先通用持续切向摩擦/材料身份和受载窄相成本，而不是调原夹力或重复旧窗口。[本批计划与收尾](../archive/plans/2026-11-05-force-events-filtered-batch2.md)。
 
 ### 同日第一批
 
 08:00之后的[场景、接触与规模第一批](../benchmarks/p65-scene-contact-scale-batch1.md)已完成集成和源码外wheel验收。公共构建器现可登记一个URDF、多个自由球/箱及有限台，普通场景增加不可变接触生命周期；九档CUDA规模矩阵576步通过。Panda预载保持/释放288步通过，mimic192步能运行但连续持稳门仍失败并保留。下一批从报告的A2通用获取控制、B2材料/事件统一、C2完整过滤记录复用继续；未将预载释放等同完整抓取。
 
-本轮新增功能、最终源码外 wheel 验收、限域性能与尚未达标的数值/软布案例见[08:00 总结](../benchmarks/p65-newton-20261105-0800.md)和[可点击概览](../benchmarks/p65-newton-20261105-overview.html)。下一轮从[场景编排、通用持续接触与 GPU 规模计划](../superpowers/plans/2026-11-05-after-night-newton-parity.md)选择新的工作节点。
+本轮新增功能、最终源码外 wheel 验收、限域性能与尚未达标的数值/软布案例见[08:00 总结](../benchmarks/p65-newton-20261105-0800.md)和[可点击概览](../benchmarks/p65-newton-20261105-overview.html)。下一轮从[场景编排、通用持续接触与 GPU 规模计划](../archive/plans/2026-11-05-after-night-newton-parity.md)选择新的工作节点。
 
-北京时间 11 月 5 日凌晨的工作以[08:00 批次计划](../superpowers/plans/2026-11-05-newton-overnight-0800.md)和[分模块实测](../benchmarks/p65-newton-20261105-0800.md)为入口。按刚体与关节、柔性接触、运行时观测和 GPU 多世界分别验收，保留本机 Newton 1.7.0 的参照以及尚未通过的案例。
+北京时间 11 月 5 日凌晨的工作以[08:00 批次计划](../archive/plans/2026-11-05-newton-overnight-0800.md)和[分模块实测](../benchmarks/p65-newton-20261105-0800.md)为入口。按刚体与关节、柔性接触、运行时观测和 GPU 多世界分别验收，保留本机 Newton 1.7.0 的参照以及尚未通过的案例。
 
 ### 同日较早结果
 
-自由球已能向非指垫机器人连杆施加反力，50 mm 球撞臂的真实响应已在 Phymeo 和 Newton 独立推进。小折角材料片可带压换面，实际离散角动量偏差及同窗细分已记录。W4×8 的重复材料记录重建已消除，合批物理窗较上一版缩短约 13.3%，与同几何的普通逐世界调用耗时接近。[三线结果与下一批判据](../superpowers/plans/2026-11-05-structural-impact-fold-and-host-cost.md) · [首碰与峰值受力回放](../../artifacts/p65-fold-impact-and-batch-20261105-01/panda-link-impact.html)
+自由球已能向非指垫机器人连杆施加反力，50 mm 球撞臂的真实响应已在 Phymeo 和 Newton 独立推进。小折角材料片可带压换面，实际离散角动量偏差及同窗细分已记录。W4×8 的重复材料记录重建已消除，合批物理窗较上一版缩短约 13.3%，与同几何的普通逐世界调用耗时接近。[三线结果与下一批判据](../archive/plans/2026-11-05-structural-impact-fold-and-host-cost.md) · 首碰与峰值受力回放（本地产物 `artifacts/p65-fold-impact-and-batch-20261105-01/panda-link-impact.html`）
 
 ### 同日上一批
 
-多面接触现可跨世界共用 TYX 设备提交，W4×8 核数从 48 降至 12，墙钟尚未加速。独立布节点已在共面应变下完成受压换面。Panda 在两引擎中都搬运了 40 mm 实心球，50 mm 球的失持和首次未求解结构接触按真实时刻记录。[集成结果与下一批判据](../superpowers/plans/2026-11-05-ragged-contact-and-payloads.md) · [真实球形回放](../../artifacts/p65-ragged-seam-payload-20261105-01/panda-grasp-replay.html)
+多面接触现可跨世界共用 TYX 设备提交，W4×8 核数从 48 降至 12，墙钟尚未加速。独立布节点已在共面应变下完成受压换面。Panda 在两引擎中都搬运了 40 mm 实心球，50 mm 球的失持和首次未求解结构接触按真实时刻记录。[集成结果与下一批判据](../archive/plans/2026-11-05-ragged-contact-and-payloads.md) · 真实球形回放（本地产物 `artifacts/p65-ragged-seam-payload-20261105-01/panda-grasp-replay.html`）
 
 ## 2026-11-04 续作记录
 
-已验证共面平移材料片的带压跨边、旋转偏心长方体抓放，以及 2/8 个真实受载面在 W1/W4 上的成本。当前多面法向层可在 TYX 运行，跨世界接触批入口仍限定每世界单面。下一批优先验证自由节点换面与多面变长站点合批。[验收、数据和下一批判据](../superpowers/plans/2026-11-04-shared-edge-offset-and-density.md) · [偏心抓取与滑落的交互回放](../../artifacts/p65-crossing-rotated-density-20261104-01/panda-grasp-replay.html)
+已验证共面平移材料片的带压跨边、旋转偏心长方体抓放，以及 2/8 个真实受载面在 W1/W4 上的成本。当前多面法向层可在 TYX 运行，跨世界接触批入口仍限定每世界单面。下一批优先验证自由节点换面与多面变长站点合批。[验收、数据和下一批判据](../archive/plans/2026-11-04-shared-edge-offset-and-density.md) · 偏心抓取与滑落的交互回放（本地产物 `artifacts/p65-crossing-rotated-density-20261104-01/panda-grasp-replay.html`）
 
-上一批已合入。Newton Featherstone CPU 采用同一材料接触律后，Panda 强夹完成抓放，弱夹仍留台；可动布面支持带预载共转和转滑；32 个混合世界的三个独立同场 CUDA 测量分别加速 4.64×、4.97×、4.45×，逐帧输出一致。下一批从受压跨面、旋转偏心抓取和更多受载面下的剖析继续。[本批证据与下批入口](../superpowers/plans/2026-11-04-contact-model-and-geometry.md)
+上一批已合入。Newton Featherstone CPU 采用同一材料接触律后，Panda 强夹完成抓放，弱夹仍留台；可动布面支持带预载共转和转滑；32 个混合世界的三个独立同场 CUDA 测量分别加速 4.64×、4.97×、4.45×，逐帧输出一致。下一批从受压跨面、旋转偏心抓取和更多受载面下的剖析继续。[本批证据与下批入口](../archive/plans/2026-11-04-contact-model-and-geometry.md)
 
-[受载接触第一批分工与结果](../superpowers/plans/2026-11-04-contact-load-parallel.md)已集成平面–凸包支撑、有限布面静持/转滑、长方体强弱夹持与同姿态几何复核。Phymeo 的 120 g 强夹已放台，Newton Featherstone 同输入原生接触尚未复现整个受载过程。该批 W32 优化前的计量中单姿态最近特征查询占插桩墙钟约 86%。
+[受载接触第一批分工与结果](../archive/plans/2026-11-04-contact-load-parallel.md)已集成平面–凸包支撑、有限布面静持/转滑、长方体强弱夹持与同姿态几何复核。Phymeo 的 120 g 强夹已放台，Newton Featherstone 同输入原生接触尚未复现整个受载过程。该批 W32 优化前的计量中单姿态最近特征查询占插桩墙钟约 86%。
 
 [与 Newton 1.7.0 的逐项功能盘点](phymeo-newton-1.7-functional-inventory.md)覆盖 19 个功能族，并区分物理实测、同引擎加速与跨引擎对照。测试工具开源已列入后续待优化工作。
 
@@ -201,19 +201,19 @@ C工具27协议+解释7+CUDA7通过，五档正式CUDA与独立未插桩完整�
 - 机器人已从移动参考系观测推进到浮动基座与子树的动力学、固定基座的双边点闭环及带实际加速度的站点 IMU。闭环反力、两端功率和离散投影分别记录。IMU 的瞬时样本和 Newton 步平均加速度按各自时刻对照。[浮动树](../benchmarks/p65-floating-tree-dynamics.md) · [四杆反力](../benchmarks/p65-robot-point-closures.md) · [站点 IMU](../benchmarks/p65-robot-site-imu.md)
 - 刚体几何已接通闭网格与球/有限胶囊的实体查询、受限单相对轴的闭网格旋转首触，以及有界曲面之间和曲面与有限布面的材料见证。首触时刻、末态边界净距和整体退让深度为不同观测。[闭网格与圆体](../benchmarks/p65-mesh-round-contact.md) · [转动闭体](../benchmarks/p65-rotating-mesh-solid.md) · [曲面与布](../benchmarks/p65-convex-support-pairs.md)
 - GPU 已有独立的世界内配对、常驻自由球/滑轨推进和多世界布–连杆双向受力。相同局部编号的 RR、RD、DD 和空世界也经过同批查询。GPU 启动、必要读回与 HOST 几何复核分别计数。[世界内配对](../benchmarks/p65-world-partition.md) · [G2 常驻推进](../benchmarks/p65-g2-resident-world-step.md) · [G3 双向受力](../benchmarks/p65-g3-world-contact-loads.md) · [混合世界回归](../../tests/scale/test_mixed_world_queries.py)
-- 本轮继续检验多目标 IK、凹闭网格与完整柔性三角面、稠密单世界规模及曲面几何产生的真实物理载荷。阶段签收使用多个独立材料/运动反例。两种软布初态递布沿用同一条真实轨迹的接管、桌面支撑和撤爪条件。[应用基线](../benchmarks/p65-soft-handoff-acquisition.md) · [规模计划](../superpowers/plans/2026-11-03-tyx-gpu-multiworld.md)
+- 本轮继续检验多目标 IK、凹闭网格与完整柔性三角面、稠密单世界规模及曲面几何产生的真实物理载荷。阶段签收使用多个独立材料/运动反例。两种软布初态递布沿用同一条真实轨迹的接管、桌面支撑和撤爪条件。[应用基线](../benchmarks/p65-soft-handoff-acquisition.md) · [规模计划](../archive/plans/2026-11-03-tyx-gpu-multiworld.md)
 
 ## 2026-11-03 进展和入口
 
-- 当前可并行的三项是移动参考系传感、非零转动刚体首触试片和 TYX 世界内配对。固定基座止挡、延迟驱动及设备地形候选已经组合验证。一台滑轨因限位在半步时触地，另一台共址滑轨保持净空。G1 已测到 64 个世界，单世界扰动没有串扰。在该档位，完整配对表保留了 32,256 个跨世界过滤行，暖态合批查询慢于逐世界调用。[组合验收](../benchmarks/p65-driven-terrain-worlds.md) · [G1 成本](../benchmarks/p65-g1-world-isolation.md) · [下一批子任务分派与验收](../superpowers/plans/2026-11-03-p65-next-parallel-dispatch.md)
+- 当前可并行的三项是移动参考系传感、非零转动刚体首触试片和 TYX 世界内配对。固定基座止挡、延迟驱动及设备地形候选已经组合验证。一台滑轨因限位在半步时触地，另一台共址滑轨保持净空。G1 已测到 64 个世界，单世界扰动没有串扰。在该档位，完整配对表保留了 32,256 个跨世界过滤行，暖态合批查询慢于逐世界调用。[组合验收](../benchmarks/p65-driven-terrain-worlds.md) · [G1 成本](../benchmarks/p65-g1-world-isolation.md) · [下一批子任务分派与验收](../archive/plans/2026-11-03-p65-next-parallel-dispatch.md)
 
 - 前一批接通了固定基座 URDF、MJCF 与可选 USD、双闭合凹网格的平移首触及三类静态曲面，并验证了 USD 工具球与圆柱的组合。[资产与刚体实测](../benchmarks/p65-independent-rigid-usd-20261103.md) · [地形与资产](../benchmarks/p65-robot-terrain-20261103.md)
 
-- Newton 1.7.0 的独立 CPU/CUDA 参考环境和刚–刚 13、刚–柔 11、机器人与资产 11 个案例已实测。首轮记录作为差异基线，新增入口的通过结果单列在上方本批实测中。[逐项物理对照](../benchmarks/newton-1.7-reference-baseline.md) · [三方向后续开发计划](../superpowers/plans/2026-11-03-newton-reference-development.md) · [复现入口](../../tests/reference_newton/README.md)
+- Newton 1.7.0 的独立 CPU/CUDA 参考环境和刚–刚 13、刚–柔 11、机器人与资产 11 个案例已实测。首轮记录作为差异基线，新增入口的通过结果单列在上方本批实测中。[逐项物理对照](../benchmarks/newton-1.7-reference-baseline.md) · [三方向后续开发计划](../archive/plans/2026-11-03-newton-reference-development.md) · [复现入口](../../tests/reference_newton/README.md)
 
 - 公共碰撞检测已覆盖 15 个案例族、74 个登记构型。RR、RD、DD 各有独立受力运动窗口，三端共 636 个物理步。实际 TYX 与 HOST 的职责和各形状支持范围分别记录。[碰撞验收表](../benchmarks/p65-collision-public-catalog.md) · [三个动力学案例](../benchmarks/p65-collision-m4-loads.md)
 - 单爪软布已真实承载、离台并弯曲。原双臂装配的两种初态都未放台。材料点跟踪使 2° 布在 B 单独持有时横移最多 9.13 cm；竖直布的 A/B 交接重叠仍不足。[单爪结果](../benchmarks/p65-single-gripper-bend.md) · [双臂对照](../benchmarks/p65-soft-handoff-acquisition.md)
-- 已补通用胶囊–布面载荷、铰接关节反力及同源 Three.js 记录。原装配在初态有布–腕重叠，新掌部与两根移动指杆保留全部结构形状，两种软布初态各 240 对配对均分离。两种原协同轨迹已记录。竖直旧轨迹还检出了同一张布的远处材料面横穿；连通折叠试片已在 HOST、tyx interpret 和 CUDA 实现双向受力，并接入真实弹性布子步。完整放台、最终集成审阅和源码外 wheel 分开验收。[结构接触证据](../benchmarks/p65-cloth-link-response.md) · [当前实施计划](../superpowers/plans/2026-11-02-p65-tyx-collision-pipeline.md)
+- 已补通用胶囊–布面载荷、铰接关节反力及同源 Three.js 记录。原装配在初态有布–腕重叠，新掌部与两根移动指杆保留全部结构形状，两种软布初态各 240 对配对均分离。两种原协同轨迹已记录。竖直旧轨迹还检出了同一张布的远处材料面横穿；连通折叠试片已在 HOST、tyx interpret 和 CUDA 实现双向受力，并接入真实弹性布子步。完整放台、最终集成审阅和源码外 wheel 分开验收。[结构接触证据](../benchmarks/p65-cloth-link-response.md) · [当前实施计划](../archive/plans/2026-11-02-p65-tyx-collision-pipeline.md)
 - 两种原始软布初态均已完成实测，尚未共同承载和放台。常用 `cooperative` 保留了竖直布 B 的双侧夹持及同轨迹 1,639 个子步的布自接触力。可达地址策略单列为 `aperture-guided` 实验模式，它在 2° 接取窗较早丢布。下一项是用已定位的 B 指杆–布面和 B 腕–布面两个入口先验证提前接近的路径。[双臂实测与后续验收](../benchmarks/p65-soft-handoff-acquisition.md#对照结果与下一项验收) · [竖直与 2° 回放](../benchmarks/p65-soft-handoff-acquisition.md#倾斜软布与两种布边路径)
 
 
@@ -244,20 +244,20 @@ C工具27协议+解释7+CUDA7通过，五档正式CUDA与独立未插桩完整�
 - **M4 三族动力学窗口已通过** 箱堆静载与卸载、球撞布后的反力和反弹、两张布在 2 秒内两次相遇与分离已用 HOST、tyx interpret 和实际 CUDA 验证，九条轨迹共 636 步。后续应用仍需单爪受载折叠及两种软布递布。[实测与边界](../benchmarks/p65-collision-m4-loads.md)
 - **M3 已按声明范围验收** SAP、形状 BVH 与网格面级 BVH 保留全部 74 个构型的公开结果；另验收真实转弧与变形面的首触、持续、材料特征切换及拒绝后重试。下一阶段是 M4 的三族独立受力与运动回归。[筛选及成本](../benchmarks/p65-collision-m3-spatial.md) · [连续几何](../benchmarks/p65-collision-m3-curved-faces.md)
 - **可复用基础** 球–平面、连杆胶囊、有限棱柱、线性特征扫掠和限定的壳几何可作起点。已有布内力、机器人树、双向点载荷、统一子步及回滚负责消费检测输出。
-- **已完成的参考布案例** 带关节限位与六个连杆碰撞体的双臂交接。独立碰撞/限位/回滚检查已通过。3.62 s 的同次轨迹完成递布，B 独立横移 10.36 cm，末帧桌面支撑 0.47104 N；源码目录外的 wheel 逐位复现 B 接管步。[结果](../benchmarks/p65-robot-contact-results.json)及[本节点计划](../superpowers/plans/2026-11-02-robot-limits-contact.md)。
+- **已完成的参考布案例** 带关节限位与六个连杆碰撞体的双臂交接。独立碰撞/限位/回滚检查已通过。3.62 s 的同次轨迹完成递布，B 独立横移 10.36 cm，末帧桌面支撑 0.47104 N；源码目录外的 wheel 逐位复现 B 接管步。[结果](../benchmarks/p65-robot-contact-results.json)及[本节点计划](../archive/plans/2026-11-02-robot-limits-contact.md)。
 - **布料软硬实测（2026-11-02）** 同一 21 节点网格、48 g、重力和支承下，铰链柔量 20、200、2000 在 80 ms 的下垂分别为 0.72、8.22、18.49 mm。竖直软布已由 A 递给 B，在 1.39 s 的搬运步被 B 右指垫拒绝。2° 的试验在 A 左指垫产生另一条可重复的边缘反例。[参数与证据](../benchmarks/p65-soft-fabric-results.json)
 - **应用回归** 上述 0.36 s 和 1.39 s 失败步保留在软布回归集中。完整软布递布需用原控制、两种初态、同次状态与力的 Three.js 回放验收。通用模块的放行先看各自的检测案例。
 - **判停** 同一分支连续两轮没有新增能力、最小失败或可复现对照，先定位候选、特征、时间路径或响应中的具体差异，再决定改哪个模块。
 - **工作纪律**：父分支独占共享接口；执行串行且每次 fresh guard；不重跑同源已绿组，不恢复周期任务，不修改依赖 pin，不碰已归档证据及 Temp junction。
 
-[公共接口与运行示例](../../README.md#布料接触与搬运案例) · [Newton 对标与交付计划](../superpowers/plans/2026-10-31-p65-delivery-replan.md#2026-11-02-与-newton-的差距和执行顺序) · [双臂案例要求](../superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)
+[公共接口与运行示例](../../README.md#布料接触与搬运案例) · [Newton 对标与交付计划](../archive/plans/2026-10-31-p65-delivery-replan.md#2026-11-02-与-newton-的差距和执行顺序) · [双臂案例要求](../archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)
 
 ## 历史研究快照（保留追溯，不作为当前任务队列）
 
 状态（2026-11-01）　用户已选定可标定接触层研究路线，已授权的独立算术验证已完成。07:00 限时续作已删除。N1 完成，当前 N2，普通质量联合物理尚未冻结。
 
-- **交付物**　A 取布、B 接稳、A 松开、B 放台并撤离。同次仿真驱动可暂停、逐帧查看接触力的 Three.js 回放。[原始验收](../superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)
-- **可复用基线**　有限夹爪、独立 B2/R7 材料、限域的自接触响应与几何已集成。严格二进端点的倾斜相触限制及旧 R7 范围反例按原版本保留。[框架范围](../superpowers/plans/2026-10-30-p65-material-self-gripper-integration.md) · [端点反例](p65-b2-sc2-first-touch.md)
+- **交付物**　A 取布、B 接稳、A 松开、B 放台并撤离。同次仿真驱动可暂停、逐帧查看接触力的 Three.js 回放。[原始验收](../archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)
+- **可复用基线**　有限夹爪、独立 B2/R7 材料、限域的自接触响应与几何已集成。严格二进端点的倾斜相触限制及旧 R7 范围反例按原版本保留。[框架范围](../archive/plans/2026-10-30-p65-material-self-gripper-integration.md) · [端点反例](p65-b2-sc2-first-touch.md)
 - **新实证**　独立固定十向量在解释器及 CUDA 各 10/10，实际中间字和返回字一致，CUDA 启动一次。次正规、假零、上溢各有原始记录。没有联合回放或完整材料行的通过结论。[逐字收据](../benchmarks/p65-fp32-reduction-verification.json)
 - **当前研究**　保留原几何半厚度，以单独 δ、面积刚度 k 和阻尼 d 描述有限接触层。零间隙有有限初储能。SC-L1 设计试片五个留出点和六个一维对照均通过。支撑载荷全窗至少为相对外载的 93.71%，冲击硬核余量大于 0.5760 mm。[候选定律与标定](p65-contact-layer-calibration.md) · [材料结果](../benchmarks/p65-contact-layer-screen-results.json)
 - **步内实证**　SC-L1 的两种工况、三质量、三步长共 336 步满足峰值、冲量、时间矩、硬核间隙和功的数值判据。0.5 kg 冲击的卸载尾段有 8 个原时间步，发布的速度与间隙无法同时由非负压力产生，其中 7 步冲量恰为零。这排除了给当前端点单换插值的修复。[完整数据和反例](../benchmarks/p65-contact-layer-intrastep-results.json) · [逐步观测](../benchmarks/p65-contact-layer-intrastep-steps.csv)

@@ -2,7 +2,7 @@
 
 状态：**LOCAL_VERIFIED_SOURCE_QUALIFIED**，2026-11-08。父产品9d7ee5f；后续f09d8e/cf46193/f48dadc只纠正新测试与保存观察口径，物理输入和产品工程门不变。新wheel构建HEAD2966aa9；审计逻辑88a9292。全部执行结束，C11可接续。完整P6.5仍ACTIVE，本片不代表整个Newton功能对齐。
 
-[冻结开发计划](../superpowers/plans/2026-11-08-resident-floating-contacts.md) · [多案例及原失败](p65-resident-floating-contact-tests.md) · [保存审计说明](p65-resident-floating-contacts-saved-audit-plan.md) · [实现边界](p65-resident-floating-contact-implementation.md)
+[冻结开发计划](../archive/plans/2026-11-08-resident-floating-contacts.md) · [多案例及原失败](p65-resident-floating-contact-tests.md) · [保存审计说明](p65-resident-floating-contacts-saved-audit-plan.md) · [实现边界](p65-resident-floating-contact-implementation.md)
 
 ## 交付能力
 

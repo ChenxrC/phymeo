@@ -31,3 +31,13 @@ jobs:
           python -m pytest -q -rs --require-phycore-cuda
           tests/sim_v1/test_shared_joint_xpbd.py::test_cuda_yaw_xpbd_and_mujoco_tyx
           tests/sim_v1/test_shared_joint_xpbd.py::test_cuda_yaw_with_native_phycore
+          tests/test_phycore_step_plans.py
+          tests/sim_v1/test_replicated_phycore.py
+          tests/sim_v1/test_mjcf_keyframes.py
+          tests/sim_v1/test_mjcf_keyframe_inputs.py
+          tests/sim_v1/test_mjcf_include.py
+          tests/sim_v1/test_mjcf_terrain_and_pairs.py
+          tests/sim_v1/test_slider_reference_weight.py
+          tests/sim_v1/test_mjcf_anonymous.py
+          tests/sim_v1/test_mjcf_joint_motors.py
+          tests/sim_v1/test_multibody_compatibility.py

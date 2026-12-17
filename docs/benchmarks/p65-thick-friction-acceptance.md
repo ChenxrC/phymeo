@@ -10,7 +10,7 @@
 
 修复产品 `33ec9ea`（I2 `e8c821d`）、最终报告 `a59182a` 已提交并释放数值/index。唯一 fresh review 的 0 Critical / 2 Important / 0 Minor 已由原实现者定向修复，父核对关闭。修复版实际 tyx interpret/CUDA 各 10 项通过；父 C++ 短例、构建和源码外 wheel 均已通过，产品5150c3e已推送，准确CI因CPU任务超时取消，交付尚未通过。
 
-依据：[冻结合同](../superpowers/specs/2026-10-29-p65-thick-friction-design.md)、[选测计划](../superpowers/plans/2026-10-29-p65-thick-friction.md)、[验收政策](../development/p65-validation-policy.md)、[工程证据](p65-thick-friction-engineering.json)、[唯一审阅](p65-thick-friction-review.md)。
+依据：[冻结合同](../archive/specs/2026-10-29-p65-thick-friction-design.md)、[选测计划](../archive/plans/2026-10-29-p65-thick-friction.md)、[验收政策](../development/p65-validation-policy.md)、[工程证据](p65-thick-friction-engineering.json)、[唯一审阅](p65-thick-friction-review.md)。
 
 ## 已实现范围
 

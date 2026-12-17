@@ -1,6 +1,7 @@
 """Own disk resources before native attachment without filename aliasing."""
 
 from copy import deepcopy
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -32,8 +33,8 @@ def _urdf_joint_rows(root):
 
 def read_native_joint_catalog(asset, *, autonomous=False):
     """Cold joint catalog using the selected autonomous or legacy MJCF profile."""
-    raw = asset.urdf_xml if asset.urdf_xml is not None else Path(asset.path).read_bytes()
-    root = ET.fromstring(raw)
+    raw = asset.urdf_xml if asset.urdf_xml is not None else asset.model_xml
+    root = ET.fromstring(Path(asset.path).read_bytes() if raw is None else raw)
     if root.tag == "robot":
         return _urdf_joint_rows(root)
     if autonomous:
@@ -42,6 +43,11 @@ def read_native_joint_catalog(asset, *, autonomous=False):
 
         if root.tag != "mujoco":
             raise NotImplementedError("autonomous source joint catalog requires URDF or MJCF")
+        from ._mjcf_declarations import consume_observers, expand_articulation_defaults
+        from ._mjcf_include import expand_includes
+        expand_includes(root, asset.path)
+        expand_articulation_defaults(root)
+        consume_observers(root, asset.name)
         if uses_mjcf_joint_tree(root):
             return read_mjcf_tree_catalog(root)
         return read_mjcf_scalar_joint_catalog(root)
@@ -175,3 +181,38 @@ def bind_attached_resources(parent, resources, prefix):
         if target is None or key not in parent.assets:
             raise ValueError("attached native resource has no unambiguous owned VFS entry")
         target.file = key
+
+
+def publish_joint_names(template, names):
+    """Restore public joint identities once, before binding the native generation."""
+    def public(name):
+        return names.get(name, name)
+
+    def rows(values):
+        return tuple((public(name), *rest) for name, *rest in values)
+
+    compilation = template.compilation
+    if hasattr(compilation, "joint_names"):
+        compilation = replace(compilation, joint_names=tuple(map(public, compilation.joint_names)))
+    frames = template.frame_metadata
+    if frames:
+        frames = replace(frames, joints=tuple(
+            replace(f, source_name=public(f.instance + "::" + f.source_name).partition("::")[2])
+            if f.instance else f for f in frames.joints
+        ))
+    return replace(template, compilation=compilation, frame_metadata=frames,
+                   joint_bindings=rows(template.joint_bindings), joint_limits=rows(template.joint_limits),
+                   scalar_controls=rows(template.scalar_controls), target_bindings=rows(template.target_bindings),
+                   follower_drives=rows(template.follower_drives), joint_axis_controls=rows(template.joint_axis_controls),
+                   explicit_free_joints=tuple(map(public, template.explicit_free_joints)))
+
+
+def rename_urdf_joints(root, names):
+    """Rename joint declarations and mimic references in the same namespace."""
+    for joint in root.findall("joint"):
+        old = joint.attrib["name"]
+        joint.set("name", names.get(old, old))
+        mimic = joint.find("mimic")
+        if mimic is not None:
+            leader = mimic.attrib["joint"]
+            mimic.set("joint", names.get(leader, leader))

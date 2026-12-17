@@ -219,6 +219,19 @@ def test_progress_requires_typed_evidence(changes):
         progress(WorldStatus.FULL_FRAME, **changes)
 
 
+def test_published_frame_retains_eager_receipt_fields_and_pickle():
+    import pickle
+    from dataclasses import asdict
+
+    rows = tuple(progress(WorldStatus.FULL_FRAME, world=k, completed_substeps=None) for k in (1, 7))
+    receipt = StepReceipt._from_published_frame(tuple(row.stamp for row in rows), 0.001)
+    expected = StepReceipt(rows)
+    assert receipt.status == StepStatus.ACCEPTED and receipt.accepted == (True, True)
+    assert pickle.loads(pickle.dumps(receipt)) == expected
+    assert asdict(receipt) == asdict(expected)
+    assert receipt.progress is receipt.progress
+
+
 def test_empty_duplicate_and_mixed_runtime_receipts_are_rejected():
     with pytest.raises(ValueError, match="at least one"):
         StepReceipt(())

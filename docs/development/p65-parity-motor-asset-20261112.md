@@ -1,6 +1,6 @@
 # 直接球电机接触与资产设备边界来源：2026-11-12 实际结果
 
-状态：**SOURCE_AND_INSTALLED_QUALIFIED**，本批关闭，无新截止。用户授权“继续下一批”；执行计划见[本批计划](../superpowers/plans/2026-11-12-parity-motor-contact-asset.md)。三名原作者在隔离分支并行编码/文本审阅，父承担共享接线和全部串行执行。整个P6.5/Newton对齐仍未完成。
+状态：**SOURCE_AND_INSTALLED_QUALIFIED**，本批关闭，无新截止。用户授权“继续下一批”；执行计划见[本批计划](../archive/plans/2026-11-12-parity-motor-contact-asset.md)。三名原作者在隔离分支并行编码/文本审阅，父承担共享接线和全部串行执行。整个P6.5/Newton对齐仍未完成。
 
 ## 交付的公共能力
 
@@ -8,7 +8,7 @@
 2. **M1-A：原资产几何直接成为设备边界查询来源。** ordinary、affine、floating、floating-affine四类from_asset保留原模型、shape、graph、group、材点与完整facet身份，经真实accepted设备FK、gather/BVH/距离核发布。原OBJ mesh、程序triangle、球/胶囊及fixed-tool变换有独立多案例。未把mesh改成凸包，未从HOST上传当前坐标伪装设备来源。
 3. **M2设计：只完成真实变形生产者的调研与分片。** [设计](p65-m2-producer-bank-design.md)核对现有TYX临时数组生命周期和固定Newton 1.7 State实现。下一步先做M2-P持久accepted/candidate节点状态与提交/lease，再做M2-Q查询；本批没有M2产品或执行资格。
 
-BALL产品提交257b9448；资产产品与最终参考/消费者提交d362799fbec81082a45b1a580a5194b5b621f92f。独立审阅见[BALL-MC](p65-ball-mc-independent-review-20261112.md)与[资产](p65-resident-boundary-asset-source-review.md)。M2设计19738ca0不计功能通过。
+BALL产品提交257b9448；资产产品与最终参考/消费者提交d362799fbec81082a45b1a580a5194b5b621f92f。独立审阅见[BALL-MC](../archive/reports/p65-ball-mc-independent-review-20261112.md)与[资产](p65-resident-boundary-asset-source-review.md)。M2设计19738ca0不计功能通过。
 
 ## 实际源码验证
 

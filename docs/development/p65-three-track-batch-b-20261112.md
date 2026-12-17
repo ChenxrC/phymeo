@@ -49,4 +49,4 @@
 - S3当前公共查询目标已闭环；后续维护该入口并为D5变形响应装配提供接缝，不重写一套场景或另跑原已绿组。
 - D4连续支撑/摩擦/卸载、D5安装组合、G2/G3同输出规模与Newton基线仍未完成。既有G1长动作、J/R学习、R03原失败保持。
 
-详见[三主线路线](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md)、[差异全景](phymeo-newton-panorama-2026-11-12.md)及[S3](p65-participant-scene-boundary-report.md)、[D2](p65-deformable-boundary-report.md)、[R2](p65-free-ball-composition-report.md)报告。原三份未跟踪草稿、环境/pins、所有证据 Junction 原样保留；本批未 push。
+详见[三主线路线](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md)、[差异全景](phymeo-newton-panorama-2026-11-12.md)及[S3](p65-participant-scene-boundary-report.md)、[D2](p65-deformable-boundary-report.md)、[R2](p65-free-ball-composition-report.md)报告。原三份未跟踪草稿、环境/pins、所有证据 Junction 原样保留；本批未 push。

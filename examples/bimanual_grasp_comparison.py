@@ -11,13 +11,13 @@ Run the existing independent bimanual_grasp_score.py on a completed stage for
 physical slip/rotation scoring; this scheduler performs no physics or FK itself.
 """
 import argparse
-from contextlib import contextmanager
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 CONTROLS = ('face-alignment', 'firm-grip', 'stable-grasp')
@@ -245,7 +245,8 @@ def run(args):
                         try:
                             child.wait(timeout=10)
                         except subprocess.TimeoutExpired:
-                            child.kill(); child.wait()
+                            child.kill()
+                            child.wait()
                     failure = folder.parent / (control + '.failure.json')
                     if not failure.exists():
                         write_new(failure, dict(protocol_sha256=binding_sha, error_type=type(error).__name__,

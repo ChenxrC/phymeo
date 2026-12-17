@@ -18,7 +18,6 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
-
 MODEL_DEFAULTS = {"tool_profile": "single-pad", "load_profile": "standard", "stance": "original"}
 
 

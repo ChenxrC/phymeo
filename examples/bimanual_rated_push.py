@@ -14,11 +14,10 @@ from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
-
 from bimanual_musa_env import SIDES, _markers, _numbers, _rotation, make_scene
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
-
 
 RATED_N = 28.
 TIMESTEP = .0005

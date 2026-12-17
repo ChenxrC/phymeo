@@ -6,10 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
 from _panda_assembly_sgs import StateSampler, uniform_validation
 from _panda_pickup_resets import initial_state, reset_bank
-
 
 STAGES = ("fork", "gripped", "transport", "near_hole", "shallow_insert", "seated")
 

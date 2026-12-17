@@ -17,7 +17,7 @@ Five changed paths:
 - NEW src/phymeo/backends/_mujoco_tyx_mirror.py
 - MOD src/phymeo/backends/_mujoco_tyx_runtime.py
 - MOD src/phymeo/backends/mujoco_checkpoint.py
-- NEW tests/test_mujoco_tyx_native_mirror.py
+- NEW tests/mj_compat/test_mujoco_tyx_native_mirror.py
 - NEW this report
 
 Commits: 81d8baf8 tests first; 406878a9 owned codec; 3fa950b0 runtime/checkpoint
@@ -110,8 +110,8 @@ nodes and ten CUDA nodes. This is not an actual collection count.
 Parent may run focused static checks and the new module in its sole serial slot:
 
 ```text
-<qualified-python> -m pytest tests/test_mujoco_tyx_native_mirror.py -m "not cuda" -q -x
-<qualified-python> -m pytest tests/test_mujoco_tyx_native_mirror.py -m cuda -q -x
+<qualified-python> -m pytest tests/mj_compat/test_mujoco_tyx_native_mirror.py -m "not cuda" -q -x
+<qualified-python> -m pytest tests/mj_compat/test_mujoco_tyx_native_mirror.py -m cuda -q -x
 ```
 
 Parent selects directly affected existing checkpoint/clone checks. No old S256

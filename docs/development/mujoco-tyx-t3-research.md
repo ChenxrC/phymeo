@@ -1,6 +1,6 @@
 # MuJoCo-TYX T3a fixed-source implementation review
 
-Status: source research and manual algebra only, 2026-11-10. No import, probe, collection, test, formatter, build or numerical execution. This note supports the [T3a implementation plan](../superpowers/plans/2026-11-10-mujoco-tyx-coupled-normal.md); it does not certify an implementation or repeat the accepted T1/T2 review.
+Status: source research and manual algebra only, 2026-11-10. No import, probe, collection, test, formatter, build or numerical execution. This note supports the [T3a implementation plan](../archive/plans/2026-11-10-mujoco-tyx-coupled-normal.md); it does not certify an implementation or repeat the accepted T1/T2 review.
 
 ## Fixed sources and decision
 

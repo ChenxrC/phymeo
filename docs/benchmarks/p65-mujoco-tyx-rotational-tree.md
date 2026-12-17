@@ -28,9 +28,9 @@
 
 ## 证据和交付
 
-原命令、前后源码、raw exit/log、guard和wheel位于 [`artifacts/p65-mujoco-tyx-t1-20261110-01`](../../artifacts/p65-mujoco-tyx-t1-20261110-01)。`saved/`保存两backend共30个同次JSONL：全部主轨迹q/v/控制、预定首/中/末完整动力学和事务负控。没有再运行producer取数。
+原命令、前后源码、raw exit/log、guard和wheel位于 `artifacts/p65-mujoco-tyx-t1-20261110-01`（本地产物 `artifacts/p65-mujoco-tyx-t1-20261110-01`）。`saved/`保存两backend共30个同次JSONL：全部主轨迹q/v/控制、预定首/中/末完整动力学和事务负控。没有再运行producer取数。
 
-纯文件IO的[最终核对](../../artifacts/p65-mujoco-tyx-t1-20261110-01/final-audit.json)检查67项源码绑定、19个已结束命令、9个wheel产品/归属成员及30个保存文件，0 mismatch。wheel SHA256为 `ba00d4fce66295ef8ddebfa7c765f4fdc5ecf5e8fc30ce56c03305faf89a820`。两安装包消费者核所有已加载Phymeo模块均来自新site；LICENSE/NOTICE/AUTHORS随包。
+纯文件IO的最终核对（本地产物 `artifacts/p65-mujoco-tyx-t1-20261110-01/final-audit.json`）检查67项源码绑定、19个已结束命令、9个wheel产品/归属成员及30个保存文件，0 mismatch。wheel SHA256为 `ba00d4fce66295ef8ddebfa7c765f4fdc5ecf5e8fc30ce56c03305faf89a820`。两安装包消费者核所有已加载Phymeo模块均来自新site；LICENSE/NOTICE/AUTHORS随包。
 
 原产品、测试和源码语义审阅分开，父完成共享入口、集成及唯一串行执行。没有远程CI、push、main合并或pin修改；原K1三个未提交文件保留。
 

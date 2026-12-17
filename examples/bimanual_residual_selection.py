@@ -13,11 +13,9 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import numpy as np
-
 import bimanual_neural_replay as replay
 import bimanual_policy_replay as cem
-
+import numpy as np
 
 VALIDATION = (64001, 64002, 64003, 64004)
 HOLDOUT = tuple(range(66011, 66019))

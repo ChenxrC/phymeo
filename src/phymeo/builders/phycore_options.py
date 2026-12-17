@@ -31,6 +31,23 @@ def _vector_option(name, value):
     return tuple(_floating_option(name, member) for member in value)
 
 
+# Largest dimension provided by the dense CUDA tile kernels in the frozen payload.
+CUDA_DENSE_DOFS = 60
+
+
+def resolve_jacobian(options, nv, *, cpu):
+    if nv <= CUDA_DENSE_DOFS:
+        return options
+    values = dict(options)
+    choice = values.get("jacobian", "auto")
+    if choice == "auto":
+        values["jacobian"] = "sparse"
+        return tuple(sorted(values.items()))
+    if choice == "dense" and not cpu:
+        raise ValueError(f"PhyCore CUDA dense Jacobian supports nv <= {CUDA_DENSE_DOFS} (nv={nv})")
+    return options
+
+
 def compile_solver_options(options):
     if options is None:
         return ()

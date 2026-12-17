@@ -126,7 +126,8 @@ def local_shapes(body):
 
 def shape_identity(shape):
     if shape.kind == "heightfield":
-        return repr(shape), shape.heightfield.shape, sha256(shape.heightfield.tobytes()).hexdigest()
+        return (repr(shape), shape.heightfield_base, shape.heightfield.shape,
+                sha256(shape.heightfield.tobytes()).hexdigest())
     mesh = visual_mesh(shape)
     if mesh is None:
         return repr(shape)

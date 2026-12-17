@@ -16,6 +16,7 @@ def api():
     return module
 
 
+@pytest.mark.slow
 @pytest.mark.cuda
 @pytest.mark.parametrize("worlds", (8, 128, 256))
 @pytest.mark.parametrize("name", ("J", "S", "R"))

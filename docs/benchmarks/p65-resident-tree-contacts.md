@@ -2,7 +2,7 @@
 
 当前已由父实测并限域接受；结果、失败保留与范围见本文末节。下方最初作者交接的UNEXECUTED标签属于历史。
 
-状态：**TESTS_AUTHORED / FULL_MATRIX_UNEXECUTED / PRODUCT_PARENT_OWNED**。作者仅文本、文件 IO 和 Git；没有 import、collection、pytest、数值探测、静态或构建执行。依据父冻结合同 [resident-contact-feedback](../superpowers/plans/2026-11-08-resident-contact-feedback.md)（7623c39 及父后续字段裁定）；不延伸旧摩擦或机器人抓持窗口。
+状态：**TESTS_AUTHORED / FULL_MATRIX_UNEXECUTED / PRODUCT_PARENT_OWNED**。作者仅文本、文件 IO 和 Git；没有 import、collection、pytest、数值探测、静态或构建执行。依据父冻结合同 [resident-contact-feedback](../archive/plans/2026-11-08-resident-contact-feedback.md)（7623c39 及父后续字段裁定）；不延伸旧摩擦或机器人抓持窗口。
 
 父作业 **325** 已完成首个有效 RED：真实有限盒 patch、旧材料律双侧 ±2 N、原 FixedRobotTree / batch / snapshot / 输入 gzip 前置全部成立，只在缺失 `TyxWorldBatch.prepare_contacts` 失败；1 failed / 1.23 s / RAW1。首节点提交 9e13414d6097706c24b19becddfeac1add364ab8，后续原输入及断言保留。这只证明当前公开入口缺口，不能冒称新物理通过。其余结果、两后端、最终静态及源码外 wheel 均待父唯一串行验证。
 
@@ -111,10 +111,10 @@ entry/accepted 的 checkpoint 和 TreeKinematics 保相同tick，position/veloci
 
 原326/327、332–335静态首错及修复记录保留，最终330/331、338/339与fixture346/347通过；没有把style首错叫物理失败。独立公共consumer首次lint351通过、format352要求排版，353排版后354/355通过；358验证原作者consumer与格式化版AST完全相同。consumer纯author b747447→父6620c98，格式提交ff479fa，完整文本经父审阅。
 
-新wheel为1,244,215 bytes，SHA256 `6bd4fc632716c3161355b4aae02dc4d3ae1b0ae23b94ddfa3e7c558c6c599044`。路径[349 wheels](../../artifacts/p65-generic-collision-20261107-01/349-c6-wheel-build/wheels/phymeo-0.1.0a0-py3-none-any.whl)。全新target在系统Temp/phymeo-c6-wheel-48eeb89-20261108-01/package；用-I/-B及只插入该wheel target的bootstrap，不使用checkout作为import路径。实际加载282模块全部来自安装target，423文件与新wheel及构建source逐字节同。消费包含平移接触树、偏心转动接触树、无接触普通树与FreeSphere，40主步后合法恢复tick20并只重放第21步一次；完整state/FK/诊断/energy/receipt与原第21步相同，旧receipt跨推进/restore/close不变，资源清零。
+新wheel为1,244,215 bytes，SHA256 `6bd4fc632716c3161355b4aae02dc4d3ae1b0ae23b94ddfa3e7c558c6c599044`。路径349 wheels（本地产物 `artifacts/p65-generic-collision-20261107-01/349-c6-wheel-build/wheels/phymeo-0.1.0a0-py3-none-any.whl`）。全新target在系统Temp/phymeo-c6-wheel-48eeb89-20261108-01/package；用-I/-B及只插入该wheel target的bootstrap，不使用checkout作为import路径。实际加载282模块全部来自安装target，423文件与新wheel及构建source逐字节同。消费包含平移接触树、偏心转动接触树、无接触普通树与FreeSphere，40主步后合法恢复tick20并只重放第21步一次；完整state/FK/诊断/energy/receipt与原第21步相同，旧receipt跨推进/restore/close不变，资源清零。
 
 CUDA消费者真实有584 kernel submissions、417 sync、contact164 launches，接触plan上传3612/读回53956bytes；同一步的batch/plan统计有包含关系，不能相加冒总量。HOST narrow phase与诊断读回仍存在，不称零搬运、纯GPU物理或超越Newton性能。349启动前曾被外项目apply_month03.py的真实Python执行挡住，待其自然退出后build成功；无kill、并行项目执行或环境/pin更改。
 
-可复现入口为[公开示例](../../examples/resident_contact_feedback.py)，详细原始命令、首错、source快照和完整payload在[本批证据根](../../artifacts/p65-generic-collision-20261107-01)；摘要为[c6-saved-audit-v1.json](../../artifacts/p65-generic-collision-20261107-01/c6-saved-audit-v1.json)与[c6-wheel-parity-v1.json](../../artifacts/p65-generic-collision-20261107-01/c6-wheel-parity-v1.json)。不重复本片已绿组、审计或原C5消费。
+可复现入口为[公开示例](../../examples/resident_contact_feedback.py)，详细原始命令、首错、source快照和完整payload在本批证据根（本地产物 `artifacts/p65-generic-collision-20261107-01`）；摘要为c6-saved-audit-v1.json（本地产物 `artifacts/p65-generic-collision-20261107-01/c6-saved-audit-v1.json`）与c6-wheel-parity-v1.json（本地产物 `artifacts/p65-generic-collision-20261107-01/c6-wheel-parity-v1.json`）。不重复本片已绿组、审计或原C5消费。
 
-后继[C7计划](../superpowers/plans/2026-11-08-resident-affine-contact-feedback.md)已冻结独立多案例，原RD在隔离树仅编NEW tests/consumer/report；父继续持旧共享接缝与唯一项目执行所有权。C7未实施或验收，不改变本片边界。
+后继[C7计划](../archive/plans/2026-11-08-resident-affine-contact-feedback.md)已冻结独立多案例，原RD在隔离树仅编NEW tests/consumer/report；父继续持旧共享接缝与唯一项目执行所有权。C7未实施或验收，不改变本片边界。

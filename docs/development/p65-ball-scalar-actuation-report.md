@@ -19,13 +19,13 @@ for this new composition.
 ## Contract and file ownership
 
 Authority: parent `4b7c9df7`, final BALL-A section in
-[the bounded batch plan](../superpowers/plans/2026-11-12-newton-parity-until-0720.md),
+[the bounded batch plan](../archive/plans/2026-11-12-newton-parity-until-0720.md),
 and [the native ball actuator source research](p65-ball-actuation-next.md).
 
 The exact author allowlist is two NEW tests and this NEW report:
 
-- `tests/test_mujoco_tyx_ball_scalar_actuation.py`
-- `tests/test_mujoco_tyx_ball_scalar_actuation_transactions.py`
+- `tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation.py`
+- `tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation_transactions.py`
 - `docs/development/p65-ball-scalar-actuation-report.md`
 
 No product, old test, kernel, checkpoint schema or integration method changed
@@ -169,8 +169,8 @@ parity; this report does not claim current formatting or tests pass.
 Pending focused parent selections, after integration and unique execution guard:
 
 ```text
-python -B -m pytest tests/test_mujoco_tyx_ball_scalar_actuation.py tests/test_mujoco_tyx_ball_scalar_actuation_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider
-python -B -m pytest tests/test_mujoco_tyx_ball_scalar_actuation.py tests/test_mujoco_tyx_ball_scalar_actuation_transactions.py -m cuda -q -x --tb=short -p no:cacheprovider
+python -B -m pytest tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation.py tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation_transactions.py -m "not cuda" -q -x --tb=short -p no:cacheprovider
+python -B -m pytest tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation.py tests/mj_compat/test_mujoco_tyx_ball_scalar_actuation_transactions.py -m cuda -q -x --tb=short -p no:cacheprovider
 ```
 
 Expected selection from authored decorators is29 interpret/HOST plus16 CUDA,

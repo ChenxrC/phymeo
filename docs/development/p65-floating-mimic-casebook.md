@@ -78,7 +78,7 @@ scene 后续事务应覆盖：一个参与者限位拒步与晚期事件 staging
 
 ## 交接与保留边界
 
-父待执行首 RED：`tests/test_floating_mimic.py::test_a01_public_floating_mimic_preserves_mass_and_root_reaction`。后续单文件覆盖 F01/F01-G/F02，参数化实际数量以父 collection 为准。所有状态均 UNEXECUTED，未标 RED/GREEN。没有增加产品源码、共享导出、GPU、pad适配或新求解器；不重跑旧组。
+父待执行首 RED：`tests/robotics/test_floating_mimic.py::test_a01_public_floating_mimic_preserves_mass_and_root_reaction`。后续单文件覆盖 F01/F01-G/F02，参数化实际数量以父 collection 为准。所有状态均 UNEXECUTED，未标 RED/GREEN。没有增加产品源码、共享导出、GPU、pad适配或新求解器；不重跑旧组。
 
 原100 g mimic持稳在1.048 s滑移3.005689 mm、超过3 mm门且净空仅3.499783 mm的 RAW1继续保留。此片补浮根约束和真实反作用，不改摩擦/持稳门，不将 F03 无摩擦被动窗口代替该原失败。[原报告](../benchmarks/p65-force-events-filtered-batch2.md)
 
@@ -86,7 +86,7 @@ scene 后续事务应覆盖：一个参与者限位拒步与晚期事件 staging
 
 此追加接续上面的 F03 候选，未修改原 F01/F02/F03 输入或验收门。父已接受 T2：110 新23项、111受影响旧37项及112/113静态检查通过；这些是父的既有结果，本次未重跑。本 T3 新测试与例程均 **UNEXECUTED**，不得将编写完成标成物理通过。产品 participant 尚未编写，先由父记录公开 builder 的有效 RED。
 
-首节点：`tests/test_floating_mimic_scene.py::test_a01_public_builder_accepts_reduced_controls_and_full_physical_owners`。先调用已验独立资产的 +1 N 单步，核原行乘子 −4/7 N，再通过 `ContactSceneBuilder.add_floating_urdf(loader=load_floating_mimic_urdf)` 登记同一资产；期待当前缺口在 wrapper 注册而非缺失模块。公开观察固定为 q/v 8/7、full_q/full_v 9/8、contact_effort 7、full 接触/加速度/施加载荷8、真实 body COM wrench 3×6。shape/material 仍属于真实 full tree，根不伪装固定支座。
+首节点：`tests/robotics/test_floating_mimic_scene.py::test_a01_public_builder_accepts_reduced_controls_and_full_physical_owners`。先调用已验独立资产的 +1 N 单步，核原行乘子 −4/7 N，再通过 `ContactSceneBuilder.add_floating_urdf(loader=load_floating_mimic_urdf)` 登记同一资产；期待当前缺口在 wrapper 注册而非缺失模块。公开观察固定为 q/v 8/7、full_q/full_v 9/8、contact_effort 7、full 接触/加速度/施加载荷8、真实 body COM wrench 3×6。shape/material 仍属于真实 full tree，根不伪装固定支座。
 
 ### 补充正控：实际自由根 PD 与普通机器人互碰
 

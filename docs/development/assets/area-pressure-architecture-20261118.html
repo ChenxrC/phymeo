@@ -14,9 +14,9 @@
 <button id="tab-friction" role="tab" aria-controls="panel-friction" aria-selected="false" tabindex="-1">摩擦还差什么</button>
 <button id="tab-next" role="tab" aria-controls="panel-next" aria-selected="false" tabindex="-1">下一批怎样验收</button>
 </div>
-<div id="panel-run" role="tabpanel" aria-labelledby="tab-run" tabindex="0"><p>沿左侧绿色箭头阅读：物体位置和姿态变了，接触面会重新生成，再计算承载力并推进运动。已能运行落下承载、倾斜支撑和偏心转动；目前这条面积主链仍是无摩擦。<a href="../area-pressure-free-body-support-report-20261118.md">看同一条真实轨迹的视频与说明</a>。</p></div>
+<div id="panel-run" role="tabpanel" aria-labelledby="tab-run" tabindex="0"><p>沿左侧绿色箭头阅读：物体位置和姿态变了，接触面会重新生成，再计算承载力并推进运动。已能运行落下承载、倾斜支撑和偏心转动；目前这条面积主链仍是无摩擦。<a href="../../archive/reports/area-pressure-free-body-support-report-20261118.md">看同一条真实轨迹的视频与说明</a>。</p></div>
 <div id="panel-friction" role="tabpanel" aria-labelledby="tab-friction" tabindex="0" hidden><p>右侧紫色组件已经能共同计算向上的承载力和切向阻力，并验过设备输入及原生积分接缝。黄色虚线仍未接通：还需在实际场景中，把新材料声明、同一步运动、完整摩擦载荷与恢复机制连起来。当前不能据此宣称已经支持摩擦抓持。</p></div>
-<div id="panel-next" role="tabpanel" aria-labelledby="tab-next" tabindex="0" hidden><p><strong>B1</strong>：公开Scene入口能完成含摩擦的真实步，运动与力一致。<strong>B2</strong>：双方都能受力，晚故障、观察和恢复相位正确。<strong>B3</strong>：连续滑动、卸载及偏心转动完成，再比较完整步成本。普通滑出遇到g=0时另作模型选择，不删面追绿。<a href="../../superpowers/plans/2026-11-18-area-friction-production-integration.md">打开具体开发与验收计划</a>。</p></div>
+<div id="panel-next" role="tabpanel" aria-labelledby="tab-next" tabindex="0" hidden><p><strong>B1</strong>：公开Scene入口能完成含摩擦的真实步，运动与力一致。<strong>B2</strong>：双方都能受力，晚故障、观察和恢复相位正确。<strong>B3</strong>：连续滑动、卸载及偏心转动完成，再比较完整步成本。普通滑出遇到g=0时另作模型选择，不删面追绿。<a href="../../archive/plans/2026-11-18-area-friction-production-integration.md">打开具体开发与验收计划</a>。</p></div>
 </section>
 <div class="diagram-container">
 <svg viewBox="0 0 1320 1040" role="img" aria-labelledby="diagram-title diagram-desc">
@@ -91,9 +91,9 @@
 <text x="35" y="1020" class="tag" fill="#6ee7b7">绿色：实际运行链路</text><text x="290" y="1020" class="tag" fill="#c4b5fd">紫色：独立已验组件</text><text x="530" y="1020" class="tag" fill="#fbbf24">黄色虚线：待集成</text><text x="800" y="1020" class="small">不把 HOST 几何 + CUDA 动力学称为全 GPU 碰撞</text>
 </svg></div>
 <section class="cards">
-<article class="card"><h2>真实连续闭环</h2><p>450步导轨窗口、三动体双区释放；另有三种FREE初态各150步，独立核M/J/坐标积分，真实发生倾斜和偏心转动。无摩擦支撑尚非抓持。</p><p><a href="../area-pressure-free-body-support-report-20261118.md">连续轨迹、视频与查看器</a></p></article>
-<article class="card"><h2>批量与生命周期</h2><p>5 / 20 / 32 world 同输出比较；批量筛选、一次网格准备、多 body 一次观察、资产文件与成对恢复。固定案例成本下降，不宣称普遍快于 Newton。</p><p><a href="../area-pressure-batch-scale-report-20261118.md">规模结果</a> · <a href="../area-pressure-assets-report-20261118.md">资产合同</a></p></article>
-<article class="card"><h2>下一阶段怎样判断进展</h2><p>下一批直接接公开场景摩擦步，再补观察/恢复和连续任务。普通滑出可能触发 g=0 的模型边界，另设小实验；不通过删面追绿。</p><p><a href="../../superpowers/plans/2026-11-18-area-friction-production-integration.md">后续 B1–B3 开发与验收</a></p></article>
+<article class="card"><h2>真实连续闭环</h2><p>450步导轨窗口、三动体双区释放；另有三种FREE初态各150步，独立核M/J/坐标积分，真实发生倾斜和偏心转动。无摩擦支撑尚非抓持。</p><p><a href="../../archive/reports/area-pressure-free-body-support-report-20261118.md">连续轨迹、视频与查看器</a></p></article>
+<article class="card"><h2>批量与生命周期</h2><p>5 / 20 / 32 world 同输出比较；批量筛选、一次网格准备、多 body 一次观察、资产文件与成对恢复。固定案例成本下降，不宣称普遍快于 Newton。</p><p><a href="../../archive/reports/area-pressure-batch-scale-report-20261118.md">规模结果</a> · <a href="../../archive/reports/area-pressure-assets-report-20261118.md">资产合同</a></p></article>
+<article class="card"><h2>下一阶段怎样判断进展</h2><p>下一批直接接公开场景摩擦步，再补观察/恢复和连续任务。普通滑出可能触发 g=0 的模型边界，另设小实验；不通过删面追绿。</p><p><a href="../../archive/plans/2026-11-18-area-friction-production-integration.md">后续 B1–B3 开发与验收</a></p></article>
 </section>
 <footer class="footer">基于当前源码与本轮保存证据。实验分支尚未合入 dev。图示由 architecture-diagram-generator 模板调整，模板许可见同目录 architecture-template-LICENSE.txt。</footer>
 </main><script>

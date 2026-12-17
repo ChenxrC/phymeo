@@ -10,6 +10,8 @@ __all__ = ["CommitStamp", "StepReceipt", "StepStatus", "WorldProgress", "WorldSt
 
 
 def _nonnegative_integer(value, name):
+    if type(value) is int and value >= 0:
+        return value
     if isinstance(value, bool) or not isinstance(value, Integral) or value < 0:
         raise ValueError(f"{name} must be a nonnegative integer, not bool")
     return int(value)
@@ -45,6 +47,10 @@ class CommitStamp:
             or self.runtime_id != self.runtime_id.strip()
         ):
             raise ValueError("runtime_id must be a nonempty unpadded string")
+        if (type(self.world_key) is int and type(self.generation) is int
+                and type(self.epoch) is int and type(self.tick) is int
+                and min(self.world_key, self.generation, self.epoch, self.tick) >= 0):
+            return
         for name in ("world_key", "generation", "epoch", "tick"):
             object.__setattr__(self, name, _nonnegative_integer(getattr(self, name), name))
 
@@ -118,13 +124,42 @@ class WorldProgress:
         return self.stamp.world_key
 
 
+@dataclass(frozen=True, slots=True)
+class _MeshEvidence:
+    details: dict
+    contacts: tuple
+
+
+class _ReceiptStorage:
+    # Keep the public dataclass fields and serialization format unchanged.
+    __slots__ = ("_full_frame",)
+
+
 @dataclass(frozen=True, slots=True, init=False)
-class StepReceipt:
+class StepReceipt(_ReceiptStorage):
     """A fixed selection of worlds with independently owned diagnostic evidence."""
 
     progress: tuple[WorldProgress, ...]
     reason: str | None
     _diagnostics: object = field(repr=False, compare=False)
+
+    @classmethod
+    def _from_published_frame(cls, stamps, dt):
+        """A verified complete frame already owns its ordered, unique world stamps."""
+        receipt = object.__new__(cls)
+        object.__setattr__(receipt, "_full_frame", (stamps, dt))
+        object.__setattr__(receipt, "reason", None)
+        object.__setattr__(receipt, "_diagnostics", None)
+        return receipt
+
+    def __getattr__(self, name):
+        if name != "progress":
+            raise AttributeError(name)
+        stamps, dt = self._full_frame
+        rows = tuple(WorldProgress(s, s.tick - 1, None, WorldStatus.FULL_FRAME, dt)
+                     for s in stamps)
+        object.__setattr__(self, "progress", rows)
+        return rows
 
     def __init__(
         self,
@@ -148,10 +183,21 @@ class StepReceipt:
         object.__setattr__(self, "reason", reason)
         object.__setattr__(self, "_diagnostics", deepcopy(diagnostics))
 
+    @classmethod
+    def _from_mesh_step(cls, progress, reason, details, contacts):
+        # Only the solver produces these frozen MeshContact values with
+        # scalar and tuple fields. Arbitrary public diagnostics still copy.
+        receipt = cls(progress, reason, details)
+        object.__setattr__(receipt, "_diagnostics", _MeshEvidence(receipt._diagnostics, contacts))
+        return receipt
+
     @property
     def diagnostics(self) -> object:
         """Return a caller-owned copy, including raw failure and contact evidence."""
-        return deepcopy(self._diagnostics)
+        evidence = self._diagnostics
+        if isinstance(evidence, _MeshEvidence):
+            return {**deepcopy(evidence.details), "mesh_contacts": evidence.contacts}
+        return deepcopy(evidence)
 
     @property
     def worlds(self) -> tuple[int, ...]:
@@ -159,6 +205,8 @@ class StepReceipt:
 
     @property
     def status(self) -> StepStatus:
+        if getattr(self, "_full_frame", None) is not None:
+            return StepStatus.ACCEPTED
         if not self.acceptance_known:
             return StepStatus.UNKNOWN
         if all(self.accepted):
@@ -172,10 +220,15 @@ class StepReceipt:
 
     @property
     def acceptance_known(self) -> bool:
+        if getattr(self, "_full_frame", None) is not None:
+            return True
         return all(item.status is not WorldStatus.UNKNOWN for item in self.progress)
 
     @property
     def accepted(self) -> tuple[bool, ...]:
+        full = getattr(self, "_full_frame", None)
+        if full is not None:
+            return (True,) * len(full[0])
         return tuple(item.status is WorldStatus.FULL_FRAME for item in self.progress)
 
     @property

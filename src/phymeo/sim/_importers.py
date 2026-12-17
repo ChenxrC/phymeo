@@ -18,14 +18,14 @@ names on one link are rejected by this authoring API.
 import hashlib
 import os
 from collections.abc import Mapping, MutableMapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
 import numpy as np
 
 from ..builders._robot_mesh import _obj_path
-from ..builders._robot_xml import _name
+from ..builders._robot_xml import _name, _number
 from ..builders.urdf import _read_tree, load_urdf
 from ..core.scene import fingerprint
 from ._model import AssetRecord, _vector
@@ -37,6 +37,8 @@ class _Manifest:
     joints: tuple[str, ...]
     meshes: tuple[tuple[str, str], ...]
     visuals: tuple[tuple[str, tuple[str, ...]], ...]
+    multibody: bool = False
+    friction: tuple = ()
 
 
 def _options(options):
@@ -44,15 +46,19 @@ def _options(options):
         options = {}
     if not isinstance(options, Mapping):
         raise TypeError("URDF options require a mapping")
-    if set(options) - {"collapse_fixed_joints", "depth_first"}:
-        raise ValueError("URDF options support only collapse_fixed_joints and depth_first")
+    if set(options) - {"collapse_fixed_joints", "depth_first", "enable_self_collisions"}:
+        raise ValueError("URDF options support collapse_fixed_joints, depth_first and enable_self_collisions")
     collapse = options.get("collapse_fixed_joints")
     depth_first = options.get("depth_first", False)
     if collapse is not None and not isinstance(collapse, (bool, np.bool_)):
         raise ValueError("collapse_fixed_joints must be bool or None")
     if not isinstance(depth_first, (bool, np.bool_)):
         raise ValueError("depth_first must be bool")
+    collision = options.get("enable_self_collisions", True)
+    if type(collision) is not bool:
+        raise TypeError("enable_self_collisions must be bool")
     return {
+        **({"enable_self_collisions": False} if not collision else {}),
         "collapse_fixed_joints": None if collapse is None else bool(collapse),
         "depth_first": bool(depth_first),
     }
@@ -69,6 +75,21 @@ def _bytes(path, label):
         return path.read_bytes()
     except OSError as exc:
         raise ValueError(f"cannot read {label}: {path}") from exc
+
+
+def _needs_multibody_joint(joint):
+    # Point constraints can start outside the interval. Use the same physical
+    # catalog as explicit articulation imports, even without a dynamics tag.
+    kind = joint.get("type")
+    if kind in {"planar", "floating", "continuous"} or any(
+        joint.find(tag) is not None for tag in ("mimic", "calibration", "safety_controller", "dynamics")
+    ):
+        return True
+    limit = joint.find("limit")
+    if kind not in {"revolute", "prismatic"} or limit is None:
+        return False
+    where = f"joint {joint.get('name')!r} limit"
+    return _number(limit, "lower", where) == _number(limit, "upper", where)
 
 
 def _manifest(path, source, depth_first):
@@ -89,8 +110,12 @@ def _manifest(path, source, depth_first):
         if any(not name for name in local_visuals) or len(set(local_visuals)) != len(local_visuals):
             raise ValueError(f"link {link_name!r} requires nonempty unique visual names")
         visuals.append((link_name, local_visuals))
+    joints = [row[2] for row in incoming.values()]
+    multibody = any(_needs_multibody_joint(j) for j in joints)
+    friction = tuple((j.get("name"), float(d.get("friction"))) for j in joints
+                     if (d := j.find("dynamics")) is not None and d.get("friction") is not None)
     return _Manifest(
-        link_names, tuple(row[1] for row in incoming.values()), tuple(meshes), tuple(visuals)
+        link_names, tuple(row[1] for row in incoming.values()), tuple(meshes), tuple(visuals), multibody, friction
     )
 
 
@@ -114,6 +139,35 @@ def _names(asset, manifest):
     result.update({f"collider:{link}": tuple(names) for link, names in collisions.items()})
     result.update({f"visual:{link}": names for link, names in manifest.visuals})
     return result
+
+
+def _multibody_urdf_record(path, source, gravity, config, manifest, resources, dependencies, *, floating=False):
+    from ..builders.native_assembly import NativeAssetInstance
+    from ..builders.primitive_phycore import compile_phymeo_native
+    from ._multibody_asset import describe_assets
+
+    # This catalog comes from the same compiler that binds product scenes.
+    meshes = tuple((str(p), v) for p, v in resources.items())
+    instance = NativeAssetInstance("asset", path, drive_mode="scalar_pd",
+                                   urdf_xml=source.decode(), prepare_follower_drives=True,
+                                   floating=floating, mesh_files=meshes)
+    template = compile_phymeo_native(timestep=.001, gravity=gravity, integrator="euler",
+                                     static_shapes=(), rigid_shapes=(), assets=(instance,))
+    asset = dict(describe_assets(template))["asset"]
+    if floating:
+        asset = replace(asset, floating_base=True)
+    record = AssetRecord(asset, path.as_posix(), hashlib.sha256(source).hexdigest(),
+                         len(asset.initial_q), len(asset.initial_qd),
+                         asset.drive_q, asset.drive_v, gravity=gravity, options=config,
+                         dependencies=dependencies, names={
+                             "joint": asset.joint_names, "drive": asset.drive_names, "link": manifest.links,
+                             "authored_joint": manifest.joints,
+                             "collider": tuple(name.removeprefix("asset::") for name, _ in template.shape_bindings),
+                         })
+    object.__setattr__(record, "_mesh_files", meshes)
+    object.__setattr__(record, "_urdf_friction", manifest.friction)
+    object.__setattr__(record, "_urdf_source", source)
+    return record
 
 
 def read_urdf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
@@ -177,7 +231,13 @@ def read_urdf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
             raise TypeError("invalid builder URDF asset cache entry")
         return cached
 
-    asset = load_urdf(path, gravity=gravity, source=source, resource_bytes=resources, **config)
+    if manifest.multibody:
+        record = _multibody_urdf_record(path, source, gravity, config, manifest, resources, dependencies)
+        cache[manifest_key] = manifest
+        cache[key] = record
+        return record
+    asset = load_urdf(path, gravity=gravity, source=source, resource_bytes=resources,
+                      collapse_fixed_joints=config["collapse_fixed_joints"], depth_first=config["depth_first"])
     n = asset.model.dof_count
     record = AssetRecord(
         asset=asset,
@@ -192,6 +252,7 @@ def read_urdf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
         dependencies=dependencies,
         names=_names(asset, manifest),
     )
+    object.__setattr__(record, "_mesh_files", tuple((str(p), v) for p, v in resources.items()))
     # Keep the verified XML for compilers that need authored link and inertia frames.
     object.__setattr__(record, "_urdf_source", source)
     cache[manifest_key] = manifest

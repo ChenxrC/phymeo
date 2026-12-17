@@ -1,6 +1,7 @@
 """FP32 execution and storage for the two PhyCore engines."""
 
 import os
+from contextlib import contextmanager
 from dataclasses import fields, is_dataclass
 
 import numpy as np
@@ -18,125 +19,193 @@ def _tyx_record(value, types):
     return value
 
 
-class TyxOwner:
-    def __init__(self, template, device, nworld, fixed_loads):
+def bind_tyx_data(model, bank, types):
+    """Bind compiled PHYMEO contact and tendon operations to their owning Data bank."""
+    from functools import partial
+
+    data = _tyx_record(bank, types)
+    surface = getattr(model, "_surface_contacts", None)
+    if surface is not None and bank.naconmax:
+        data._surface_command = surface(model, bank)
+    if getattr(model, "_cross_branch_armature", None) is not None:
+        from .._multibody._src.smooth import tendon_armature
+
+        data._tendon_mass = partial(tendon_armature, model, bank)
+    if getattr(model, "_wrapped_armature_segments", None) is not None:
+        from .._multibody import prepare_workspace
+        from .._multibody._src.smooth import tendon
+        from .._multibody._src.tendon_inertia import add_wrapped_bias
+
+        prepare_workspace(model, bank)
+        data._wrapped_tendon = partial(tendon, model, bank)
+        data._wrapped_bias = partial(add_wrapped_bias, model, bank)
+    return data
+
+
+class TyxCudaExecution:
+    """Run mujoco_tyx on the CUDA runtime's prepared model and transactional banks."""
+
+    def __init__(self, uploaded, device, *, integrator, stream):
         from tyx.compat import warp as wp
 
+        import mujoco_tyx
+        from mujoco_tyx._src import solver_condition, types
+
+        self._engine = mujoco_tyx
+        self.model = _tyx_record(uploaded, types)
+        self._disableflags = uploaded.opt.disableflags
+        self._skip_zero_damping = (
+            integrator == "euler" and not uploaded.dof_dampingpoly.numpy(stream=stream).any()
+        )
+        if self._skip_zero_damping:
+            self.configure_damping(uploaded.dof_damping.numpy(stream=stream))
+        self.banks = []
+        self._plans = {}
+        if solver_condition.conditional_api(wp) == "device_predicate":
+            self.model._public_solver_condition = solver_condition.SolverCondition(device.ordinal)
+        from mujoco_tyx._src import cuda_step_plan
+        self._eager_plan_supported = cuda_step_plan.supports(self.model)
+
+    def configure_damping(self, damping):
+        from mujoco_tyx._src.types import DisableBit
+
+        if self._skip_zero_damping:
+            self.model.opt.disableflags = (
+                self._disableflags if damping.any() else self._disableflags | DisableBit.EULERDAMP
+            )
+
+    @contextmanager
+    def graph_options(self):
+        # Captured graphs also serve later nonzero damping edits on the same arrays.
+        flags = self.model.opt.disableflags
+        self.model.opt.disableflags = self._disableflags
+        try:
+            yield
+        finally:
+            self.model.opt.disableflags = flags
+
+    def add_bank(self, uploaded, bank):
         from mujoco_tyx._src import types
 
-        from .._multibody import primitive
+        self.banks.append(bind_tyx_data(uploaded, bank, types))
 
-        self.device = device
-        compiled = template.compilation
-        with wp.ScopedDevice(device):
-            uploaded = compiled.upload_model(primitive)
-            self.model = _tyx_record(uploaded, types)
-            # Contact storage is shared across worlds; constraint capacity is per world.
-            bank = compiled.create_initial_bank(primitive, uploaded, nworld=nworld, nconmax=64*nworld, njmax=256)
-            self.data = _tyx_record(bank, types)
-            self.model.opt.graph_conditional = False
-            self.model.opt.ls_parallel = True
-            if not self.model.dof_damping.numpy().any() and not self.model.dof_dampingpoly.numpy().any():
-                self.model.opt.disableflags |= types.DisableBit.EULERDAMP
+    def forward(self, index):
+        self._engine.forward(self.model, self.banks[index])
 
-            if fixed_loads:
-                import mujoco_tyx
-
-                from ._phycore_sites import TyxFixedJointWrenches
-                self.model.sensor_rne_postconstraint = True
-                self.fixed = TyxFixedJointWrenches(template, self.model, self.data, device)
-                mujoco_tyx.forward(self.model, self.data)
-
-    def fixed_sample(self):
-        from tyx.compat import warp as wp
-        with wp.ScopedDevice(self.device):
-            return self.fixed.sample()
-
-    def reset_selected(self, mask, initial):
+    def step(self, index):
+        import tyx
         from tyx.compat import warp as wp
 
-        import mujoco_tyx
-        with wp.ScopedDevice(self.device):
-            mujoco_tyx.reset_data(self.model, self.data, wp.array(mask, dtype=wp.bool, device=self.device))
-            # Backend reset defaults can differ from the authored initial joint velocities.
-            for field in ("qpos", "qvel"):
-                current = self.read(field)
-                current[mask] = initial.read(field)[mask]
-                getattr(self.data, field).assign(current)
+        from mujoco_tyx._src import cuda_step_plan
 
-    def read(self, name):
-        return getattr(self.data, name).numpy()
-
-    def advance(self, effort):
-        from tyx.compat import warp as wp
-
-        import mujoco_tyx
-
-        with wp.ScopedDevice(self.device):
-            self.data.qfrc_applied.assign(effort)
-            mujoco_tyx.step(self.model, self.data)
-            if int(self.data.nacon.numpy().item()) > self.data.naconmax or np.any(self.read("nefc") > self.data.njmax):
-                raise RuntimeError("mujoco_tyx contact or constraint capacity exceeded")
-
-    def contacts(self):
-        from tyx.compat import warp as wp
-
-        import mujoco_tyx
-
-        count = int(self.data.nacon.numpy().item())
-        if not count:
-            return ()
-        with wp.ScopedDevice(self.device):
-            ids = wp.array(np.arange(count, dtype=np.int32), dtype=wp.int32, device=self.device)
-            wrench = wp.zeros(count, dtype=wp.spatial_vector, device=self.device)
-            mujoco_tyx.contact_force(self.model, self.data, ids, True, wrench)
-            return zip(self.data.contact.worldid.numpy()[:count], self.data.contact.geom.numpy()[:count], self.data.contact.pos.numpy()[:count],
-                       wrench.numpy(), strict=True)
+        stream = wp.get_stream()
+        if (not self._eager_plan_supported or not hasattr(tyx.Graph, "is_recording")
+                or tyx.Graph.is_recording() or stream.is_capturing
+                or self.banks[index].njmax == 0):
+            self._engine.step(self.model, self.banks[index])
+            return
+        plan = self._plans.get(index)
+        if plan is None or plan.stream is not stream or plan.flags != self.model.opt.disableflags:
+            if plan is not None:
+                plan.close()
+            try:
+                plan = cuda_step_plan.CudaStepPlan(self.model, self.banks[index], stream)
+            except tyx.GraphCaptureError:
+                # Recording a launch list submits no physics. A model with an
+                # unrecordable operation can still execute the ordinary step.
+                self._eager_plan_supported = False
+                self.close()
+                self._engine.step(self.model, self.banks[index])
+                return
+            self._plans[index] = plan
+        plan.advance()
 
     def close(self):
-        self.data = self.model = None
+        for plan in self._plans.values():
+            plan.close()
+        self._plans.clear()
 
 
-class NativeOwner:
-    def __init__(self, template, device, payload, collect_contacts, fixed_loads):
-        from .phycore_payload import PhyCorePayload
+class MultibodyOwner:
+    """One transactional execution owner for Python and product consumers."""
 
-        if payload is None:
-            manifest = os.environ.get("PHYMEO_PHYCORE_SOURCES")
-            if not manifest:
-                raise ValueError("native CUDA requires payload= or PHYMEO_PHYCORE_SOURCES")
-            payload = PhyCorePayload.from_sources(manifest, device=device)
-        self.runtime = template.bind(1).create_phycore_runtime(
-            payload=payload, device=device, contact_observations=collect_contacts, body_measurements=fixed_loads)
+    def __init__(self, template, device, nworld, payload, tyx, collect_contacts, fixed_loads, options, execution_mode):
+        self.execution_mode = execution_mode
+        binding = template.bind(nworld)
+        if device == "cpu":
+            self.runtime = binding.create_cpu_runtime(
+                body_measurements=fixed_loads, use_cpu_cg_default=False, **options)
+        else:
+            if not tyx and payload is None:
+                from .phycore_payload import PhyCorePayload
+
+                manifest = os.environ.get("PHYMEO_PHYCORE_SOURCES")
+                if not manifest:
+                    raise ValueError("native CUDA requires payload= or PHYMEO_PHYCORE_SOURCES")
+                payload = PhyCorePayload.from_sources(manifest, device=device)
+            self.runtime = binding.create_phycore_runtime(
+                payload=payload, device=device, use_mujoco_tyx=tyx,
+                contact_observations=collect_contacts, body_measurements=fixed_loads, **options)
         try:
             self.storage = self.runtime.storage_binding()
-            if fixed_loads:
-                self.fixed = template.prepare_fixed_joint_wrenches(self.runtime)
-                self.requests = [(f.instance, f.source_name, 0) for f in template.fixed_joint_frames]
+            self._template = template
+            self.runtime._bind_layout(template)
+            self.fixed = None
         except BaseException:
             self.runtime.close()
             raise
 
     def fixed_sample(self):
+        if self.fixed is None:
+            self.fixed = self._template.prepare_fixed_joint_wrenches(self.runtime)
+            self.requests = [(frame.instance, frame.source_name, world)
+                             for world in range(self.runtime.nworld)
+                             for frame in self._template.fixed_joint_frames]
         out = np.empty((len(self.requests), 7), np.float32)
         self.fixed.read_into(self.requests, out)
         if not np.all(out[:, 0] == 1):
             raise ValueError("invalid fixed-joint measurement")
-        return out[None, :, 1:]
+        return out[:, 1:].reshape(self.runtime.nworld, len(self.fixed.frames), 6)
+
+    def reset_selected(self, mask):
+        self.runtime.reset(mask)
+
+    def prepare_host_frame(self):
+        """Called only after the solver has claimed synchronous state publication."""
+        from ._phycore_validation import SynchronousFrame
+
+        rt = self.runtime
+        with rt._scope():
+            rt._validation.frame = SynchronousFrame(rt._banks, rt._validation.flags, rt._device)
+            return rt._validation.frame
 
     def read(self, name):
+        if name == "nefc":
+            return self.runtime._banks[self.runtime.active_bank].nefc.numpy()
         view = self.storage.borrow(name, self.runtime.active_bank)
         return view.numpy(stream=self.storage.stream)
 
-    def advance(self, effort):
+    def advance(self, effort, ctrl=None):
         rt = self.runtime
         try:
+            # An unchanged open-loop packet is part of the accepted integration
+            # bank. The fresh graph copies it and steps in one submission.
+            if effort is None and ctrl is None:
+                rt.enqueue_steps(1, execution_mode=self.execution_mode)
+                rt.synchronize()
+                return
             ticket = rt.begin_execution()
+            if ctrl is not None:
+                if self.storage.fields["ctrl"].writable:
+                    self.storage.borrow("ctrl", rt.writable_bank, write=True).assign(ctrl, stream=self.storage.stream)
+                else:
+                    first = rt._compilation.imported_actuator_offset
+                    self.storage.borrow("imported_ctrl", rt.writable_bank, write=True).assign(
+                        np.ascontiguousarray(ctrl[:, first:]), stream=self.storage.stream)
             view = self.storage.borrow("qfrc_applied", rt.writable_bank, write=True)
             view.assign(effort, stream=self.storage.stream)
-            rt.enqueue_step(ticket)
-            rt.complete_execution(ticket)
-            rt.accept_execution(ticket)
+            rt.enqueue_step(ticket, execution_mode=self.execution_mode)
+            rt.commit_execution(ticket)
         finally:
             if rt.pending_execution is not None:
                 rt.discard_execution(rt.pending_execution)

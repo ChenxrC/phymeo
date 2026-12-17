@@ -6,7 +6,7 @@
 
 ## 这次证据支持什么
 
-父 [N10 记录](../../artifacts/p65-connections-20261110-0800-01/78-loaded-frame-host-profile/result.json) 从保存的真实受载末帧读取 34 个 frame、14 个 pair、14 个 site，物理推进步数为零；重建的 wrench 与保存值逐值相同。该次 cProfile 约 0.748 s，其中 14 次 `_hull_round_patch` 下的 168 次 `segment_minimum` 累计约 0.603 s，14 次 `HullShape` 构造约 0.055 s。它指出一个可定位的静态几何工作量，**不能给出整段运行的 wall-time 占比、未插桩吞吐、GPU 收益或与 Newton 的速度排名**；也不能据此称缓存是主要瓶颈。
+父 N10 记录（本地产物 `artifacts/p65-connections-20261110-0800-01/78-loaded-frame-host-profile/result.json`） 从保存的真实受载末帧读取 34 个 frame、14 个 pair、14 个 site，物理推进步数为零；重建的 wrench 与保存值逐值相同。该次 cProfile 约 0.748 s，其中 14 次 `_hull_round_patch` 下的 168 次 `segment_minimum` 累计约 0.603 s，14 次 `HullShape` 构造约 0.055 s。它指出一个可定位的静态几何工作量，**不能给出整段运行的 wall-time 占比、未插桩吞吐、GPU 收益或与 Newton 的速度排名**；也不能据此称缓存是主要瓶颈。
 
 ## 源码路径与可复用部分
 
@@ -22,10 +22,10 @@
 |---|---|---|
 | K0 accepted source | [_resident_convex_source.py](../../src/phymeo/backends/_resident_convex_source.py) 精确限定 `type(binding)` 为 `ResidentTreeBinding` 或 `ResidentStaticBinding`；[_device_convex_query.py](../../src/phymeo/backends/_device_convex_query.py) 还要求 `accepted.tree.specs`，按普通 tree 的 rows/groups 和 anchor 编译 source。 | **不支持 floating / affine / floating-affine source 输入。** 驻留动力学或接触宽相能处理这些类型，不使 K0 自动具备其布局。只删 guard 会错误读取 accepted pose。 |
 | K1 query patch | [prepare_convex_query](../../src/phymeo/backends/tyx_world_batch.py) 的 `site_capacity` 已是实际可选参数；默认不分配 patch，正容量分配 patch buffer/kernel。解析路径核 bilateral 材料重建、skin、gap、权重与 source qualification；有真实 `_tyx_convex_patch_kernels.py`。 | K1 不是完全空白；但生成合格 query patch 不等于物理受力消费，也不扩展 K0 的输入域。 |
-| 原 K1 WIP | [原计划](../superpowers/plans/2026-11-08-device-convex-patch.md) 与两个未提交测试/参考文件限定零物理步 query 几何、point/line/face、材料、权重、矩与资源状态。计划明确排除 full reduced solve、finish/publication、friction、CCD 及 floating/affine 扩域。旧执行摘要只作历史，不覆盖父最新验收。 | 不把未提交计划标题当成当前 CUDA 接受，也不修改其原案例库或借它宣布 K2 已通。 |
+| 原 K1 WIP | 原计划（未入库的 `2026-11-08-device-convex-patch.md`） 与两个未提交测试/参考文件限定零物理步 query 几何、point/line/face、材料、权重、矩与资源状态。计划明确排除 full reduced solve、finish/publication、friction、CCD 及 floating/affine 扩域。旧执行摘要只作历史，不覆盖父最新验收。 | 不把未提交计划标题当成当前 CUDA 接受，也不修改其原案例库或借它宣布 K2 已通。 |
 | 现行 force bridge | [_resident_contact_bridge.py](../../src/phymeo/backends/_resident_contact_bridge.py) 仍先调用 HOST `contact_patch_sample`，全部 site 计入容量，再调用力定律；零力 site 也保留，并记录双方 COM wrench / static reaction。 | K1 的 `skip_host_patch_search` 是 query qualification 字段，当前不意味着这一 bridge 已消费设备 patch。 |
 
-原 K1 三个 WIP 是 `docs/superpowers/plans/2026-11-08-device-convex-patch.md`、`tests/collision/test_device_convex_patch.py`、`tests/reference_newton/rr/device_convex_patch_reference.py`，本研究不改它们。
+原 K1 三个 WIP 是 `docs/archive/plans/2026-11-08-device-convex-patch.md`、`tests/collision/test_device_convex_patch.py`、`tests/reference_newton/rr/device_convex_patch_reference.py`，本研究不改它们。
 
 ## 最多两个后续节点
 

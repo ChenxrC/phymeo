@@ -1,6 +1,6 @@
 # G2b：异构规模扩展前的生命周期资源合同提案
 
-当前后继：**G2b-A已完成限定源码/安装验收，G2b-B仍待冻结**，详见[报告](p65-g2ba-resource-gallery-report-20261113.md)。当前32models/worlds及六solver-bank数组预算按新合同生效；HOST/native/context等完整资源仍未交付。下文保留2026-11-13最初PROPOSAL_NOT_GRANTED调研时点及原8/16域，不作为当前实现状态。
+当前后继：**G2b-A已完成限定源码/安装验收，G2b-B仍待冻结**，详见[报告](../archive/reports/p65-g2ba-resource-gallery-report-20261113.md)。当前32models/worlds及六solver-bank数组预算按新合同生效；HOST/native/context等完整资源仍未交付。下文保留2026-11-13最初PROPOSAL_NOT_GRANTED调研时点及原8/16域，不作为当前实现状态。
 
 建议先关闭可独立验证的 **restore 候选清理归属**，再建立真实 buffer 的生命周期账目与边界操作预留；完成后才选择 W32。无需先重跑 G2a，也不以新预算文档代替功能交付。
 
@@ -8,7 +8,7 @@
 
 [G2a协议](p65-heterogeneous-scale-protocol.md)已记录原容量六格的源码资格；W16/B3、W16/B8各有两后端源码外完整27调用/432 worldsteps，W1/W8没有额外安装运行。原完整动力学、接触/执行器、连续独立 MuJoCo 与生命周期门继续有效。本提案不重登记旧矩阵或冒充新的执行结果。
 
-[G1设计](p65-heterogeneous-batch-design.md)的 exact-source 分桶、全桶 prepare/validate/commit 已实现。[总路线](../superpowers/plans/2026-11-12-scene-deformable-scale-roadmap.md)要求资源资格先于扩容。[N7报告](p65-window-scale-report.md)的同构 S256/完整输出与 integration 输出不是异构 W256，也不是相同输出的 Newton 性能比较。
+[G1设计](p65-heterogeneous-batch-design.md)的 exact-source 分桶、全桶 prepare/validate/commit 已实现。[总路线](../archive/plans/2026-11-12-scene-deformable-scale-roadmap.md)要求资源资格先于扩容。[N7报告](p65-window-scale-report.md)的同构 S256/完整输出与 integration 输出不是异构 W256，也不是相同输出的 Newton 性能比较。
 
 当前明确边界：
 
@@ -53,11 +53,11 @@
 
 已有覆盖的准确边界：
 
-- `tests/test_mujoco_tyx_resource_cleanup.py:55–161` 覆盖opaque callback before/after side-effect、strong quarantine、以及**测试自身仍持有ledger**的outer-before-close恢复；229/285两个actual测试覆盖constructor早失败与真实释放成功后再抛错。它们不覆盖上述restore局部replacement被丢弃的分支。
-- `tests/test_mujoco_tyx_clone_cleanup.py:22–123` 覆盖clone copy/build/retire/cleanup_retry和source持有失败clone；不是restore替代覆盖。
-- `tests/test_mujoco_tyx_checkpoint.py:312–333` 的late readback失败没有同时让replacement.close失败；468–548覆盖postcommit旧owner退休与公共close，而不是precommit候选清理失败。
+- `tests/mj_compat/test_mujoco_tyx_resource_cleanup.py:55–161` 覆盖opaque callback before/after side-effect、strong quarantine、以及**测试自身仍持有ledger**的outer-before-close恢复；229/285两个actual测试覆盖constructor早失败与真实释放成功后再抛错。它们不覆盖上述restore局部replacement被丢弃的分支。
+- `tests/mj_compat/test_mujoco_tyx_clone_cleanup.py:22–123` 覆盖clone copy/build/retire/cleanup_retry和source持有失败clone；不是restore替代覆盖。
+- `tests/mj_compat/test_mujoco_tyx_checkpoint.py:312–333` 的late readback失败没有同时让replacement.close失败；468–548覆盖postcommit旧owner退休与公共close，而不是precommit候选清理失败。
 
-因此这一条先成为独立生命周期修复及小回归，无须等预算系统或W32，也不需重跑G2a完整物理矩阵。父随后以276eb933单独冻结 [G2-R0 tests-first合同](p65-restore-cleanup-ownership-20261113.md)，现已完成178预期RED、185源码12GREEN、第四包193源码外12GREEN；见[正式报告](p65-restore-cleanup-report-20261113.md)。上文是修复前的源码发现，不再代表当前缺陷仍开放。该单独验收不扩大本预算提案的PROPOSAL_NOT_GRANTED状态。
+因此这一条先成为独立生命周期修复及小回归，无须等预算系统或W32，也不需重跑G2a完整物理矩阵。父随后以276eb933单独冻结 [G2-R0 tests-first合同](p65-restore-cleanup-ownership-20261113.md)，现已完成178预期RED、185源码12GREEN、第四包193源码外12GREEN；见[正式报告](../archive/reports/p65-restore-cleanup-report-20261113.md)。上文是修复前的源码发现，不再代表当前缺陷仍开放。该单独验收不扩大本预算提案的PROPOSAL_NOT_GRANTED状态。
 
 ## 4. 随后的可实现预算与公开口径
 
@@ -96,7 +96,7 @@ G2-R0不以资源计数改变物理；G2b-1不优化clone分配顺序。若优�
 
 一个facade作者：MOD `mujoco_heterogeneous.py`、`mujoco_heterogeneous_checkpoint.py` 的预留/aggregate公开记录；与父明确传递单一budget owner。若接入叶子的device-control packet，仅在原facade实际开放该入口后另列；当前HOST set_controls不借新预算任务扩成C2设备动作API。
 
-独立测试作者：NEW `tests/test_mujoco_tyx_restore_cleanup.py`、`tests/test_mujoco_tyx_resource_budget.py`、`tests/test_mujoco_tyx_heterogeneous_resources.py`及一个installed资源消费者。测试不通过读取私有device状态来替代公共物理后继；注入点可沿既有内部故障接缝。原G2a文件/physics kernels/solver参数/模型域不改。
+独立测试作者：NEW `tests/mj_compat/test_mujoco_tyx_restore_cleanup.py`、`tests/mj_compat/test_mujoco_tyx_resource_budget.py`、`tests/mj_compat/test_mujoco_tyx_heterogeneous_resources.py`及一个installed资源消费者。测试不通过读取私有device状态来替代公共物理后继；注入点可沿既有内部故障接缝。原G2a文件/physics kernels/solver参数/模型域不改。
 
 执行仍归父唯一串行槽。此提案与正在推进的多刚体—变形响应可独立排队；先补资源归属可明确关闭一个真实工程缺口，完整预算随后再决定规模档，不阻塞已验机器人组合，也不宣称Newton性能优越。
 

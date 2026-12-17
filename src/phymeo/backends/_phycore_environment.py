@@ -97,18 +97,23 @@ def bind_solver_options(model, options, *, cpu=False):
         model.has_fluid = True
 
 
+def jacobian_layout(model):
+    return "sparse" if model.is_sparse else "dense"
+
+
 def solver_options_readback(model, options, *, stream=None):
     from mujoco_tyx._src.types import ConeType, DisableBit, SolverType
 
     opt = model.opt
-    result = {}
+    # Jacobian storage is selected during compilation even when the option is omitted.
+    result = {"jacobian": jacobian_layout(model)}
     for name, requested in options:
+        if name == "jacobian":
+            continue
         if name == "solver":
             result[name] = SolverType(opt.solver).name.lower()
         elif name == "cone":
             result[name] = ConeType(opt.cone).name.lower()
-        elif name == "jacobian":
-            result[name] = "sparse" if model.is_sparse else "dense"
         elif name == "disable_contacts":
             result[name] = bool(opt.disableflags & DisableBit.CONTACT)
         elif name == "enable_multiccd":

@@ -73,7 +73,7 @@ B1、S1、G1 已按唯一执行队列串行完成基础验证，并集成到 cod
 
 ## 长程总目标与阶段对齐（2026-10-29确认）
 
-用户确认：本轮材料接触验收之后的几何/CCD、弯曲/自碰撞、真实单爪、双臂交接及Three.js，都在现有P6.5持续授权内，**不需要用户逐阶段重新下达开发指令**。总验收依据为[双臂递布里程碑](superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)，本页记录当前状态，[续作入口](development/p65-continuation.md)记录下一项；局部切片计划不能替代总目标。
+用户确认：本轮材料接触验收之后的几何/CCD、弯曲/自碰撞、真实单爪、双臂交接及Three.js，都在现有P6.5持续授权内，**不需要用户逐阶段重新下达开发指令**。总验收依据为[双臂递布里程碑](archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)，本页记录当前状态，[续作入口](development/p65-continuation.md)记录下一项；局部切片计划不能替代总目标。
 
 | 顺序 | 阶段与里程碑对应 | 当前状态 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ B1、S1、G1 已按唯一执行队列串行完成基础验证，并集成到 cod
 
 用户要求接触生命周期/CCD/弯曲/自碰撞形成可复用框架能力。后续缺口先给子 agent 明确接口、支持边界与独立测例，经框架验收后再接综合案例；生产实现不嵌入案例坐标/名称/时间特判。每项能力至少两个非递布独立小场景，分别跟踪“框架能力验收”和“案例接入”；具体规则与当前双线状态见[框架交付合同](development/p65-framework-capabilities.md)。该要求属于现有P6.5，不另建任务，也不以通用化为由扩展P7/P8。
 
-静态距离证书框架前置已准确交付e63a1bf，两CI成功；[实施任务单](superpowers/plans/2026-10-29-p65-distance-certificate.md)最后交付框已关闭。它不完成动态接触或CCD，下一项继续厚度/法向、特征身份/history与自动建立分离及连续路径。
+静态距离证书框架前置已准确交付e63a1bf，两CI成功；[实施任务单](archive/plans/2026-10-29-p65-distance-certificate.md)最后交付框已关闭。它不完成动态接触或CCD，下一项继续厚度/法向、特征身份/history与自动建立分离及连续路径。
 
 ## 历史检查点：厚度摩擦审阅修复与优化前本地工程
 
@@ -100,13 +100,13 @@ B1、S1、G1 已按唯一执行队列串行完成基础验证，并集成到 cod
 
 ## 已交付有限凸面/FK，继续有限厚度摩擦与一般机器人
 
-[有限凸面/旋转FK集成合同](superpowers/specs/2026-10-29-p65-finite-fk-design.md)的实现已提交 `736fb21` / `2e222d1`。父已核对新功能与消费者 CPU 117 + 3 项、完整新 interpret/CUDA 各 10 项和最终受影响消费者各 13 项的日志/退出码与快照；精确版本见[验收](benchmarks/p65-finite-fk-acceptance.md)和[工程记录](benchmarks/p65-finite-fk-engineering.json)。范围为正半径双面凸 patch、全 prismatic 或单恒 I 转子，自动反作用、特征切换和最终接受 FK 路径认证已集成。
+[有限凸面/旋转FK集成合同](archive/specs/2026-10-29-p65-finite-fk-design.md)的实现已提交 `736fb21` / `2e222d1`。父已核对新功能与消费者 CPU 117 + 3 项、完整新 interpret/CUDA 各 10 项和最终受影响消费者各 13 项的日志/退出码与快照；精确版本见[验收](benchmarks/p65-finite-fk-acceptance.md)和[工程记录](benchmarks/p65-finite-fk-engineering.json)。范围为正半径双面凸 patch、全 prismatic 或单恒 I 转子，自动反作用、特征切换和最终接受 FK 路径认证已集成。
 
-唯一 fresh review `finite_fk_final_review` 已结束，1Important/1Minor经d6b302e定向修复并由父核对关闭。几何23/受影响host22/actual interpret与CUDA各4通过；父已完成一次有界C++、构建与源码外wheel，三步exit0，142源码逐字节匹配。已交付 `131855f91f941c451af029340c9f16eb7a583238`，远程 SHA 相同，准确 CI40884138347/Documentation40884138390 均 completed success。下一阶段已形成[厚度摩擦集成候选](development/p65-thick-friction-candidate.md)：完整块 Jacobian/native 入口、双面夹压与三顶点斜撞 oracle、变形棱柱曲率界已只读推导核对；已写[生产设计稿](superpowers/specs/2026-10-29-p65-thick-friction-design.md)与[实施计划稿](superpowers/plans/2026-10-29-p65-thick-friction.md)，唯一thick_friction_design_check已完成，R1/R2/R3已写入并冻结；Task1与实际后端选测现已完成，当前以本页上方厚度摩擦验收状态为准。候选16a752a准确CI40898036250/Documentation40898036288均success，不当新产品验收。当前不重复旧长回归或 900 计量，不以局部结果勾完整 H1。原高速转子细步增能按预算拒绝，另固定低滑速窗口通过；一般机器人/有限摩擦、单爪、双臂和 Three.js 仍后续。
+唯一 fresh review `finite_fk_final_review` 已结束，1Important/1Minor经d6b302e定向修复并由父核对关闭。几何23/受影响host22/actual interpret与CUDA各4通过；父已完成一次有界C++、构建与源码外wheel，三步exit0，142源码逐字节匹配。已交付 `131855f91f941c451af029340c9f16eb7a583238`，远程 SHA 相同，准确 CI40884138347/Documentation40884138390 均 completed success。下一阶段已形成[厚度摩擦集成候选](development/p65-thick-friction-candidate.md)：完整块 Jacobian/native 入口、双面夹压与三顶点斜撞 oracle、变形棱柱曲率界已只读推导核对；已写[生产设计稿](archive/specs/2026-10-29-p65-thick-friction-design.md)与[实施计划稿](archive/plans/2026-10-29-p65-thick-friction.md)，唯一thick_friction_design_check已完成，R1/R2/R3已写入并冻结；Task1与实际后端选测现已完成，当前以本页上方厚度摩擦验收状态为准。候选16a752a准确CI40898036250/Documentation40898036288均success，不当新产品验收。当前不重复旧长回归或 900 计量，不以局部结果勾完整 H1。原高速转子细步增能按预算拒绝，另固定低滑速窗口通过；一般机器人/有限摩擦、单爪、双臂和 Three.js 仍后续。
 
 ## 已交付：可复用分阶段摩擦（2026-10-29）
 
-[冻结设计](superpowers/specs/2026-10-29-p65-dynamic-friction-design.md)和[实施计划](superpowers/plans/2026-10-29-p65-dynamic-friction.md)已写入；唯一builder dynamic_friction_design_check无重要未决。静支撑、低μ滑动、terminal-only漂移、材料斜撞及多面A/B反例通过公开native API在NumPy/interpret/CUDA各6例核对，共18例；这是预设向量研究，不是自动摩擦已完成。
+[冻结设计](archive/specs/2026-10-29-p65-dynamic-friction-design.md)和[实施计划](archive/plans/2026-10-29-p65-dynamic-friction.md)已写入；唯一builder dynamic_friction_design_check无重要未决。静支撑、低μ滑动、terminal-only漂移、材料斜撞及多面A/B反例通过公开native API在NumPy/interpret/CUDA各6例核对，共18例；这是预设向量研究，不是自动摩擦已完成。
 
 实现子agent已交付产品6df5b14及报告cb209b8；134源码、相关CPU483通过、CUDA11通过（其后仅构造类型guard）及最终interpret核心7通过。主agent三模式最小基准自检完成；唯一fresh整阶段审阅dynamic_friction_final_review已完成0Critical/0Important/1Minor，M1合同澄清及4项控制/27项事务回归已闭环；生产未改。冻结版本串行最终验收session27196已exit0：两CPU各1945通过/362未选、完整CUDA2307通过，Ubuntu80/有界CPP1、134源码外wheel和三模式900正式计量均完成。7960b47远程SHA一致，准确CI40843093401及Documentation40843093367均completed success。详见[本阶段验收](benchmarks/p65-dynamic-friction-acceptance.md)与[工程记录](benchmarks/p65-dynamic-friction-engineering.json)。有限摩擦框架已交付，双臂案例未接入；下一工作是有限特征与机器人FK保守CCD合同，测试数不换算整体百分比。
 
@@ -114,7 +114,7 @@ B1、S1、G1 已按唯一执行队列串行完成基础验证，并集成到 cod
 
 ## 已交付：自动法向接触建立与分离（2026-10-29）
 
-已冻结[两阶段生产合同](superpowers/specs/2026-10-29-p65-dynamic-normal-design.md)和[实施计划](superpowers/plans/2026-10-29-p65-dynamic-normal.md)，一次builder无重要未决。闭合前后的原生边界实验在NumPy/interpret/CUDA各2例通过，详见[设计证据](development/p65-dynamic-normal-candidate.md)；它们预先给定冲量，不是自动求解器完成证据。
+已冻结[两阶段生产合同](archive/specs/2026-10-29-p65-dynamic-normal-design.md)和[实施计划](archive/plans/2026-10-29-p65-dynamic-normal.md)，一次builder无重要未决。闭合前后的原生边界实验在NumPy/interpret/CUDA各2例通过，详见[设计证据](development/p65-dynamic-normal-candidate.md)；它们预先给定冲量，不是自动求解器完成证据。
 
 Task1产品24c9961已完成定向验收：关闭前原生末冲量机制、独立方程账本、只读诊断修复和完整事务；最终新NumPy42、interpret2、CUDA2通过，旧相关回归版本详见续作记录。Task2已提交4ff19ea：自动生成候选、held位置载荷与末速度冲量求解、显式history及全局事务已实现；最终实际CUDA新7项通过。Task3唯一fresh审阅已结束（0Critical/0Important/0Minor）；最终两CPU各1865、完整CUDA2216、Ubuntu112、有界CPP1及131文件源码外wheel通过；三模式共900计时/918调用成功。详见[阶段验收](benchmarks/p65-dynamic-normal-acceptance.md)与[PERF-019](performance-bottlenecks/PERF-019-dynamic-normal-contact.md)。准确aa8ec4282e4baefd23ff8a396ae7d92bac011ca0远程SHA一致，CI40802849502与Documentation40802849436均成功，最后交付框已关闭；不能据局部能力勾完整H1/P6.5。
 
@@ -284,7 +284,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 
 - Task 4 已提交并推送：`2018111ca8860a9c0ed960cc26a551811283cd69`。
 - 安装并核验 tyx direct_url 元数据固定在 `99f6df7c0fd8fdeef77f97df83914da27b64b7ee`；新增延迟导入的 FP32 TyxSemiImplicitSolver、公开 root API kernel、独立 runtime/close 生命周期。无静默 NumPy 回退。
-- TDD：13 项后端/依赖边界测试先因缺失实现失败。之后 interpret、cpu_cpp、cuda 分别运行 `pytest tests/test_tyx_backend.py -q --tyx-mode=<mode> --require-tyx`，各为 13 passed；其中 6 项为所选后端合同，其他为通用配置与依赖隔离。
+- TDD：13 项后端/依赖边界测试先因缺失实现失败。之后 interpret、cpu_cpp、cuda 分别运行 `pytest tests/tyx_ops/test_tyx_backend.py -q --tyx-mode=<mode> --require-tyx`，各为 13 passed；其中 6 项为所选后端合同，其他为通用配置与依赖隔离。
 - 全套含 tyx 解释器 `pytest -q --require-tyx`：91 passed；独立原生 pip 核心环境：85 passed, 6 skipped（明确因未安装 tyx），pip check 无问题。uv 环境用 `uv pip check`：17 packages compatible；uv 环境不内置 pip。
 - CPU C++ 实际工具链：MSVC 14.50.35717。CUDA：RTX 4060 Laptop，驱动 566.07，实测 NVRTC 12.6；可选 hash profile 为 cuda-python/bindings 12.9.10、pathfinder 1.8.4、runtime headers 12.9.79。cpu_llvm 未验证。
 - `scripts/check_tyx.py --mode=cuda --require-device` 与 `--mode=cpu_cpp` 均执行非空 kernel 并通过解析检查；public-import guard 与 ruff 通过。
@@ -571,7 +571,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 ## 2026-10-27：下一轮框架集成大纲与问题台账
 
 - 用户将下一轮优先级调整为整体接口、机器人动力学和柔性体集成，明确选择“机器人＋布料＋最小体积软体”；本次先交付行动大纲，不表示新动力学已实施。
-- 新增[行动大纲](superpowers/plans/2026-10-27-integrated-framework-outline.md)，区分统一合同、运行框架、机器人参考、布料/体积软体、CPU 组合、tyx、测试性能和交接阶段。建议路线和算法选择明确标为实施者提议，完整 Newton 功能对等不属于此有限大纲。
+- 新增[行动大纲](archive/plans/2026-10-27-integrated-framework-outline.md)，区分统一合同、运行框架、机器人参考、布料/体积软体、CPU 组合、tyx、测试性能和交接阶段。建议路线和算法选择明确标为实施者提议，完整 Newton 功能对等不属于此有限大纲。
 - 建立[遗留问题目录](legacy-issues/README.md)及模板，登记步长敏感性、FP32 对照语义和离散顶点接触范围。原因区分已确认与待验证，不把错误接受、反作用或事务错误延期。
 - 建立[性能瓶颈目录](performance-bottlenecks/README.md)及模板，登记同步/主机检查、串行共享体接触、缓冲区生命周期三项候选热点；分项占比尚未测量。规定每里程碑记录和集成后统一复测，本轮不开展提速优化。
 - 当前只更改文档；旧源码和测试保持原验证版本。已完成的旧 goal 和已暂停的自动续跑不因新大纲自动恢复。
@@ -581,7 +581,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 
 - 用户授权按大纲执行 P1/P2；新 goal 与原聊天续跑已切换为统一合同、运行框架和旧刚柔迁移，完成后停止，不进入 P3/P4。
 - 专用分支 `codex/p1-p2-runtime` 从 `bf6c41a` 开始；复用已验证工具链目录，当前真实 CUDA 基线 688 passed。
-- [细化设计](superpowers/specs/2026-10-27-p1-p2-runtime-design.md)与[五项实施任务](superpowers/plans/2026-10-27-p1-p2-runtime.md)已建立。采用局部状态族注册、显式历史状态和分阶段工作区，运行器拥有子步与全局提交，避免只包装旧整帧 step。
+- [细化设计](archive/specs/2026-10-27-p1-p2-runtime-design.md)与[五项实施任务](archive/plans/2026-10-27-p1-p2-runtime.md)已建立。采用局部状态族注册、显式历史状态和分阶段工作区，运行器拥有子步与全局提交，避免只包装旧整帧 step。
 - T1 有类型场景、设置、残差、局部状态族注册和显式历史校验已实现；29 项测试先失败后通过，覆盖 q/v 自定义状态与额外内部字段、缺/多域、精度/形状、固定体、模型变化和副本隔离。真实 CUDA 全回归 717 passed；ruff、文档和公共 tyx 边界检查通过。
 - [P1 合同测量](performance-bottlenecks/measurements/p1-contracts.md)记录快照/校验开销，未将其当作物理吞吐；没有性能优化。P1 端口/阶段合同与 P2 调度、迁移仍需继续实施。
 - T2 世界点端口已实现：粒子与刚体任意固定作用点、共享体跨点响应、重复索引稳健求和、匹配世界点的相反冲量交换；双方候选一起验证后返回。21 项新测试通过，核心 627 passed、实际 CUDA 111 passed。数值溢出、畸形候选及冲量偷偷推进配置均拒绝；端口性能尚未单独测量。
@@ -603,7 +603,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 ## 2026-10-27：P3–P5 长程任务启动
 
 - 用户明确授权继续 P3–P5。新专用分支 `codex/p3-p5-dynamics` 从已交付 `2993614` 开始，长程 goal 与 `phymeo-p3-p5` 半小时续跑已启用；无截止时间，验收完成后停止。
-- [实施计划](superpowers/plans/2026-10-27-p3-p5-dynamics.md)拆为八个可验证切片，配套机器人、四面体材料、CPU 组合三份设计；新算法设备链路按大纲留 P6。继续保留原 tyx 回归、tyx_flaw、遗留/性能台账，不做优化。
+- [实施计划](archive/plans/2026-10-27-p3-p5-dynamics.md)拆为八个可验证切片，配套机器人、四面体材料、CPU 组合三份设计；新算法设备链路按大纲留 P6。继续保留原 tyx 回归、tyx_flaw、遗留/性能台账，不做优化。
 - 一次设计 builder check 指出的广义冲量量纲和单附件位置已在实施前澄清；无需改变用户目标。机器人采用独立稠密质量参考及世界惯性载荷，软体采用受限形变 StVK，不宣称完整 CRBA 或大形变稳定性。
 - 当前真实 CUDA 基线 831 passed（491.80 s，仅验证耗时）；没有新增动力学实现，随后从 T1 数据、FK 和局部状态族的失败用例开始。
 - T1 已实现 RobotModel/RobotState/RobotInputs、局部 robot 状态族、世界 FK 与祖先点雅可比；支持旋转/移动、非零零位旋转、分支与共享祖先。40 项测试先失败后通过，覆盖解析几何、独立位置/旋转差分和数据边界；与既有合同/端口/运行器合计 142 项通过，Python 3.11 和原生 pip 3.12 的新增 40 项也通过。ruff/docs/65 文件公共依赖边界通过。P3 到合同/运动学检查点，质量/偏置和真实动力学尚未完成；P4/P5 尚未开始。
@@ -622,7 +622,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 ## 2026-10-27：用户新增 P5.5 双机械臂递布目标
 
 - 用户要求在 P5 后插入 A 夹爪夹起软布、交给 B、B 放置到平台的综合案例，用于检验仿真准确性和联合碰撞；已明确选择真实仿真＋Three.js 三维回放，支持暂停、逐帧及接触力查看，首版不要求实时操控。
-- 已写入[综合案例目标](superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)、总大纲和 README。单机器人/无摩擦节点球接触尚不足以交付，需补齐多机器人域、摩擦夹持、面/平台及必要自身碰撞、控制与接触历史事务。不能以固定布节点或动画绑定代替真实夹持。
+- 已写入[综合案例目标](archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)、总大纲和 README。单机器人/无摩擦节点球接触尚不足以交付，需补齐多机器人域、摩擦夹持、面/平台及必要自身碰撞、控制与接触历史事务。不能以固定布节点或动画绑定代替真实夹持。
 - 当前 P3–P5 的冻结实验与工程验收继续执行；验收后再建立 P5.5 详细规格及实施计划，接续新 goal。长程 heartbeat 已更新为该队列，全部已授权目标完成才停；P6、优化和AI训练仍不自动进入。案例物理实现未开始，不能记为完成。
 
 ## 2026-10-27 23:54：目标调整至 P6.5，时间窗口到明早08:00
@@ -641,7 +641,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 - 最终串行S2/S3/S4各3×100完整step，900计时样本均接受并独立审计，两个子步及末状态与保存轨迹精确相同。批次中位数约299–313/126–133/1115–1161ms；S4位置阶段每子步中位数515.6ms。完整原始压缩JSON、质量/迭代/分项与限制已保存到[性能报告](performance-bottlenecks/measurements/p5-full.md)，未优化、未测Warp。
 - 最终数据更新[真实回放](demos/articulated.html)，Chromium153检查三场景、播放/暂停/逐帧及390px通过，截图已目检。一次固定240ms播放探针失败，改为等待实际帧变化的检查后通过；未改产品逻辑，不把失败计通过。
 - c8a7972远程CI及Documentation均成功；最后文档/证据提交继续按精确SHA核验后才关闭当前goal。[逐项验收与后续](benchmarks/p3-p5-acceptance.md)已保存。
-- P6[设计](superpowers/specs/2026-10-28-p6-tyx-chain-design.md)/[计划](superpowers/plans/2026-10-28-p6-tyx-chain.md)完成一次独立builder check，无重要缺项。选择保留FP64主机容器、显式FP32设备计算及独立FP64审计；三模式与完整CUDA门槛在代码前固定。P6产品实现尚未开始，随后建立专用分支继续；截止仍为北京时间08:00，P6.5排在P6之后。
+- P6[设计](archive/specs/2026-10-28-p6-tyx-chain-design.md)/[计划](archive/plans/2026-10-28-p6-tyx-chain.md)完成一次独立builder check，无重要缺项。选择保留FP64主机容器、显式FP32设备计算及独立FP64审计；三模式与完整CUDA门槛在代码前固定。P6产品实现尚未开始，随后建立专用分支继续；截止仍为北京时间08:00，P6.5排在P6之后。
 
 ## 2026-10-28 01:32：P6 T1 设备计算边界
 
@@ -717,8 +717,8 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 
 - P6最终`6dd5372dd8784c481c0c5eed90db93c7efcb86c2`已推送，远程SHA一致；准确提交CI [40579375584](https://github.com/ChenxrC/phymeo/actions/runs/40579375584)与Documentation [40579375610](https://github.com/ChenxrC/phymeo/actions/runs/40579375610)均success，数值/工程/审阅/性能门禁全部完成。总goal继续active，未在P6处终止。
 - 从该提交创建`codex/p6-5-handoff`，续跑自动任务已更新当前分支与P6完成证据。截止仍为2026-10-28 08:00北京时间。
-- P6.5唯一初次builder check指出预紧力、腕限位、非线性载荷撤回、连续碰撞响应和独立多关节审计问题；[逐项裁定](superpowers/specs/2026-10-28-p65-design-review.md)已保存，没有把候选模型当作可运行场景。
-- 决定分层冻结：先实现独立的[H1a表面点端口](superpowers/specs/2026-10-28-p65-surface-ports-design.md)和[计划](superpowers/plans/2026-10-28-p65-surface-ports.md)，后续几何/摩擦/控制各自冻结后继续。H1a不依赖未决的非线性时间积分选择，不改变完整P6.5验收要求。
+- P6.5唯一初次builder check指出预紧力、腕限位、非线性载荷撤回、连续碰撞响应和独立多关节审计问题；[逐项裁定](archive/specs/2026-10-28-p65-design-review.md)已保存，没有把候选模型当作可运行场景。
+- 决定分层冻结：先实现独立的[H1a表面点端口](archive/specs/2026-10-28-p65-surface-ports-design.md)和[计划](archive/plans/2026-10-28-p65-surface-ports.md)，后续几何/摩擦/控制各自冻结后继续。H1a不依赖未决的非线性时间积分选择，不改变完整P6.5验收要求。
 - 当前H1a尚无产品实现；Three.js/esbuild候选固定版本0.180.0/0.25.10的npm元数据已核验（仅只读，无安装/渲染完成声明）。
 
 ## 2026-10-28 05:22：P6.5表面端口和静态特征基础已实现
@@ -735,7 +735,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 - H2a局部各向异性摩擦已实现，38项测试覆盖已知非对角KKT解、静/动切换、开放/零半径、64种正定响应、能量、旋转协变和失败；真实节点与两关节端口验证施加冲量后的动量/广义载荷及动能。当前三基础文件122项通过。
 - 真实tyx节点摩擦＋旧表面组合各3项在interpret/C++/CUDA通过（.99/38.85/1.28s）；局部解明确主机FP64，底层响应/候选调用有实际launch增长。尚未认证任意FP32机器人响应的摩擦图跨精度策略。
 - [局部算子600调用串行观测](performance-bottlenecks/measurements/p65-friction.md)全部解析验收通过；只观察，不优化、不归因为tyx缺陷。
-- 下一切片[H1c多域瞬时图](superpowers/plans/2026-10-28-p65-domain-point-graph.md)合同已冻结，A/B/布全部接触的每域载荷先合并、每域一个候选，所有验证通过才返回。它仍不是法向接触或完整时间步；全场景未决项和截止不变。
+- 下一切片[H1c多域瞬时图](archive/plans/2026-10-28-p65-domain-point-graph.md)合同已冻结，A/B/布全部接触的每域载荷先合并、每域一个候选，所有验证通过才返回。它仍不是法向接触或完整时间步；全场景未决项和截止不变。
 
 ## 2026-10-28 05:44：多域瞬时图实现，基础检查点CI成功
 
@@ -770,7 +770,7 @@ Task1引入的旧预设驱动关闭状态兼容回归已在2f50c1f修复：原�
 
 ## P6.5 H3a：有限驱动的独立后续切片
 
-- 前五个基础阶段验收关闭后，剩余窗口继续[H3a计划](superpowers/plans/2026-10-28-p65-bounded-control.md)，不重审旧修复。该新范围只实现有界隐式自由预测effort，针对初次检查的轻腕显式PD风险；完整接触、history、IK、关节限位仍未实现。
+- 前五个基础阶段验收关闭后，剩余窗口继续[H3a计划](archive/plans/2026-10-28-p65-bounded-control.md)，不重审旧修复。该新范围只实现有界隐式自由预测effort，针对初次检查的轻腕显式PD风险；完整接触、history、IK、关节限位仍未实现。
 - 数学核心26项先缺模块RED后GREEN；公共导出与wheel入口2项RED后补齐，扩展至33项核心（含独立活动集oracle、真实NumPy参与者、病态质量拒绝）。实际tyx interpret组合35项通过、CUDA新2项通过，C++还在运行。
 - [600次串行主机控制观测](performance-bottlenecks/measurements/p65-bounded-control.md)全部验收通过；不包含设备积分，不宣称完整动态稳定或GPU控制执行。
 - 新控制范围仍须完成其唯一独立审阅、必要全回归/打包及准确CI；这些不是前阶段已修复代码的二次审阅。完整P6.5和08:00截止保持不变。

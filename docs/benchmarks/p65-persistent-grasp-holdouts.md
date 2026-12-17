@@ -21,7 +21,7 @@ M 继续原非等质量 mimic jaws，初态 q=(0,0)、full q=(0,0,.004)，payloa
 
 ## 短矩阵与独立判据
 
-唯一测试路径 `tests/test_persistent_grasp_stations.py`，文本预期 16 个实例，实际 collection 以父收据为准：
+唯一测试路径 `tests/research/test_persistent_grasp_stations.py`，文本预期 16 个实例，实际 collection 以父收据为准：
 
 | 节点 | 实例 | 冻结判据 |
 |---|---:|---|
@@ -57,7 +57,7 @@ G01 原 100 g mimic、G02 零摩擦、G03 原超载、G04 Panda 的四个完整�
 - `250`：mimic 已到真实 birth/finish 与注入失败，但测试误用 `scene.tangent_receipt is receipt`。既有属性通过 `replace` 返回 owned 副本；父仅改为完整 public 值相等，保留 history/events identity、全快照和所有物理门。不是产品/物理修复。
 - `251`：mimic 首次正载、失败回滚与同命令重试通过。Panda 首个真实正载绑定拒绝 `sample weights leave first_feature`：原左 pad y− face 应是 `(0,1,4,5)`，从 world 点逆算 trilinear 权重引入对面 2/3/6/7，约 1e−18…1.47e−17。父将从原 face/offset 保留 bilinear 元数据并沿既有显式权重桥传递；本作者不改旧 source/T1，也不把这次真实失败覆盖成成功。后续 Panda 修复结果待父收据。
 
-NEW `examples/persistent_grasp_holdouts.py` 与 `tests/test_persistent_grasp_holdouts.py` checkpoint `4167322`；后一作者纯文本修正将 elapsed 取值放在末次 source hashing 前，以与说明一致，没有执行/物理变化。Driver 全部仍 **UNEXECUTED**。它只做一次原 `make_case`、一次公开声明/kt200 配置、一次原 `run_case`，不复制控制器、IK、阶段机或八门。依赖父 `20dac2b` 的原 `info.pads`、`on_accepted/on_rejected` 钩子与 root export。
+NEW `examples/persistent_grasp_holdouts.py` 与 `tests/research/test_persistent_grasp_holdouts.py` checkpoint `4167322`；后一作者纯文本修正将 elapsed 取值放在末次 source hashing 前，以与说明一致，没有执行/物理变化。Driver 全部仍 **UNEXECUTED**。它只做一次原 `make_case`、一次公开声明/kt200 配置、一次原 `run_case`，不复制控制器、IK、阶段机或八门。依赖父 `20dac2b` 的原 `info.pads`、`on_accepted/on_rejected` 钩子与 root export。
 
 回调严格消费 `grasp-protocol-observation-v1`：完整 entry 与 accepted/retained 七字段、实际最后 proposal、原失败类型/消息/accepted step/time。回调没有 live scene、没有控制返回值。每接受步保存一条完整记录，另核连续 step 序号和最终原 accepted_steps；每条 history/receipt/events/material/load 都留存。附加审计只读真实切力、原 μN、kt 弹性力、储能、实际作用点功与原 motion/energy 误差门；原八门完整保留，新增审计另列，不放宽或重标持稳结论。
 

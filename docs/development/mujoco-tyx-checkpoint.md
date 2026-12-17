@@ -16,7 +16,7 @@ numerical probe, linted, formatted, built, installed, or executed native code.
 The parent owns the single execution slot and all acceptance decisions.
 
 This implements lane A1 of
-[the 2026-11-11 plan](../superpowers/plans/2026-11-11-newton-parity-until-0800.md).
+[the 2026-11-11 plan](../archive/plans/2026-11-11-newton-parity-until-0800.md).
 It addresses the public mid-run recovery gap exposed by the T4 75/77 attempts:
 an accepted FP32 free-joint quaternion is not a new FP64 unit-quaternion
 declaration. It must retain its published bits. The original initial-state
@@ -154,7 +154,7 @@ reinterpret clone as exact cross-backend or full application-state recovery.
 
 ## Predeclared test matrix
 
-`tests/test_mujoco_tyx_checkpoint.py` contains **47 manually enumerated nodes**:
+`tests/mj_compat/test_mujoco_tyx_checkpoint.py` contains **47 manually enumerated nodes**:
 24 interpret/non-CUDA nodes and 23 CUDA nodes. These counts are not collected
 or executed results.
 
@@ -201,8 +201,8 @@ binding (using the existing approved Python; paths relative to the active
 integration checkout):
 
 ```text
-python -m pytest tests/test_mujoco_tyx_checkpoint.py -m "not cuda" -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>
-python -m pytest tests/test_mujoco_tyx_checkpoint.py -m cuda -q -x --tb=short -p no:cacheprovider --basetemp=<different-fresh-absolute-path>
+python -m pytest tests/mj_compat/test_mujoco_tyx_checkpoint.py -m "not cuda" -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>
+python -m pytest tests/mj_compat/test_mujoco_tyx_checkpoint.py -m cuda -q -x --tb=short -p no:cacheprovider --basetemp=<different-fresh-absolute-path>
 ```
 
 Parent determines adjacent regression and wheel checks under the shared serial
@@ -221,7 +221,7 @@ pin, NOTICE or solver budget was edited.
 |---|---|---|
 | `src/phymeo/backends/_mujoco_tyx_runtime.py` | `23348b485db4f0d26586100c841c843a1b0643374ace719477f7126ea5c5505a` | `8b160fe39ff3784a27f367fd9b521092c5db5b22` |
 | `src/phymeo/backends/mujoco_checkpoint.py` | `63cdca670b43f6bbc38d6e598cb7136c8b2ed6618bc25f52f2bb49ed6ad73069` | `02ceda81a60aa5713818880d3d18faa61a84365f` |
-| `tests/test_mujoco_tyx_checkpoint.py` | `ebd935ca0d610dfb021b732dfef5b2ef1c1d83532553d485a5c7a1e9a8d8f8d5` | `83e091ee4243139ec6f277955a9b50345bc390a6` |
+| `tests/mj_compat/test_mujoco_tyx_checkpoint.py` | `ebd935ca0d610dfb021b732dfef5b2ef1c1d83532553d485a5c7a1e9a8d8f8d5` | `83e091ee4243139ec6f277955a9b50345bc390a6` |
 
 Only text review, exact authored test readback, explicit staged scope and
 `git diff --check` have completed. There is no runtime success claim. First

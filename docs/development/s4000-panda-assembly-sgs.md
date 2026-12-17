@@ -33,7 +33,7 @@ SGS 的初始采样概率是每个状态 1/12。第一代结束后，两项任�
 
 剩余失败集中在较难起点。两条未通过的插销轨迹终深为 6.89 和 7.39 mm，横向偏差约 1 mm。两条未通过的旋拧轨迹终角均低于下限 1.07 rad，过程中孔壁穿入分别达到 1.07 与 0.91 mm，超过原定上限。下一阶段应让策略根据运行中的偏差与载荷修正路径，再引入初次啮合与扭矩锁紧测试。
 
-[中文实测回放](../../artifacts/s4000-panda-assembly-sgs-20261126/dual-panda-assembly-zh.mp4) · [两套场景与冻结策略](../../artifacts/s4000-panda-assembly-sgs-20261126/panda-assembly-checkpoints.zip) · [插销结果](../../artifacts/s4000-panda-assembly-sgs-20261126/pin-result.json) · [旋拧结果](../../artifacts/s4000-panda-assembly-sgs-20261126/screw-result.json)
+中文实测回放（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/dual-panda-assembly-zh.mp4`） · 两套场景与冻结策略（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/panda-assembly-checkpoints.zip`） · 插销结果（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/pin-result.json`） · 旋拧结果（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/screw-result.json`）
 
 ## 重现
 
@@ -45,7 +45,7 @@ python examples/panda_assembly_sgs_train.py --task screw_proxy --mode musa --aud
 python examples/panda_assembly_sgs_train.py --task pin --mode musa --sampler uniform --out runs/pin-uniform
 python examples/panda_assembly_sgs_train.py --task screw_proxy --mode musa --sampler uniform --audit-seed 241173 --out runs/screw-uniform
 python examples/panda_assembly_sgs_evaluate.py --policy runs/screw/policy.json --mode musa --seed 290317 --count 6 --out runs/frozen-screw
-python -m pytest -q tests/test_panda_assembly_sgs_scene.py tests/test_panda_thread_guide.py
+python -m pytest -q tests/research/test_panda_assembly_sgs_scene.py tests/research/test_panda_thread_guide.py
 ```
 
 回放使用 S4000 的 Vulkan 渲染库。每章左侧是两臂全景，右侧是同一个时刻的装配局部。近景报出的进给和角度来自实测自由件与板的相对状态。
@@ -61,9 +61,9 @@ python examples/panda_assembly_replay.py --backend vulkan --library build/floor/
 
 两段运动来自上述 S4000 测试。两台机器人的厂家 CAD 共用 57 份网格，各有 59 个外观分件。每帧将外壳、手指和装配件接到已记录的连杆或自由件位姿。哑光白漆、金属工具与蓝色板件各自设置粗糙度。工作室使用车间 HDR 和两盏矩形柔光灯，每灯 64 个采样。两个镜头分别以 1440 × 1368 渲染，开启 4× MSAA，再合成 1920 × 1080 影片。[厂家几何与许可证](../../rendering/assets/panda/README.md)
 
-全景保留整个装夹结构。由于原支杆圆头覆盖孔中心，近景明确标注“隐去支杆”，以展示真实的孔壁和销尖。图像中的读数取自同一时刻实测工件相对板的深度、转角和进给。两章都展示留出组中的成功回合，成功率见上表。[原始与新版同帧对照](../../artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/before-after.jpg) · [中文高清影片](../../artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/assembly-studio.mp4)
+全景保留整个装夹结构。由于原支杆圆头覆盖孔中心，近景明确标注“隐去支杆”，以展示真实的孔壁和销尖。图像中的读数取自同一时刻实测工件相对板的深度、转角和进给。两章都展示留出组中的成功回合，成功率见上表。原始与新版同帧对照（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/before-after.jpg`） · 中文高清影片（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/assembly-studio.mp4`）
 
-本片由本机 RTX 4060 Laptop GPU 的 Phymeo Vulkan 渲染器完成。两个输入轨迹的 SHA-256 与原片记录一致。每帧校验原采样序号、仿真时间、尖端位置、转角及相对进给，每章首、中、末帧另检查实例 ID 可见像素。FFmpeg 解码验证得到 H.264、424 帧、30 fps、14.133 秒。[摄影记录](../../artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/studio.json) · [控制差距和分步验收](panda-assembly-control-roadmap.md)
+本片由本机 RTX 4060 Laptop GPU 的 Phymeo Vulkan 渲染器完成。两个输入轨迹的 SHA-256 与原片记录一致。每帧校验原采样序号、仿真时间、尖端位置、转角及相对进给，每章首、中、末帧另检查实例 ID 可见像素。FFmpeg 解码验证得到 H.264、424 帧、30 fps、14.133 秒。摄影记录（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/studio-finish/studio.json`） · [控制差距和分步验收](panda-assembly-control-roadmap.md)
 
 在能导入 MuJoCo 与本仓库渲染包的环境中运行。原回放清单决定章节顺序和帧时钟。需要支持工作室布光的 `phymeo_native` 库及同目录的配套着色器。可加 `--font` 指定中文字体，或用 `--stills-only` 做首中末帧检查。
 

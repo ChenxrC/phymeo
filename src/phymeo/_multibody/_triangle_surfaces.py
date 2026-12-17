@@ -7,6 +7,7 @@ from tyx.compat import warp as wp
 
 from mujoco_tyx._src.collision_core import contact_params, write_contact
 from mujoco_tyx._src.math import make_frame
+from mujoco_tyx._src.warp_util import device_function
 
 from ._native_mesh import Mesh
 from ._src.types import vec5
@@ -120,7 +121,7 @@ def prepare_surface_inputs(geometries, pairs, explicit_pair_ids):
     return prepare
 
 
-@wp.func
+@device_function
 def _nearest_edge(p: wp.vec3, a: wp.vec3, b: wp.vec3) -> wp.vec3:
     """投影到闭线段，包含端点。"""
     edge = b - a
@@ -128,7 +129,7 @@ def _nearest_edge(p: wp.vec3, a: wp.vec3, b: wp.vec3) -> wp.vec3:
     return a + edge * t
 
 
-@wp.func
+@device_function
 def _nearest_triangle(p: wp.vec3, a: wp.vec3, b: wp.vec3, c: wp.vec3, n: wp.vec3) -> wp.vec3:
     """投影位于有限三角域内时用面内见证，否则选最近线段。"""
     point = p - n * wp.dot(n, p - a)
@@ -146,7 +147,7 @@ def _nearest_triangle(p: wp.vec3, a: wp.vec3, b: wp.vec3, c: wp.vec3, n: wp.vec3
     return x
 
 
-@wp.func
+@device_function
 def _axis_gap(axis: wp.vec3, a: wp.vec3, b: wp.vec3, c: wp.vec3,
               vertices: wp.array[wp.vec3], start: int, stop: int) -> tuple[float, wp.vec3]:
     """计算两个区间的最大有符号距离及作用在凸体上的法向。"""
@@ -164,7 +165,7 @@ def _axis_gap(axis: wp.vec3, a: wp.vec3, b: wp.vec3, c: wp.vec3,
     return neg, -axis
 
 
-@wp.func
+@device_function
 def _convex_gap(a: wp.vec3, b: wp.vec3, c: wp.vec3, n: wp.vec3, margin: float,
                 vertices: wp.array[wp.vec3], normals: wp.array[wp.vec3], edges: wp.array[wp.vec3],
                 rows: wp.array2d[int], row: int) -> tuple[float, wp.vec3]:
@@ -196,7 +197,7 @@ def _convex_gap(a: wp.vec3, b: wp.vec3, c: wp.vec3, n: wp.vec3, margin: float,
     return depth, direction
 
 
-@wp.func
+@device_function
 def _capsule_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3, radius: float,
                      half_length: float) -> tuple[float, wp.vec3, wp.vec3]:
     """在胶囊局部空间查询轴段与有限三角面的最近见证。"""
@@ -253,7 +254,7 @@ def _capsule_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3, radius: float,
     return d - radius, normal, (surface + segment - radius * normal) * .5
 
 
-@wp.func
+@device_function
 def _cylinder_distance(p: wp.vec3, radius: float, half_height: float) -> float:
     """局部点 p 到 Z 轴实心圆柱的有符号距离，负值表示位于体内。"""
     radial = wp.sqrt(p[0] * p[0] + p[1] * p[1]) - radius
@@ -262,7 +263,7 @@ def _cylinder_distance(p: wp.vec3, radius: float, half_height: float) -> float:
     return wp.length(outside) + wp.min(wp.max(radial, axial), 0.)
 
 
-@wp.func
+@device_function
 def _cylinder_edge(a: wp.vec3, b: wp.vec3, radius: float, half_height: float) -> wp.vec3:
     """沿真实三角边 a–b 最小化圆柱距离，返回有限边上的见证点。"""
     # 圆柱有符号距离沿线段为凸函数。等值区间常见于平行端盖的边，
@@ -301,7 +302,7 @@ def _cylinder_edge(a: wp.vec3, b: wp.vec3, radius: float, half_height: float) ->
     return point
 
 
-@wp.func
+@device_function
 def _cylinder_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3, radius: float,
                       half_height: float, margin: float) -> tuple[float, wp.vec3, wp.vec3]:
     """查询局部圆柱与原三角面，返回距离、面到圆柱的法向及见证中点。"""
@@ -375,7 +376,7 @@ def _cylinder_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3, radius: float,
     return best, direction, point + direction * best * .5
 
 
-@wp.func
+@device_function
 def _ellipsoid_witness(a: wp.vec3, b: wp.vec3, c: wp.vec3, squared: wp.vec3,
                        multiplier: float) -> tuple[wp.vec3, wp.vec3]:
     weight = squared + wp.vec3(multiplier)
@@ -386,7 +387,7 @@ def _ellipsoid_witness(a: wp.vec3, b: wp.vec3, c: wp.vec3, squared: wp.vec3,
     return point, wp.cw_div(point, weight)
 
 
-@wp.func
+@device_function
 def _ellipsoid_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3,
                        radii: wp.vec3) -> tuple[float, wp.vec3, wp.vec3]:
     """用椭球局部三角顶点 a/b/c 和正半轴 radii 查询有限面。
@@ -446,7 +447,7 @@ def _ellipsoid_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3,
     return wp.dot(support - surface_point, normal), normal, (support + surface_point) * .5
 
 
-@wp.func
+@device_function
 def _face_contact(a: wp.vec3, b: wp.vec3, c: wp.vec3, radius: float, margin: float,
                   vertices: wp.array[wp.vec3], normals: wp.array[wp.vec3], edges: wp.array[wp.vec3],
                   rows: wp.array2d[int], row: int) -> tuple[float, wp.vec3, wp.vec3]:

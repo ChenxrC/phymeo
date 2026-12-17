@@ -9,7 +9,6 @@ import math
 
 import numpy as np
 
-
 FEATURE_COUNT = 21
 DISTANCE_M = .020
 ORIENTATION_RAD = math.radians(15)

@@ -1,6 +1,6 @@
 # P6 设备链路运行与验收
 
-当前为实现检查点，完整阶段尚未验收。进度以[记录](../progress.md)及[冻结计划](../superpowers/plans/2026-10-28-p6-tyx-chain.md)为准。环境按[uv/pip说明](environment-and-ci.md)安装；tyx固定SHA为`99f6df7c0fd8fdeef77f97df83914da27b64b7ee`。
+当前为实现检查点，完整阶段尚未验收。进度以[记录](../progress.md)及[冻结计划](../archive/plans/2026-10-28-p6-tyx-chain.md)为准。环境按[uv/pip说明](environment-and-ci.md)安装；tyx固定SHA为`99f6df7c0fd8fdeef77f97df83914da27b64b7ee`。
 
 ## 执行边界
 
@@ -18,7 +18,7 @@
 $env:TEMP = Join-Path (Get-Location) 'artifacts/tmp'
 $env:TMP = $env:TEMP
 $env:TYX_CACHE_DIR = Join-Path (Get-Location) 'artifacts/tyx-cache'
-python -m pytest tests/test_tyx_math.py tests/test_tyx_robot_math.py tests/test_tyx_node_math.py tests/test_tyx_participants.py tests/test_tyx_articulated.py -q --require-tyx --tyx-mode cuda
+python -m pytest tests/tyx_ops/test_tyx_math.py tests/tyx_ops/test_tyx_robot_math.py tests/tyx_ops/test_tyx_node_math.py tests/tyx_ops/test_tyx_participants.py tests/tyx_ops/test_tyx_articulated.py -q --require-tyx --tyx-mode cuda
 python examples/articulated_device.py --scene S2 --mode cuda --frames 200 --output artifacts/p6/device/S2
 python examples/articulated_device.py --scene S2 --mode cuda --frames 200 --output artifacts/p6/repeat/S2
 python examples/articulated_device.py --scene S2 --mode reference --frames 200 --output artifacts/p6/reference/S2

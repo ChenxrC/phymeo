@@ -120,7 +120,7 @@ runtime.clone 只复制物理，不自动复制 episode/随机流。首片同 wo
 | NEW `src/phymeo/training/mujoco_tyx_reset.py` | 不可变计划、版本化纯采样及采样收据；训练作者 |
 | MOD `src/phymeo/backends/_mujoco_tyx_runtime.py` | 父唯一 owner：公开 reset_states、backend reset receipt、候选/双clock保留/CAS/退休资源；backend不导入training模块 |
 | MOD `src/phymeo/training/mujoco_tyx_env.py` | 手动/自动共同 reset、计数、poison、N3 env binding/state；训练作者与父先冻接口 |
-| NEW `tests/test_mujoco_tyx_reset_states.py` | runtime reset事务，interpret/CUDA |
+| NEW `tests/mj_compat/test_mujoco_tyx_reset_states.py` | runtime reset事务，interpret/CUDA |
 | NEW `tests/training/test_mujoco_tyx_random_reset.py` | HOST sampler + CUDA Env/N3组合 |
 | NEW `examples/mujoco_tyx_random_reset.py` | 两任务、稀疏 worlds、选取reset、保存/恢复后后继一致；不重写训练循环 |
 
@@ -225,7 +225,7 @@ backend 24由12个参数化case分别 interpret/CUDA构成，不能把两后端�
 父拟执行入口（命令仅列出，作者未执行）：
 
 ```text
-pytest tests/test_mujoco_tyx_reset_states.py tests/training/test_mujoco_tyx_random_reset.py
+pytest tests/mj_compat/test_mujoco_tyx_reset_states.py tests/training/test_mujoco_tyx_random_reset.py
 ```
 
 其中CUDA组必须在已资格training profile执行；不能靠skip/CPU fallback当成功。

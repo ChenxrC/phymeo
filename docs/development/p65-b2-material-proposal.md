@@ -418,10 +418,10 @@ Bending lane, new files:
 - `src/phymeo/validation/bending_domain.py` — affine-segment domain certificate.
 - `src/phymeo/validation/composite_material_path.py` — original equations/sequence.
 - `src/phymeo/validation/composite_material_energy.py` — actual physical budgets.
-- `tests/test_bending_bounds.py`, `tests/test_bending_domain.py`.
-- `tests/test_composite_cloth.py`, `tests/test_composite_material_path.py`.
-- `tests/test_composite_material_physics.py`, `tests/test_composite_material_transaction.py`.
-- `tests/test_tyx_bending.py`, `tests/test_tyx_composite_material.py`.
+- `tests/deformables/test_bending_bounds.py`, `tests/deformables/test_bending_domain.py`.
+- `tests/deformables/test_composite_cloth.py`, `tests/contact_laws/test_composite_material_path.py`.
+- `tests/contact_laws/test_composite_material_physics.py`, `tests/contact_laws/test_composite_material_transaction.py`.
+- `tests/tyx_ops/test_tyx_bending.py`, `tests/tyx_ops/test_tyx_composite_material.py`.
 
 Parent alone, first thick-contact integration:
 
@@ -434,7 +434,7 @@ Parent alone, first thick-contact integration:
   dispatch without changing original work or energy/angular ceilings.
 - Existing `src/phymeo/__init__.py`: reviewed public exports.
 - New `tests/test_composite_thick_contact.py`; targeted existing
-  `tests/test_thick_robot_transaction.py`, `tests/test_thick_robot_tyx.py`.
+  `tests/contact_laws/test_thick_robot_transaction.py`, `tests/contact_laws/test_thick_robot_tyx.py`.
 
 Old distance, distance-trace, cloth, MaterialPathLedger and native distance
 arithmetic are not lane edit targets. Initial/normal/finite-contact constructors

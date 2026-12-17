@@ -5,16 +5,16 @@ import json
 from pathlib import Path
 
 import torch
-
 from _panda_full_assembly_bank import AssemblySampler, _batch
 from _panda_full_assembly_ppo import AssemblyActorCritic, update_policy
 from _panda_full_assembly_rollout import rollout
-from _panda_full_assembly_storage import AssemblyStorage, HEAD, SLOTS
+from _panda_full_assembly_storage import HEAD, SLOTS, AssemblyStorage
 from _panda_release_curriculum import build_release_bank, initialize_release_actor
 from panda_assembly_solver_replay import load_pinned
 from panda_full_assembly_train import _seed
 from panda_pickup_long_train import _json, _writer
 from panda_state_ppo import require_musa
+
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
 

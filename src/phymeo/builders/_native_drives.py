@@ -103,7 +103,7 @@ def prepare_scalar_drives(mj, spec, asset, input_type, root):
         row = replace(row, velocity_limit=velocity_rating)
         if row.velocity_limit is not None:
             diagnostics.append(
-                f"{asset.name}::{name}: velocity_limit={row.velocity_limit} is declared metadata; native solver does not clamp velocity"
+                f"{asset.name}::{name}: velocity_limit={row.velocity_limit} bounds the servo target; native solver does not clamp velocity"
             )
         dynamics = None if native else xml[name].find("dynamics")
         if dynamics is not None:

@@ -6,7 +6,7 @@
 
 ## 新能力与范围
 
-固定CPU MuJoCo3.3.7的primitive、box、driver规则；MuJoCo-Warp0.0.2用于源码交叉研究，未作为缺失规则的替代。详[固定源研究](../development/mujoco-tyx-t3b-research.md)、[实施计划](../superpowers/plans/2026-11-10-mujoco-tyx-finite-pairs.md)和[案例库](../development/mujoco-tyx-t3b-cases.md)。
+固定CPU MuJoCo3.3.7的primitive、box、driver规则；MuJoCo-Warp0.0.2用于源码交叉研究，未作为缺失规则的替代。详[固定源研究](../development/mujoco-tyx-t3b-research.md)、[实施计划](../archive/plans/2026-11-10-mujoco-tyx-finite-pairs.md)和[案例库](../development/mujoco-tyx-t3b-cases.md)。
 
 | 新配对 | 实际覆盖 | 每对静态预留 |
 |---|---|---:|
@@ -56,7 +56,7 @@ interpret最终36节点按16中的16项和17中的20项联合覆盖，格式后�
 
 ## 证据、交付与下一步
 
-[原始证据](../../artifacts/p65-mujoco-tyx-t3b-20261110-01)和[最终文件核对](../../artifacts/p65-mujoco-tyx-t3b-20261110-01/final-audit.json)记录28次任务尝试（含25无效启动）、296项当前绑定、67个保存JSONL及30个固定native案例身份。16个最终窗口身份为每后端八条；原.512s支撑门8条false、8条true均保留。文件核对只读取既有证据，没有重新求解。
+原始证据（本地产物 `artifacts/p65-mujoco-tyx-t3b-20261110-01`）和最终文件核对（本地产物 `artifacts/p65-mujoco-tyx-t3b-20261110-01/final-audit.json`）记录28次任务尝试（含25无效启动）、296项当前绑定、67个保存JSONL及30个固定native案例身份。16个最终窗口身份为每后端八条；原.512s支撑门8条false、8条true均保留。文件核对只读取既有证据，没有重新求解。
 
 新wheel SHA256：`3fbe521f8e0c3e7d57a5f81aaa4cad852df18a14b9ecdc0e958adb1c9fced89c`。471个产品/资源成员与源码、安装目录逐字节一致，Apache LICENSE/NOTICE/AUTHORS随包；0 mismatch，fresh执行匹配0。审计SHA256：`911d2ca2cf3ecbe3dee0ac35112e9a1c380304e145c39682f4b99d5eefad4967`。产品已提交，证据为ignored本地产物；没有push/远程CI/发包/依赖pin改动，三个原K1 WIP未动。
 

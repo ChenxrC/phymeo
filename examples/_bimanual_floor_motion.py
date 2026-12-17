@@ -1,18 +1,17 @@
 """Index measured S4000 episodes and sample them for a two-task training floor."""
 
 import argparse
-from collections import Counter
-from dataclasses import dataclass
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sys
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
-
 
 STAGES = ("training-candidate", "training-candidate-replay", "frozen-evaluation")
 

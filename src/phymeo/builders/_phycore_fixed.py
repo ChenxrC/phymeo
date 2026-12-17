@@ -8,7 +8,8 @@ import numpy as np
 from ..dynamics.robot_dynamics import _mass_from_terms
 from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
 from ._mimic_xml import extract_mimic_relations
-from ._phycore_stl import compile_stl
+from ._native_mesh import read_mesh
+from ._phycore_stl import compile_convex_mesh, solid_mass_properties
 from ._robot_xml import _attributes, _child, _children, _number, _numbers
 from ._urdf_fixed import _mass_component, _principal
 from .primitive_phycore import _cylinder_mass_properties
@@ -150,7 +151,7 @@ def _cylinder_size(shape, label):
     return size
 
 
-def _inferred_inertia(link, label):
+def _inferred_inertia(link, label, asset, import_options):
     """Infer un-authored inertia from the physical URDF primitives in SI."""
     components = []
     for geom in link.findall("collision"):
@@ -177,7 +178,14 @@ def _inferred_inertia(link, label):
             mass = 1000. * volume
             principal = mass * per_mass
         else:
-            raise NotImplementedError(f"{label}: mesh inertia requires an authored inertial element")
+            if shape.tag != "mesh":
+                raise NotImplementedError(f"{label}: cannot infer inertia from {shape.tag}")
+            path = resolve_mesh(asset, import_options, shape.attrib["filename"])
+            scale = _numbers(shape, "scale", 3, label, default=(1., 1., 1.))
+            mesh = read_mesh(label, path, scale, content=asset.mesh_bytes(path))
+            mass, com, tensor = solid_mass_properties(mesh, 1000., legacy=path.suffix.lower() != ".stl")
+            components.append((mass, center + rotation @ com, rotation @ tensor @ rotation.T))
+            continue
         components.append((mass, center, (rotation * principal) @ rotation.T))
     return _principal(components, label) if components else None
 
@@ -200,7 +208,7 @@ def read_fixed_articulation(asset, xml, *, import_options, multi_dof_bodies=()):
                 # The joint-tree compiler adds the native axes at this body origin.
                 pose = _origin(element, joint_name)
             elif element.get("type") == "fixed":
-                _children(element, {"origin", "parent", "child"}, joint_name)
+                _children(element, {"origin", "parent", "child", "axis", "limit"}, joint_name)
                 pose = _origin(element, joint_name)
             else:
                 dynamics = _child(element, "dynamics", joint_name, required=False)
@@ -236,7 +244,7 @@ def read_fixed_articulation(asset, xml, *, import_options, multi_dof_bodies=()):
         link = links[name]
         component = _mass_component(link, name, np.zeros(3), np.eye(3), allow_massless=True)
         if component is None and link.find("inertial") is None:
-            inferred = _inferred_inertia(link, name)
+            inferred = _inferred_inertia(link, name, asset, import_options)
         else:
             inferred = None
         if inferred is not None:
@@ -255,14 +263,18 @@ def read_fixed_articulation(asset, xml, *, import_options, multi_dof_bodies=()):
         bodies.append(FixedBody(f"{asset.name}::{name}", parent, dof, *map(tuple, pose),
                                 mass, tuple(com), tuple(inertia), tuple(inertia_frame)))
     if asset.floating:
-        root_body = bodies[0]
-        if root_body.mass <= 0. or min(root_body.inertia) <= 0.:
-            raise ValueError("autonomous floating articulation requires a massive root with positive inertia")
+        # A free base may use a massless frame and put its inertia on a
+        # welded child. The solver sums each physical link once at its own COM.
+        welded_to_root = {0}
+        for index, body in enumerate(bodies, 1):
+            if body.dof < 0 and body.parent in welded_to_root:
+                welded_to_root.add(index)
         with np.errstate(over="ignore", under="ignore"):
             inertial_values = np.asarray([(b.mass, *b.inertia) for b in bodies], dtype=np.float32)
-        if (not np.isfinite(inertial_values).all() or np.any(inertial_values < 0.)
-                or np.any(inertial_values[0] <= 0.)):
+        if not np.isfinite(inertial_values).all() or np.any(inertial_values < 0.):
             raise ValueError("floating articulation body inertia must be finite in FP32")
+        if not any(np.all(inertial_values[index - 1] > 0.) for index in welded_to_root if index):
+            raise ValueError("autonomous floating articulation requires a massive root with positive inertia in its welded group")
     geometries, meshes = [], []
     friction = dict(asset.body_friction)
     collision_links = {link.get("name") for link in xml.findall("link") if link.findall("collision")}
@@ -285,10 +297,8 @@ def read_fixed_articulation(asset, xml, *, import_options, multi_dof_bodies=()):
             mesh_id = None
             if shape.tag == "mesh":
                 path = resolve_mesh(asset, import_options, shape.attrib["filename"])
-                if path.suffix.lower() != ".stl":
-                    raise NotImplementedError(f"{label}: autonomous mesh requires STL")
                 scale = _numbers(shape, "scale", 3, label) if "scale" in shape.attrib else (1., 1., 1.)
-                mesh = compile_stl(label, path.read_bytes(), scale)
+                mesh = compile_convex_mesh(read_mesh(label, path, scale, content=asset.mesh_bytes(path)))
                 size = tuple(map(float, np.ptp(mesh.visual.vertices, axis=0) / 2))
                 mesh_id = len(meshes)
                 meshes.append(mesh)

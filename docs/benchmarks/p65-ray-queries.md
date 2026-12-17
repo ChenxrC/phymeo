@@ -6,6 +6,6 @@
 
 ## 独立光束与 Newton 原生几何
 
-四千一百七十一束射线的起点和方向均随行列变化，背景与三种定向曲面同时出现。Phymeo HOST 的公共射线接口和 Newton 1.7.0 CUDA `SensorCamera` 分别对同一组光束查询。所有形状编号和背景逐束相同，椭球、圆柱与圆锥分别命中 179、491、398 束。最大视线距离差为 43.24 µm，最大世界法线分量差小于 0.000693。两端都计算曲面求交，未用渲染截图派生深度。运行时相机、刚体会话及解析留出共 18 项 HOST 回归通过。[独立驱动](../../tests/reference_newton/robot/curved_ray_observation.py) · [CUDA 原始全帧](../../artifacts/p65-newton-night-20261105-01/curved-rays-gpu.json)
+四千一百七十一束射线的起点和方向均随行列变化，背景与三种定向曲面同时出现。Phymeo HOST 的公共射线接口和 Newton 1.7.0 CUDA `SensorCamera` 分别对同一组光束查询。所有形状编号和背景逐束相同，椭球、圆柱与圆锥分别命中 179、491、398 束。最大视线距离差为 43.24 µm，最大世界法线分量差小于 0.000693。两端都计算曲面求交，未用渲染截图派生深度。运行时相机、刚体会话及解析留出共 18 项 HOST 回归通过。[独立驱动](../../tests/reference_newton/robot/curved_ray_observation.py) · CUDA 原始全帧（本地产物 `artifacts/p65-newton-night-20261105-01/curved-rays-gpu.json`）
 
 当前公有函数走 HOST FP64。两侧几何和归一化在不同精度下对轮廓擦边可能得出不同标签；这组光束没有发生标签差异。颜色、透明度和材质阴影不在此次测量内。

@@ -10,7 +10,12 @@ import g1_mujoco_tyx_policy as g1
 import mujoco as mj
 import numpy as np
 import prepare_g1_stand_assets as assets_spec
-from _g1_stand_balance import HIP_KD_NM_S_PER_RAD, HIP_KP_NM_PER_RAD, HIP_MOTOR_FRACTION, HipAnkleBalance
+from _g1_stand_balance import (
+    HIP_KD_NM_S_PER_RAD,
+    HIP_KP_NM_PER_RAD,
+    HIP_MOTOR_FRACTION,
+    HipAnkleBalance,
+)
 
 
 def run(assets, initial_journal):

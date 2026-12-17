@@ -4,7 +4,7 @@
 下文作者 UNEXECUTED 段保留为历史；当前以文末父资格记录为准。
 
 状态：CODE_READY_TESTS_PENDING / UNEXECUTED。本文是原固定
-[设计合同](../superpowers/specs/2026-11-13-distance-dissipation-design.md)
+[设计合同](../archive/specs/2026-11-13-distance-dissipation-design.md)
 的四文件作者交付，不是实际通过报告。原 D4 稳态支撑 FAIL 保持。
 
 作者基线61001c1c；分支codex/p65-d6-source-20261113。

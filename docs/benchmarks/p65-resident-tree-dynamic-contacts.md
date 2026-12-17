@@ -2,7 +2,7 @@
 
 当前状态：**LOCAL_ACCEPTED / C8_FIXED_TREE_DYNAMIC_CONTACTS / 2026-11-08**。父专项、同次保存审计、Newton原生参照及新wheel源码外验证均完成。以下作者阶段记录保留为历史；当前正式范围见末节。
 
-历史状态：**TEST_AUTHORING / UNEXECUTED**。本作者只新增两个测试文件和本报告；没有执行 import、collection、数值、pytest、静态、构建或 native 程序，没有合并父源码。基线为原作者树 `5dd903f`；权威输入与能力域是父 `5d85e42` 的 [C8 计划](../superpowers/plans/2026-11-08-resident-tree-dynamic-contact-feedback.md)。所有 OLD 产品、执行、计量及最终接受均由父负责。
+历史状态：**TEST_AUTHORING / UNEXECUTED**。本作者只新增两个测试文件和本报告；没有执行 import、collection、数值、pytest、静态、构建或 native 程序，没有合并父源码。基线为原作者树 `5dd903f`；权威输入与能力域是父 `5d85e42` 的 [C8 计划](../archive/plans/2026-11-08-resident-tree-dynamic-contact-feedback.md)。所有 OLD 产品、执行、计量及最终接受均由父负责。
 
 ## 真实首节点与后续范围
 

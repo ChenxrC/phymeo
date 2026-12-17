@@ -22,7 +22,11 @@ def apply_pd(
         row = i % indices.shape[0]
         command = indices[row, 2]
         error_q = target[world, command] - q[world, indices[row, 0]]
-        error_v = target_velocity[world, command] - v[world, indices[row, 1]]
+        speed = target_velocity[world, command]
+        speed_limit = parameters[row, 3]
+        if speed_limit >= 0.0 and tx.isfinite(speed):
+            speed = tx.max(-speed_limit, tx.min(speed_limit, speed))
+        error_v = speed - v[world, indices[row, 1]]
         value = parameters[row, 0] * error_q + parameters[row, 1] * error_v
         if tx.isfinite(value):
             limit = parameters[row, 2]
@@ -66,7 +70,7 @@ class PreparedSubstepPD:
             else:
                 _, q, dof = managed_indices[joint]
             indices.append((q, dof, sources[name], actuators[name]))
-            parameters.append(values)
+            parameters.append([*values, drive.velocity_limit if drive.velocity_limit is not None else -1.])
         self.names = frozenset(config)
         self.mode, self.flags = mode, flags
         self.indices = tx.Array(np.asarray(indices, np.int32), device=device)

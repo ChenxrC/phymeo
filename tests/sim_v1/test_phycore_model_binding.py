@@ -61,6 +61,24 @@ def test_frozen_model_shared_by_bindings_and_uncertain_step_requires_reset(tmp_p
         finally:
             native.close()
 
+def test_scalar_mjcf_binding_uses_frozen_model_after_file_removal(tmp_path):
+    pytest.importorskip("mujoco_tyx")
+    from tyx.compat import warp as wp
+
+    source = Path(__file__).resolve().parents[1] / "reference_newton/robot/arm.mjcf.xml"
+    path = tmp_path / "arm.xml"
+    path.write_bytes(source.read_bytes())
+    builder = sim.ModelBuilder()
+    arm = builder.add_mjcf(path, name="arm", actuated_joints=("slide",))
+    builder.set_initial_state(arm, q=(.1, .02), qd=(0., .01))
+    model = builder.finalize()
+    path.unlink()
+    with wp.use_cpu_mode("cpu_llvm"), sim.solvers.SolverPhyCore(model) as solver:
+        state, out = model.state(), model.state()
+        np.testing.assert_array_equal(state.joint_q, (.1, .02))
+        assert solver.step(state, out, model.control(), dt=.001).status == sim.StepStatus.ACCEPTED
+
+
 def test_phycore_rejects_invalid_selection_before_loading_a_backend():
     builder = sim.ModelBuilder()
     builder.add_urdf(Path(sim.__file__).with_name("arm.urdf"))
@@ -73,6 +91,13 @@ def test_phycore_rejects_invalid_selection_before_loading_a_backend():
         sim.solvers.SolverPhyCore(cpu, payload=object())
     with pytest.raises(TypeError, match="bool"):
         sim.solvers.SolverPhyCore(cuda, use_mujoco_tyx="False")
+    with pytest.raises(TypeError, match="sort_constraints"):
+        sim.solvers.SolverPhyCore(cuda, sort_constraints="False")
+    for tyx_model in (cpu, cuda):
+        with pytest.raises(ValueError, match="native PhyCore CUDA"):
+            sim.solvers.SolverPhyCore(tyx_model, use_mujoco_tyx=True, sort_constraints=True)
+    with pytest.raises(ValueError, match="directly"):
+        sim.solvers.SolverPhyCore(cuda, execution_options={"sort_constraints": True})
     with pytest.raises(TypeError, match="finalized"):
         sim.solvers.SolverPhyCore(builder)
     with pytest.raises(ValueError, match="dt"):
@@ -89,9 +114,12 @@ def test_same_cuda_model_and_control_switch_engine():
     control = model.control()
     control.set_joint_targets(arm, feedforward=[2.])
     endpoints = []
-    for options, expected in (({}, "phycore_cuda"), ({"use_mujoco_tyx": True}, "mujoco_tyx")):
+    for options, expected in (({}, "phycore_cuda"), ({"use_mujoco_tyx": True}, "mujoco_tyx"),
+                              ({"sort_constraints": True}, "phycore_cuda")):
         with sim.solvers.SolverPhyCore(model, **options) as solver:
             assert solver.backend == expected and isinstance(solver, sim.Solver)
+            assert solver.sort_constraints is options.get("sort_constraints", False)
+            assert solver._owner.runtime.configuration_info()["sort_constraints"] is solver.sort_constraints
             out = model.state()
             result = solver.step(model.state(), out, control, dt=.001)
             assert result.status is sim.StepStatus.ACCEPTED, result.reason
@@ -101,6 +129,8 @@ def test_same_cuda_model_and_control_switch_engine():
     assert endpoints[0].time == endpoints[1].time == (.001,)
     np.testing.assert_allclose(endpoints[0].joint_qd, endpoints[1].joint_qd, atol=2e-7)
     np.testing.assert_allclose(endpoints[0].joint_q, endpoints[1].joint_q, atol=4e-8)
+    np.testing.assert_array_equal(endpoints[0].joint_q, endpoints[2].joint_q)
+    np.testing.assert_array_equal(endpoints[0].joint_qd, endpoints[2].joint_qd)
 
 @pytest.mark.parametrize("mode", ["cpu_cpp", "cpu_llvm", pytest.param("phycore_cuda", marks=pytest.mark.cuda),
                                   pytest.param("tyx_cuda", marks=pytest.mark.cuda)])

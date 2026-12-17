@@ -8,7 +8,7 @@ from ..core.particle_contact import ParticleContact
 
 
 class ParticleContactPlan:
-    def __init__(self, world, ids, radii, height, material):
+    def __init__(self, world, ids, radii, height, material, *, floor_sphere=None):
         self.world, self.ids, self.radii = world, ids, radii
         self.height = np.float32(0 if height is None else height)
         if not np.isfinite(self.height):
@@ -17,6 +17,11 @@ class ParticleContactPlan:
         self.has_floor = height is not None
         self.has_spheres = len(ids) > 1 and bool(np.any(radii > 0))
         self.all_spheres = bool(np.all(radii > 0))
+        if floor_sphere is not None:
+            # Only floor geometry sees this radius. The triangle solver owns
+            # sphere-mesh contacts, so never register it in the particle grid.
+            self.radii = radii.copy()
+            self.radii[floor_sphere[0]] = floor_sphere[1]
         self._mixed_labels = {}
         # Even an isolated surviving edge received repeated velocity sweeps if
         # the original topology contained two edges incident on the same body.
@@ -160,11 +165,36 @@ class _HashGrid:
         return self.read(pairs).tolist()
 
 
+class _FloorResponse:
+    """Reusable velocity sweep for a fixed CUDA workspace with one floor row per vertex."""
+
+    def __init__(self, sweep, work):
+        n = sweep.n
+        self.velocity = work.velocity
+        self.dt = work.h
+        self.active = work.buffer(np.empty(n, np.int32))
+        self.impulses = work.buffer(np.empty((n, 4), np.float32))
+        before = work.buffer(np.empty((n, 3), np.float32))
+        self.remove_bias = work.bind(sweep.kernels.remove_position_bias, [
+            (n, work.h, sweep.correction, work.velocity, before)])
+        self.solve = work.bind(sweep.kernels.solve_contact_velocities, [
+            (n, 0, sweep.pairs, sweep.geometry, sweep.weights, self.active,
+             before, work.velocity, *sweep.plan.material, self.impulses)])
+
+    def run(self, active):
+        self.remove_bias()
+        self.active.copy_from(active.astype(np.int32))
+        self.impulses.zero()
+        self.solve()
+        return self.impulses
+
+
 class ContactSweep:
     def __init__(self, plan, buffer, read, mode, runtime, weights, x, original):
         from . import _tyx_particle_contacts as kernels
 
         self.plan, self.read, self.mode, self.runtime = plan, read, mode, runtime
+        self._floor_response = None
         self.kernels = kernels
         self.weights, self.x, self.original = weights, x, original
         self.radii = buffer(plan.radii)
@@ -228,20 +258,21 @@ class ContactSweep:
             return float("inf")
         return float(np.maximum(-geometry[:, 3], 0).max())
 
-    def resolve(self, v, dt, iterations, gap_tolerance):
-        if not self.n:
-            return ()
-        geometry = self.read(self.geometry)
-        gaps = geometry[:, 3]
-        touched = self.read(self.touched) != 0
-        active = (gaps <= 0) | (touched & (gaps <= gap_tolerance))
-        if not active.any() and not touched.any():
-            return ()
-        before = self.buffer(np.zeros((len(self.plan.ids), 3), np.float32))
+    def prepare_floor(self, work):
+        if (self.mode == "cuda" and self.grid is None and self.n == len(self.plan.ids)
+                and self.groups == [(0, self.n)]):
+            self._floor_response = _FloorResponse(self, work)
+
+    def _velocity_sweeps(self, v, dt, iterations, active, scratch):
+        cached = self._floor_response
+        if cached is not None and v is cached.velocity and dt == cached.dt:
+            return cached.run(active)
+        scratch = self.buffer if scratch is None else scratch
+        before = scratch(np.zeros((len(self.plan.ids), 3), np.float32))
         self.kernels.remove_position_bias(len(self.plan.ids), dt, self.correction, v, before,
                                           mode=self.mode)
-        active_buf = self.buffer(active.astype(np.int32))
-        impulses = self.buffer(np.zeros((self.n, 4), np.float32))
+        active_buf = scratch(active.astype(np.int32))
+        impulses = scratch(np.zeros((self.n, 4), np.float32))
         repeated = len(self.groups) > 1 or self.plan.repeat_mixed_velocity
         for _ in range(iterations if repeated else 1):
             for start, count in self.groups:
@@ -249,10 +280,39 @@ class ContactSweep:
                     count, start, self.pairs, self.geometry, self.weights, active_buf,
                     before, v, *self.plan.material, impulses, mode=self.mode,
                 )
+        return impulses
+
+    def _floor_records(self, active, gaps, values):
+        rows = np.flatnonzero(active)
+        return tuple(
+            ParticleContact(self.plan.world, idx, None, (0., 0., 1.), gap, normal, (x, y, z))
+            for idx, gap, (x, y, z, normal) in zip(
+                self.plan.ids[rows].tolist(), gaps[rows].tolist(), values[rows].tolist(), strict=True)
+        )
+
+    def read_packet(self, source):
+        # The graph has already rejected any non-finite contact impulse.
+        packet = self.read(source)
+        return self._floor_records(packet[:, 0] != 0, packet[:, 1], packet[:, 2:])
+
+    def resolve(self, v, dt, iterations, gap_tolerance, *, scratch=None, captured=False):
+        if not self.n:
+            return ()
+        if captured:
+            return self.read_packet(self._floor_response.packet)
+        geometry = self.read(self.geometry)
+        gaps = geometry[:, 3]
+        touched = self.read(self.touched) != 0
+        active = (gaps <= 0) | (touched & (gaps <= gap_tolerance))
+        if not active.any() and not touched.any():
+            return ()
+        impulses = self._velocity_sweeps(v, dt, iterations, active, scratch)
         self.runtime.sync()
         values = self.read(impulses)
         if not np.isfinite(values).all():
             raise FloatingPointError("non-finite contact impulse")
+        if self._floor_response is not None:
+            return self._floor_records(active, gaps, values)
         records = []
         for k in np.flatnonzero(active):
             a, b = self.rows[k]

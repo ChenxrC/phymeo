@@ -138,4 +138,4 @@
 
 ## 父审阅澄清
 
-无标签且同形状的 tensor 行交换不能自动识别；负控仅对显式 world-order binding/metadata 作验证。新 wrapper 自己拥有执行锁并独占包装 runtime 的写入；原公开 action/restore CAS 只保护相应提交点，不存在供此方案直接借用的 public runtime lock。当前 G1 run93 已结束并保留失败；以上运行中表述仅描述研究时点，不是最新执行状态。具体实施以[后续计划](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md)为准。
+无标签且同形状的 tensor 行交换不能自动识别；负控仅对显式 world-order binding/metadata 作验证。新 wrapper 自己拥有执行锁并独占包装 runtime 的写入；原公开 action/restore CAS 只保护相应提交点，不存在供此方案直接借用的 public runtime lock。当前 G1 run93 已结束并保留失败；以上运行中表述仅描述研究时点，不是最新执行状态。具体实施以[后续计划](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md)为准。

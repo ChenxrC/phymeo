@@ -6,7 +6,7 @@
 
 `phymeo.load_usd(path_or_stage)` 使用可选 OpenUSD SDK。基础环境只需 NumPy。要读 USD，可在支持的 Python 环境执行 `python -m pip install ".[usd]"`。本机验证使用 usd-core 26.8、Python 3.12.14。加载本地路径或打开的 stage 后，同一 RobotModel、FK、RobotPointPort 和碰撞查询可使用导入结果。
 
-支持一棵固定基座、有界标量转动/移动关节的静态铰接树，球和刚性定向盒。实际读取两侧关节帧、正反向关联、惯量、碰撞形状和形状归属。长度按 metres-per-unit、质量按 kilograms-per-unit、惯量按质量因子乘长度因子平方换算。源连杆的偏心点可用 `asset.authored_to_model_points(link_name, points_m)` 转入关节模型坐标，用 `asset.authored_link_pose(link_name, q)` 读回源帧的世界姿态。输入范围与具名拒绝详见[导入器](../../src/phymeo/builders/usd.py)和[测试](../../tests/test_robot_usd.py)。单位、父级变换和关节两侧的语义依据 [OpenUSD 长度单位](https://openusd.org/release/api/group___usd_geom_linear_units__group.html)与 [OpenUSD Joint API](https://openusd.org/release/api/class_usd_physics_joint.html)。
+支持一棵固定基座、有界标量转动/移动关节的静态铰接树，球和刚性定向盒。实际读取两侧关节帧、正反向关联、惯量、碰撞形状和形状归属。长度按 metres-per-unit、质量按 kilograms-per-unit、惯量按质量因子乘长度因子平方换算。源连杆的偏心点可用 `asset.authored_to_model_points(link_name, points_m)` 转入关节模型坐标，用 `asset.authored_link_pose(link_name, q)` 读回源帧的世界姿态。输入范围与具名拒绝详见[导入器](../../src/phymeo/builders/usd.py)和[测试](../../tests/robotics/test_robot_usd.py)。单位、父级变换和关节两侧的语义依据 [OpenUSD 长度单位](https://openusd.org/release/api/group___usd_geom_linear_units__group.html)与 [OpenUSD Joint API](https://openusd.org/release/api/class_usd_physics_joint.html)。
 
 - 18 项 HOST 测试通过，另有 1 项厘米、Y-up、斜轴的真实 tyx CUDA 留出通过。米制 Z-up 和等物理尺寸的厘米 Y-up 两份资产对质量、惯量、限位、位置与速度给出相同的物理结果。冻结的 `ROBOT-USD-ZUP` 在 HOST 和 CUDA 各通过一次。两者原点、轴和碰撞球归属均从导入模型取得，CUDA 工具球 x 约 −1.76×10⁻⁸ m。[米制资产](../../tests/reference_newton/robot/arm.usda) · [厘米留出](../../tests/reference_newton/robot/arm_cm_y.usda)
 - `ROBOT-USD-CENTIMETER-WARNING` 的原预期专门观察 Newton 对厘米刚体的告警。Phymeo 按 SI 换算，因此保留原预期，在 Phymeo 列标为 `not_comparable`。独立的物理单位试片承担转换验收。USD 解析在 HOST，CUDA 行验证 FK 和点雅可比。浮动根、闭环、驱动与通用材质仍有各自合同。
@@ -42,9 +42,9 @@
 ```powershell
 python -m pytest -q tests/collision/test_curved_solids.py
 python -m pytest -q tests/collision/test_mesh_mesh_contact.py tests/collision/test_mesh_mesh_sweep.py
-python -m pytest -q tests/test_robot_usd.py -k "not cm_y_up_device_kinematics"
-python -m pytest -q tests/test_robot_usd.py::test_cm_y_up_device_kinematics --tyx-mode=cuda --require-tyx
+python -m pytest -q tests/robotics/test_robot_usd.py -k "not cm_y_up_device_kinematics"
+python -m pytest -q tests/robotics/test_robot_usd.py::test_cm_y_up_device_kinematics --tyx-mode=cuda --require-tyx
 python tests/reference_newton/run_matrix.py --lane rr --engine phymeo --device cpu --case RR-U-FIRST
 ```
 
-USD 物理测试需要安装选装依赖。TYX 命令使用项目固定环境，参考运行器的 PYTHONPATH 设为当前仓库的 src。本机各作者与父工作区的原始命令、退出码、对照 JSON 及首次失败记录位于 `artifacts/p65-independent-modules-20261103-01`。闭网格和解析曲面的窄相此次都在 HOST，CUDA 宽相、机器人设备 FK、以及未来的多世界动力学吞吐分别验收。[GPU 与多场景计划](../superpowers/plans/2026-11-03-tyx-gpu-multiworld.md)
+USD 物理测试需要安装选装依赖。TYX 命令使用项目固定环境，参考运行器的 PYTHONPATH 设为当前仓库的 src。本机各作者与父工作区的原始命令、退出码、对照 JSON 及首次失败记录位于 `artifacts/p65-independent-modules-20261103-01`。闭网格和解析曲面的窄相此次都在 HOST，CUDA 宽相、机器人设备 FK、以及未来的多世界动力学吞吐分别验收。[GPU 与多场景计划](../archive/plans/2026-11-03-tyx-gpu-multiworld.md)

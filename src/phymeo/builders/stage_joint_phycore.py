@@ -32,6 +32,22 @@ from .primitive_phycore import (
 
 @dataclass(frozen=True)
 class StageJoint:
+    @staticmethod
+    def scalar_axis(kind, axis, *, limit_lower=None, limit_upper=None, limit_ke=None,
+                    limit_kd=None, armature=0., friction=0.):
+        """Lower authored physical gains only after the joint tree has its inertia."""
+        from .._joint_constraints import JointConstraint
+
+        low = -1.e10 if limit_lower is None else limit_lower
+        high = 1.e10 if limit_upper is None else limit_upper
+        if not np.isfinite((low, high)).all() or low > high or max(abs(low), abs(high)) > float(np.finfo(np.float32).max):
+            raise ValueError("invalid scalar position limits")
+        if low < high and np.float32(low) == np.float32(high):
+            raise ValueError("distinct scalar limits collapse in FP32")
+        limits = None if low <= -1.e10 and high >= 1.e10 else (low, high)
+        spec = JointConstraint.from_gains(limit_ke, limit_kd)
+        return kind, axis, limits, armature, friction, spec
+
     name: str
     kind: str
     child: str
@@ -49,6 +65,7 @@ class StageJointCompilation(PrimitiveCompilation):
     native_joints: tuple = ()
     qpos: tuple = ()
     initial_qpos: tuple = ()
+    mocap_ids: tuple = ()
     qvel: tuple = ()
     inverse_weights: tuple = ()
     mean_inertia: float = 1.
@@ -62,6 +79,7 @@ class StageJointCompilation(PrimitiveCompilation):
     site_rows: tuple = ()
     joint_equalities: tuple = ()
     joint_equality_names: tuple = ()
+    keyframe_reset: object = None
     spatial_actuators: tuple = ()
     actuator_rows: tuple = ()
     actuator_acceleration: tuple = ()
@@ -95,16 +113,18 @@ class StageJointCompilation(PrimitiveCompilation):
         require_rounded_primitives(frontend, (
             s.kind for s in (*self.statics, *(p for b in self.bodies for p in local_shapes(b)))
         ))
+        meshes = {}
         return frontend.put_stage_joint_model(
             tuple(frontend.JointTreeBody(
                 body.position, _wxyz(body.orientation_xyzw), mass, inertia,
                 getattr(body, "com", (0., 0., 0.)),
                 _wxyz(getattr(body, "inertia_rotation_xyzw", (0., 0., 0., 1.))),
-                tuple(_geometry_input(frontend, part) for part in local_shapes(body)),
+                tuple(_geometry_input(frontend, part, meshes) for part in local_shapes(body)),
             ) for body, mass, inertia in zip(self.bodies, self.mass, self.principal_inertia, strict=True)),
-            tuple(_geometry_input(frontend, shape) for shape in self.statics),
+            tuple(_geometry_input(frontend, shape, meshes) for shape in self.statics),
             self.native_joints, self.qpos, self.inverse_weights, self.mean_inertia,
             timestep=self.timestep, gravity=self.gravity, integrator=self.integrator,
+            **({"mocap_ids": self.mocap_ids} if self.mocap_ids else {}),
             body_parents=self.body_parents, parent_filters=self.parent_filters,
             no_self_groups=self.no_self_groups,
             sites=self.site_rows, spatial_actuators=self.actuator_rows,
@@ -120,17 +140,24 @@ class StageJointCompilation(PrimitiveCompilation):
             **native_exclusion_arguments(frontend, self.excluded_geom_pairs),
         )
 
+    def initial_coordinates(self):
+        return self.initial_qpos, self.qvel
+
     def create_initial_bank(self, frontend, model, **capacity):
         forces = [0.] * len(self.qvel)
         for (_, _, dof), row in zip(self.managed_indices, self.joints, strict=True):
             forces[dof] = row.applied_force
-        ctrl = tuple(row.kp * row.target_position + row.kd * row.target_velocity for row in self.joints)
+        from .native_assembly import bounded_velocity_target
+
+        ctrl = tuple(row.kp * row.target_position + row.kd * bounded_velocity_target(
+            row.target_velocity, row.velocity_limit) for row in self.joints)
         return frontend.make_primitive_data(
             model, self.initial_qpos, tuple(position for _, position, _ in self.fixed_geom_poses),
             tuple(rotation for _, _, rotation in self.fixed_geom_poses), qvel=self.qvel,
             static_geom_ids=tuple(geom for geom, _, _ in self.fixed_geom_poses),
             ctrl=(*ctrl, *((0.,) * len(self.imported_actuators))),
             generalized_force=forces, **capacity,
+            **({"keyframe_reset": self.keyframe_reset} if self.keyframe_reset is not None else {}),
         )
 
 
@@ -169,11 +196,18 @@ def order_stage_bodies(bodies, joints):
     return tuple(ordered)
 
 
+def _simple_translation(body, axes):
+    """A sliding body whose joint anchors and inertial frame coincide with its origin."""
+    com = getattr(body, "com", (0., 0., 0.))
+    quat = getattr(body, "inertia_rotation_xyzw", (0., 0., 0., 1.))
+    return (bool(axes) and np.max(np.abs(com)) < 1e-14 and np.max(np.abs(quat[:3])) < 1e-14
+            and all(kind == "slide" and np.max(np.abs(anchor)) < 1e-14
+                    and np.count_nonzero(np.abs(axis) > 1e-14) == 1 for anchor, kind, axis, _ in axes))
+
+
 def tree_reference(compilation, fixed_joints=None):
     """Compute reference inertia using the native DOF order, including unmanaged axes."""
     nv = len(compilation.qvel)
-    if not 0 < nv <= 60:
-        raise NotImplementedError("PhyCore joint trees require 1 through 60 DOFs")
     joint_axes = [[] for _ in compilation.bodies]
     for body_id, kind, anchor, axis, _, armature, *_ in compilation.native_joints:
         if kind == "free":
@@ -201,6 +235,9 @@ def tree_reference(compilation, fixed_joints=None):
     ]
     geom_id = len(fixed_geoms)
     column = 0
+    parents_with_children = set(compilation.body_parents)
+    has_tendon_inertia = any(t.armature for t in compilation.tendons)
+    simple_translations = []
     for body_id, (body, mass, inertia, parent, axes) in enumerate(zip(
         compilation.bodies, compilation.mass, compilation.principal_inertia,
         compilation.body_parents, joint_axes, strict=True,
@@ -213,6 +250,12 @@ def tree_reference(compilation, fixed_joints=None):
         origins.append(origin)
         inherited = list(moving_axes[parent])
         rest[body.name] = (origin, rotation, body_id)
+        # Simple translating leaves use inverse body mass for constraint
+        # regularization. Keep inv(M) itself for actual actuator accelerations.
+        fixed_root = parent == 0 or (compilation.body_parents[parent - 1] == 0 and not joint_axes[parent - 1])
+        if (fixed_root and body_id not in parents_with_children and mass > 0 and not has_tendon_inertia
+                and _simple_translation(body, axes)):
+            simple_translations.append((body_id - 1, slice(column, column + len(axes)), 1. / max(mass, 1e-15)))
         for anchor, kind, axis, armature in axes:
             # FREE translations use world coordinates. Every rotation is
             # resolved in the zero joint configuration before building J.
@@ -260,14 +303,18 @@ def tree_reference(compilation, fixed_joints=None):
     except np.linalg.LinAlgError as exc:
         raise ValueError("Stage joint axes have singular reference inertia") from exc
     inverse = np.linalg.inv(matrix)
-    pairs = tuple(tuple(float(np.sum((jacobian @ inverse) * jacobian) / 3)
-                        for jacobian in body_jacobians) for body_jacobians in jacobians)
-    return inverse, pairs, float(np.trace(matrix)), fixed_geoms, tendon_paths, rest
+    pairs = [tuple(float(np.sum((jacobian @ inverse) * jacobian) / 3)
+                   for jacobian in body_jacobians) for body_jacobians in jacobians]
+    dof_weights = inverse.diagonal().copy()
+    for body, dofs, weight in simple_translations:
+        pairs[body] = (weight, 0.)
+        dof_weights[dofs] = weight
+    return inverse, (tuple(dof_weights), tuple(pairs)), float(np.trace(matrix)), fixed_geoms, tendon_paths, rest
 
 
 def prepare_tree_reference(compilation, welds=(), connects=(), *,
                            joint_equalities=(), scalar_joint_ids=None, fixed_joints=None):
-    inverse, pairs, trace, fixed_geoms, tendon_paths, rest = tree_reference(compilation, fixed_joints)
+    inverse, weights, trace, fixed_geoms, tendon_paths, rest = tree_reference(compilation, fixed_joints)
     imported = compilation.imported_equalities
     site_ids = {name: i for i, (name, *_) in enumerate(compilation.sites)}
     tendon_ids = {row.name: i for i, row in enumerate(compilation.tendons)}
@@ -279,7 +326,7 @@ def prepare_tree_reference(compilation, welds=(), connects=(), *,
         imported.sites, scalar_joint_ids or {}, site_ids, extra_names=tendon_names,
     )
     return replace(
-        compilation, inverse_weights=(tuple(inverse.diagonal()), pairs),
+        compilation, inverse_weights=weights,
         mean_inertia=trace, fixed_geom_poses=tuple(fixed_geoms),
         actuator_acceleration=_reference_actuator_acceleration(compilation, inverse),
         managed_acceleration=tuple(float(np.linalg.norm(inverse[:, dof]))
@@ -315,8 +362,9 @@ def _reference_actuator_acceleration(compilation, inverse):
     return tuple(acceleration)
 
 
-def free_joint_row(body_id):
-    return (body_id, "free", (0., 0., 0.), (0., 0., 1.), None, (), (), (), (0.,) * 6)
+def free_joint_row(body_id, *, constraint=None):
+    params = () if constraint is None else (constraint,)
+    return (body_id, "free", (0., 0., 0.), (0., 0., 1.), None, (), (), params, (0.,) * 6)
 
 
 def lower_stage_joint(body, body_id, joint):
@@ -343,8 +391,8 @@ def lower_stage_joint(body, body_id, joint):
     else:
         rows = tuple(
             (body_id, kind, anchor, tuple(joint_rotation @ axis), limits,
-             (armature,), (friction,), (solref,), (0.,))
-            for kind, axis, limits, armature, friction, solref in joint.axes
+             (armature,), (friction,), (constraint,), (0.,))
+            for kind, axis, limits, armature, friction, constraint in joint.axes
         )
         dof_count = len(rows)
         linear_count = sum(row[1] == "slide" for row in rows)

@@ -10,7 +10,7 @@
 
 五阶段设备路径为当前 FK → 完整平滑动力学 → 碰撞与接触行 → 共同法向 QP → Euler 积分。令 `a0=M^-1 rhs`，解 `min(f>=0) .5 f^T A f+b^T f`，其中 `A=J M^-1 J^T+diag(R)`、`b=J a0-aref`。约束力为完整 `J^T f`。接触 QP 使用物理 M；Euler 隐式阻尼另使用 M+hD。双侧 world wrench 在同一接触点、相对各自 COM 计算。
 
-求解器明确称 `normal-dual-active-set-v1`：冷启动零力、有限 active-face 线性解预算，不声称复现原生 Newton/CG/PGS 迭代或 warmstart。source iterations 映射为1–512次 face solve；实际 FP32 归一 KKT 门为 max(source tolerance,2e-5)，完整定义在[执行前合同](../superpowers/plans/2026-11-10-mujoco-tyx-coupled-normal.md)和[独立案例](../development/mujoco-tyx-t3-cases.md)。预算耗尽、坏主元、非有限或晚回读失败都不发布部分世界。
+求解器明确称 `normal-dual-active-set-v1`：冷启动零力、有限 active-face 线性解预算，不声称复现原生 Newton/CG/PGS 迭代或 warmstart。source iterations 映射为1–512次 face solve；实际 FP32 归一 KKT 门为 max(source tolerance,2e-5)，完整定义在[执行前合同](../archive/plans/2026-11-10-mujoco-tyx-coupled-normal.md)和[独立案例](../development/mujoco-tyx-t3-cases.md)。预算耗尽、坏主元、非有限或晚回读失败都不发布部分世界。
 
 `last_step.contacts` 提供 geom/body 身份、feature、世界点/frame、完整 J、原接触参数、实际 normal force 和双方 COM wrench。`raw_contact_fields` 保留全部静态槽、设备行、J、dual matrix 及 solver diagnostics。检测到但未激活的接触，以及激活但最终零力的行均保留；同次入步力与端点 CPU 观察分开标记，不把力叫整步冲量。
 
@@ -44,8 +44,8 @@
 
 ## 证据与边界
 
-[本批证据](../../artifacts/p65-mujoco-tyx-t3-20261110-01)保留20个实际命令的 guard、源码快照、日志及 raw exit。60个同次 JSONL 覆盖40个固定轨迹身份，主轨迹保全部 q/v/control 和预定首/中/末完整 receipt；未为报告重跑物理或求解器。
+本批证据（本地产物 `artifacts/p65-mujoco-tyx-t3-20261110-01`）保留20个实际命令的 guard、源码快照、日志及 raw exit。60个同次 JSONL 覆盖40个固定轨迹身份，主轨迹保全部 q/v/control 和预定首/中/末完整 receipt；未为报告重跑物理或求解器。
 
-[最终文件核对](../../artifacts/p65-mujoco-tyx-t3-20261110-01/final-audit.json)核128项当前源码绑定、保存身份/行数、470个 wheel 产品/资源成员与安装目录，0 mismatch；fresh执行匹配0。wheel SHA256 `09332a2534d93e79a35c28d75fefeec7c6b8f24d97a4f86aea35365ff359d693`，Apache LICENSE/NOTICE/AUTHORS随包。原作者全部释放，父唯一执行槽结束；K1三个旧WIP未动，无CI/push/pin变更。
+最终文件核对（本地产物 `artifacts/p65-mujoco-tyx-t3-20261110-01/final-audit.json`）核128项当前源码绑定、保存身份/行数、470个 wheel 产品/资源成员与安装目录，0 mismatch；fresh执行匹配0。wheel SHA256 `09332a2534d93e79a35c28d75fefeec7c6b8f24d97a4f86aea35365ff359d693`，Apache LICENSE/NOTICE/AUTHORS随包。原作者全部释放，父唯一执行槽结束；K1三个旧WIP未动，无CI/push/pin变更。
 
 这是 T3a 多法向接触能力，不是全部 T3 或 G1 站立。capsule–capsule、capsule–box、box–box，有限面完整卸载重入矩阵、摩擦/关节停止、mesh/CCD、equality/tendon、多个自由根及大规模吞吐仍未覆盖。当前有界 dense solve 和 NumPy观察往返不宣称性能超越Newton或全设备训练。下一批优先 T3b 补剩余 primitive 配对和连续重入，再依 T4 接 native 摩擦与限制，最后 T5 G1组合验证。

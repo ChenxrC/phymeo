@@ -2,6 +2,8 @@
 
 `phymeo.sim` 的同步 Python 接口由 PHYMEO 统一建模和步进，各求解器负责其支持的物理计算。本页描述当前主线。同步接口沿用 PR #9 引入的双缓冲与回执契约，P2PE 通过同一求解器实例执行批量步进。
 
+独立的文件模型可以通过 `SolverExternal` 绑定。多个独立求解器通过 `SolverCoupled.from_solvers` 协调，保留各自的输入、状态与回执。参见[多个求解器如何交换数据](solver-exchange.md)。
+
 ```text
 ModelBuilder ── finalize(device=...) ──► sim.Model
                                             ├─ model.state() × 2 → a、out
@@ -20,7 +22,7 @@ solver.step(a, out, control, contacts, dt=...) → StepReceipt
 
 ## 模型、求解和读回分别归谁
 
-执行器模型、传动和驱动状态的分工见[执行器与传动](actuation.md)。
+注册执行器后，按需要调用 `actuator.step(a, out, control, dt=h)`。机械系统使用自己的 `solver.step(a, out, control, dt=H)`。各驱动器可分别走零步、一步或多步，未更新的驱动器沿用最近一次已接受的端口出力，初值为零。最后一个驱动子步后可编辑 `control.joint_f` 和 `control.site_f`。详见[多速率示例](independent-stepping.md)和[驱动接口](actuation.md#分开调用驱动器与机械求解器)。
 
 | 环节 | 维护者应放在这里的内容 |
 | --- | --- |
@@ -156,6 +158,8 @@ CUDA direct 的启动参数预绑定取决于所安装的 TYX 能力和模型特
 - **`REJECTED`** 表示已确认没有物理推进。保留最后接受的状态，候选结果不能当作下一状态。调用方可复用原缓冲区，按 `reason` 修改控制、求解预算或步长中该实现允许调整的项。
 - **`PARTIAL` / `UNKNOWN`** 分别表示已有可确认的部分进展，或至少一个世界的推进程度无法确认。读取 `receipt.progress` 和 `receipt.reset_required`，按实现支持的重置或重建方式恢复。只有能证明未推进时，才允许把失败当作可直接重试的拒步。
 - **资源与扩展能力**。工作区、设备流和私有缓存由绑定它们的求解器管理。有设备资源的实现应支持确定性释放，示例用 `with` 管理其生命周期。上下文管理、`close`、`reset`、局部世界重置、观测及设备异步接口按实现说明。`Stepper` 可用于需要候选验证或回退的底层路径；现有底层 `Stepper.step(model, state, inputs, dt)` 有独立契约，公共循环直接调用绑定后的 `solver.step`。[底层 Stepper](../../src/phymeo/runtime/stepper.py)
+
+执行器及支持新声明的机械后端通过 [`Capabilities`](actuator-models.md#后端能力声明) 报告九项可选操作。调用者需要区分拒步重试、放弃未提交候选和恢复已接受的检查点。各封装层的支持范围见[回退能力对照表](independent-stepping.md#各层的回退能力)。
 
 ## 为 URDF 关节配置受限电机
 

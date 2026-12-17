@@ -43,6 +43,8 @@ with sim.solvers.SolverArticulation(model) as solver:
 
 给关节挂接电机时，参阅 [Actuation 架构与调用示例](docs/development/feat-actuation.md)。三个示例分别演示理想驱动、TYX 直流伺服和用户自定义黑盒模型。
 
+要让电机、液压模型和机械系统按各自的步长交换运动与载荷，参阅 [SolverCoupled 与运动预测](docs/architecture/coupled-stepping.md)。运行 `python examples/newton_style/coupled_drive.py` 可比较显式保持、DMDc 预测和不动点迭代。
+
 ## 专项场景与后端
 
 颗粒和连续体可通过 `sim.solvers.create_solver("mpm_tyx", model)` 使用随包交付的 MPM-TYX 求解器。见 [CUDA 沙块案例与依赖](docs/development/implicit-mpm-tyx.md)。

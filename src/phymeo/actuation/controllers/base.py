@@ -4,7 +4,17 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import ClassVar
 
+from ...core.validation import finite_real
 from ..command import ActuatorCommand, CommandOutput, EffortCommand
+
+
+def controller_period(value):
+    if value is None:
+        return None
+    value = finite_real(value, "controller timestep")
+    if value <= 0:
+        raise ValueError("controller timestep must be positive")
+    return value
 
 
 @dataclass(frozen=True, slots=True)

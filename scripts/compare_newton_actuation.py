@@ -159,6 +159,7 @@ def tyx_run(case, device):
     with sim.solvers.SolverArticulation(model) as solver:
         for k, (target, q, qd, ff) in enumerate(commands()):
             u.set_actuator(drive, q=q, qd=qd, feedforward=ff)
+            drive.step(a, out, u, dt=DT)
             receipt = solver.step(a, out, u, dt=DT)
             if receipt.status is not sim.StepStatus.ACCEPTED:
                 raise RuntimeError(receipt.reason)

@@ -1,10 +1,12 @@
-"""Compose, bind and step scalar actuators on the synchronous simulation path."""
+"""Compose, bind and step actuators on the synchronous simulation path."""
 
-from .actuator import Actuator, ActuatorHandle
+from .actuator import Actuator
 from .backends import (
     FMI,
     MRDF,
     Backend,
+    Capabilities,
+    CheckpointAdapter,
     CustomDLL,
     ExternalBackend,
     ExternalResult,
@@ -26,6 +28,7 @@ from .controllers import (
     PID,
     BoundedPDResult,
     Controller,
+    ExternalController,
     NativeJointPD,
     NativePDDiagnostic,
     solve_bounded_pd,
@@ -49,9 +52,19 @@ from .models import (
 from .power import IdealPowerSupply, PowerSupply
 from .sensors import Encoder, Measurement, Sensor
 from .signals import EffortMode, Signal
-from .state import ActuatorOutput, ActuatorState, ElectricalState
-from .system import ActuationSystem
-from .transmissions import Direct, FixedGear, FixedTransmission, Transmission
+from .state import ActuatorOutput, ElectricalState, LineSample, PortState
+from .transmissions import (
+    Differential,
+    Direct,
+    FixedGear,
+    FixedTransmission,
+    PointToPoint,
+    RackPinion,
+    Screw,
+    SliderCrank,
+    Tendon,
+    Transmission,
+)
 
 __all__ = [
     "Signal",
@@ -59,6 +72,7 @@ __all__ = [
     "ExternalBackend",
     "ExternalResult",
     "FileAdapter",
+    "CheckpointAdapter",
     "FMI",
     "MRDF",
     "CustomDLL",
@@ -81,18 +95,25 @@ __all__ = [
     "ElectricalState",
     "NativeTYX",
     "PID",
-    "ActuationSystem",
     "Actuator",
-    "ActuatorHandle",
     "ActuatorCommand",
     "ActuatorModel",
     "ActuatorOutput",
-    "ActuatorState",
     "Backend",
+    "Capabilities",
     "BoundedPDResult",
     "CommandOutput",
     "Controller",
+    "ExternalController",
     "Direct",
+    "Differential",
+    "LineSample",
+    "PortState",
+    "PointToPoint",
+    "RackPinion",
+    "Screw",
+    "SliderCrank",
+    "Tendon",
     "Effort",
     "EffortCommand",
     "EffortLimit",

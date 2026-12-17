@@ -28,6 +28,7 @@ a, out, control = model.state(), model.state(), model.control()
 control.set_actuator(motor, q=3.0 * 0.35)
 
 with sim.solvers.SolverArticulation(model) as solver:
+    motor.step(a, out, control, dt=0.001)
     receipt = solver.step(a, out, control, dt=0.001)
     if receipt.status is sim.StepStatus.ACCEPTED:
         sample = out.actuator(motor)
@@ -44,7 +45,7 @@ with sim.solvers.SolverArticulation(model) as solver:
 | [models/dc_motor.py](../../../src/phymeo/actuation/models/dc_motor.py) | 声明绕组电阻、转矩常数、直流供电电压。电机为准静态平均电压模型，绕组电流没有独立积分状态。 |
 | [limits/motor.py](../../../src/phymeo/actuation/limits/motor.py) | `CurrentDutyLimit` 先用实际轴速、反电动势和电流窗口限制占空比，再限制占空比幅值。理想驱动的 `EffortSpeedLimit` 限制力矩转速包络。两种方式分别适用，避免重复施加反电动势效应。 |
 | [NativeTYX](../../../src/phymeo/actuation/backends/native_tyx.py) 和 [批量适配器](../../../src/phymeo/actuation/backends/_tyx_batch.py) | 按模型、控制器、设备和限制类型分组。组内每个槽可有独立参数。每线程复用一组临时数组，重试时从已确认帧重新装载 PID 积分。 |
-| [ActuationSystem](../../../src/phymeo/actuation/system.py) | 传感器读数用于反馈，真实速度用于电机和速度包络。沿用 PhyMeo 传动与雅可比回投，按声明顺序累加关节力矩，保留关节侧总限幅。 |
+| [Actuator.step 的执行计划](../../../src/phymeo/actuation/system.py) | 传感器读数用于反馈，真实速度用于电机和速度包络。沿用 PhyMeo 传动与雅可比回投，按显式步进顺序累加关节力矩，保留关节侧总限幅。 |
 | [原始算法与清单](../../../src/phymeo/actuation/backends/_newton/SOURCE.json) | 从 Newton 1.9.0 的 `newton/_src` 取 12 个原文件，保留物理内核、类、参数和 launch 调用。仅把 Warp 导入替换为 [TYX 入口](../../../src/phymeo/backends/_actuation_tyx.py)。许可证随包提供。 |
 
 该版本的关键控制链是 `PID → 占空比限制 → 电压 → MotorDC → 传动 → 关节`。直流电机端电压为实际占空比乘母线电压。绕组电流满足 `I = (U − kt·ω) / R`，电机侧力矩为 `kt·I`。回读的绕组电流由电机力矩除以 `kt` 得到。母线电流和等效电导由 Newton 内核输出，分别为 `d·I` 和 `d²/R`。占空比与电流约束可能在高速时冲突，不能把电流窗口当作所有转速下的硬保证。

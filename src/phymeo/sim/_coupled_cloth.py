@@ -14,6 +14,7 @@ from types import MappingProxyType
 import numpy as np
 
 from ..actuation.limits import limit_effort
+from ..core.capabilities import Capabilities
 from ..core.robot import RobotInputs
 from ..core.scene import BackendContext, SceneInputs, StepSettings, fingerprint
 from ..core.state import StepInputs
@@ -123,6 +124,10 @@ class _Checkpoint:
 
 
 class CoupledClothSolver:
+    capabilities = Capabilities(
+        variable_dt=True, substepping=True, checkpoint=True, restore=True, reset=True
+    )
+
     def __init__(self, declaration):
         if type(declaration) is not ClothCoupling:
             raise TypeError("solver requires a sealed ClothCoupling declaration")

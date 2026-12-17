@@ -7,19 +7,22 @@ compensated FP32 clock and effective timestep remain separately observable.
 """
 
 from copy import deepcopy
+from dataclasses import replace
 from threading import RLock
 
 import numpy as np
 
 from ..actuation.controllers.bounded_pd import solve_bounded_pd
 from ..backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
+from ..core.capabilities import Capabilities
 from ..core.robot import RobotState
 from ..core.validation import finite_real
 from ..dynamics.robot_dynamics import robot_dynamics_terms
 from ..training.resident_stepper import PhysicsStepFailure
+from ._interval import duration, interval_steps
 from ._model import Model
 from ._mujoco_model import bind_model
-from ._publication import FramePublisher, HostFrame, KnownRejection
+from ._publication import FramePublisher, HostFrame, KnownRejection, advance_fixed
 
 
 def _native_effort(effort, cap):
@@ -162,7 +165,17 @@ class _ModelMuJoCo:
             q, v, self._public_time + binding.timestep, self._tick + 1, force, constraint
         )
 
-    def advance(self, packet, dt):
+    def advance(self, packet, dt, *, substeps=None):
+        if substeps is None and dt != self.binding.timestep:
+            raise KnownRejection("dt must equal the compiled source timestep")
+        tick, end = self._confirmed.tick + 1, self._public_time + dt
+        frame = advance_fixed(self._advance_native, packet, self.binding.timestep, substeps or 1)
+        self._public_time = end
+        self._confirmed = replace(frame, tick=tick, time_s=end)
+        self._last.update(public_time_s=end, native_minus_public_time_s=self._native_time - end)
+        return self._confirmed
+
+    def _advance_native(self, packet, dt):
         if self._closed or self._failed:
             raise RuntimeError("MuJoCo Model binding is closed or requires reset")
         if finite_real(dt, "dt") != self.binding.timestep:
@@ -307,6 +320,8 @@ class SolverMuJoCo:
     native soft-stop substitution, or general native-actuator conversion occurs.
     """
 
+    capabilities = Capabilities(substepping=True, reset=True)
+
     def __init__(self, model, *, mode=None, timestep=0.001, options=None, cache_root=None):
         from .solvers import SolverOptions
 
@@ -347,14 +362,30 @@ class SolverMuJoCo:
         if self._closed:
             raise RuntimeError("solver is closed")
 
-    def step(self, a, out, control, *, contacts=None, dt):
+    @property
+    def timestep(self):
+        return self._binding.timestep
+
+    def step(self, a, out, control, *, contacts=None, dt=None):
+        return self._step(a, out, control, contacts, duration(dt, self.timestep), None)
+
+    def step_interval(self, a, out, control, *, contacts=None, dt):
+        """Integrate a held packet on the compiled grid with a single public frame."""
+        dt = duration(dt, self.timestep)
+        return self._step(a, out, control, contacts, dt, interval_steps(self, dt))
+
+    def _step(self, a, out, control, contacts, dt, count):
         with self._lock:
             self._open()
             if contacts is not None:
                 raise ValueError("E_CONTACT_MODE: this Model binding requires contacts=None")
-            if finite_real(dt, "dt") != self._binding.timestep:
+            if count is None and dt != self._binding.timestep:
                 raise ValueError("E_TIMESTEP: dt must equal the compiled source timestep")
-            return self._publisher.apply(a, out, control, dt, self._backend.advance)
+            def interval(packet, seconds):
+                return self._backend.advance(packet, seconds, substeps=count)
+            return self._publisher.apply(a, out, control, dt,
+                                         self._backend.advance if count is None else interval,
+                                         substeps=count)
 
     def observe(self):
         with self._lock:

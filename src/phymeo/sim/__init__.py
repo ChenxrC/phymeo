@@ -39,6 +39,7 @@ from ._model import (
     SourceHandle,
 )
 from ._observations import FrameReader, link_pose
+from ._publication import FramePublisher, HostFrame
 from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, WorldStatus
 from ._rigid import (
     Box,
@@ -54,6 +55,7 @@ from ._rigid import (
 from ._rigid_mpm import RigidMPMCoupling
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
+from ._sites import Site, site_pose, site_velocity
 from ._solver import Solver
 from .collision import CollisionPipeline, CollisionReport, Contacts, TranslationSweep
 from .interaction import (
@@ -100,7 +102,9 @@ __all__ = [
     "DeviceReadLease",
     "DeviceTyx",
     "ExplicitMass",
+    "FramePublisher",
     "FrameReader",
+    "HostFrame",
     "HostFieldSnapshot",
     "IndependentWorlds",
     "JointTargetMode",
@@ -123,6 +127,9 @@ __all__ = [
     "RobotContactMaterial",
     "Shape",
     "ShapeMass",
+    "Site",
+    "site_pose",
+    "site_velocity",
     "Solver",
     "SolverHostWorlds",
     "SolverInteractionModel",

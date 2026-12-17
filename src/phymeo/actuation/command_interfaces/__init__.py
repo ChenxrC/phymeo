@@ -1,4 +1,4 @@
-"""Pure, per-frame command processing before feedback control."""
+"""Process the current command before each drive substep."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -13,12 +13,12 @@ class CommandInterface(ABC):
 
     @abstractmethod
     def apply(self, command, memory, dt):
-        """Return a command and the next immutable history of accepted inputs."""
+        """Return a command and the next immutable candidate history."""
 
 
 @dataclass(frozen=True, slots=True)
 class Delay(CommandInterface):
-    """Delay commands by accepted steps, filling startup history with reset defaults."""
+    """Delay commands by drive substeps, filling startup history with reset defaults."""
 
     steps: int
 

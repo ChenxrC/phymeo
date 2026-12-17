@@ -1,5 +1,7 @@
 # 外部接口层与多求解器集成
 
+同步文件引擎和已绑定求解器的组合方式见[多个求解器如何交换数据](solver-exchange.md)。该路径沿用各求解器原本的状态表示，保留独立回执。
+
 本页是 `feature/wh/phymeo-engine-integration` 的集成合同，仅文中明确标记的接口已实现。
 当前同步 Python 求解器的职责与接入规范见[公共模型与求解器接入](public-solver-path.md)。声明式场景的编译范围见[场景编译](unified-scene-compilation.md)，原生实验缺口见
 [PhyCore 运行时](../development/phycore-runtime.md)。P2PE 的 ABI/schema/handle 不进入本仓库。

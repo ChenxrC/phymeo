@@ -1,12 +1,36 @@
 """Solver contracts shared by mathematical and future learned candidates."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from numbers import Integral, Real
 from typing import Protocol, TypeVar
 
 import numpy as np
 
 from .result import StepResult
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Capabilities:
+    """Operations available through this particular backend or solver interface.
+
+    Unadvertised operations default to False. Rollback discards a pending
+    trial. Restoring an earlier accepted state requires a checkpoint.
+    """
+
+    variable_dt: bool = False
+    substepping: bool = False
+    checkpoint: bool = False
+    restore: bool = False
+    trial_step: bool = False
+    rollback: bool = False
+    reset: bool = False
+    directional_derivative: bool = False
+    jacobian: bool = False
+
+    def __post_init__(self):
+        for flag in fields(self):
+            if type(getattr(self, flag.name)) is not bool:
+                raise TypeError(f"Capabilities.{flag.name} must be a bool")
 
 
 @dataclass(frozen=True)

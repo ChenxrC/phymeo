@@ -13,6 +13,9 @@ class Transmission(ABC):
     """One mechanical port using scalar joint coordinates in declaration order."""
 
     joints: tuple["SourceHandle", ...]
+    # Mechanisms with a change of physical domain declare both sides.
+    joint_kind = None
+    port_type = None
 
     def __post_init__(self):
         from ...sim._model import SourceHandle

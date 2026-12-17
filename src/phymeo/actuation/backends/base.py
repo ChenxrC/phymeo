@@ -3,12 +3,15 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from ...core.capabilities import Capabilities
 from ..models import ActuatorModel
 from ..state import ActuatorOutput
 
 
 @dataclass(frozen=True, slots=True)
 class Backend(ABC):
+    capabilities = Capabilities()
+
     def validate(self, model: ActuatorModel) -> None:
         """Reject unsupported physical models during scene compilation."""
 

@@ -191,6 +191,24 @@ def test_same_driven_model_host_and_native_physical_steps(tmp_path, tyx_mode, mo
 
 
 @pytest.mark.tyx
+def test_interval_publishes_once_then_resumes_native_step(tmp_path, tyx_mode):
+    model, arm = arm_model(gravity=(0, 0, 0))
+    a, out, control = model.state(), model.state(), model.control()
+    control.set_joint_targets(arm, feedforward=[0.125, 0.25])
+    with sim.solvers.SolverMuJoCo(model, mode=tyx_mode, cache_root=tmp_path) as solver:
+        h = solver.timestep
+        with pytest.raises(ValueError, match="multiple"):
+            solver.step_interval(a, out, control, dt=1.5 * h)
+        result = solver.step_interval(a, out, control, dt=2 * h)
+        assert result.status is sim.StepStatus.ACCEPTED
+        assert result.progress[0].completed_substeps == 2
+        assert out.time == (2 * h,) and out.stamps[0].tick == 1
+        assert solver.step(out, a, control).status is sim.StepStatus.ACCEPTED
+        assert a.time == (3 * h,) and a.stamps[0].tick == 2
+        assert solver._backend._runtime.integration_snapshot((17,))[17].tick == 3
+
+
+@pytest.mark.tyx
 @pytest.mark.parametrize("domain", ["position", "velocity"])
 def test_limit_rejection_discards_candidate_and_can_retry(tmp_path, tyx_mode, domain):
     q, qd, h = ((0, 0.25), (0, 0.125), 1 / 32) if domain == "position" else ((0, 0), (0, 1), 0.001)

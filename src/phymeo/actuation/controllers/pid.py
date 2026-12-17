@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from ...core.validation import finite_real
 from ..command import CommandOutput, PDCommand, scalar_command
 from ..signals import Signal, controller_output
-from .base import Controller
+from .base import Controller, controller_period
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,9 +19,11 @@ class PID(Controller):
     bias: float = 0.0
     output_space: str | None = None
     output: Signal | None = None
+    timestep: float | None = None
     prefers_tyx = True
 
     def __post_init__(self):
+        object.__setattr__(self, "timestep", controller_period(self.timestep))
         for key in ("kp", "ki", "kd", "integral_max", "bias"):
             if key == "integral_max" and self.integral_max is None:
                 continue

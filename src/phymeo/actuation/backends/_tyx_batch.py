@@ -11,10 +11,12 @@ from threading import local
 import numpy as np
 
 from ...backends._actuation_tyx import cuda, wp
-from ..command import DutyCommand, EffortCommand
+from .._control import separate_control
+from ..command import CommandOutput, DutyCommand, EffortCommand
 from ..controllers import PID
 from ..limits import CurrentDutyLimit, EffortLimit
 from ..models import DCMotor
+from ..sensors import Measurement
 from ..state import ElectricalState
 from ._newton.actuators.clamping.clamping_current_duty import ClampingCurrentDuty
 from ._newton.actuators.clamping.clamping_effort_speed import ClampingEffortSpeed
@@ -45,23 +47,42 @@ class NewtonBatch:
 
     def evaluate(self, rows, dt):
         # Do not allocate one cache entry for every possible subset of worlds.
-        handles = tuple(row[0] for row in rows)
-        feedback = tuple(a.measure(x, v, previous, dt) for a, _, x, v, previous in rows)
+        actuators = tuple(row[0] for row in rows)
+        feedback = tuple(
+            Measurement(
+                previous.measured_position, previous.measured_velocity, previous.sensor_memory
+            )
+            if separate_control(a.controller)
+            else a.measure(x, v, previous, dt)
+            for a, _, x, v, previous in rows
+        )
         mode = wp.use_cpu_mode("cpu_cpp") if self.device == "cpu" else nullcontext()
         with mode:
             work = getattr(self._scratch, "work", None)
-            if work is None or work.handles != handles:
-                work = _Workspace(handles, wp.get_device(self.device))
+            if work is None or work.actuators != actuators:
+                work = _Workspace(actuators, wp.get_device(self.device))
                 self._scratch.work = work
             return work.step(rows, feedback, dt)
 
+    def sample_controller(self, actuator, command, x, v, memory, dt):
+        """Launch the existing Newton control separately. Integrals always come from the frame."""
+        mode = wp.use_cpu_mode("cpu_cpp") if self.device == "cpu" else nullcontext()
+        with mode:
+            if not hasattr(self._scratch, "controls"):
+                self._scratch.controls = {}
+            controls = self._scratch.controls
+            if actuator not in controls:
+                controls[actuator] = _Workspace(
+                    (actuator,), wp.get_device(self.device), control_only=True
+                )
+            return controls[actuator].sample(command, x, v, memory, dt)
+
 
 class _Workspace:
-    def __init__(self, handles, device):
-        self.handles = handles
+    def __init__(self, actuators, device, *, control_only=False):
+        self.actuators = actuators
         self.device = device
-        n = len(handles)
-        specs = [h.definition for h in handles]
+        n = len(actuators)
 
         def array(values=None):
             data = np.zeros(n, np.float32) if values is None else _fp32(values, "parameters")
@@ -74,8 +95,9 @@ class _Workspace:
         self.q, self.v, self.actual_v = array(), array(), array()
         self.target, self.rate, self.ff = array(), array(), array()
         self.raw, self.limited = array(), array()
-        controls = [s.controller for s in specs]
-        models = [s.model for s in specs]
+        self.separate = separate_control(actuators[0].controller) and not control_only
+        controls = [None if self.separate else s.controller for s in actuators]
+        models = [s.model for s in actuators]
         dc = isinstance(models[0], DCMotor)
         common = dict(
             kp=column(controls, "kp"),
@@ -101,6 +123,8 @@ class _Workspace:
             # Open loop is a zero-gain Newton PD with a per-step feedforward signal.
             self.control = ActuatorControlPD(**common)
         self.control.finalize(device, n)
+        if control_only:
+            return
 
         self.motor = None
         self.supply = self.current = self.conductance = self.duty = self.voltage = None
@@ -116,7 +140,7 @@ class _Workspace:
             )
 
         clamps = []
-        for group in zip(*(s.limits for s in specs), strict=True):
+        for group in zip(*(s.limits for s in actuators), strict=True):
             if isinstance(group[0], CurrentDutyLimit):
                 clamp = ClampingCurrentDuty(
                     column(group, "max_current"),
@@ -138,6 +162,46 @@ class _Workspace:
         self.mode = _EffortModeExplicit(
             self.control, self.motor, clamps, device, self.duty, self.voltage
         )
+
+    def sample(self, command, x, v, memory, dt):
+        step = float(_fp32(dt, "controller dt"))
+        if step <= 0:
+            raise ValueError("controller dt must be positive in FP32")
+        for buf, value in (
+            (self.q, x),
+            (self.v, v),
+            (self.target, command.q),
+            (self.rate, command.qd),
+            (self.ff, command.feedforward),
+        ):
+            buf.assign(_fp32([value], "controller input"))
+        if self.previous is not None:
+            self.previous.integral.assign(_fp32(memory, "integral"))
+        self.control.compute(
+            self.q,
+            self.v,
+            self.target,
+            self.rate,
+            self.ff,
+            self.idx,
+            self.idx,
+            self.idx,
+            self.idx,
+            self.raw,
+            self.previous,
+            step,
+            device=self.device,
+        )
+        if self.previous is not None:
+            self.control.update_state(self.previous, self.next)
+            memory = (float(self.next.integral.numpy()[0]),)
+        value = float(self.raw.numpy()[0])
+        output = (
+            DutyCommand(value)
+            if isinstance(self.actuators[0].model, DCMotor)
+            else EffortCommand(value)
+        )
+        return CommandOutput(output, memory)
 
     def step(self, rows, feedback, dt):
         step = float(_fp32(dt, "dt"))
@@ -194,14 +258,19 @@ class _Workspace:
                 "motor output",
             )
         results = []
-        for i, ((handle, _, x, v, previous), measurement) in enumerate(
+        for i, ((actuator, _, x, v, previous), measurement) in enumerate(
             zip(rows, feedback, strict=True)
         ):
             telemetry = None
             if self.motor is not None:
                 duty, source, voltage, current, conductance = map(float, electrical[:, i])
                 telemetry = ElectricalState(
-                    duty, source, voltage, float(raw[i]) / handle.model.kt, current, conductance
+                    duty, source, voltage, float(raw[i]) / actuator.model.kt, current, conductance
+                )
+            if actuator.controller is not None and not self.separate:
+                output = ("duty", duty) if self.motor is not None else ("effort", float(raw[i]))
+                previous = replace(
+                    previous, controller_time=previous.time + dt, controller_outputs=(output,)
                 )
             results.append(
                 replace(
@@ -214,7 +283,9 @@ class _Workspace:
                     requested_effort=float(raw[i]),
                     effort=float(efforts[i]),
                     electrical=telemetry,
-                    controller_memory=() if self.previous is None else (float(integrals[i]),),
+                    controller_memory=previous.controller_memory
+                    if self.previous is None
+                    else (float(integrals[i]),),
                 )
             )
         return results

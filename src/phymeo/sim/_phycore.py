@@ -1,7 +1,7 @@
 """Public model-bound FP32 multibody solver."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import RLock
 
 import numpy as np
@@ -11,13 +11,16 @@ from ..actuation.limits import limit_effort
 from ..backends._phycore_owners import MultibodyOwner
 from ..backends.phycore_batch import PhyCoreBatchExecution
 from ..builders.native_assembly import ContactShape
+from ..core.capabilities import Capabilities
 from ..core.validation import validate_dt
-from ._buffers import Control, State
+from ._actuation import consume_actuation
+from ._buffers import Control, State, _Frame, _locked_states, _snapshot
+from ._interval import duration, interval_steps
 from ._model import Model, SourceHandle
 from ._multibody_asset import compiled_joint_motors
 from ._multibody_compiler import MultibodyModelCompiler
-from ._publication import FramePublisher, HostFrame, KnownRejection
-from ._receipt import CommitStamp, StepReceipt, StepStatus
+from ._publication import FramePublisher, HostFrame, KnownRejection, advance_fixed
+from ._receipt import CommitStamp, StepReceipt, StepStatus, WorldProgress, WorldStatus
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,7 @@ class JointEffortObservation:
     external: float
     drive: float
     constraint: float
+    site: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,25 @@ class FixedJointLoad:
     sample_time: float
     force_n: tuple[float, float, float]
     torque_nm: tuple[float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class _Sample:
+    start: np.ndarray
+    end: np.ndarray
+    external: dict
+    site: np.ndarray | None
+    fixed: np.ndarray | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Trial:
+    source: State
+    target: State
+    readback: HostFrame
+    sample: _Sample
+    frame: _Frame
+    receipt: StepReceipt
 
 
 def _select_backend(model, use_mujoco_tyx, payload):
@@ -87,6 +110,8 @@ class SolverPhyCore:
     fixed_joint_observations=True retains parent-on-child joint-frame loads.
     Both backends accept homogeneous worlds; reset(worlds=[key]) resets selected worlds.
     """
+
+    capabilities = Capabilities(substepping=True, trial_step=True, rollback=True, reset=True)
 
     def __init__(self, model: Model, *, timestep=None, use_mujoco_tyx=None, payload=None,
                  contact_observations=False, fixed_joint_observations=False, execution_options=None,
@@ -120,6 +145,7 @@ class SolverPhyCore:
         self._layout = MultibodyModelCompiler.compile(model, timestep, capture_frames=self._collect_fixed)
         self._lock = RLock()
         self._owner = self._new_owner()
+        self._trial = None
         self._interface = None
         self._frame = None
         self._coupled = False
@@ -200,7 +226,7 @@ class SolverPhyCore:
         self._joint_effort_indices = {}
         self._held_loads = None
         self._has_feedback = bool(np.any(self._layout.kp) or np.any(self._layout.kd))
-        self._publisher = FramePublisher(model, allow_batch=True)
+        self._publisher = FramePublisher(model, allow_batch=True, supports_site_loads=True)
         try:
             self._ctrl = self._owner.read("ctrl").copy() if self._motor_v else None
             self._saved_motor_ctrl = None
@@ -250,9 +276,9 @@ class SolverPhyCore:
         self._joint_effort_indices[joint] = index
         return index
 
-    def _coordinates(self, fields=None):
+    def _coordinates(self, fields=None, *, trial=False):
         if fields is None:
-            fields = self._owner.read("qpos"), self._owner.read("qvel")
+            fields = self._owner.read("qpos", trial=trial), self._owner.read("qvel", trial=trial)
         return tuple(values[:, index].astype(np.float64).ravel()
                      for values, index in zip(fields, (self._layout.q_index, self._layout.v_index)))
 
@@ -263,6 +289,7 @@ class SolverPhyCore:
         self._backend_time = self._time.astype(np.float32)
         self._sample_time = self._backend_time.copy()
         self._reactions = [None] * self._nworld
+        self._sample_site = np.zeros(self._model.nv)
         self._sample_external = {}
         self._sample_state = None
         self._fixed = self._owner.fixed_sample() if self._collect_fixed else None
@@ -277,13 +304,14 @@ class SolverPhyCore:
             self._owner.runtime.prepare_step_graph(steps=1)
         return HostFrame(m.initial_q, m.initial_qd, tuple(self._time), tuple(self._tick))
 
-    def _resolve_commands(self, packet):
+    def _resolve_commands(self, packet, coordinates=None):
         layout = self._layout
         def channels(a):
             return a.reshape(self._nworld, len(layout.drive_q))
         command = channels(packet.feedforward)
         if self._has_feedback:
-            q, v = (a.reshape(self._nworld, -1) for a in self._coordinates())
+            fields = self._coordinates() if coordinates is None else coordinates
+            q, v = (a.reshape(self._nworld, -1) for a in fields)
             # Acceleration drives convert feedback through inverse mass before adding effort.
             feedback = pd_effort(
                 q[:, layout.drive_q], v[:, layout.drive_v], channels(packet.target_q),
@@ -309,6 +337,8 @@ class SolverPhyCore:
         if self._motor_v:
             # These joint torques enter through the authored transmission.
             applied[:, self._motor_v] = 0.
+        if packet.site_effort is not None:
+            applied += packet.site_effort.reshape(applied.shape)
         loads = packet.external_joint_efforts
         if loads is not self._held_loads:
             self._held_indices = np.fromiter((self._joint_velocity_index(j) for j, _ in loads), np.intp)
@@ -318,8 +348,8 @@ class SolverPhyCore:
             np.add.at(applied.reshape(-1), self._held_indices, self._held_values)
         return drive, applied, command
 
-    def _apply_commands(self, packet, reaction=None, coupled=None):
-        drive, applied, command = self._resolve_commands(packet)
+    def _apply_commands(self, packet, reaction=None, coupled=None, *, trial_last=None, coordinates=None):
+        drive, applied, command = self._resolve_commands(packet, coordinates)
         layout = self._layout
         if reaction is not None or coupled is not None:
             # One force evaluation for prediction and integration. Authored
@@ -343,14 +373,19 @@ class SolverPhyCore:
             if np.any(np.abs(inputs) > np.finfo(np.float32).max):
                 raise KnownRejection("motor command exceeds FP32 range")
             self._ctrl[:, self._motor_ctrl] = inputs
-        if coupled is not None:
+        if trial_last is not None:
+            if self._motor_v:
+                self._owner.advance_trial(native, self._ctrl, last=trial_last)
+            else:
+                self._owner.advance_trial(native, last=trial_last)
+        elif coupled is not None:
             coupled.advance(prediction[0], applied[0], self._ctrl)
         elif self._motor_v:
             self._owner.advance(native, self._ctrl)
         else:
             self._owner.advance(native)
         if self._motor_v:
-            drive[:, self._motor_v] = self._owner.read("qfrc_actuator")[:, self._motor_native_v]
+            drive[:, self._motor_v] = self._owner.read("qfrc_actuator", trial=trial_last is not None)[:, self._motor_native_v]
         return drive.ravel().astype(np.float32).astype(np.float64)
 
     def _advance(self, packet, dt, reaction=None, *, coupled=None):
@@ -370,6 +405,7 @@ class SolverPhyCore:
             else:
                 drive = self._apply_commands(packet) if reaction is None else self._apply_commands(packet, reaction)
             self._sample_external = dict(packet.external_joint_efforts)
+            self._sample_site[:] = 0.0 if packet.site_effort is None else packet.site_effort
             # The temporary contact load belongs only to this integration.
             # A subsequent standalone step may reuse the same control object.
             if reaction is not None or coupled is not None:
@@ -390,6 +426,32 @@ class SolverPhyCore:
             return HostFrame(q, v, self._time, self._tick, drive_effort=drive)
         return HostFrame(q, v, tuple(self._time.tolist()), tuple(self._tick.tolist()), drive_effort=drive)
 
+    def _solve_trial(self, packet, seconds, count):
+        q, v = self._coordinates()
+        end = self._backend_time
+        for i in range(count):
+            drive = self._apply_commands(packet, trial_last=i+1 == count, coordinates=(q, v))
+            start, end = end, end + np.float32(self._dt)
+            actual = self._owner.read("time", trial=True).reshape(-1)
+            if np.any(end <= start) or not np.array_equal(actual, end):
+                raise RuntimeError("backend clock did not confirm the requested increment")
+            q, v = self._coordinates(trial=True)
+        frame = HostFrame(q, v, tuple(self._time + seconds), tuple(self._tick + 1), drive_effort=drive)
+        sample = _Sample(
+            start, end, dict(packet.external_joint_efforts), packet.site_effort,
+            self._owner.fixed_sample(trial=True) if self._collect_fixed else None,
+        )
+        return frame, sample
+
+    def _accept_sample(self, frame, sample):
+        self._held_packet = None
+        self._fixed = sample.fixed
+        self._reactions = None
+        self._sample_external = sample.external
+        self._sample_site[:] = 0.0 if sample.site is None else sample.site
+        self._sample_time, self._backend_time = sample.start, sample.end
+        self._tick[:], self._time[:] = frame.tick, frame.time_s
+
     def _reaction_samples(self):
         if self._reactions is not None:
             return self._reactions
@@ -405,7 +467,28 @@ class SolverPhyCore:
                             tuple(contacts[i]) if self._collect_contacts else None) for i,f in enumerate(forces)]
         return self._reactions
 
-    def step(self, a: State, out: State, control: Control, contacts=None, *, dt: float) -> StepReceipt:
+    @property
+    def timestep(self):
+        return self._dt
+
+    def step(self, a: State, out: State, control: Control, contacts=None, *, dt: float | None = None) -> StepReceipt:
+        return self._step(a, out, control, contacts, duration(dt, self.timestep), None)
+
+    def step_interval(self, a, out, control, contacts=None, *, dt):
+        """Hold one control packet across whole compiled steps, then publish once."""
+        dt = duration(dt, self.timestep)
+        return self._step(a, out, control, contacts, dt, interval_steps(self, dt))
+
+    def _step(self, a, out, control, contacts, dt, count):
+        def interval(packet, seconds):
+            ticks, times = self._tick + 1, self._time + seconds
+            frame = advance_fixed(self._advance, packet, self.timestep, count)
+            # Native FP32 time is checked on every step. Public stamps count frames.
+            self._tick[:], self._time[:] = ticks, times
+            if self._publisher.array_clock:
+                return replace(frame, tick=ticks, time_s=times)
+            return replace(frame, tick=tuple(ticks), time_s=tuple(times))
+
         with self._lock:
             if self._owner is None:
                 raise RuntimeError("solver is closed")
@@ -414,19 +497,117 @@ class SolverPhyCore:
             if contacts is not None:
                 raise ValueError("SolverPhyCore computes its contacts internally")
             self._prepare_sync()
-            return self._publish_step(a, out, control, dt, self._advance)
+            return self._publish_step(a, out, control, dt, self._advance if count is None else interval, substeps=count)
 
-    def _publish_step(self, a, out, control, dt, advance):
+    def _publish_step(self, a, out, control, dt, advance, *, substeps=None):
         """One synchronous authorization and observation boundary, also for coupling."""
         try:
             report = self._publisher.apply(a, out, control, dt, advance,
-                                           supports_external_joint_effort=True)
+                                           supports_external_joint_effort=True, substeps=substeps)
         finally:
             if self._publisher._needs_reset:
                 self._sample_state = None
         if report.status is StepStatus.ACCEPTED:
             self._sample_state = out
         return report
+
+    def trial_step(self, a, out, control, contacts=None, *, dt=None):
+        """Stage one interval without publishing. Return an owned preview or a failure receipt.
+
+        The trial takes the current pending actuator loads. The two buffers are
+        reserved until commit or rollback. A retry must restage the drive step.
+        """
+        if not (isinstance(a, State) and isinstance(out, State) and isinstance(control, Control)):
+            raise TypeError("expected input/output State and Control")
+        if contacts is not None:
+            raise ValueError("SolverPhyCore computes its contacts internally")
+        dt = duration(dt, self.timestep)
+        count = interval_steps(self, dt)
+        with self._lock:
+            if self._owner is None:
+                raise RuntimeError("solver is closed")
+            if self._elastic_link:
+                raise RuntimeError("step through the elastic coupling")
+            self._prepare_sync()
+            return self._stage_trial(a, out, control, dt, count)
+
+    def _stage_trial(self, a, out, control, dt, count):
+        publisher = self._publisher
+        with publisher._lock, _locked_states(a, out):
+            publisher._preflight(a, out, control)
+            end = tuple(t + dt for t in a.time)
+            if any(not np.isfinite(e) or e <= t for e, t in zip(end, a.time, strict=True)):
+                raise ValueError("dt must produce a finite positive time increment")
+            with control._lock:
+                packet, samples = consume_actuation(control, a, out)
+            a._lease = out._lease = publisher._busy = True
+            try:
+                self._owner.begin_trial()
+                readback, sample = self._solve_trial(packet, dt, count)
+                frame, receipt = publisher._prepare_publication(readback, end, dt, samples, count)
+                # Only commit issues the next stamp. An editable preview never
+                # aliases the retained frame or authorizes a subsequent step.
+                preview = replace(_snapshot(self._model, frame), stamps=tuple(publisher._stamps), _origin=None)
+                self._trial = _Trial(a, out, readback, sample, frame, receipt)
+                return preview
+            except BaseException as exc:
+                try:
+                    self._discard()
+                finally:
+                    a._lease = out._lease = publisher._busy = False
+                if not isinstance(exc, Exception):
+                    raise
+                rows = tuple(WorldProgress(s, s.tick, 0, WorldStatus.REJECTED, 0.0)
+                             for s in publisher._stamps)
+                return StepReceipt(rows, reason=str(exc), diagnostics={"exception": type(exc).__name__})
+
+    def _discard(self):
+        try:
+            self._owner.discard_trial()
+        except BaseException:
+            self._publisher._needs_reset = True
+            self._sample_state = None
+            raise
+
+    def _resolve_trial(self, *, accept):
+        if self._trial is None:
+            raise RuntimeError("no pending PhyCore trial")
+        publisher = self._publisher
+        with self._lock, publisher._lock:
+            trial = self._trial
+            if trial is None:
+                raise RuntimeError("no pending PhyCore trial")
+            with _locked_states(trial.source, trial.target):
+                try:
+                    if not accept:
+                        self._discard()
+                        return None
+                    # A failed native commit may already have switched banks.
+                    # Do not report rejection or silently retry that interval.
+                    publisher._needs_reset = True
+                    self._sample_state = None
+                    try:
+                        self._owner.commit_trial()
+                        self._accept_sample(trial.readback, trial.sample)
+                        publisher._accept_frame(trial.target, trial.frame)
+                    except Exception as exc:
+                        rows = tuple(WorldProgress(s, s.tick, None, WorldStatus.UNKNOWN, None, True)
+                                     for s in publisher._stamps)
+                        return StepReceipt(rows, reason=str(exc), diagnostics={"exception": type(exc).__name__})
+                    publisher._needs_reset = False
+                    self._sample_state = trial.target
+                    return trial.receipt
+                finally:
+                    self._trial = None
+                    trial.source._lease = trial.target._lease = publisher._busy = False
+
+    def commit(self):
+        """Publish the completed trial exactly once without another physical solve."""
+        return self._resolve_trial(accept=True)
+
+    def rollback(self):
+        """Discard the pending interval. The accepted mechanical and drive states stay current."""
+        self._resolve_trial(accept=False)
 
     def _require_sample(self, state):
         if (state is not self._sample_state or self._owner is None or state._ticket is None
@@ -466,7 +647,7 @@ class SolverPhyCore:
                 raise ValueError("observation requires the current accepted step")
             return JointEffortObservation(joint, state.stamps[slot], float(self._sample_time[slot]),
                                           self._sample_external.get(joint, 0.), float(state.drive_effort[v]),
-                                          sample[0][v-self._model.world_v_starts[slot]])
+                                          sample[0][v-self._model.world_v_starts[slot]], float(self._sample_site[v]))
 
     def observe_constraints(self, state: State, *, world=None) -> ConstraintObservation:
         """Copy the selected world's last accepted step. Contact samples are opt-in."""
@@ -510,6 +691,7 @@ class SolverPhyCore:
             self._sample_external = {k:v for k,v in self._sample_external.items() if k.world_key not in keys}
             for i in slots:
                 self._reactions[i] = None
+                self._sample_site[slice(*self._model.world_v_starts[i:i+2])] = 0.
             self._tick[mask] = 0
             self._time[mask] = self._backend_time[mask] = self._sample_time[mask] = self._model.initial_time
             q,v = self._coordinates()
@@ -549,10 +731,14 @@ class SolverPhyCore:
             if self._coupled or self._elastic_link:
                 raise RuntimeError("close the coupling before its rigid solver")
             if self._owner is not None:
-                self._owner.close()
-                self._owner = None
-                self._frame = None
-                self._sample_state = None
+                try:
+                    if self._trial is not None:
+                        self.rollback()
+                finally:
+                    self._owner.close()
+                    self._owner = None
+                    self._frame = None
+                    self._sample_state = None
 
     def __enter__(self):
         with self._lock:

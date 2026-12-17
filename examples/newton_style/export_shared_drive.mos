@@ -1,0 +1,4 @@
+loadFile("SharedHydraulicDrive.mo");
+getErrorString();
+buildModelFMU(SharedHydraulicDrive, version="2.0", fmuType="cs");
+getErrorString();

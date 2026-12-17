@@ -43,13 +43,25 @@ class HostRobot:
                 self._scene.observe(), self._spec.world, self._spec.body
             )
 
-    def advance(self, control_packet, dt):
+    def advance(self, control_packet, dt, *, trial=False, substeps=1, timestep=None):
         with self._lock:
             self._require_open()
             command = self._spec.command(control_packet)
             before = self.read_frame()
             try:
-                observation = self._scene.step(dt, actions={self._spec.body: command})
+                loads = control_packet.site_effort
+                kwargs = {} if loads is None else {"site_effort": loads}
+                if substeps > 1:
+                    observation = self._scene._evaluate_interval(
+                        dt, timestep=timestep, substeps=substeps, actions={self._spec.body: command},
+                        publish=not trial, **kwargs
+                    )
+                elif trial:
+                    observation = self._scene._evaluate_step(
+                        dt, actions={self._spec.body: command}, publish=False, **kwargs
+                    )
+                else:
+                    observation = self._scene.step(dt, actions={self._spec.body: command}, **kwargs)
             except ValueError as exc:
                 # The real RobotScene publishes once, after every acceptance check.
                 # Confirm that publication before declaring this a reusable rejection;

@@ -11,7 +11,8 @@ from uuid import uuid4
 
 import numpy as np
 
-from ..actuation import ActuatorHandle
+from ..actuation import Actuator
+from ..actuation.actuator import _ActuatorBatch
 from ..actuation.system import ActuationPlan
 from ..core.scene import fingerprint
 from ._particles import ParticleLayout
@@ -493,7 +494,9 @@ class Model(_HeaderIsolation):
     coupled_pairs: tuple = field(default=(), kw_only=True)
     particles: ParticleLayout | None = field(default=None, kw_only=True)
     terrain_colliders: tuple = field(default=(), kw_only=True)
-    actuators: tuple[ActuatorHandle, ...] = field(default=(), kw_only=True)
+    actuators: tuple[Actuator | _ActuatorBatch, ...] = field(default=(), kw_only=True)
+    sites: tuple = field(default=(), kw_only=True)
+    _site_bindings: Mapping = field(init=False, repr=False)
     actuation: ActuationPlan = field(init=False, repr=False)
     device: str = field(default="cpu", kw_only=True)
     _scene_identity: str | None = field(default=None, kw_only=True, repr=False)
@@ -640,8 +643,15 @@ class Model(_HeaderIsolation):
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
         if self._scene_identity is not None:
             identity = fingerprint((identity, self._scene_identity))
+        from ._sites import bind_sites
+
+        object.__setattr__(self, "sites", tuple(self.sites))
+        object.__setattr__(self, "_site_bindings", bind_sites(self))
+        if self.sites:
+            identity = fingerprint(("phymeo-sites-v1", identity, tuple(s.signature for s in self.sites)))
         object.__setattr__(self, "actuators", tuple(self.actuators))
         object.__setattr__(self, "actuation", ActuationPlan.compile(self))
+        object.__setattr__(self, "actuators", tuple(self.actuation.execution_groups()))
         if self.actuators:
             identity = fingerprint(("phymeo-actuation-v2", identity, self.actuation.signature))
         if self.particles is not None:
@@ -758,6 +768,30 @@ class Model(_HeaderIsolation):
         if handle.builder_id is not self.builder_id or handle not in self._slices:
             raise ValueError("foreign or unregistered asset handle")
         return self._slices[handle]
+
+    def site(self, name, *, world=None):
+        """Look up a site by its world-local name."""
+        if world is None:
+            if len(self.world_keys) != 1:
+                raise ValueError("select a world for a site in a batched model")
+            world = self.world_keys[0]
+        self.world_slot(world)
+        for site in self.sites:
+            if site.name == name and site.world == world:
+                return site
+        raise KeyError(name)
+
+    def joint_dof(self, joint):
+        """Global velocity and joint_f index of a scalar joint."""
+        if not isinstance(joint, SourceHandle) or joint.kind != "joint":
+            raise TypeError("expected a joint source handle")
+        if self.lookup(joint.asset, "joint", joint.source_name) != joint:
+            raise ValueError("joint does not belong to this model")
+        record = self.instance(joint.asset).record
+        count = len(record.names["joint"])
+        if (record.nq - count, record.nv - count) not in ((0, 0), (7, 6)):
+            raise ValueError("joint_dof requires scalar joint coordinates")
+        return self.v_slice(joint.asset).start + record.nv - count + joint.local_index
 
     def joint_target_mode(self, joint):
         """Read the mechanical target channels. Executed actuator chains provide effort."""

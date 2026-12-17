@@ -1,4 +1,4 @@
-"""Prepared device ray queries; geometry is public, pose storage is borrowed."""
+"""Prepared ray queries; geometry is public, pose storage is borrowed."""
 
 import numpy as np
 import tyx as tx
@@ -75,6 +75,7 @@ class PreparedRayQuery:
         if nworld * max_rays > 2**31 - 1:
             raise ValueError("prepared ray capacity exceeds int32 indexing")
         self.storage, self.surfaces, self.nworld = storage, surfaces, nworld
+        self.cpu = storage.device == "cpu"
         self.max_rays, self.bank, self.closed = max_rays, bank, False
         self.resources, self.meshes = [], []
         self.query_count = self.dispatched_rays = 0
@@ -85,11 +86,11 @@ class PreparedRayQuery:
             ),
             tx.f32,
         )
-        patches, ranges, handles, shared_meshes = [], [], [], {}
+        patches, ranges, handles, shared_meshes, cpu_mesh_ranges = [], [], [], {}, {}
         for index, surface in enumerate(surfaces):
             begin = len(patches)
             patches.extend(_patches(surface, index))
-            ranges.append((begin, len(patches)))
+            bounds = (begin, len(patches))
             handle = 0
             if surface.kind in ("box", "mesh"):
                 vertices, faces = (
@@ -98,18 +99,32 @@ class PreparedRayQuery:
                     else (surface.vertices, surface.triangles)
                 )
                 key = (vertices, faces)
-                mesh = shared_meshes.get(key)
-                if mesh is None:
-                    points = self._array(np.asarray(vertices, np.float32), tx.vec3f)
-                    indices = self._array(np.asarray(faces, np.int32).reshape(-1), tx.i32)
-                    mesh = object.__new__(tx.Mesh)
-                    self.meshes.append(mesh)  # retain before construction launches work
-                    mesh.__init__(points, indices)
-                    shared_meshes[key] = mesh
-                handle = int(mesh.id)
+                if self.cpu:
+                    if key not in cpu_mesh_ranges:
+                        for face in faces:
+                            data = np.zeros(15, np.float32)
+                            data[:9] = np.asarray([vertices[i] for i in face]).reshape(-1)
+                            patches.append((4, index, data))
+                        cpu_mesh_ranges[key] = (begin, len(patches))
+                    bounds = cpu_mesh_ranges[key]
+                    handle = 1  # CPU mesh presence flag; only CUDA stores a resource handle.
+                else:
+                    mesh = shared_meshes.get(key)
+                    if mesh is None:
+                        points = self._array(np.asarray(vertices, np.float32), tx.vec3f)
+                        indices = self._array(np.asarray(faces, np.int32).reshape(-1), tx.i32)
+                        mesh = object.__new__(tx.Mesh)
+                        self.meshes.append(mesh)  # retain before construction launches work
+                        mesh.__init__(points, indices)
+                        shared_meshes[key] = mesh
+                    handle = int(mesh.id)
+            ranges.append(bounds)
             handles.append(handle)
         self.ranges = self._array(np.asarray(ranges, np.int32).reshape(-1, 2), tx.i32)
-        self.handles = self._array(np.asarray(handles, np.uint64), tx.u64)
+        self.handles = (
+            self._array(np.asarray(handles, np.int32), tx.i32)
+            if self.cpu else self._array(np.asarray(handles, np.uint64), tx.u64)
+        )
         self.tags = self._array(
             np.asarray([(k, i) for k, i, _ in patches], np.int32).reshape(-1, 2), tx.i32
         )
@@ -176,14 +191,15 @@ class PreparedRayQuery:
                 or array.size < minimum
             ):
                 raise ValueError("ray inputs require same-device contiguous typed arrays")
-        from ._prepared_ray_kernels import query
+        from ._prepared_ray_kernels import query, query_cpu
         from .tyx_raycast import _clip
 
         stream = self.storage.stream
         near, far = _clip(float(near), float(far), 1.0)
         self.errors.zero_(stream=stream)
         if rows:
-            query(
+            kernel = query_cpu if self.cpu else query
+            kernel(
                 selected,
                 count,
                 gate,
@@ -204,7 +220,7 @@ class PreparedRayQuery:
                 rays,
                 float(near),
                 float(far),
-                mode="cuda",
+                mode="cpu_llvm" if self.cpu else "cuda",
                 stream=stream,
             )
         self.query_count += 1
@@ -223,7 +239,7 @@ class PreparedRayQuery:
         )
 
     def close(self):
-        if self.resources or self.meshes:
+        if self.storage.stream is not None and (self.resources or self.meshes):
             self.storage.stream.synchronize()
         self.resources.clear()
         self.meshes.clear()

@@ -17,6 +17,8 @@ from typing import Any, Tuple
 
 from tyx.compat import warp as wp
 
+from mujoco_tyx._src.warp_util import device_function
+
 MJ_MINVAL = 1e-15
 MJ_MAXVAL = 1e10
 
@@ -24,12 +26,18 @@ MJ_MAXVAL = 1e10
 wp.set_module_options({"enable_backward": False})
 
 
-@wp.func
+@device_function
+def _axis_bit(index: int) -> int:
+  # All box feature indices/counts are in [0, 3]. Make the i32 shift bound explicit for LLVM.
+  return 1 << (index & 31)
+
+
+@device_function
 def safe_div(x: Any, y: Any) -> Any:
   return x / wp.where(y != 0.0, y, MJ_MINVAL)
 
 
-@wp.func
+@device_function
 def normalize_with_norm(x: Any):
   norm = wp.length(x)
   if norm == 0.0:
@@ -37,7 +45,7 @@ def normalize_with_norm(x: Any):
   return x / norm, norm
 
 
-@wp.func
+@device_function
 def closest_segment_point(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> wp.vec3:
   """Returns the closest point on the a-b line segment to a point pt."""
   ab = b - a
@@ -45,7 +53,7 @@ def closest_segment_point(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> wp.vec3:
   return a + wp.clamp(t, 0.0, 1.0) * ab
 
 
-@wp.func
+@device_function
 def closest_segment_point_and_dist(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> Tuple[wp.vec3, float]:
   """Returns closest point on the line segment and the distance squared."""
   closest = closest_segment_point(a, b, pt)
@@ -53,7 +61,7 @@ def closest_segment_point_and_dist(a: wp.vec3, b: wp.vec3, pt: wp.vec3) -> Tuple
   return closest, dist
 
 
-@wp.func
+@device_function
 def closest_segment_to_segment_points(a0: wp.vec3, a1: wp.vec3, b0: wp.vec3, b1: wp.vec3) -> Tuple[wp.vec3, wp.vec3]:
   """Returns closest points between two line segments."""
   dir_a, len_a = normalize_with_norm(a1 - a0)
@@ -103,7 +111,7 @@ class mat83f(wp.types.matrix(shape=(8, 3), dtype=wp.float32)):
 
 
 # core
-@wp.func
+@device_function
 def plane_sphere(plane_normal: wp.vec3, plane_pos: wp.vec3, sphere_pos: wp.vec3, sphere_radius: float) -> Tuple[float, wp.vec3]:
   # TODO(team): docstring
   dist = wp.dot(sphere_pos - plane_pos, plane_normal) - sphere_radius
@@ -111,7 +119,7 @@ def plane_sphere(plane_normal: wp.vec3, plane_pos: wp.vec3, sphere_pos: wp.vec3,
   return dist, pos
 
 
-@wp.func
+@device_function
 def sphere_sphere(
   # In:
   pos1: wp.vec3,
@@ -143,7 +151,7 @@ def sphere_sphere(
   return dist, pos, n
 
 
-@wp.func
+@device_function
 def sphere_capsule(
   # In:
   sphere_pos: wp.vec3,
@@ -178,7 +186,7 @@ def sphere_capsule(
   return sphere_sphere(sphere_pos, sphere_radius, pt, capsule_radius)
 
 
-@wp.func
+@device_function
 def capsule_capsule(
   # In:
   cap1_pos: wp.vec3,
@@ -308,7 +316,7 @@ def capsule_capsule(
   return contact_dist, contact_pos, contact_normal
 
 
-@wp.func
+@device_function
 def plane_capsule(
   # In:
   plane_normal: wp.vec3,
@@ -361,7 +369,7 @@ def plane_capsule(
   return dist, pos, frame
 
 
-@wp.func
+@device_function
 def plane_ellipsoid(
   # In:
   plane_normal: wp.vec3,
@@ -392,7 +400,7 @@ def plane_ellipsoid(
   return dist, pos, plane_normal
 
 
-@wp.func
+@device_function
 def plane_box(
   # In:
   plane_normal: wp.vec3,
@@ -443,7 +451,7 @@ def plane_box(
   return dist, pos, plane_normal
 
 
-@wp.func
+@device_function
 def sphere_cylinder(
   # In:
   sphere_pos: wp.vec3,
@@ -515,7 +523,7 @@ def sphere_cylinder(
     return sphere_sphere(sphere_pos, sphere_radius, pos_corner, 0.0)
 
 
-@wp.func
+@device_function
 def plane_cylinder(
   # In:
   plane_normal: wp.vec3,
@@ -612,7 +620,7 @@ def plane_cylinder(
   return contact_dist, contact_pos, n
 
 
-@wp.func
+@device_function
 def _compute_rotmore(face_idx: int) -> wp.mat33:
   rotmore = wp.mat33(0.0)
 
@@ -644,7 +652,7 @@ def _compute_rotmore(face_idx: int) -> wp.mat33:
   return rotmore
 
 
-@wp.func
+@device_function
 def box_box(
   # In:
   box1_pos: wp.vec3,
@@ -760,10 +768,10 @@ def box_box(
 
         for k in range(3):
           if k != i and (int(cross_axis[k] > 0) ^ int(box_dist < 0)):
-            cle1 += 1 << k
+            cle1 += _axis_bit(k)
           if k != j:
             if int(rot21[i, 3 - k - j] > 0) ^ int(box_dist < 0) ^ int((k - j + 3) % 3 == 1):
-              cle2 += 1 << k
+              cle2 += _axis_bit(k)
 
         axis_code = 12 + i * 3 + j
         clnorm = cross_axis
@@ -797,11 +805,11 @@ def box_box(
 
     for i in range(3):
       if r[2, i] < 0:
-        clcorner += 1 << i
+        clcorner += _axis_bit(i)
 
     lp = p
     for i in range(wp.static(3)):
-      lp += rt[i] * s[i] * wp.where(clcorner & 1 << i, 1.0, -1.0)
+      lp += rt[i] * s[i] * wp.where(clcorner & _axis_bit(i), 1.0, -1.0)
 
     m = wp.int32(1)
     dirs = wp.int32(0)
@@ -812,9 +820,9 @@ def box_box(
     for i in range(3):
       if wp.abs(r[2, i]) < 0.5:
         if not dirs:
-          cn1 = rt[i] * s[i] * wp.where(clcorner & (1 << i), -2.0, 2.0)
+          cn1 = rt[i] * s[i] * wp.where(clcorner & (_axis_bit(i)), -2.0, 2.0)
         else:
-          cn2 = rt[i] * s[i] * wp.where(clcorner & (1 << i), -2.0, 2.0)
+          cn2 = rt[i] * s[i] * wp.where(clcorner & (_axis_bit(i)), -2.0, 2.0)
 
         dirs += 1
 
@@ -865,7 +873,7 @@ def box_box(
           points[n] = wp.vec3(llx, lly, lp[2] + u * cn1[2] + v * cn2[2])
           n += 1
 
-    for i in range(1 << dirs):
+    for i in range(_axis_bit(dirs)):
       tmpv = lp + wp.float32(i & 1) * cn1 + wp.float32((i & 2) != 0) * cn2
       if tmpv[0] > -lx and tmpv[0] < lx and tmpv[1] > -ly and tmpv[1] < ly:
         points[n] = tmpv
@@ -907,7 +915,7 @@ def box_box(
     if rot12abs[edge2, pax1] < rot12abs[edge2, pax2]:
       pax1, pax2 = pax2, pax1
 
-    rotmore = _compute_rotmore(wp.where(cle1 & (1 << pax2), pax2, pax2 + 3))
+    rotmore = _compute_rotmore(wp.where(cle1 & (_axis_bit(pax2)), pax2, pax2 + 3))
 
     # Transform coordinates for edge-edge contact calculation
     p = rotmore @ pos21
@@ -923,16 +931,16 @@ def box_box(
 
     points[0] = (
       p
-      + rt[ax1] * box2_size[ax1] * wp.where(cle2 & (1 << ax1), 1.0, -1.0)
-      + rt[ax2] * box2_size[ax2] * wp.where(cle2 & (1 << ax2), 1.0, -1.0)
+      + rt[ax1] * box2_size[ax1] * wp.where(cle2 & (_axis_bit(ax1)), 1.0, -1.0)
+      + rt[ax2] * box2_size[ax2] * wp.where(cle2 & (_axis_bit(ax2)), 1.0, -1.0)
     )
     points[1] = points[0] - rt[edge2] * box2_size[edge2]
     points[0] += rt[edge2] * box2_size[edge2]
 
     points[2] = (
       p
-      + rt[ax1] * box2_size[ax1] * wp.where(cle2 & (1 << ax1), -1.0, 1.0)
-      + rt[ax2] * box2_size[ax2] * wp.where(cle2 & (1 << ax2), 1.0, -1.0)
+      + rt[ax1] * box2_size[ax1] * wp.where(cle2 & (_axis_bit(ax1)), -1.0, 1.0)
+      + rt[ax2] * box2_size[ax2] * wp.where(cle2 & (_axis_bit(ax2)), 1.0, -1.0)
     )
 
     points[3] = points[2] - rt[edge2] * box2_size[edge2]
@@ -1099,7 +1107,7 @@ def box_box(
   return contact_dist, contact_pos, contact_normals
 
 
-@wp.func
+@device_function
 def sphere_box(
   # In:
   sphere_pos: wp.vec3,
@@ -1154,7 +1162,7 @@ def sphere_box(
   return contact_distance, contact_position, contact_normal
 
 
-@wp.func
+@device_function
 def capsule_box(
   # In:
   capsule_pos: wp.vec3,
@@ -1242,7 +1250,7 @@ def capsule_box(
 
   for i in range(8):
     for j in range(3):
-      if i & (1 << j) != 0:
+      if i & (_axis_bit(j)) != 0:
         continue
 
       c2 = wp.int32(-123)
@@ -1320,7 +1328,7 @@ def capsule_box(
         # ct<6 means closest point on box is at lower end or middle of edge
         c2 = ct // 6
 
-        clcorner = i + (1 << j) * c2  # index of closest box corner
+        clcorner = i + (_axis_bit(j)) * c2  # index of closest box corner
         cledge = j  # axis index of closest box edge
         cltype = ct  # encoded collision configuration
 
@@ -1398,7 +1406,7 @@ def capsule_box(
     # - T configuration: c1 = 2^n (no additional contacts)
     # - X configuration: c1 != 2^n (potential additional contacts)
     c1 = axisdir ^ clcorner
-    c1 &= 7 - (1 << cledge)  # mask out edge axis to determine configuration
+    c1 &= 7 - (_axis_bit(cledge))  # mask out edge axis to determine configuration
 
     if c1 == 1 or c1 == 2 or c1 == 4:  # create second contact point
       if cledge == 0:
@@ -1418,7 +1426,7 @@ def capsule_box(
       ax2 = 3 - ax - ax1
 
       # mul determines direction along capsule axis for second contact point
-      if c1 & (1 << ax2):
+      if c1 & (_axis_bit(ax2)):
         mul = 1
         secondpos = 1.0 - bestsegmentpos
       else:
@@ -1431,7 +1439,7 @@ def capsule_box(
       e1 = 2.0 * safe_div(box_size[ax2], wp.abs(halfaxis[ax2]))
       secondpos = min(e1, secondpos)
 
-      if ((axisdir & (1 << ax)) != 0) == ((c1 & (1 << ax2)) != 0):
+      if ((axisdir & (_axis_bit(ax))) != 0) == ((c1 & (_axis_bit(ax2))) != 0):
         e2 = 1.0 - bestboxpos
       else:
         e2 = 1.0 + bestboxpos
@@ -1491,13 +1499,13 @@ def capsule_box(
   )
 
 
-@wp.func
+@device_function
 def _tri_area_sign(p1: wp.vec2, p2: wp.vec2, p3: wp.vec2) -> float:
   """Sign of (signed) area of planar triangle."""
   return wp.sign((p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1]))
 
 
-@wp.func
+@device_function
 def _tri_point_segment(p: wp.vec2, u: wp.vec2, v: wp.vec2) -> wp.vec2:
   """Find nearest point to p within line segment (u, v)."""
   uv = v - u
@@ -1514,7 +1522,7 @@ def _tri_point_segment(p: wp.vec2, u: wp.vec2, v: wp.vec2) -> wp.vec2:
     return u + a * uv
 
 
-@wp.func
+@device_function
 def sphere_triangle(
   sphere_pos: wp.vec3,
   sphere_radius: float,
@@ -1596,7 +1604,7 @@ def sphere_triangle(
   return dist, pos, nrm
 
 
-@wp.func
+@device_function
 def box_triangle(
   box_pos: wp.vec3,
   box_rot: wp.mat33,
@@ -1713,7 +1721,7 @@ def box_triangle(
   )
 
 
-@wp.func
+@device_function
 def capsule_triangle(
   capsule_pos: wp.vec3,
   capsule_axis: wp.vec3,
@@ -1818,7 +1826,7 @@ def capsule_triangle(
   )
 
 
-@wp.func
+@device_function
 def cylinder_triangle(
   cylinder_pos: wp.vec3,
   cylinder_axis: wp.vec3,

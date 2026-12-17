@@ -1,7 +1,7 @@
 # 异构 MuJoCo-TYX GPU 状态与动作入口
 
 2026-11-14，M2-A 与 M2-B1。公共 native 状态/动作路由及可选端点 body 观察；接触记录与完整多任务 Env 后续接入。
-验证与限制见[本批报告](p65-heterogeneous-manipulation-io-report-20261114.md)。
+验证与限制见[本批报告](../archive/reports/p65-heterogeneous-manipulation-io-report-20261114.md)。
 
 ## 协议
 
@@ -101,7 +101,7 @@ FREE/BALL 的原生局部角速度按已有运动学转到世界轴，body-origi
 
 此接口不执行 CPU FK 或 HOST 动态状态重建；建工作区时的 HOST 静态模型常量与显式诊断读回仍存在。
 `include_bodies=False` 是默认值，不分配上述 body 输出/scratch。
-[源码验证报告](p65-body-observation-report-20261114.md)记录14项新测试及受影响兼容范围。
+[源码验证报告](../archive/reports/p65-body-observation-report-20261114.md)记录14项新测试及受影响兼容范围。
 
 ## 当前边界与下一连接
 
@@ -119,7 +119,7 @@ FREE/BALL 的原生局部角速度按已有运动学转到世界轴，body-origi
 产品 `994b0842` 已在各叶子求解器内部保存 accepted-entry 双bank，并随物理状态共同提交。
 `batch.checkpoint()/restore()`、reset和clone会自动保留/清除对应记录，无需应用增加私有访问代码。
 旧胶囊恢复后显式“无历史记录”，下一成功step才生成有效entry；成功空接触是另一个状态。
-详细字段、原始失败和源码资格见[本批报告](p65-entry-record-report-20261114.md)。
+详细字段、原始失败和源码资格见[本批报告](../archive/reports/p65-entry-record-report-20261114.md)。
 
 第四批结束时公共workspace只提供端点及可选body，contact token尚未连接；这是历史边界。
 第五批新增的公共entry/世界载荷/Torch接触输出见下节。应用继续禁止把B1端点与过去载荷混成SuccessFrame，
@@ -204,6 +204,6 @@ candidates = enumerate_native_planar_push_contacts(
 )
 ```
 
-前者完整世界force/couple以及COM力矩，不以body origin替代COM，不宣称抓稳。保存CLI仅支持原任务object和完整W1反馈trace，见[报告](p65-manipulation-wrench-push-report-20261114.md)。
+前者完整世界force/couple以及COM力矩，不以body origin替代COM，不宣称抓稳。保存CLI仅支持原任务object和完整W1反馈trace，见[报告](../archive/reports/p65-manipulation-wrench-push-report-20261114.md)。
 
 后者限同body完整1..2个共轴/同Z BOX和球/竖直胶囊，完整外边及进入段对所有BOX检查，候选最多128、failed attempts保留；cap-only高度/倾斜/遗漏几何明确拒绝。该HOST查询的1e-9m容差、名义单位法向wrench、IK端点资格不等于真实碰撞响应或任务成功。后续用原GPU owner推进物理。

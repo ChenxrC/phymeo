@@ -1,13 +1,18 @@
 """SolverPhyCore publishes joint-frame wrenches with their world's solve-time stamp."""
 
+import os
+
 import numpy as np
 import pytest
 
 from phymeo import sim
 
 
-def test_fixed_joint_load_survives_rejection_and_partial_reset(tmp_path, monkeypatch):
-    pytest.importorskip("tyx")
+@pytest.mark.parametrize("native", [False, pytest.param(True, marks=pytest.mark.cuda)])
+def test_fixed_joint_load_survives_rejection_and_partial_reset(tmp_path, monkeypatch, native):
+    tx = pytest.importorskip("tyx")
+    if native and (not os.environ.get("PHYMEO_PHYCORE_SOURCES") or not tx.cuda.is_available()):
+        pytest.skip("native observation comparison requires a CUDA payload")
     from tyx.compat import warp as wp
 
     inertia = '<inertia ixx=".1" ixy="0" ixz="0" iyy=".1" iyz="0" izz=".1"/>'
@@ -27,7 +32,7 @@ def test_fixed_joint_load_survives_rejection_and_partial_reset(tmp_path, monkeyp
         arm = builder.add_urdf(path, world=world, name="arm")
         builder.set_initial_state(arm, q=(0.2,), qd=(0.0,))
         mounts.append(builder.lookup(arm, "authored_joint", "mount"))
-    model = builder.finalize()
+    model = builder.finalize(device="cuda:0" if native else "cpu")
     with wp.use_cpu_mode("cpu_llvm"), sim.solvers.SolverPhyCore(model, fixed_joint_observations=True) as solver:
         state = solver.reset(worlds=[42])
         np.testing.assert_array_equal(state.joint_q, model.initial_q)

@@ -49,11 +49,11 @@ K_old-K_new = h*v_new.T*D*v_new + 0.5*delta_v.T*M*delta_v
 
 非零 frictionloss、stiffness、ref，freejoint actuator 项，以及 motor 上另加的 armature/damping 都明确拒绝；不将干摩擦改名成黏性阻尼。首域仍一个 unit-gear 对称 torque motor 对应一个 hinge，拒绝重复或遗漏 motor 映射。
 
-原 `tests/test_floating_mjcf.py` 中将 armature/damping 正值当拒绝的两个参数身份，因新能力已过时，父应调整；本分支遵守所有权没有改该旧测试。
+原 `tests/robotics/test_floating_mjcf.py` 中将 armature/damping 正值当拒绝的两个参数身份，因新能力已过时，父应调整；本分支遵守所有权没有改该旧测试。
 
 ## 已作者的验证
 
-新 `tests/test_floating_actuators.py` 覆盖：
+新 `tests/robotics/test_floating_actuators.py` 覆盖：
 
 - 铰链和移动关节的自由根/关节完整2×2耦合解析 M 与连续加速度；
 - 反射惯量只增加对应 joint 对角项，COM/几何不变，动能包含真实附加项；
@@ -77,8 +77,8 @@ K_old-K_new = h*v_new.T*D*v_new + 0.5*delta_v.T*M*delta_v
 ## 2026-11-09 parent validation
 
 The HOST implementation and shared scene integration passed 44 focused tests
-(`tests/test_floating_actuators.py`, `tests/test_floating_actuator_scene.py`,
-`tests/test_floating_mjcf.py`). Eight independent MuJoCo fixed-state cases
+(`tests/robotics/test_floating_actuators.py`, `tests/robotics/test_floating_actuator_scene.py`,
+`tests/robotics/test_floating_mjcf.py`). Eight independent MuJoCo fixed-state cases
 checked physical mass, bias and continuous acceleration. Three actual G1
 poses additionally checked all 35 velocity coordinates: maximum mass error
 `5.5511e-15`, acceleration error `3.3840e-13`, and kinetic-energy error

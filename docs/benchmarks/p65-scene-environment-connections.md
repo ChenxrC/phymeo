@@ -53,7 +53,7 @@ A factory alias to an existing owner is rejected without closing that owner. A d
 
 The tests create original `ContactSceneBuilder` fixed-root vertical sliders carrying finite spheres against finite box floors. The 2 kg, 3 kg and optional 1.5 kg variants have different initial q/v and skin overlaps. Gravity, mass, motor effort, normal spring, reciprocal floor load and actual motion are computed by the existing scene. The one-step oracle independently evaluates `N = k*depth`, `v_next = v + h*((motor+N)/m-g)` and `q_next = q + h*v_next`. Contact stiffness 1000 N/m, zero damping/friction and h=1/1024 are declared input parameters, not fitted outputs. No old foot-support group is repeated.
 
-The eight intended test nodes in `tests/test_scene_vector_env.py` are:
+The eight intended test nodes in `tests/scene_runtime/test_scene_vector_env.py` are:
 
 1. `test_controls_are_owned_and_only_real_scene_step_advances`: exact command/external snapshots, no staging advance, invalid coverage rejection, original observation type, accepted bool map.
 2. `test_real_loaded_worlds_feed_actions_observation_reward_and_selective_done`: two independent real loaded scenes through task controls/observation/reward/termination; independent first-step mechanical oracle, final observation and selective automatic reset.

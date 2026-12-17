@@ -6,10 +6,10 @@ policy inference, or training. Only the parent executes this authored test.
 
 from contextlib import ExitStack
 
+import mj_compat.test_mujoco_tyx_activation as activation
+import mj_compat.test_mujoco_tyx_heterogeneous_io as io
 import numpy as np
 import pytest
-import test_mujoco_tyx_activation as activation
-import test_mujoco_tyx_heterogeneous_io as io
 
 from phymeo.backends.mujoco_heterogeneous import (
     MuJoCoTyxHeterogeneousBatch,

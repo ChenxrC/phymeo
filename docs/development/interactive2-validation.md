@@ -4,7 +4,7 @@
 
 新建应用和求解器请先读[当前公共模型与步进契约](../architecture/public-solver-path.md)。下文的 `SolverMuJoCo` 是使用 MuJoCo 编译模型的独立绑定；`SolverPhyCore` 下的 `mujoco_tyx` 路径使用 PHYMEO 多体模型编译器。[现行机械臂与粒子示例](interactive2-host-solvers.md)
 
-12 月 8 日新增[本轮实施结果与可复现数据](interactive2-overnight-20261208.md)，逐项状态在[场景构建 Excel 台账](interactive2-implementation-tracker.xlsx)。
+12 月 8 日新增[本轮实施结果与可复现数据](../archive/reports/interactive2-overnight-20261208.md)，逐项状态在[场景构建 Excel 台账](interactive2-implementation-tracker.xlsx)。
 
 ## 在 HOST 和 MuJoCo-TYX 上运行同一份带驱动场景
 

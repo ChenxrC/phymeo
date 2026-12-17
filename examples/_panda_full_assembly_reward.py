@@ -3,11 +3,9 @@
 import math
 
 import numpy as np
-
 from _panda_grasp_insert_scene import PAD_NAMES, TIP_Z
 from _panda_pickup_loads import PickupLoads
 from _panda_pickup_rl_evaluate import _check_motor_model
-
 
 LOAD_KEYS = ("seat_up_n", "other_board_up_n", "foreign_normal_n", "foreign_abs_up_n",
              "hand_normal_n", "pad_peak_n", "hole_gap_m", "part_noncontact_max_abs")

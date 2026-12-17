@@ -1,5 +1,43 @@
 # 原生资产装配与完整初态
 
+## 原生 CUDA 当前帧观测
+
+`PhyCoreRuntime.prepare_current_observations(fields)` 使用自主编译结果和已加载的
+Host 创建独立工作区。每个运行实例同时保留一个观测帧，在空闲时准备并复用。
+刷新时复制已接受状态的积分量，在独立工作区计算前向结果，不推进时间、不切换状态。
+质量矩阵按逻辑自由度顺序读出，接触对与有效数量保留整数类型。此接口仅覆盖原生
+PhyCore CUDA，`mujoco_tyx` 不提供这条观测帧路径。
+
+日常回归见[测试入口](../../tests/README.md)。偏心球质量矩阵使用刚体解析解验证，
+原生 MuJoCo 仅在另选的参考测试中使用。机器人运动与冻结碰撞基准另行验证。
+
+## 自主编译的空场景与纯静态场景
+
+`compile_phymeo_native` 接受空资产和空动态体集合。静态几何保留 world 归属、
+几何来源身份与显示描述。公开 body/joint 列表为空。PhyCore 前端使用真实的
+零自由度 Model，CPU 和 CUDA direct 沿用原 bank、时间推进和局部 reset 合同。
+积分器必须为字符串 `euler` 或 `implicitfast`，非法输入抛 `ValueError`。
+需要使用配套的零自由度 frontend，原生 Host 和六个 CUBIN 沿用冻结载荷。
+
+## 自主碰撞排除与多资产装配
+
+自主模板用已有 `CollisionSourceMapping` 解析排除请求。来源 body 名称展开为两个
+owner 的确切几何对，PHYMEO 验证来源指纹后把配对交给 PhyCore frontend 的排除输入
+合同 v1。模板原初态和几何继续复用。规则在建模时应用，所有 world 共用同一份候选表。
+
+固定底座标量资产可以共用一个 native Model。每个实例保留来源 body、关节和几何身份，
+按装配次序绑定 native body、DOF、actuator 与 mesh；自碰撞禁用只作用于所属实例。
+浮动底座的多机器人组合尚未承接。
+
+固定底座和浮动底座 URDF 的非对角惯量由同一原生装配保留为主惯量和独立惯量坐标系。
+关节与碰撞仍使用原连杆坐标系。
+标量关节的速度限值保留为声明值，模型诊断披露求解器的速度处理。
+
+自主 MJCF 标量装配保留文件来源与原 body 局部坐标、质量质心和对角主惯量。支持
+固定底座、每 body 一个同原点的 hinge/slide、radian/degree 限位、原始简单碰撞体和
+被动参数。Stage 设置标量 PD 与初态。公共目录复用同一关节解析器。源 actuator、
+keyframe、include、网格、非零关节锚点和其他未承接字段明确拒绝。
+
 ## 标量关节输入冻结
 
 `NativeJointInput` 的非空数值字段接受有限且FP32范围内的Python/NumPy实数标量，
@@ -29,10 +67,10 @@ test_native_assembly 覆盖静态/动态读回、材料保留、非法值和默�
 输入被冻结，后续修改 caller 列表不影响实例；资源及原生运行时 owner 不变。
 成本是冷编译的来源 body 查找及指定形状遍历，没有按 world 重复解析或热路径成本。
 
-`builders.native_assembly` 是 **native-only/physolve** 专属适配入口，不是 resident
+`builders.native_assembly` 是 **native-only/phycore** 专属适配入口，不是 resident
 模型，也不替代 `ArticulationWorld`。P2PE 只提供资产、placement、已解析的标量关节
 输入及有限静态环境；MjSpec、资源引用和原生下标转换均留在 PHYMEO。
-两个编译入口最终消费同一个 `PhySolveRuntime`，没有第二套运行状态 owner。
+两个编译入口最终消费同一个 `PhyCoreRuntime`，没有第二套运行状态 owner。
 
 ## 资产及模板合同 1
 
@@ -94,7 +132,7 @@ visual 与物理资源共用此冷入口，各自保持独立几何角色；成�
 
 ### 原生配置读回（B8g）
 
-PhySolveRuntime.configuration_info() 提供 configuration_readback_contract_version=1：
+PhyCoreRuntime.configuration_info() 提供 configuration_readback_contract_version=1：
 实际CPU模板与设备option中的timestep/gravity、原生integrator、world/设备身份和
 两bank容量。返回值独立，不借出可写model；pending、capture和closed时拒绝。
 这是冷同步API：一次显式完成加两块option数组D2H，不能用于高频观测或宣称零同步。
@@ -155,7 +193,7 @@ bank 只存独立命令，不重复维护 follower 目标。消费方可批量�
 参数原位更新保持 Graph 资源地址；失败回滚系数/原生模型，reset 用当前增益
 重组初始命令。独立 follower 目标写入仍拒绝。P2PE 主动预备 URDF follower 槽。
 
-`backends.physolve_initial.NativeInitialState` 与 MJB 散列绑定，拥有只读积分输入：
+`backends.phycore_initial.NativeInitialState` 与 MJB 散列绑定，拥有只读积分输入：
 time、qpos/qvel、act、qacc_warmstart、ctrl、qfrc_applied、xfrc_applied、eq_active、
 mocap_pos/quat。原生 qpos/mocap 使用 WXYZ；shape、有限 FP32 表示及单位四元数
 在写入与原生准备前全量检查。它是冷初始化合同，不是 P2PE 公共状态坐标。
@@ -188,7 +226,7 @@ snapshot 另有 completion 和观测 D2H。Host 条件求解循环自身同步�
 ## 验证与限制
 
 正式入口：`test_native_assembly.py`（装配、资源、身份和拒绝）、
-`test_physolve_initial.py`（完整初态、独立力、N=1/8/64 reset/replay）、
+`test_phycore_initial.py`（完整初态、独立力、N=1/8/64 reset/replay）、
 `test_native_template_runtime.py`（真实 FANUC，单参数独立进程）。
 P2PE 正式测试清单登记 `tests.test_phymeo_stage`，验证真实 SceneModel 物化字段。
 
@@ -263,7 +301,7 @@ zeros/full/empty 调用，包含零尺寸数组；partial/full reset 与该记�
 
 ## B1d 原生前端工作区
 
-PhySolve 专用清单与载荷版本门禁锁定 frontend 0.0.0a6。Runtime 创建每个 Data
+PhyCore 专用清单与载荷版本门禁锁定 frontend 0.0.0a6。Runtime 创建每个 Data
 bank 后、创建 Host handle 前调用其公共 `prepare_workspace`，资源仍由该 bank
 拥有；不增加 PHYMEO 状态镜像、全局缓存或跨 runtime 锁。准备失败进入原 candidate
 清理；关闭失败仍保留原 bank/Host owner 以便重试。
@@ -274,7 +312,7 @@ Graph、SAP、非零 sensor、并发和完整 allocator 行为不从本切片自
 每 bank 额外持久逻辑容量为 `20*naconmax + 4*nworld` 字节，替代对应逐调用分配；
 不包含 allocator 对齐和原 Host workspace。reset 的两次/一次完成边界不变。
 
-正式测试入口新增 `tests/test_physolve_workspace.py`：已安装旧 a5 的冻结短轨迹与
+正式测试入口新增 `tests/test_phycore_workspace.py`：已安装旧 a5 的冻结短轨迹与
 候选 a6 对照，要求 `PHYMEO_WORKSPACE_BASELINE` 显式指向参考目录；无参考时 skip，
 不计通过。覆盖自由落体/接触/显式规则 FANUC N=1/8/64，原容差 `1e-6, rtol=0`。
 另测工厂禁用下的连续 step/forward/reset、接触数减少后恢复及独立 runtime/bank。
@@ -306,7 +344,7 @@ CUDA 719 是另一项已定位问题：仅把故障前有限 qpos 交给原生 c
 设备断言；逐标记诊断确认 TYX 漏记 tuple 解包中的局部变量赋值。修复属于 TYX
 共享编译器，PHYMEO/codedev 生产代码和六 CUBIN 均不因此改变。
 
-正式新增 `tests/test_physolve_collision.py`，覆盖 N=1/8/64 的冻结姿态、8个指定
+正式新增 `tests/test_phycore_collision.py`，覆盖 N=1/8/64 的冻结姿态、8个指定
 接触对及完整接触几何，与官方 Warp 的冻结参考按原有绝对容差1e-6、rtol=0比较。
 先前只修断言时，pos/frame 仍分别偏差约0.433 m/1.93；独立检查表明第一 witness
 向量丢失。TYX 的条件局部向量检查曾把分量写入包成对返回副本的写入，导致原
@@ -335,7 +373,7 @@ TYX 本地修复为 `e70781aa`；本仓生产源码未改变，候选仍使用 a
 源默认 Euler 允许采用装配选择；非默认源选项须匹配选择，冲突明确拒绝。
 RK4 和 implicit 仍未资格化并被拒绝。这里不新增 resident 的全局积分器合同。
 
-新正式入口 `tests/test_physolve_integrator.py` 在独立 `env-b1f` 安装中7项通过：
+新正式入口 `tests/test_phycore_integrator.py` 在独立 `env-b1f` 安装中7项通过：
 N=1/8/64 的一自由度驱动使用独立离散递推（M=.01、kp=500、kd=50、dt=.002 s），
 100步逐步比较 q/v；FANUC 显式 implicitfast 配置保持原驱动、步长、初态与显式
 base_link/link_1 规则，250步逐步与同模型 CPU MuJoCo 对照，绝对容差1e-6、rtol=0。
@@ -361,7 +399,7 @@ N=8/64 的 Panda 推进矩阵未在本批执行，不以单项通过代替完整
 
 后续 B1g 保留上述原测试，在独立安装中继续 Panda 数值与 N=1/8/64 复核；
 输入排查及尚未关闭的停止条件数值阻断见
-[PhySolve 运行时诊断](../development/physolve-runtime.md#b1g-panda-初始加速度诊断)。
+[PhyCore 运行时诊断](../archive/reports/phycore-early-qualification.md#b1g-panda-初始加速度诊断)。
 该节点未更改模型、公共装配合同或生产实现，不继承为机器人资格通过。
 
 ## B1h Panda 显式连接处规则
@@ -409,8 +447,8 @@ CPU审计确认只有指定候选对消失，非排除数值数组、option、�
 其上限-0.0698 rad，限位行保留。此次未更改初态、驱动、积分器、摩擦或容差。
 无规则模板仍没有新增exclude；B1g原始无规则数值失败不因新配置而关闭。
 
-正式入口为 `tests/test_panda_collision_model.py` 和
-`tests/test_panda_collision_runtime.py`，由现有pytest清单收集。CUDA矩阵的最终结果
+正式入口为 `tests/native_assets/test_panda_collision_model.py` 和
+`tests/native_assets/test_panda_collision_runtime.py`，由现有pytest清单收集。CUDA矩阵的最终结果
 与审查记录见实验根 `evidence/b1h-summary.json`；N=1探针的一致性不代替N=8/64资格。
 同载荷单bank对照只验证原生运行组织，没有据此声明CPU数值一致、接触力完整物理
 验收、长期稳定、C ABI、Graph、传感器或GUI通过。
@@ -483,6 +521,9 @@ None，不扩大已有非URDF路径的要求。已请求且为空的模型返回
 固定关节从实际编译的父子body关系导出；标量关节同时验证原生类型和唯一child
 绑定。parent anchor由body相对姿态与joint局部位置组合，child anchor为joint局部
 位置及单位旋转。不执行额外forward/FK，不复制设备state，不引入P2PE字段定义。
+自主编译接受只有固定关节的 URDF，也接受没有关节的单连杆 URDF。
+固定连杆保留原父子关系、碰撞几何、质心和惯量。固定根树没有标量自由度或控制列，
+可独立提交或与动态刚体同场。六维力所需的固定关节端点继续由 frame metadata 提供。
 此合同不单独资格化reaction wrench、MJCF来源frame或resident折叠frame。
 冷成本O(B+J)，结果为不可变tuple/dataclass，随template生命周期和重编译失效。
 
@@ -544,5 +585,5 @@ TYX `948e63f`（`0.2.0a1` 候选）。版本字符串不能替代源码提交及
 散列与冻结基线一致；不扩大求解器差异或崩溃排查。下一步优先对 actuator
 编译建立最小复现，再决定公共 TYX 或 frontend 的最小修复边界。
 Graph、C ABI、GUI 和长轨迹本批未执行。独立审查与原始结果位于隔离实验根
-`physolve-fanuc-state-20261117/evidence/`，包括 `native-state-probe.json`、
+`phycore-fanuc-state-20261117/evidence/`，包括 `native-state-probe.json`、
 `existing-profile-installed.xml`、`artifact-manifest.json` 与 `independent-review.md`。

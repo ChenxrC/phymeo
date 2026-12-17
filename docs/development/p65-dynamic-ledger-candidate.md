@@ -29,7 +29,7 @@
 5. 最后子步/资源关闭失败：状态、控制/接触history和资源共同恢复；重试等于新实例。
 6. 布/机器人接受路径由后续保守CCD认证；只有端点无穿透不能成为完整案例通过条件。
 
-仍按[续作路线](p65-continuation.md)与[完整里程碑](../superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)推进。这些是完整P6.5必要项，不移入“可延期精度优化”后跳过。
+仍按[续作路线](p65-continuation.md)与[完整里程碑](../archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md)推进。这些是完整P6.5必要项，不移入“可延期精度优化”后跳过。
 
 ## 已落地的重算入口（2026-10-28）
 

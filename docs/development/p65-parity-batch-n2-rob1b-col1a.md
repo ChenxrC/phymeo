@@ -24,4 +24,4 @@ COL research separates depth convergence from normal convergence using same-iter
 
 Authoring is unexecuted until parent serial validation. Each lane reports actual failures and qualified limits, and delivers small commits. A failed branch does not block independent branches; two unproductive fixes to one obstacle trigger a bounded diagnosis rather than an expanding test/rewrite loop. No old green suite, saved-evidence audit or producer run is repeated without a changed dependency.
 
-References: [GPU training plan](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md), [resident participants plan](../superpowers/plans/2026-11-11-resident-multi-participant.md), [current panorama](phymeo-newton-panorama-2026-11-11.md).
+References: [GPU training plan](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md), [resident participants plan](../archive/plans/2026-11-11-resident-multi-participant.md), [current panorama](phymeo-newton-panorama-2026-11-11.md).

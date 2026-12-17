@@ -15,6 +15,7 @@
 
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import support
@@ -1429,7 +1430,7 @@ def _cfrc_ext_equality(
     wp.atomic_sub(cfrc_ext_out[worldid], bodyid2, cfrc_com)
 
 
-@wp.func
+@device_function
 def transform_force(force: wp.vec3, torque: wp.vec3, offset: wp.vec3) -> wp.spatial_vector:
   torque -= wp.cross(offset, force)
   return wp.spatial_vector(torque, force)
@@ -1581,7 +1582,7 @@ def rne_postconstraint(m: Model, d: Data):
   _rne_cfrc_backward(m, d)
 
 
-@wp.func
+@device_function
 def _accumulate_jac_dot_chain(
   # Model:
   body_parentid: wp.array[int],
@@ -2651,7 +2652,12 @@ def transmission(m: Model, d: Data):
   and tendon transmissions.
   """
   # TODO(team): investigate pre-computing moment_rownnz, moment_rowadr, moment_colind
-  moment_nnz = wp.zeros((d.nworld,), dtype=int)
+  scratch = getattr(d, "_direct_scratch", None)
+  if scratch is None:
+    moment_nnz = wp.zeros((d.nworld,), dtype=int)
+  else:
+    moment_nnz = scratch.moment_nnz
+    moment_nnz.zero_()
 
   wp.launch(
     _transmission,
@@ -2738,7 +2744,7 @@ def transmission(m: Model, d: Data):
 
 
 @cache_kernel
-def _solve_LD_sparse_fused(nv: int, nlevels: int):
+def _solve_LD_sparse_fused(nv: int, nlevels: int, use_barriers: bool):
   """Fused sparse backsubstitution: UP + diag + DOWN in one kernel."""
 
   @wp.func_native("__syncthreads();")
@@ -2764,7 +2770,8 @@ def _solve_LD_sparse_fused(nv: int, nlevels: int):
     # Copy y to x_out
     for dofid in range(tid, NV, BLOCK_DIM):
       x_out[worldid, dofid] = y[worldid, dofid]
-    _syncthreads()
+    if wp.static(use_barriers):
+      _syncthreads()
 
     # Forward substitution
     for level in range(NLEVELS):
@@ -2776,12 +2783,14 @@ def _solve_LD_sparse_fused(nv: int, nlevels: int):
         update = all_updates[level_offset + u]
         i, k, Madr_ki = update[0], update[1], update[2]
         wp.atomic_sub(x_out[worldid], i, L[worldid, 0, Madr_ki] * x_out[worldid, k])
-      _syncthreads()
+      if wp.static(use_barriers):
+        _syncthreads()
 
     # Diagonal multiply
     for dofid in range(tid, NV, BLOCK_DIM):
       x_out[worldid, dofid] *= D[worldid, dofid]
-    _syncthreads()
+    if wp.static(use_barriers):
+      _syncthreads()
 
     # Backward substitution
     for level in range(NLEVELS):
@@ -2793,7 +2802,8 @@ def _solve_LD_sparse_fused(nv: int, nlevels: int):
         update = all_updates[level_offset + u]
         i, k, Madr_ki = update[0], update[1], update[2]
         wp.atomic_sub(x_out[worldid], k, L[worldid, 0, Madr_ki] * x_out[worldid, i])
-      _syncthreads()
+      if wp.static(use_barriers):
+        _syncthreads()
 
   return kernel
 
@@ -2808,14 +2818,12 @@ def _solve_LD_sparse(
 ):
   """Computes sparse backsubstitution: x = inv(L'*D*L)*y."""
   nlevels = len(m.qLD_updates)
-  if wp.get_device().is_cuda:
-    dim_block = m.block_dim.solve_LD_sparse_fused
-  else:
-    # Fallback for CPU
-    dim_block = 1
+  # CPU 每个 world 仅由一个 worker 处理，保留相同的依赖层顺序。
+  use_barriers = wp.get_device().is_cuda
+  dim_block = m.block_dim.solve_LD_sparse_fused if use_barriers else 1
 
   wp.launch(
-    _solve_LD_sparse_fused(m.nv, nlevels),
+    _solve_LD_sparse_fused(m.nv, nlevels, use_barriers),
     dim=(d.nworld, dim_block),
     inputs=[L, D, m.qLD_all_updates, m.qLD_level_offsets, y],
     outputs=[x],
@@ -3167,7 +3175,7 @@ def _joint_tendon(
       break
 
 
-@wp.func
+@device_function
 def _accumulate_jac_chain(
   # Model:
   body_parentid: wp.array[int],

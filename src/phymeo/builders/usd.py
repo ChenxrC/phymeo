@@ -25,6 +25,7 @@ class USDAsset(RobotAsset):
     meters_per_unit: float
     kilograms_per_unit: float
     up_axis: str
+    root_inertia: tuple | None = None
 
     def authored_to_model_points(self, link_name, points_m):
         points = np.asarray(points_m, dtype=float)
@@ -395,7 +396,7 @@ def load_usd(source, *, gravity=None) -> USDAsset:
     indices, anchors = {root: -1}, {root: np.zeros(3)}
     order, parents, names, joint_data, inertias = [], [], [], [], []
     root_name = bodies[root][0].GetName()
-    _body_inertia(UsdPhysics, bodies[root][0], mass_unit, length, anchors[root], fixed=True)
+    root_inertia = _body_inertia(UsdPhysics, bodies[root][0], mass_unit, length, anchors[root], fixed=True)
     queue, disabled_pairs = deque([(root, None)]), []
     while queue:
         parent, previous = queue.popleft()
@@ -461,4 +462,5 @@ def load_usd(source, *, gravity=None) -> USDAsset:
         meters_per_unit=length,
         kilograms_per_unit=mass_unit,
         up_axis=up,
+        root_inertia=root_inertia,
     )

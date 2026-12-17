@@ -29,7 +29,7 @@
 
 ## 原始结果与修复
 
-全部新证据在 [batch7目录](../../artifacts/p65-top-three-batch7-20261106-01)：
+全部新证据在 batch7目录（本地产物 `artifacts/p65-top-three-batch7-20261106-01`）：
 
 - 01/02/03为预先冻结的有效RED：原物理正控先过，分别缺复用参数、浮根builder、真实逐面调用。
 - 04：B完整HOST44/21.86s。05坏回读负控复现异常被普通未解分支吞掉；父在lazy设备callback关闭workspace并转为RuntimeError。06同负控1/.69s通过；旧last/layout保留。
@@ -38,14 +38,14 @@
 - 18/19/20：C HOST29/1.23s（2设备deselected）、interpret2/.84s、CUDA2/1.39s（各29 HOST deselected）。23共享接口73/2.12s。
 - 22例程40连续步11门全真：最大冲量残差5.56e-17Ns、漂移2.17e-19m、离散动能差2.78e-17J；动态材料重建误差0。不是精确连续能量守恒主张。
 - B首lint/format失败仅导入/排版；修后5文件raw AST同。A/C/新设备test首lint5个I001及12文件排版，修后17文件中15 raw AST同、2仅连续import排序；所有最终lint/format通过。没有因此重跑已绿物理。
-- 31–42每端RAW0；43配对摘要RAW0。[完整配对摘要](../../artifacts/p65-top-three-batch7-20261106-01/43-c-paired-summary/comparison.json)。
+- 31–42每端RAW0；43配对摘要RAW0。完整配对摘要（本地产物 `artifacts/p65-top-three-batch7-20261106-01/43-c-paired-summary/comparison.json`）。
 - 原RR作者审A、RD作者审B、机器人作者审C，父审旧hooks；未发现新实质阻断。读审不是执行结果。
 
 ## 构建和源码外组合
 
 44唯一新stage wheel构建RAW0。wheel 1,129,375 bytes，SHA256：
 `99ae14089560fb94b3770dbb3a239b30b9471bcfb21f153d820093eb4aa959ba`。
-45在独立Temp目录仅加载新wheel解包的全部phymeo模块：反序登记的浮根40步、CUDA mesh面BVH与完整枚举逐字段相同、TYX真实布–杆2N双向载荷及完整步输出/设备计数相同，RAW0。无安装、无源码或仓库测试导入。[组合记录](../../artifacts/p65-top-three-batch7-20261106-01/outside-wheel-integration.json)。
+45在独立Temp目录仅加载新wheel解包的全部phymeo模块：反序登记的浮根40步、CUDA mesh面BVH与完整枚举逐字段相同、TYX真实布–杆2N双向载荷及完整步输出/设备计数相同，RAW0。无安装、无源码或仓库测试导入。组合记录（本地产物 `artifacts/p65-top-three-batch7-20261106-01/outside-wheel-integration.json`）。
 
 ## 下一批优先入口
 

@@ -120,7 +120,7 @@ def test_candidate_selection_retains_or_restores_but_never_erases_the_attempt(sa
 
 @pytest.mark.cuda
 def test_real_loaded_public_candidate_can_be_recorded_then_restored_without_second_step():
-    from test_mujoco_area_friction_lifecycle import _same
+    from mj_compat.test_mujoco_area_friction_lifecycle import _same
     from test_pusht_public_mixed_area import KEYS, _asset, _controls, _declaration
 
     from phymeo.backends.mujoco_heterogeneous import MuJoCoTyxHeterogeneousBatch

@@ -1,20 +1,19 @@
 """Render-only classic Panda CAD and a workcell for the two-arm assembly replay."""
 
-from dataclasses import dataclass, replace
-from hashlib import sha256
 import importlib.util
 import json
-from pathlib import Path
 import re
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from bimanual_wrist_render import _box_faces, _round_faces
 from phymeo_rendering._prepare_cache import publish_bytes
 from phymeo_rendering._prepare_geometry import _mesh_bytes
 from phymeo_rendering.assets import Material, Mesh
-from phymeo_rendering.panda_visuals import panda_visual_assets, _default_asset_dir
+from phymeo_rendering.panda_visuals import _default_asset_dir, panda_visual_assets
 from phymeo_rendering.scene import FrameKey, Instance, NodePose, Pose, SceneFrame, VisualScene
 
 

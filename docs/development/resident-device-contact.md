@@ -67,8 +67,8 @@ with batch.prepare_contact_bundle(
 
 ## 验证范围与后继
 
-本轮多案例包含独立形状参考、部分面、反序/旋转、四类树真实入步速度和驱动/外载、连续三步、滑动两方向、同输入 HOST 对照、末期失败与重试。一阶矩负控使用相同原始局部预算，不为特定位置扩大容差。详[消费合同](../superpowers/plans/2026-11-11-resident-device-patch-consumption.md)。
+本轮多案例包含独立形状参考、部分面、反序/旋转、四类树真实入步速度和驱动/外载、连续三步、滑动两方向、同输入 HOST 对照、末期失败与重试。一阶矩负控使用相同原始局部预算，不为特定位置扩大容差。详[消费合同](../archive/plans/2026-11-11-resident-device-patch-consumption.md)。
 
-[B3分页合同](../superpowers/plans/2026-11-11-paged-device-contact.md)已完成W129/W256连续三步、四类树、partial reset、容量与末页故障矩阵；原每页容量和单次共同发布保持。新wheel另以三世界两页完成连续受载、重置和同输入失败重试。W256主例是每世界一个slider和有限support，不是256台G1或PPO训练吞吐。
+[B3分页合同](../archive/plans/2026-11-11-paged-device-contact.md)已完成W129/W256连续三步、四类树、partial reset、容量与末页故障矩阵；原每页容量和单次共同发布保持。新wheel另以三世界两页完成连续受载、重置和同输入失败重试。W256主例是每世界一个slider和有限support，不是256台G1或PPO训练吞吐。
 
 MuJoCo-TYX 是另一条物理路径：CPU MuJoCo 编译模型、TYX 原生 primitive/约束与混合求解。这里的 resident patch API 不修改其模型或求解器，也不自动扩大它的形状范围。两条路径与 GPU 训练的关系见[当前全景](phymeo-newton-panorama-2026-11-11.md)。

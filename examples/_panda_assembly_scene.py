@@ -16,9 +16,9 @@ FK and target poses do not move the simulator or certify successful insertion.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 

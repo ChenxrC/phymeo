@@ -4,7 +4,7 @@
 
 ## 搜索控制与判断范围
 
-`plan_approach(state, target, target_velocity, budget, *, observe, advance, sweep)` 支持实测平面工具状态。九个控制分别尝试直达、左右侧行、前后斜向、后撤或制动。侧行和后撤先转向，再向移动目标接近。每条控制前缀后都带原速度与加速度预算下的独立制动尾段。每次推进读取回传的实际位置和速度，并调用整段扫掠。只有在该预测模型中经过所有必要的段、且世界速度降到给定阈值时才返回 `admissible=True`。若有限分支均被拒绝，结果保留各自的首个失败原因及能执行的首个控制，应用可以选择制动或实测该控制的后果。未采样控制的可达性仍是开放问题。[控制模块](../../src/phymeo/control/kinodynamic_approach.py) · [独立负控与镜像](../../tests/test_kinodynamic_approach.py)
+`plan_approach(state, target, target_velocity, budget, *, observe, advance, sweep)` 支持实测平面工具状态。九个控制分别尝试直达、左右侧行、前后斜向、后撤或制动。侧行和后撤先转向，再向移动目标接近。每条控制前缀后都带原速度与加速度预算下的独立制动尾段。每次推进读取回传的实际位置和速度，并调用整段扫掠。只有在该预测模型中经过所有必要的段、且世界速度降到给定阈值时才返回 `admissible=True`。若有限分支均被拒绝，结果保留各自的首个失败原因及能执行的首个控制，应用可以选择制动或实测该控制的后果。未采样控制的可达性仍是开放问题。[控制模块](../../src/phymeo/control/kinodynamic_approach.py) · [独立负控与镜像](../../tests/research/test_kinodynamic_approach.py)
 
 搜索借用了动态窗口的可达控制与制动检查，以及通过运动方程传播状态的思想。这里枚举有限时域内相对目标方向的控制符号。两侧障碍并未预先写入控制器。[Fox、Burgard 与 Thrun](https://publications.ri.cmu.edu/storage/publications/pub_files/pub1/fox_dieter_1997_1/fox_dieter_1997_1.pdf) · [LaValle 与 Kuffner](https://lavalle.pl/papers/LavKuf01b.pdf)
 
@@ -27,17 +27,17 @@
 
 两个 9 帧早窗中，每次搜索都至少在某一段或制动尾段遇到拒绝。2° 的实测通道来自明确标记的缓解动作，含八次制动与一次斜向驱动。相对旧轨迹，0.84 s 的工具已经偏移 6.9724 mm；全布最后 10 ms 的恒速预测最大位置误差为 0.7533 mm。0° 最后一帧的这一误差为 4.0520 mm。局部真实净空与预测能否停车需分别判断。
 
-0° 较早的输入确实产生了不同运动。到 0.89 s，接收工具相对旧轨迹已向上偏移约 1.55 mm。原控制与新控制当时的端帧最小层间隙分别为 2.1141 和 2.1822 mm。下一帧的同面接触提前了四个物理子步，负间隙增加 0.1562 mm。这里的负值相对于力层外缘。扣除竖直早窗实测的 1.2103 mm 后，1.5 mm 力层内仍有约 0.2897 mm 的两物理表皮距离。力源、物理表面穿入与双边夹持载荷在保存回放中分别记录。旧几何参考枚举首先报告的竖直面为 6，受力前第一段真实运动遇到面 8。[0° 首步](../../artifacts/p65-night-kinodynamic-approach-20261104-01/03-actual-vertical.json.summary.json) · [2° 首步](../../artifacts/p65-night-kinodynamic-approach-20261104-01/04-actual-tilted.json.summary.json) · [0° 较早窗](../../artifacts/p65-night-kinodynamic-approach-20261104-01/05-early-vertical.json.summary.json) · [2° 较早窗](../../artifacts/p65-night-kinodynamic-approach-20261104-01/06-early-tilted.json.summary.json) · [最终源首驱动](../../artifacts/p65-night-kinodynamic-approach-20261104-01/09-final-late-vertical.json.summary.json)
+0° 较早的输入确实产生了不同运动。到 0.89 s，接收工具相对旧轨迹已向上偏移约 1.55 mm。原控制与新控制当时的端帧最小层间隙分别为 2.1141 和 2.1822 mm。下一帧的同面接触提前了四个物理子步，负间隙增加 0.1562 mm。这里的负值相对于力层外缘。扣除竖直早窗实测的 1.2103 mm 后，1.5 mm 力层内仍有约 0.2897 mm 的两物理表皮距离。力源、物理表面穿入与双边夹持载荷在保存回放中分别记录。旧几何参考枚举首先报告的竖直面为 6，受力前第一段真实运动遇到面 8。0° 首步（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/03-actual-vertical.json.summary.json`） · 2° 首步（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/04-actual-tilted.json.summary.json`） · 0° 较早窗（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/05-early-vertical.json.summary.json`） · 2° 较早窗（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/06-early-tilted.json.summary.json`） · 最终源首驱动（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/09-final-late-vertical.json.summary.json`）
 
 ### 从 2° 的 0.84 s 继续到真正受力
 
-从同一条新轨迹的已接受状态续算。前 9 帧的材料点、速度、观察动作和 A 参考都通过逐帧核对，恢复未重复积分这 9 帧。0.84–0.85 s 仍有 0.9317 mm 结构层净空。0.859921875–0.860000000 s 的最后一个真实漂移抵达 B 腕与面 2 的层内 6.096 µm。该漂移的力采样在入口，故此时的最后一份力记录仍为零。由同一接受端点继续下一原步，0.860000000 s 首次实际施加了 0.004212 N 腕部法向力，在 0.86–0.87 s 达到 0.152875 N；该帧给布的腕部冲量为 (−1.14140, −0.21899, +0.45015) mN·s。[延续至入层端点](../../artifacts/p65-night-kinodynamic-approach-20261104-01/11-continued-tilted.json.summary.json) · [同一力和运动回放](../../artifacts/p65-night-kinodynamic-approach-20261104-01/12-first-loaded-tilted.json.gz)
+从同一条新轨迹的已接受状态续算。前 9 帧的材料点、速度、观察动作和 A 参考都通过逐帧核对，恢复未重复积分这 9 帧。0.84–0.85 s 仍有 0.9317 mm 结构层净空。0.859921875–0.860000000 s 的最后一个真实漂移抵达 B 腕与面 2 的层内 6.096 µm。该漂移的力采样在入口，故此时的最后一份力记录仍为零。由同一接受端点继续下一原步，0.860000000 s 首次实际施加了 0.004212 N 腕部法向力，在 0.86–0.87 s 达到 0.152875 N；该帧给布的腕部冲量为 (−1.14140, −0.21899, +0.45015) mN·s。延续至入层端点（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/11-continued-tilted.json.summary.json`） · 同一力和运动回放（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/12-first-loaded-tilted.json.gz`）
 
-整条 0.75–0.87 s 路径共 1,536 个物理子步。相比旧轨迹 0.835781250 s 第一次施加载荷，提前控制将首次腕部受力延后 24.21875 ms。新增 0.84–0.87 s 的每个力样本中，A 较弱一侧至少为 0.42846 N；B 的两块指垫分别保持 0 N，腕部受力后未取得夹持。本次保留 2° 单一局部净空改善，双倾角交接和放台继续采用原先的验收状态。[逐子步双侧力及运动](../../artifacts/p65-night-kinodynamic-approach-20261104-01/17-source-readout.json)
+整条 0.75–0.87 s 路径共 1,536 个物理子步。相比旧轨迹 0.835781250 s 第一次施加载荷，提前控制将首次腕部受力延后 24.21875 ms。新增 0.84–0.87 s 的每个力样本中，A 较弱一侧至少为 0.42846 N；B 的两块指垫分别保持 0 N，腕部受力后未取得夹持。本次保留 2° 单一局部净空改善，双倾角交接和放台继续采用原先的验收状态。逐子步双侧力及运动（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/17-source-readout.json`）
 
 ### 布与连杆各自怎样闭合间隙
 
-取原求解器首个真实力点，用该时刻的实测关节速度与公开点雅可比计算连杆表面点沿原接触法线的速度。材料点的法向速度由原发布的布相对杆速度与该杆速度得到。另用当帧首时与入层时的两套实际几何交叉查询同一指杆和同一三角面。这组离线距离只用于分解运动来源。[子步审计](../../artifacts/p65-night-kinodynamic-approach-20261104-01/07-readout.json)
+取原求解器首个真实力点，用该时刻的实测关节速度与公开点雅可比计算连杆表面点沿原接触法线的速度。材料点的法向速度由原发布的布相对杆速度与该杆速度得到。另用当帧首时与入层时的两套实际几何交叉查询同一指杆和同一三角面。这组离线距离只用于分解运动来源。子步审计（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/07-readout.json`）
 
 | 首个真实力点 | 杆法向速度 m/s | 材料法向速度 m/s | 材料相对杆 m/s |
 | --- | --- | --- | --- |
@@ -52,9 +52,9 @@
 
 ## 复现入口
 
-`pytest -q tests/test_kinodynamic_approach.py` 使用独立的 2 kg 平面受力体检验空场、障碍换侧、首段可走但制动碰墙、执行器不响应与超速。应用回归入口接收原只读归档目录、倾角、提前帧数、新输出路径与原驱动校验开关。
+`pytest -q tests/research/test_kinodynamic_approach.py` 使用独立的 2 kg 平面受力体检验空场、障碍换侧、首段可走但制动碰墙、执行器不响应与超速。应用回归入口接收原只读归档目录、倾角、提前帧数、新输出路径与原驱动校验开关。
 
-最终 12 个独立测试全部通过，5 个专属 Python 文件通过 Ruff 检查和格式核对；实际窗口和原始数据审计均在 HOST 执行。最终源码核对复用了完全相同的 2° 晚入口驱动，0° 改变的首驱动单独重跑了一个 10 ms 物理段。[冻结测试](../../artifacts/p65-night-kinodynamic-approach-20261104-01/16-final-frozen-tests/final.json) · [2° 首命令复用](../../artifacts/p65-night-kinodynamic-approach-20261104-01/10-final-late-tilted.json.reuse.json)
+最终 12 个独立测试全部通过，5 个专属 Python 文件通过 Ruff 检查和格式核对；实际窗口和原始数据审计均在 HOST 执行。最终源码核对复用了完全相同的 2° 晚入口驱动，0° 改变的首驱动单独重跑了一个 10 ms 物理段。冻结测试（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/16-final-frozen-tests/final.json`） · 2° 首命令复用（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/10-final-late-tilted.json.reuse.json`）
 
 ```powershell
 python scripts/benchmark_receiver_approach.py --archive <with-aperture-guidance-v1> --variant vertical --lead-frames 8 --frames 9 --verify-restore --stop-on-layer --output <new-trace.json.gz>
@@ -64,6 +64,6 @@ python scripts/audit_receiver_approach.py <new-trace.json.gz> --out <new-audit.j
 
 ## 查看腕部首次真实受力
 
-离线回放可显示每个已记录的物理子步。打开“物理子步”，选中 B 的腕部，再移动子步滑块，能看到同一时刻的有限布面、连杆轴和双侧接触力。状态栏同时标明显示帧和力的源时刻。0° 留出有 10 个显示帧和 1,152 个力学子步，腕部峰值为 1.521142 N。2° 留出有 13 个显示帧和 1,536 个子步，腕部峰值为 0.152875 N。两个离线文件的逐帧几何和子步力都来自各自的真实轨迹。[0° 回放](../../artifacts/p65-20261104-0800/replays/vertical-physics-substeps.html) · [2° 回放](../../artifacts/p65-20261104-0800/replays/tilted-physics-substeps.html) · [离线导出入口](../../examples/export_compliant_replay.py)
+离线回放可显示每个已记录的物理子步。打开“物理子步”，选中 B 的腕部，再移动子步滑块，能看到同一时刻的有限布面、连杆轴和双侧接触力。状态栏同时标明显示帧和力的源时刻。0° 留出有 10 个显示帧和 1,152 个力学子步，腕部峰值为 1.521142 N。2° 留出有 13 个显示帧和 1,536 个子步，腕部峰值为 0.152875 N。两个离线文件的逐帧几何和子步力都来自各自的真实轨迹。0° 回放（本地产物 `artifacts/p65-20261104-0800/replays/vertical-physics-substeps.html`） · 2° 回放（本地产物 `artifacts/p65-20261104-0800/replays/tilted-physics-substeps.html`） · [离线导出入口](../../examples/export_compliant_replay.py)
 
 双臂后续需要控制实际挡路的材料面。对称改变 A 驱动时，2° 的冻结材料点沿危险法向位移 +3.389 mm，但阻挡面 2 相对杆轴在同一法向的投影变化为 −0.038 mm。两种倾角均未达到 0.75 mm 的通道要求。[捐出臂载荷与材料位移对照](p65-donor-material-authority.md)

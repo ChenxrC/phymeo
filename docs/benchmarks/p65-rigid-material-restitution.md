@@ -14,4 +14,4 @@
 | 0.5 | 3 | 1.5 | −2.25 |
 | 1 | 4 | 3 | 0 |
 
-以上数值在两条坐标轴和两套实现中一致。验收比较速度/冲量，未要求不同离散积分的步内位置一致。另验滑动、多个不同材料行、低速抑制、张开无载、无效数据回滚和浮动关节树的真实扫掠碰撞。原入口缺参数的首项失败已保存，首个 Newton 驱动因标量零重力与 1.7 的三分量 API 不符在建模前失败，纠正输入表示后同一组物理输入通过。HOST 合同及相邻回归 67 项通过。Newton 1.7 的不同后端对恢复、滚动和扭转摩擦有各自的支持范围。[实际两体原始数据](../../artifacts/p65-newton-night-20261105-01/rebound-two-body.cuda.json) · [六组直接对照驱动](../../tests/reference_newton/robot/two_body_restitution.py) · [材料回归](../../tests/test_material_restitution.py) · [Newton 求解器材料矩阵](https://newton-physics.github.io/newton/1.7.0/solvers/index.html#contact-material-support)
+以上数值在两条坐标轴和两套实现中一致。验收比较速度/冲量，未要求不同离散积分的步内位置一致。另验滑动、多个不同材料行、低速抑制、张开无载、无效数据回滚和浮动关节树的真实扫掠碰撞。原入口缺参数的首项失败已保存，首个 Newton 驱动因标量零重力与 1.7 的三分量 API 不符在建模前失败，纠正输入表示后同一组物理输入通过。HOST 合同及相邻回归 67 项通过。Newton 1.7 的不同后端对恢复、滚动和扭转摩擦有各自的支持范围。实际两体原始数据（本地产物 `artifacts/p65-newton-night-20261105-01/rebound-two-body.cuda.json`） · [六组直接对照驱动](../../tests/reference_newton/robot/two_body_restitution.py) · [材料回归](../../tests/deformables/test_material_restitution.py) · [Newton 求解器材料矩阵](https://newton-physics.github.io/newton/1.7.0/solvers/index.html#contact-material-support)

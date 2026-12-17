@@ -1,0 +1,9 @@
+# Install the locked wheels from an explicit local wheelhouse.
+# Supply the Host and six CUBINs separately through the payload manifest.
+-r phycore-compiler.txt
+tyx-compute==0.2.0a2
+cuda-python==12.9.10
+cuda-bindings==12.9.10
+cuda-pathfinder==1.9.0
+nvidia-cuda-runtime-cu12==12.9.79
+nvidia-cuda-nvrtc-cu12==12.9.86

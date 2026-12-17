@@ -156,6 +156,7 @@ def _batch_window(items, mode, directory, *, reverse=False):
     return rows
 
 
+@pytest.mark.slow
 @pytest.mark.tyx
 def test_f10_single_four_thirtytwo_worlds_and_full_restore21(tyx_mode, tmp_path):
     items = _four()

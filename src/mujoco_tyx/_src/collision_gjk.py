@@ -17,6 +17,7 @@ import math
 from typing import Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src.collision_core import Geom
 from mujoco_tyx._src.types import GeomType
@@ -87,14 +88,14 @@ class SupportPoint:
   vertex_index: int
 
 
-@wp.func
+@device_function
 def _discrete_geoms(g1: int, g2: int) -> bool:
   return (g1 == GeomType.MESH or g1 == GeomType.BOX or g1 == GeomType.HFIELD) and (
     g2 == GeomType.MESH or g2 == GeomType.BOX or g2 == GeomType.HFIELD
   )
 
 
-@wp.func
+@device_function
 def support(geom: Geom, geomtype: int, dir: wp.vec3) -> SupportPoint:
   sp = SupportPoint()
   sp.cached_index = -1
@@ -191,7 +192,7 @@ def support(geom: Geom, geomtype: int, dir: wp.vec3) -> SupportPoint:
   return sp
 
 
-@wp.func
+@device_function
 def _attach_face(pt: Polytope, idx: int, v1: int, v2: int, v3: int) -> float:
   # out of memory, returning 0 will force EPA to return early without contact
   if pt.nface == pt.face.shape[0]:
@@ -213,7 +214,7 @@ def _attach_face(pt: Polytope, idx: int, v1: int, v2: int, v3: int) -> float:
   return pt.face_norm2[idx]
 
 
-@wp.func
+@device_function
 def _epa_support(
   pt: Polytope, idx: int, geom1: Geom, geom2: Geom, geom1_type: int, geom2_type: int, dir: wp.vec3
 ) -> Tuple[int, int]:
@@ -230,7 +231,7 @@ def _epa_support(
   return index1, index2
 
 
-@wp.func
+@device_function
 def _linear_combine(n: int, coefs: wp.vec4, mat: mat43) -> wp.vec3:
   v = wp.vec3(0.0)
   if n == 1:
@@ -244,12 +245,12 @@ def _linear_combine(n: int, coefs: wp.vec4, mat: mat43) -> wp.vec3:
   return v
 
 
-@wp.func
+@device_function
 def _almost_equal(v1: wp.vec3, v2: wp.vec3) -> bool:
   return wp.abs(v1[0] - v2[0]) < MINVAL and wp.abs(v1[1] - v2[1]) < MINVAL and wp.abs(v1[2] - v2[2]) < MINVAL
 
 
-@wp.func
+@device_function
 def _subdistance(n: int, simplex: mat43) -> wp.vec4:
   if n == 4:
     return _S3D(simplex[0], simplex[1], simplex[2], simplex[3])
@@ -262,12 +263,12 @@ def _subdistance(n: int, simplex: mat43) -> wp.vec4:
   return wp.vec4(1.0, 0.0, 0.0, 0.0)
 
 
-@wp.func
+@device_function
 def _det3(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3) -> float:
   return wp.dot(v1, wp.cross(v2, v3))
 
 
-@wp.func
+@device_function
 def _same_sign(a: float, b: float) -> int:
   if a > 0.0 and b > 0.0:
     return 1
@@ -276,14 +277,14 @@ def _same_sign(a: float, b: float) -> int:
   return 0
 
 
-@wp.func
+@device_function
 def _project_origin_line(v1: wp.vec3, v2: wp.vec3) -> wp.vec3:
   diff = v2 - v1
   scl = -(wp.dot(v2, diff) / wp.dot(diff, diff))
   return v2 + scl * diff
 
 
-@wp.func
+@device_function
 def _project_origin_plane(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3) -> Tuple[wp.vec3, int]:
   z = wp.vec3(0.0)
   diff21 = v2 - v1
@@ -315,7 +316,7 @@ def _project_origin_plane(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3) -> Tuple[wp.vec
   return (nv / nn) * n, 0
 
 
-@wp.func
+@device_function
 def _S3D(s1: wp.vec3, s2: wp.vec3, s3: wp.vec3, s4: wp.vec3) -> wp.vec4:
   #  [[ s1_x, s2_x, s3_x, s4_x ],
   #   [ s1_y, s2_y, s3_y, s4_y ],
@@ -391,7 +392,7 @@ def _S3D(s1: wp.vec3, s2: wp.vec3, s3: wp.vec3, s4: wp.vec3) -> wp.vec4:
   return coordinates
 
 
-@wp.func
+@device_function
 def _S2D(s1: wp.vec3, s2: wp.vec3, s3: wp.vec3) -> wp.vec3:
   # project origin onto affine hull of the simplex
   p_o, ret = _project_origin_plane(s1, s2, s3)
@@ -536,7 +537,7 @@ def _S2D(s1: wp.vec3, s2: wp.vec3, s3: wp.vec3) -> wp.vec3:
   return coordinates
 
 
-@wp.func
+@device_function
 def _S1D(s1: wp.vec3, s2: wp.vec3) -> wp.vec2:
   # find projection of origin onto the 1-simplex:
   p_o = _project_origin_line(s1, s2)
@@ -559,7 +560,7 @@ def _S1D(s1: wp.vec3, s2: wp.vec3) -> wp.vec2:
   return wp.vec2(0.0, 1.0)
 
 
-@wp.func
+@device_function
 def gjk(
   # In:
   tolerance: float,
@@ -685,7 +686,7 @@ def gjk(
   return result
 
 
-@wp.func
+@device_function
 def _same_side(p0: wp.vec3, p1: wp.vec3, p2: wp.vec3, p3: wp.vec3) -> bool:
   n = wp.cross(p1 - p0, p2 - p0)
   dot1 = wp.dot(n, p3 - p0)
@@ -693,12 +694,12 @@ def _same_side(p0: wp.vec3, p1: wp.vec3, p2: wp.vec3, p3: wp.vec3) -> bool:
   return (dot1 > 0.0 and dot2 > 0.0) or (dot1 < 0.0 and dot2 < 0.0)
 
 
-@wp.func
+@device_function
 def _test_tetra(p0: wp.vec3, p1: wp.vec3, p2: wp.vec3, p3: wp.vec3) -> bool:
   return _same_side(p0, p1, p2, p3) and _same_side(p1, p2, p3, p0) and _same_side(p2, p3, p0, p1) and _same_side(p3, p0, p1, p2)
 
 
-@wp.func
+@device_function
 def _tri_affine_coord(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, p: wp.vec3) -> wp.vec3:
   # compute minors as in S2D
   M_14 = v2[1] * v3[2] - v2[2] * v3[1] - v1[1] * v3[2] + v1[2] * v3[1] + v1[1] * v2[2] - v1[2] * v2[1]
@@ -741,7 +742,7 @@ def _tri_affine_coord(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, p: wp.vec3) -> wp.v
   return wp.vec3(C31 / M_max, C32 / M_max, C33 / M_max)
 
 
-@wp.func
+@device_function
 def _tri_point_intersect(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, p: wp.vec3) -> bool:
   coordinates = _tri_affine_coord(v1, v2, v3, p)
   l1 = coordinates[0]
@@ -758,7 +759,7 @@ def _tri_point_intersect(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, p: wp.vec3) -> b
   return wp.norm_l2(pr - p) < MINVAL
 
 
-@wp.func
+@device_function
 def _replace_simplex3(pt: Polytope, v1: int, v2: int, v3: int) -> GJKResult:
   result = GJKResult()
 
@@ -797,7 +798,7 @@ def _replace_simplex3(pt: Polytope, v1: int, v2: int, v3: int) -> GJKResult:
   return result
 
 
-@wp.func
+@device_function
 def _rotmat(axis: wp.vec3) -> wp.mat33:
   n = wp.norm_l2(axis)
   u1 = axis[0] / n
@@ -819,7 +820,7 @@ def _rotmat(axis: wp.vec3) -> wp.mat33:
   return R
 
 
-@wp.func
+@device_function
 def _ray_triangle(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, v4: wp.vec3, v5: wp.vec3) -> int:
   vol1 = _det3(v3 - v1, v4 - v1, v2 - v1)
   vol2 = _det3(v4 - v1, v5 - v1, v2 - v1)
@@ -832,12 +833,12 @@ def _ray_triangle(v1: wp.vec3, v2: wp.vec3, v3: wp.vec3, v4: wp.vec3, v5: wp.vec
   return 0
 
 
-@wp.func
+@device_function
 def _get_edge(edge: int) -> wp.vec2i:
   return wp.vec2i(edge & 0x3FF, (edge >> 10) & 0x3FF)
 
 
-@wp.func
+@device_function
 def _add_edge(pt: Polytope, e1: int, e2: int) -> int:
   n = pt.nhorizon
 
@@ -859,7 +860,7 @@ def _add_edge(pt: Polytope, e1: int, e2: int) -> int:
   return n + 1
 
 
-@wp.func
+@device_function
 def _epa_witness(
   pt: Polytope, geom1: Geom, geom2: Geom, geomtype1: int, geomtype2: int, face_idx: int
 ) -> Tuple[wp.vec3, wp.vec3, float]:
@@ -933,7 +934,7 @@ def _epa_witness(
   return x1, x2, -wp.sqrt(pt.face_norm2[face_idx])
 
 
-@wp.func
+@device_function
 def _polytope2(
   # In:
   pt: Polytope,
@@ -1023,7 +1024,7 @@ def _polytope2(
   return pt, GJKResult()
 
 
-@wp.func
+@device_function
 def _polytope3(
   # In:
   pt: Polytope,
@@ -1084,23 +1085,39 @@ def _polytope3(
     pt.status = 5
     return pt
 
+  # For discrete meshes the two normal supports can lie beyond the same
+  # triangle edge. In that case the default bipyramid is concave: EPA can
+  # immediately rediscover the opposite apex on an interior face. Flip the
+  # shared edge so the two supports form the hull's equatorial edge instead.
+  a, b, c = int(0), int(1), int(2)
+  top, bottom = int(4), int(3)
+  if geomtype1 == GeomType.MESH and geomtype2 == GeomType.MESH:
+    for i in range(3):
+      j = (i + 1) % 3
+      k = (i + 2) % 3
+      axis = wp.cross(simplex[j] - simplex[i], v5 - simplex[i])
+      if wp.dot(axis, v4 - simplex[i]) * wp.dot(axis, simplex[k] - simplex[i]) < 0.0:
+        a, b, c = 3, 4, k
+        top, bottom = i, j
+        break
+
   # create hexahedron for EPA
-  if _attach_face(pt, 0, 4, 0, 1) < MIN_DIST:
+  if _attach_face(pt, 0, top, a, b) < MIN_DIST:
     pt.status = 6
     return pt
-  if _attach_face(pt, 1, 4, 2, 0) < MIN_DIST:
+  if _attach_face(pt, 1, top, c, a) < MIN_DIST:
     pt.status = 7
     return pt
-  if _attach_face(pt, 2, 4, 1, 2) < MIN_DIST:
+  if _attach_face(pt, 2, top, b, c) < MIN_DIST:
     pt.status = 8
     return pt
-  if _attach_face(pt, 3, 3, 1, 0) < MIN_DIST:
+  if _attach_face(pt, 3, bottom, b, a) < MIN_DIST:
     pt.status = 9
     return pt
-  if _attach_face(pt, 4, 3, 0, 2) < MIN_DIST:
+  if _attach_face(pt, 4, bottom, a, c) < MIN_DIST:
     pt.status = 10
     return pt
-  if _attach_face(pt, 5, 3, 2, 1) < MIN_DIST:
+  if _attach_face(pt, 5, bottom, c, b) < MIN_DIST:
     pt.status = 11
     return pt
 
@@ -1111,7 +1128,7 @@ def _polytope3(
   return pt
 
 
-@wp.func
+@device_function
 def _polytope4(
   # In:
   pt: Polytope,
@@ -1168,37 +1185,37 @@ def _polytope4(
   return pt, GJKResult()
 
 
-@wp.func
+@device_function
 def _get_face_verts(face: int) -> wp.vec3i:
   """Return the three vertices of the face given by indices into the polytope vertex array."""
   return wp.vec3i(face & 0x3FF, face >> 10 & 0x3FF, face >> 20 & 0x3FF)
 
 
-@wp.func
+@device_function
 def _delete_face(face: int) -> int:
   """Return the face with the deleted bit enabled."""
   return int(wp.uint32(face) | _FACE_DELETED_BIT)
 
 
-@wp.func
+@device_function
 def _is_face_deleted(face: int) -> bool:
   """Return true if face is deleted."""
   return bool(wp.uint32(face) & _FACE_DELETED_BIT)
 
 
-@wp.func
+@device_function
 def _invalidate_face(face: int) -> int:
   """Return the face with the invalid bit enabled."""
   return int(wp.uint32(face) | _FACE_INVALID_BIT)
 
 
-@wp.func
+@device_function
 def _is_invalid_face(face: int) -> bool:
   """Return true if face is invalid or deleted."""
   return bool(wp.uint32(face) & _FACE_INVALID_OR_DELETED_MASK)
 
 
-@wp.func
+@device_function
 def _epa(
   # In:
   tolerance: float,
@@ -1258,7 +1275,13 @@ def _epa(
       upper = upper_k
       upper2 = upper * upper
 
-    if upper - lower < epsilon:
+    # Projecting a long Minkowski vertex onto a nearly orthogonal unit
+    # normal can lose several ulps of the vertex magnitude in FP32. Once
+    # the bounds agree to that accuracy another expansion is unreliable.
+    gap_tol = epsilon
+    if is_discrete and geomtype1 == GeomType.MESH and geomtype2 == GeomType.MESH:
+      gap_tol = wp.max(epsilon, 8.0 * 1.1920928955078125e-7 * wp.norm_l2(w))
+    if upper - lower < gap_tol:
       break
 
     # check if vertex wi is a repeated support point
@@ -1287,7 +1310,15 @@ def _epa(
       if _is_face_deleted(pt.face[i]):
         continue
 
-      if wp.dot(pt.face_pr[i], w) - pt.face_norm2[i] > 1e-10:
+      visible = wp.dot(pt.face_pr[i], w) - pt.face_norm2[i] > 1e-10
+      if geomtype1 == GeomType.MESH and geomtype2 == GeomType.MESH:
+        # Test visibility in face-local coordinates. Subtracting two nearly
+        # equal projected distances can expose just one of two coplanar
+        # triangles, leaving a collinear edge on the expansion horizon.
+        anchor = _get_face_verts(pt.face[i])[0]
+        delta = w - (pt.vert[2 * anchor] - pt.vert[2 * anchor + 1])
+        visible = wp.dot(pt.face_pr[i], delta) > 1e-6 * wp.sqrt(pt.face_norm2[i] * wp.dot(delta, delta))
+      if visible:
         nvalid = wp.where(_is_invalid_face(pt.face[i]), nvalid, nvalid - 1)
         pt.face[i] = _delete_face(pt.face[i])
         face = _get_face_verts(pt.face[i])
@@ -1328,13 +1359,13 @@ def _epa(
   return 0.0, wp.vec3(), wp.vec3(), -1
 
 
-@wp.func
+@device_function
 def _area4(a: wp.vec3, b: wp.vec3, c: wp.vec3, d: wp.vec3) -> float:
   """Computes area of a quadrilateral embedded in 3D space."""
   return 0.5 * wp.norm_l2(wp.cross(a - d, d - b) + wp.cross(b - c, c - a))
 
 
-@wp.func
+@device_function
 def _polygon_quad(polygon: wp.array[wp.vec3], npolygon: int) -> wp.vec4i:
   """Returns the indices of a quadrilateral of maximum area in a convex polygon (npolygon > 4)."""
   b = int(1)
@@ -1374,7 +1405,7 @@ def _polygon_quad(polygon: wp.array[wp.vec3], npolygon: int) -> wp.vec4i:
 
 
 # return number (1, 2 or 3) of dimensions of a simplex; reorder vertices if necessary
-@wp.func
+@device_function
 def _feature_dim(
   face: wp.vec3i, vert_index: wp.array[int], vert: wp.array[wp.vec3], offset: int
 ) -> Tuple[int, wp.vec3i, wp.mat33]:
@@ -1400,7 +1431,7 @@ def _feature_dim(
 
 
 # find two normals that are facing each other within a tolerance, return 1 if found
-@wp.func
+@device_function
 def _aligned_faces(vert1: wp.array[wp.vec3], len1: int, vert2: wp.array[wp.vec3], len2: int) -> Tuple[int, wp.vec2i]:
   res = wp.vec2i()
   for i in range(len1):
@@ -1414,7 +1445,7 @@ def _aligned_faces(vert1: wp.array[wp.vec3], len1: int, vert2: wp.array[wp.vec3]
 
 # find two normals that are perpendicular to each other within a tolerance
 # return 1 if found
-@wp.func
+@device_function
 def _aligned_face_edge(edge: wp.array[wp.vec3], nedge: int, face: wp.array[wp.vec3], nface: int) -> Tuple[int, wp.vec2i]:
   res = wp.vec2i()
   for i in range(nface):
@@ -1427,7 +1458,7 @@ def _aligned_face_edge(edge: wp.array[wp.vec3], nedge: int, face: wp.array[wp.ve
 
 
 # find up to n <= 2 common integers of two arrays, return n
-@wp.func
+@device_function
 def _intersect1(a1: wp.array[int], a2: wp.array[int], start1: int, start2: int, len1: int, len2: int) -> Tuple[int, wp.vec2i]:
   count = int(0)
   res = wp.vec2i()
@@ -1441,7 +1472,7 @@ def _intersect1(a1: wp.array[int], a2: wp.array[int], start1: int, start2: int, 
   return count, res
 
 
-@wp.func
+@device_function
 def _intersect2(a1: wp.vec2i, a2: wp.array[int], start2: int, len1: int, len2: int) -> Tuple[int, wp.vec2i]:
   count = int(0)
   res = wp.vec2i()
@@ -1456,7 +1487,7 @@ def _intersect2(a1: wp.vec2i, a2: wp.array[int], start2: int, len1: int, len2: i
 
 
 # compute possible polygon normals of a mesh given up to 3 vertices
-@wp.func
+@device_function
 def _mesh_normals(
   # In:
   feature_dim: int,
@@ -1526,7 +1557,7 @@ def _mesh_normals(
 
 
 # compute normal directional vectors along possible edges given by up to two vertices
-@wp.func
+@device_function
 def _mesh_edge_normals(
   # In:
   dim: int,
@@ -1574,7 +1605,7 @@ def _mesh_edge_normals(
 
 
 # try recovering box normal from collision normal
-@wp.func
+@device_function
 def _box_normals2(
   # In:
   mat: wp.mat33,
@@ -1607,7 +1638,7 @@ def _box_normals2(
 
 
 # compute possible face normals of a box given up to 3 vertices
-@wp.func
+@device_function
 def _box_normals(
   # In:
   feature_dim: int,
@@ -1681,7 +1712,7 @@ def _box_normals(
 
 
 # compute possible edge normals for box for edge collisions
-@wp.func
+@device_function
 def _box_edge_normals(
   # In:
   dim: int,
@@ -1719,7 +1750,7 @@ def _box_edge_normals(
 
 
 # recover face of a box from its index
-@wp.func
+@device_function
 def _box_face(mat: wp.mat33, pos: wp.vec3, size: wp.vec3, idx: int, face_out: wp.array[wp.vec3]) -> int:
   # compute global coordinates of the box face and face normal
   if idx == 0:  # right
@@ -1762,7 +1793,7 @@ def _box_face(mat: wp.mat33, pos: wp.vec3, size: wp.vec3, idx: int, face_out: wp
 
 
 # recover mesh polygon from its index, return number of edges
-@wp.func
+@device_function
 def _mesh_face(
   # In:
   mat: wp.mat33,
@@ -1787,19 +1818,19 @@ def _mesh_face(
   return nvert
 
 
-@wp.func
+@device_function
 def _plane_normal(v1: wp.vec3, v2: wp.vec3, n: wp.vec3) -> Tuple[float, wp.vec3]:
   v3 = v1 + n
   res = wp.cross(v2 - v1, v3 - v1)
   return wp.dot(res, v1), res
 
 
-@wp.func
+@device_function
 def _halfspace(a: wp.vec3, n: wp.vec3, p: wp.vec3) -> bool:
   return wp.dot(p - a, n) > -1e-10
 
 
-@wp.func
+@device_function
 def _plane_intersect(pn: wp.vec3, pd: float, a: wp.vec3, b: wp.vec3) -> float:
   """Returns the parameter t where the line a + t(b - a) intersects the given plane."""
   dot = wp.dot(pn, b - a)
@@ -1812,7 +1843,7 @@ def _plane_intersect(pn: wp.vec3, pd: float, a: wp.vec3, b: wp.vec3) -> float:
 
 
 # clip a polygon against another polygon
-@wp.func
+@device_function
 def _polygon_clip(
   # In:
   plane_normal: wp.array[wp.vec3],
@@ -1909,7 +1940,7 @@ def _polygon_clip(
   return npolygon, witness1, witness2
 
 
-@wp.func
+@device_function
 def _set_edge(
   # In:
   vert1: wp.array[wp.vec3],
@@ -1926,7 +1957,7 @@ def _set_edge(
 
 
 # recover multiple contacts from EPA polytope
-@wp.func
+@device_function
 def multicontact(
   # In:
   polygon: wp.array[wp.vec3],
@@ -2151,7 +2182,7 @@ def multicontact(
   return _polygon_clip(plane_normal, plane_dist, face1, nface1, face2, nface2, n1[i], approx_dir, polygon, clipped)
 
 
-@wp.func
+@device_function
 def _inflate(
   result: GJKResult, geom1: Geom, geom2: Geom, geomtype1: int, geomtype2: int, margin1: float, margin2: float
 ) -> Tuple[float, wp.vec3, wp.vec3]:
@@ -2198,7 +2229,7 @@ def _inflate(
   return dist, x1, x2
 
 
-@wp.func
+@device_function
 def ccd(
   # In:
   tolerance: float,

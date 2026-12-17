@@ -18,8 +18,8 @@
 
 - [TetrahedralModel](../../src/phymeo/core/tetrahedral.py)：参考方向/退化、材料系数、集总质量。
 - [StVK](../../src/phymeo/materials/stvk.py)：deformation_gradient 的有效域，elastic_energy / elastic_forces 的完整内力。
-- [材料测试](../../tests/test_tetrahedral_material.py)：解析、梯度、有效域和不可表示结果。
-- [P4 设计](../superpowers/specs/2026-10-27-p4-softbody-design.md)：本轮积分和验收边界。
+- [材料测试](../../tests/deformables/test_tetrahedral_material.py)：解析、梯度、有效域和不可表示结果。
+- [P4 设计](../archive/specs/2026-10-27-p4-softbody-design.md)：本轮积分和验收边界。
 
 ## 给后续 agent 的指引
 

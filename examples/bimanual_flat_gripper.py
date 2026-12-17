@@ -17,7 +17,6 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
-
 RADIUS = .0135
 HALF_HEIGHT = .018
 NAMES = ("a", "b", "c", "d")  # rear lower, front lower, rear upper, front upper
@@ -226,7 +225,8 @@ class _FaceAlignment:
 
 def _run(trainer,args,weights,seed,style):
     from bimanual_musa_env import BimanualBatchEnv
-    from bimanual_wrist_render import BimanualWristRenderer, MARKER_LAYOUT_VERSION
+    from bimanual_wrist_render import MARKER_LAYOUT_VERSION, BimanualWristRenderer
+
     from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
     suffixes = NAMES if style=="four-contact" else ("a","b")
@@ -273,7 +273,7 @@ def _run(trainer,args,weights,seed,style):
                 # this gain. Keep all four-contact geometry and actuator limits.
                 actor.gains[0] *= 39. / 31.
         if args.command_xy:
-            from _bimanual_goal_conditioned import bind_goal_xy, _scene_command
+            from _bimanual_goal_conditioned import _scene_command, bind_goal_xy
             bind_goal_xy(actor,_scene_command(model))
         effective_control = args.control if style == "four-contact" else "original"
         alignment = _FaceAlignment() if effective_control != "original" else None
@@ -368,7 +368,7 @@ def _run(trainer,args,weights,seed,style):
 
 
 def main(argv=None):
-    from bimanual_policy_replay import _load,_sources
+    from bimanual_policy_replay import _load, _sources
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True)

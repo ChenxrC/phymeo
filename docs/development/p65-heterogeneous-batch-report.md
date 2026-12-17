@@ -26,8 +26,8 @@ Only seven NEW paths belong to this lane:
 | --- | --- |
 | `src/phymeo/backends/mujoco_heterogeneous.py` | Immutable declarations, exact-source buckets, atomic facade |
 | `src/phymeo/backends/mujoco_heterogeneous_checkpoint.py` | Bounded composition of original checkpoints |
-| `tests/test_mujoco_tyx_heterogeneous.py` | Source identity, complete independent physical comparisons |
-| `tests/test_mujoco_tyx_heterogeneous_transactions.py` | Failure, restoration, clocks, cleanup and reentrancy |
+| `tests/mj_compat/test_mujoco_tyx_heterogeneous.py` | Source identity, complete independent physical comparisons |
+| `tests/mj_compat/test_mujoco_tyx_heterogeneous_transactions.py` | Failure, restoration, clocks, cleanup and reentrancy |
 | `tests/installed/check_mujoco_tyx_heterogeneous.py` | Self-contained source-external public consumer |
 | `docs/development/p65-heterogeneous-batch-design.md` | Frozen contract |
 | This report | Authoring and qualification boundary |
@@ -147,7 +147,7 @@ Pending parent commands, with fresh evidence directories and the parent's
 single execution guard:
 
 ```text
-pytest tests/test_mujoco_tyx_heterogeneous.py tests/test_mujoco_tyx_heterogeneous_transactions.py -q -x --tb=short -p no:cacheprovider
+pytest tests/mj_compat/test_mujoco_tyx_heterogeneous.py tests/mj_compat/test_mujoco_tyx_heterogeneous_transactions.py -q -x --tb=short -p no:cacheprovider
 python <outside-source>/check_mujoco_tyx_heterogeneous.py --mode interpret --installed-root <fresh-site-packages> --output <fresh-output>
 python <outside-source>/check_mujoco_tyx_heterogeneous.py --mode cuda --installed-root <fresh-site-packages> --output <fresh-output>
 ```

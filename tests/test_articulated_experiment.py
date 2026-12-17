@@ -127,6 +127,7 @@ def test_cli_saves_and_failed_configuration_exits_nonzero(tmp_path):
     assert rejected.returncode != 0
 
 
+@pytest.mark.slow
 def test_three_domain_trace_records_both_actual_interactions_and_balanced_loads():
     # First collision is around frame 83; this covers actual force exchange without
     # substituting a short smoke run for the separately frozen 200-frame acceptance.

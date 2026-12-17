@@ -24,8 +24,13 @@ def _compose(
         joint = i % actuators.shape[0]
         world = i // actuators.shape[0]
         source = world * command_width + sources[joint]
-        q = affine[2 * joint] * position[source] + affine[2 * joint + 1]
-        v = affine[2 * joint] * velocity[source]
+        q = affine[3 * joint] * position[source] + affine[3 * joint + 1]
+        v = affine[3 * joint] * velocity[source]
+        # Preserve request banks (including reset snapshots). Bound the mapped
+        # target in this joint's units, before applying the servo gain.
+        limit = affine[3 * joint + 2]
+        if limit >= 0.0 and tx.isfinite(v):
+            v = tx.max(-limit, tx.min(limit, v))
         value = coefficients[2 * joint] * q + coefficients[2 * joint + 1] * v
         if tx.isfinite(q) and tx.isfinite(v) and tx.isfinite(value):
             ctrl[world * native_width + actuators[joint]] = value
@@ -45,7 +50,8 @@ def _reset_ctrl(mask: tx.Array[tx.bool1], changed: tx.Array[tx.i32], source: tx.
 class PreparedControls:
     """Two command banks and reset baseline, owned only by the physical runtime."""
 
-    def initialize(self, rows, banks, native_width, gains, biases, nworld, device, error, followers=()):
+    def initialize(self, rows, banks, native_width, gains, biases, nworld, device, error, followers=(),
+                   *, joints):
         self.error = error
         self.mode = "cpu_cpp" if tx.get_device(device).is_cpu else "cuda"
         self.names = tuple(row[0] for row in rows)
@@ -83,7 +89,11 @@ class PreparedControls:
         )
         self.actuators = tx.Array(np.asarray(ids, np.int32), device=device)
         self.sources = tx.Array(np.asarray([r[2] for r in drives], np.int32), device=device)
-        self.affine = tx.Array(np.asarray([[r[3], r[4]] for r in drives], np.float32).reshape(-1), device=device)
+        limits = [row.velocity_limit if row.velocity_limit is not None else -1. for row in joints]
+        self.affine = tx.Array(
+            np.asarray([[r[3], r[4], limits[r[1]]] for r in drives], np.float32).reshape(-1),
+            device=device,
+        )
         self.banks = []
         for _ in banks:
             bank = {}

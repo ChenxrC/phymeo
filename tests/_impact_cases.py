@@ -31,7 +31,7 @@ XML["fall_half"] = XML["fall"].replace('.001', '.0005')
 
 def compilation(name):
     if name.startswith("panda"):
-        from test_panda_collision_model import panda_connection_plan, panda_template
+        from native_assets.test_panda_collision_model import panda_connection_plan, panda_template
 
         template = panda_template()
         template = template.with_collision_exclusions(panda_connection_plan(template))
@@ -51,15 +51,15 @@ def impact_route(route, nworld, name, case, sources):
         with open_route(route, nworld, case, sources) as runtime:
             yield runtime
         return
-    from phymeo import PhySolveRuntime
-    from phymeo.backends.physolve_initial import NativeInitialState
+    from phymeo import PhyCoreRuntime
+    from phymeo.backends.phycore_initial import NativeInitialState
 
     record, _ = compilation(name)
     assert record.source.model_binary == (case / "model.mjb").read_bytes()
     with np.load(case / "initial.npz") as initial:
         state = NativeInitialState(record.source.model_sha256,
                                    tuple((k, initial[k]) for k in INTEGRATION))
-    with PhySolveRuntime(record, payload=payload_from_sources(sources), nworld=nworld,
+    with PhyCoreRuntime(record, payload=payload_from_sources(sources), nworld=nworld,
                          nconmax=128, njmax=256, initial_state=state) as runtime:
         with runtime._scope():
             assert runtime._model.callback.control is None

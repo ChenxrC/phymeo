@@ -4,21 +4,25 @@ The recorded arm-target suffix is a diagnostic controller for this tool only.
 The policy trainer samples initial snapshots and never imports this module.
 """
 import argparse
-from hashlib import sha256
 import json
 import math
+from hashlib import sha256
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
 import torch
-
 from _panda_full_assembly_bank import build_bank
 from _panda_full_assembly_reward import FullAssemblyReward, NativeAssemblyLoads
-from _panda_grasp_insert_control import (ARM_KD, ARM_KP, MAX_FINGER_EFFORT_N, OPENING_PER_FINGER_M,
-                                        _smooth, phase_at)
+from _panda_grasp_insert_control import (
+    ARM_KD,
+    ARM_KP,
+    MAX_FINGER_EFFORT_N,
+    OPENING_PER_FINGER_M,
+    _smooth,
+    phase_at,
+)
 from _panda_grasp_insert_scene import build_scene
-
 
 SITES = ("assembly_entry", "right_grasp_center", "part_grasp_center")
 CASES = ("shallow_release", "seated_still_held", "tilted_across_hole", "dropped_onto_table")
@@ -152,6 +156,7 @@ def _run_musa(compiled, row, trace, case, cache):
     from _panda_full_assembly_rollout import AssemblyFrames
     from _panda_pickup_rl_musa import _transport
     from panda_state_ppo import require_musa
+
     from phymeo.backends.mujoco_runtime import MuJoCoInitialState, MuJoCoRuntime
 
     require_musa()

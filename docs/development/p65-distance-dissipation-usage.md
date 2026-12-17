@@ -149,6 +149,6 @@ D6 phase原硬门、完整FP32弹性算术核、连续参考及共同发布要�
 strict_elastic_precision=FAIL_RECORDED。当前没有持续稳态支撑通过结论，
 也没有将原D4失败改写为成功。
 
-细节见[设计合同](../superpowers/specs/2026-11-13-distance-dissipation-design.md)、
+细节见[设计合同](../archive/specs/2026-11-13-distance-dissipation-design.md)、
 [作者接口与资源报告](p65-distance-dissipation-report.md)。
 本文只新增使用说明，未执行示例或修改产品/旧验收记录。

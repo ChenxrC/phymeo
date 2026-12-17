@@ -5,17 +5,24 @@ Panda finger bodies slide independently. Their two URDF rubber pad boxes are
 the actual contact geoms. The unactuated workpiece starts on a fixed fork.
 """
 
-from dataclasses import dataclass
 import hashlib
+from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
 import numpy as np
-
 from _panda_assembly_scene import (
-    AssemblyScene, HOME, _numbers, _origin, _pose_attributes, _quaternion, _source,
-    build_scene as build_original_scene, forward_kinematics,
+    HOME,
+    AssemblyScene,
+    _numbers,
+    _origin,
+    _pose_attributes,
+    _quaternion,
+    _source,
+    forward_kinematics,
 )
-
+from _panda_assembly_scene import (
+    build_scene as build_original_scene,
+)
 
 OPEN_JAW_M = .035   # Per finger, measured from the fully closed joint origin.
 GRASP_HAND_Z = .10365

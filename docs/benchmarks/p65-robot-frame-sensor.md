@@ -26,7 +26,7 @@ spin = measurement.angular_velocity_rad_s
 | 双支链斜轴留出 | 参考连杆在 cosθ=3/5、sinθ=4/5 处转动，目标支链一滑一转。点端口独立读得世界速度 (−0.1,0.075,0) 和 (0.125,−0.03125,0) m/s。相对位置 (−0.2,−0.275,0.375) m，线速度 (−0.0875,−0.14375,0) m/s，角速度 (0.15,−0.2,−0.5) rad/s。 |
 | 接受与拒绝 | 2 kg 滑轨、延迟 2 子步、+2 N 前馈、h=1/16 s。前三个接受子步的 (x,vx) 读数为 (0,0)、(0,0)、(1/256,1/16)。独立验收器拒绝同帧第三步后，传感器读回发布的帧初状态 (0,0)。 |
 
-四组几何的原始输入和期望独立存储。读取接口另外验证了点绑定、无效索引/四元数、只读输出和重复观测。Phymeo 的 7 项 HOST 测试及 1 项实际 CUDA 留出通过。设备留出禁用 HOST FK/雅可比回退，实际完成 3 次内核调用、33 次上传与 10 次下载。设备以 FP32 计算 FK 与点雅可比，HOST 用回读的几何和雅可比完成局部点投影、Jv 与参考系换算。[数值构型](../../tests/reference_newton/robot/site_frames.json) · [Phymeo 专项](../../tests/test_robot_frame_sensor.py)
+四组几何的原始输入和期望独立存储。读取接口另外验证了点绑定、无效索引/四元数、只读输出和重复观测。Phymeo 的 7 项 HOST 测试及 1 项实际 CUDA 留出通过。设备留出禁用 HOST FK/雅可比回退，实际完成 3 次内核调用、33 次上传与 10 次下载。设备以 FP32 计算 FK 与点雅可比，HOST 用回读的几何和雅可比完成局部点投影、Jv 与参考系换算。[数值构型](../../tests/reference_newton/robot/site_frames.json) · [Phymeo 专项](../../tests/robotics/test_robot_frame_sensor.py)
 
 ### 各自与手算预期的最大分量绝对误差
 
@@ -44,8 +44,8 @@ spin = measurement.angular_velocity_rad_s
 从仓库根目录运行。前两项使用项目解释器及该工作树的 src，Newton 两项使用独立的 1.7.0 环境和 Warp 1.17.0。CUDA 项的临时目录每次选择新路径。
 
 ```powershell
-python -m pytest -s -q tests/test_robot_frame_sensor.py -m "not tyx"
-python -m pytest -s -q tests/test_robot_frame_sensor.py -m tyx --require-tyx --tyx-mode=cuda --basetemp artifacts/site-cuda-local
+python -m pytest -s -q tests/robotics/test_robot_frame_sensor.py -m "not tyx"
+python -m pytest -s -q tests/robotics/test_robot_frame_sensor.py -m tyx --require-tyx --tyx-mode=cuda --basetemp artifacts/site-cuda-local
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/site_frames.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/site_frames.py --device cuda:0
 ```

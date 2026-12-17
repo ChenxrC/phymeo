@@ -21,6 +21,11 @@ def bind_storage(owner, banks, stream, device, generation, controls=None, bodies
         "xpos": ("m", "world; body frame origin, not COM", "native_body", "solver evaluation", False),
         "xquat": ("unit quaternion", "body-to-world WXYZ", "native_body", "solver evaluation", False),
     }
+    if banks[0].act.size:
+        semantics["act"] = ("compiled activation state", "compiled actuator", "native_activation", "integration endpoint", False)
+    if banks[0].mocap_pos.size:
+        semantics["mocap_pos"] = ("m", "world", "native_mocap", "integration input", False)
+        semantics["mocap_quat"] = ("unit quaternion", "body-to-world WXYZ", "native_mocap", "integration input", False)
     arrays = [{name: getattr(bank, name).view(tx.f32) for name in semantics} for bank in banks]
     if controls is not None:
         semantics["ctrl"] = (*semantics["ctrl"][:-1], False)

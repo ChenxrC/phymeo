@@ -44,6 +44,11 @@ def link_pose(model, frame, source):
     asset = row.record.asset
     q = frame.joint_q[model.q_slice(source.asset)]
     name = source.source_name
+    from ._multibody_asset import MultibodyAsset
+    if isinstance(asset, MultibodyAsset):
+        poses = model.kinematics(row.handle.name).published_transforms(frame, row.handle.world)
+        matrix = poses[name]
+        return tuple(matrix[:3, 3]), tuple(matrix_quaternion(matrix[:3, :3]))
     if isinstance(asset, RigidBody):
         if asset.fixed:
             return row.root_pose()

@@ -7,22 +7,20 @@ physics or reads a demonstration action. Native solves here inspect the input
 state, with fresh motor setpoints, before the first GPU policy decision.
 """
 
-from collections import Counter
-from dataclasses import dataclass
 import hashlib
 import io
 import json
 import math
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_full_assembly_bank import AssemblyBank
 from _panda_multiturn_scene import NativeMultiTurn, motor_effort, passive_thread_forces
 from _panda_release_curriculum import EVAL_SHA, TRAIN_SHA
 from _panda_thread_guide import LEAD_M_PER_RAD, PITCH_M_PER_TURN
-
 
 GOAL = 4.*np.pi
 TRAIN_STARTS = (("early", (0., .08)), ("middle", (.92, 1.08)), ("near_goal", (1.84, 1.88)))

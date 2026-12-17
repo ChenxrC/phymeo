@@ -65,7 +65,7 @@ def native():
 def test_native_only_multi_root_keeps_contact_filters_and_owned_model(explicit_pair):
     """A solver may consume the full native model without resident tree lowering.
 
-    CPU forward is a compiler oracle here, not evidence of PhySolve execution.
+    CPU forward is a compiler oracle here, not evidence of PhyCore execution.
     An explicit pair must override zero affinity without losing its material.
     """
     mj = native()
@@ -489,7 +489,7 @@ SOURCE_URDF = """<robot name="source-identity">
 
 def test_source_identity_survives_fusion_without_naming_or_native_field_changes(tmp_path):
     mj = native()
-    from test_physolve_models import native_fields
+    from test_phycore_models import native_fields
 
     path = tmp_path / "source.urdf"
     path.write_bytes(SOURCE_URDF.encode("utf-8"))

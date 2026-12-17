@@ -5,9 +5,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-
 import panda_state_ppo as ppo
-
 
 SEED_SCHEMA = "panda-reach-imitation-seed-v1"
 
@@ -191,6 +189,7 @@ def extended_training_bank(train, scene, model, original_arrays, reset_sha, out)
 def run(args):
     from _panda_grasp_insert_scene import build_scene
     from _panda_ppo_reach import ReachTask
+
     from phymeo.backends.mujoco_runtime import MuJoCoRuntime
 
     torch = ppo.require_musa()

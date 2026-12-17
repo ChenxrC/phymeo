@@ -1,0 +1,4 @@
+# PHYMEO native compiler dependencies. Install PHYMEO separately.
+numpy==2.2.6
+scipy==1.16.3
+trimesh==4.11.0

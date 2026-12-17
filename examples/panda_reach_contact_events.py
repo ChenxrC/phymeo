@@ -8,7 +8,6 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_grasp_insert_scene import PAD_NAMES
 from _panda_ppo_reach import DISTANCE_M, DWELL_S, PART_DRIFT_M, SITE_NAMES
 from panda_reach_trace_diagnosis import LIMITS, angle, gate_counts, kinematics

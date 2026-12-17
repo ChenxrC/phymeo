@@ -19,7 +19,7 @@ ORDER = {1: ("scalar", "reuse"), 2: ("reuse", "scalar"), 3: ("scalar", "reuse")}
 NEW_SOURCE = (
     "scripts/benchmark_cloth_link_evaluation.py",
     "src/phymeo/solvers/_cloth_link_evaluation.py",
-    "tests/test_cloth_link_evaluation.py",
+    "tests/contact_laws/test_cloth_link_evaluation.py",
     "docs/benchmarks/p65-cloth-link-evaluation.md",
 )
 

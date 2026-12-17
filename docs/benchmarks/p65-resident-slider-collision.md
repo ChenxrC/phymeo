@@ -1,6 +1,6 @@
 # C2：真实单滑轨接受态直供设备宽相
 
-状态：**CODE_READY_TESTS_PENDING / UNEXECUTED**。作者只做文本、文件和 Git；新专项、import、interpret/CUDA 数值、lint/format 与 wheel 均未执行。父统一串行验证。依据 [冻结实施计划](../superpowers/plans/2026-11-07-resident-slider-broad-phase.md) 与 [S01–S08 原提案](p65-resident-slider-design.md)。原 C1 与 C2 提案文件保持不变；本报告不把提案历史改写成已验收。
+状态：**CODE_READY_TESTS_PENDING / UNEXECUTED**。作者只做文本、文件和 Git；新专项、import、interpret/CUDA 数值、lint/format 与 wheel 均未执行。父统一串行验证。依据 [冻结实施计划](../archive/plans/2026-11-07-resident-slider-broad-phase.md) 与 [S01–S08 原提案](p65-resident-slider-design.md)。原 C1 与 C2 提案文件保持不变；本报告不把提案历史改写成已验收。
 
 ## 本增量及来源
 

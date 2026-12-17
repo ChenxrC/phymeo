@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -254,9 +255,10 @@ def test_accepted_callback_failure_keeps_current_entry_and_original_error(
         assert device == "host-only"
         return HostTensor(value)
 
-    monkeypatch.setattr(runner, "torch", SimpleNamespace(Tensor=HostTensor, tensor=host_tensor))
-    monkeypatch.setattr(
-        runner, "mj", SimpleNamespace(mj_step=forbidden, mj_step1=forbidden, mj_step2=forbidden)
+    # The collector imports its optional dependencies inside run().
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(Tensor=HostTensor, tensor=host_tensor))
+    monkeypatch.setitem(
+        sys.modules, "mujoco", SimpleNamespace(mj_step=forbidden, mj_step1=forbidden, mj_step2=forbidden)
     )
     monkeypatch.setattr(runner, "manipulation_scenes", lambda: (scene,) * 8)
     monkeypatch.setattr(runner, "compile_mujoco_xml", compile_fake)

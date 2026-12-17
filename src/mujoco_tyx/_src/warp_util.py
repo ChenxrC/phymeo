@@ -19,6 +19,10 @@ import warnings
 
 from tyx.compat import warp as wp
 
+# Optional, independent device helpers bind on first use. Older TYX wheels
+# compile these declarations eagerly with the same solver source.
+device_function = getattr(wp, "deferred_func", wp.func)
+
 _STACK = None
 
 

@@ -38,7 +38,7 @@ W_t + (U₁ − U₀) + D_p + D_i = 0
 
 实际 TYX interpret 和 CUDA 的每步位置、速度、受力、弹性位移、塑性滑移及功共 15 条记录一致。前 12 步施加 0.5 N 横载，后 3 步施加 4 N。第 13 步转滑，最后切向速度 0.65625 m/s、累计塑性滑移 82.0617676 mm。CUDA 完成 30 次宽相核、15 次法向层核，15 个粒子物理步均由 `tyx:cuda` 接受。法向层实际上传 99,840 B、下载 38,400 B。这组计数仅用于确认执行路径。
 
-HOST 专项 7 项通过，interpret 和 CUDA 分别 1 项通过，专属 Ruff 与格式检查通过。基线为 `a3814dc`。原始证据包括 [32 步静持和独立递推](../../artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_hold_distinguishes_elasti0/material-static-hold.json)、[超载功账](../../artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_overload_slides_at_the_ki0/material-breakaway.json)、[倾斜面功账](../../artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_overload_slides_at_the_ki1/material-breakaway.json)和 [CUDA 逐步轨迹](../../artifacts/p65-day-material-stiction-20261104-01/pytest-cuda/test_native_normal_and_particl0/material-stiction-device.json)。CUDA 收据 SHA256 为 `57037cb7d773c0130e8f0ba7087542f31a1aaac24239acb89f8d38f22b6dd9a1`。
+HOST 专项 7 项通过，interpret 和 CUDA 分别 1 项通过，专属 Ruff 与格式检查通过。基线为 `a3814dc`。原始证据包括 32 步静持和独立递推（本地产物 `artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_hold_distinguishes_elasti0/material-static-hold.json`）、超载功账（本地产物 `artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_overload_slides_at_the_ki0/material-breakaway.json`）、倾斜面功账（本地产物 `artifacts/p65-day-material-stiction-20261104-01/pytest-host/test_overload_slides_at_the_ki1/material-breakaway.json`）和 CUDA 逐步轨迹（本地产物 `artifacts/p65-day-material-stiction-20261104-01/pytest-cuda/test_native_normal_and_particl0/material-stiction-device.json`）。CUDA 收据 SHA256 为 `57037cb7d773c0130e8f0ba7087542f31a1aaac24239acb89f8d38f22b6dd9a1`。
 
 ~~~powershell
 python -m pytest -q tests/collision/test_deformable_stiction.py -m "not tyx"

@@ -6,12 +6,12 @@
 
 实际覆盖双机器人与自由体、有限杆两站点、固定 affine mimic、普通/affine 浮根、真实旋转工具、共同转动、卸载重入和四处失败回滚。固定根与浮根材料身份严格区分。根 marker 的新增 schema 短测为零载身份验证，不冒称根碰撞窗口。
 
-验证记录在 [本次串行档案](../../artifacts/p65-generic-collision-20261107-01/)：
+验证记录在 本次串行档案（本地产物 `artifacts/p65-generic-collision-20261107-01`）：
 
 - 201 首组前6项通过，F05首步在材料面检查失败；206 根schema6项，207 非旋转20项，209材料回归7项及F05首步1项，210旋转3项，211共享兼容23项通过。各未改绿组未重复。
 - 208 独立 RED 从原12站点保存了另一层面的正权重（约 (10^{-19})）。几何采样已有正确面内 chart；旧记录桥忽略它后从 rounded world point 反算三线性权重。cf97f8a 保留原 link/table 权重并映射原 vertex IDs，然后执行旧 key 换序；无 metadata 的旧圆体 fallback 及显式权重优先保持。没有扩大面或降低门。
 - 197/198 和216/217最终静态检查通过；199/218限定AST核对记录纯排版/import顺序及一个未用局部名变更，未将这些变更当物理重跑。
-- [219 保存审计](../../artifacts/p65-generic-collision-20261107-01/219-friction-saved-audit/summary.json)按预定19条文件成员核完整payload：18窗1611步，无缺帧；另一个拒绝文件保留原before与原因，回滚after由实际测试断言。没有重新求解或运行producer。
+- 219 保存审计（本地产物 `artifacts/p65-generic-collision-20261107-01/219-friction-saved-audit/summary.json`）按预定19条文件成员核完整payload：18窗1611步，无缺帧；另一个拒绝文件保留原before与原因，回滚after由实际测试断言。没有重新求解或运行producer。
 - 保存的最大材料运动差 (6.0581\times10^{-13}) m、作用点运动差 (6.0581\times10^{-13}) m、两者差 (2.7106\times10^{-20}) m；切向弹簧能量残差最大 (1.2956\times10^{-17}) J，逐站点最大 (6.4921\times10^{-18}) J。原门分别为1e-6 m和1e-8 J。这是该切向事务的能量账，不是整个引擎能量守恒或跨引擎性能结论。
 
 **范围仍有限：** 显式材料站点、原支持的有限chart、HOST物理与原真实运动审核；未覆盖自动跨面持续身份、任意旋转步、GPU切向物理、软体历史，亦未复验/关闭F07原100g mimic持稳失败。源码外新wheel消费者229已通过F01/F04各64步与F05拒绝回滚；详细包装证据见末节。
@@ -48,4 +48,4 @@
 
 两消费者均核415个安装产品文件的完整成员与全部字节及275个实际import模块的来源/字节。保留原失败：221因主环境无pip，在安装前退出；223因消费者错误要求可选的direct_url archive hash，在首个物理步前退出。225–227只修消费者的元数据兼容与静态；5faf7f9现在强制本地archive路径、实际archive SHA、完整安装文件/metadata及每个import模块绑定，installer hash存在时另核，缺省不伪造。依据[Python直接URL记录规范](https://packaging.python.org/en/latest/specifications/direct-url-data-structure/)。224仅准备，未执行。没有重建或重装产品来消除消费者错误。
 
-完整记录与10个原始consumer文件已经逐字归档至[installed-wheel-evidence](../../artifacts/p65-generic-collision-20261107-01/installed-wheel-evidence/receipt.json)，压缩轨迹保留，不重新展开/求解。当前接受仍受各片原范围限制；无全设备接触反馈、自动材料chart迁移、通用旋转摩擦或总体Newton性能领先结论。
+完整记录与10个原始consumer文件已经逐字归档至installed-wheel-evidence（本地产物 `artifacts/p65-generic-collision-20261107-01/installed-wheel-evidence/receipt.json`），压缩轨迹保留，不重新展开/求解。当前接受仍受各片原范围限制；无全设备接触反馈、自动材料chart迁移、通用旋转摩擦或总体Newton性能领先结论。

@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import pytest
 
+from phymeo import sim
 from phymeo.builders.urdf import load_urdf
 from phymeo.sim import AssetRecord, read_urdf
 from phymeo.sim import _importers as importer
@@ -15,6 +16,51 @@ from phymeo.sim import _importers as importer
 ASSETS = Path(__file__).resolve().parents[1] / "reference_newton" / "robot"
 ARM = ASSETS / "arm.urdf"
 GRAVITY = (0.0, 0.0, -9.81)
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+@pytest.mark.parametrize("kind", ["revolute", "prismatic", "continuous"])
+@pytest.mark.parametrize("dynamics", ["", '<dynamics damping=".05"/>'])
+def test_point_limit_does_not_replace_initial_pose(tmp_path, fixed, kind, dynamics):
+    path = tmp_path / "stop.urdf"
+    mass = ('<inertial><mass value="1"/><inertia ixx=".1" iyy=".1" izz=".1" '
+            'ixy="0" ixz="0" iyz="0"/></inertial>')
+    path.write_text(f"""<robot name="probe"><link name="base">{mass}</link>
+      <link name="tip">{mass}</link><joint name="axis" type="{kind}">
+      <parent link="base"/><child link="tip"/><axis xyz="1 0 0"/>
+      <limit lower=".25" upper="0.250" effort="3" velocity=".2"/>{dynamics}</joint></robot>""")
+    b = sim.ModelBuilder()
+    arm = b.add_urdf(path, name="arm", fixed_base=fixed, base_position=(1., 2., 3.))
+    model = b.finalize(device="cpu")
+    desc = model.joint_descriptions()["arm"]
+    bounds = (None, None) if kind == "continuous" else (.25, .25)
+    assert desc.limits[-1] == ("axis", *bounds, .2, 3.)
+    assert desc.drive_names == ("axis",)
+    assert desc.dimensions == (((1, 1),) if fixed else ((7, 6), (1, 1)))
+    state = model.state()
+    assert state.joint_q[-1] == 0.
+    if not fixed:
+        np.testing.assert_array_equal(state.joint_q[:7], [1., 2., 3., 0., 0., 0., 1.])
+    q = state.joint_q.copy()
+    q[-1] = .25
+    b.set_initial_state(arm, q=q, qd=state.joint_qd)
+    assert b.finalize(device="cpu").state().joint_q[-1] == .25
+
+
+@pytest.mark.parametrize("extra, expected", [
+    ('velocity=".2"', (.2, 0.)), ('effort="3"', (None, 3.)), ("", (None, 0.)),
+])
+def test_continuous_joint_ignores_position_only(tmp_path, extra, expected):
+    path = tmp_path / "wheel.urdf"
+    path.write_text(f"""<robot name="r"><link name="base"/><link name="tip"><inertial>
+      <mass value="1"/><inertia ixx=".1" iyy=".1" izz=".1" ixy="0" ixz="0" iyz="0"/>
+      </inertial></link><joint name="wheel" type="continuous">
+      <parent link="base"/><child link="tip"/><limit lower="1" upper="-1" {extra}/>
+      </joint></robot>""")
+    b = sim.ModelBuilder()
+    b.add_urdf(path, name="arm")
+    desc = b.finalize(device="cpu").joint_descriptions()["arm"]
+    assert desc.limits == (("wheel", None, None, *expected),)
 
 
 def _mesh_asset(tmp_path):

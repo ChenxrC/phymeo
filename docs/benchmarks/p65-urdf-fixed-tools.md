@@ -48,11 +48,11 @@ collision_poses = arm.collision_motion(q)
 保留原始固定链时，两端的 15 项原门槛全部通过。实际原生工具点雅可比的最大误差为 1.27×10⁻⁷，速度误差不超过 3.50×10⁻⁸ m/s，质量矩阵误差不超过 1.74×10⁻⁷。原生折叠后的形状位置、工具点雅可比、质量、质心等 10 项通过；质量矩阵、世界惯量、动量、动能、真实步加速度 5 项未通过。折叠模式的动能最大偏差为 0.00915214 J。原始保留模式中按组汇总的惯量和动量由原生各成员的实际世界位姿、质心速度及惯量后处理得到，雅可比和质量矩阵是直接调用 Newton 设备 API 得到的。
 
 ```powershell
-python -m pytest -q tests/test_urdf_fixed_tools.py
+python -m pytest -q tests/robotics/test_urdf_fixed_tools.py
 python tests/reference_newton/robot/fixed_tool_native.py --device cpu --require unmerged --out cpu.json
 python tests/reference_newton/robot/fixed_tool_native.py --device cuda:0 --require unmerged --out cuda.json
 ```
 
-`--require unmerged` 的退出码只验收未折叠配置，两种配置仍写出全部原阈值和实际误差。默认 `--require all` 要求两张表都通过，在这组输入上返回 1。HOST 新专项 10 项、相邻兼容 7 项通过，另对两个姿态实际运行 Phymeo 物理步并验证已接受末态。最终 Ruff 与格式检查通过。[逐设备原始 JSON 和哈希收据](../../artifacts/p65-night-urdf-fixed-tools-20261105-01/) · [Phy 几何、惯量、动量与受力专项](../../tests/test_urdf_fixed_tools.py)
+`--require unmerged` 的退出码只验收未折叠配置，两种配置仍写出全部原阈值和实际误差。默认 `--require all` 要求两张表都通过，在这组输入上返回 1。HOST 新专项 10 项、相邻兼容 7 项通过，另对两个姿态实际运行 Phymeo 物理步并验证已接受末态。最终 Ruff 与格式检查通过。逐设备原始 JSON 和哈希收据（本地产物 `artifacts/p65-night-urdf-fixed-tools-20261105-01`） · [Phy 几何、惯量、动量与受力专项](../../tests/robotics/test_urdf_fixed_tools.py)
 
 两份试片提交时各删除了文件末尾的一个换行符。与物理作业哈希相符的原始字节、提交版本哈希和逐文件 XML 元素一致性记录均保存在证据目录的 `original-tested-assets/` 中。

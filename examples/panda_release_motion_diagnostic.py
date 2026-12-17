@@ -138,6 +138,7 @@ def diagnose(args):
     from panda_assembly_solver_replay import load_pinned
     from panda_pickup_from_reach import DT
     from panda_state_ppo import require_musa
+
     from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
     saved = load_pinned(args.checkpoint, args.sha256)

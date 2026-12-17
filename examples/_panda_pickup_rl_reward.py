@@ -8,9 +8,15 @@ The final independent evaluator is PickupLoads.score on the full trace.
 import math
 
 import numpy as np
-
 from _panda_pickup_loads import (
-    BEARING_WEIGHT, DWELL_S, LIFT_M, MIN_NORMAL_WEIGHT, PARTS, SLIP_M, SOURCES, UNLOADED_WEIGHT,
+    BEARING_WEIGHT,
+    DWELL_S,
+    LIFT_M,
+    MIN_NORMAL_WEIGHT,
+    PARTS,
+    SLIP_M,
+    SOURCES,
+    UNLOADED_WEIGHT,
 )
 
 

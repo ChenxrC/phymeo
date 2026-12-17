@@ -13,16 +13,14 @@ import argparse
 import json
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from bimanual_wrist_render import LEGACY_MARKER_LAYOUT, _digest, _ffmpeg, record
-
 
 _TOOLS = {"single-pad": ("pad",), "twin-pad": ("pad_a", "pad_b"),
           "four-contact": ("pad_a", "pad_b", "pad_c", "pad_d")}

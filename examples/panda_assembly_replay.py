@@ -14,10 +14,10 @@ import ctypes.util
 import hashlib
 import json
 import math
-from contextlib import ExitStack
-from pathlib import Path
 import shutil
 import subprocess
+from contextlib import ExitStack
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np

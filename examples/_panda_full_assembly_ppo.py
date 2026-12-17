@@ -7,12 +7,10 @@ part of the observation. Policies trained with this schema start from scratch.
 import math
 
 import torch
+from _panda_pickup_rl_actor import _rotvec
+from _panda_ppo_reach import _mm, _mv
 from torch import nn
 from torch.nn import functional as F
-
-from _panda_ppo_reach import _mm, _mv
-from _panda_pickup_rl_actor import _rotvec
-
 
 SCHEMA = "dual-panda-full-assembly-ppo-v1"
 OBS_DIM = 85

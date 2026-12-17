@@ -16,6 +16,7 @@
 from typing import Optional, Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src.math import motion_cross
 from mujoco_tyx._src.types import MJ_MINVAL
@@ -34,7 +35,7 @@ wp.set_module_options({"enable_backward": False})
 
 
 # TODO(team): kernel analyzer array slice?
-@wp.func
+@device_function
 def next_act(
   # Model:
   opt_timestep: float,  # kernel_analyzer: ignore
@@ -237,7 +238,7 @@ def xfrc_accumulate(m: Model, d: Data, qfrc: wp.array2d[float]):
   apply_ft(m, d, d.xfrc_applied, qfrc, True)
 
 
-@wp.func
+@device_function
 def _decode_pyramid(njmax_in: int, pyramid: wp.array[float], efc_address: int, mu: vec5, condim: int) -> wp.spatial_vector:
   """Converts pyramid representation to contact force."""
   force = wp.spatial_vector()
@@ -263,7 +264,7 @@ def _decode_pyramid(njmax_in: int, pyramid: wp.array[float], efc_address: int, m
   return force
 
 
-@wp.func
+@device_function
 def contact_force_fn(
   # Model:
   opt_cone: int,
@@ -409,7 +410,7 @@ def _compute_jacr(cdof_clip: wp.spatial_vector, affect: int) -> wp.vec3:
   return wp.spatial_top(cdof_clip)
 
 
-@wp.func
+@device_function
 def jac_dof(
   # Model:
   body_parentid: wp.array[int],

@@ -6,16 +6,22 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_grasp_insert_scene import build_scene
 from _panda_pickup_loads import PickupLoads
 from _panda_pickup_student import PickupStudent
 from panda_pickup_from_reach import (
-    DECISIONS, DT, OBSERVATION_CONTRACT, REPEAT, PickupFeatures, apply_action, effort, read_handoffs,
+    DECISIONS,
+    DT,
+    OBSERVATION_CONTRACT,
+    REPEAT,
+    PickupFeatures,
+    apply_action,
+    effort,
+    read_handoffs,
 )
 from panda_state_ppo import _sha, _write
-from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 
+from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 
 BRANCHES = ("student", "open", "one_sided")
 CONTACT_SOURCE = "musa_device_same_solve"

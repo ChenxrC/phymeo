@@ -2,19 +2,17 @@
 import argparse
 import hashlib
 import math
-from pathlib import Path
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
-
 from _panda_pickup_rl_actor import PRIOR_SHA256, ResidualPickupActorCritic
 from _panda_pickup_rl_domains import make_batch
 from _panda_pickup_rl_native import run_native
 from panda_pickup_exploration_check import CHECKPOINTS, DECISIONS, WORLDS, gates, paired_counts
 from panda_pickup_from_reach import DT, REPEAT, apply_action
 from panda_pickup_ppo import save_json
-
 
 BATCH, SEED = 402, 271145
 # Left-arm, right-arm and finger marginal raw standard deviations; arm AR coefficient.
@@ -132,8 +130,8 @@ def run(out):
                   worlds_per_group=WORLDS, decisions=DECISIONS, repeat=REPEAT, timestep_s=DT, prior_sha256=PRIOR_SHA256,
                   physical_duration_per_world_s=DECISIONS*REPEAT*DT,
                   draws_sha256=hashlib.sha256(draws.numpy().tobytes()).hexdigest(),
-                  laws={k: dict(left_arm_sigma=l, right_arm_sigma=r, finger_sigma=f, arm_rho=rho)
-                        for k, (l, r, f, rho) in LAWS.items()}, selection_rule=RULE,
+                  laws={k: dict(left_arm_sigma=left, right_arm_sigma=right, finger_sigma=f, arm_rho=rho)
+                        for k, (left, right, f, rho) in LAWS.items()}, selection_rule=RULE,
                   eligible_candidates=list(CANDIDATES), no_loaded_pickups_fallback="micro_iid", groups=[])
     for group in (0, 1):
         domain = make_batch(xml, handoffs, "train", group, worlds=WORLDS, batch=BATCH)

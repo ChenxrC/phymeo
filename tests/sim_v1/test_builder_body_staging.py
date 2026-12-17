@@ -4,8 +4,8 @@ These tests do not treat successful mass authoring as arbitrary solver support.
 The installed-wheel runner executes the exact original fragment with device=cpu.
 """
 
-from dataclasses import FrozenInstanceError, replace
 import importlib.util
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import numpy as np

@@ -2,7 +2,7 @@
 
 Status: **PREDECLARED / UNEXECUTED / WAITING_FOR_D6_A_INTEGRATION**, 2026-11-13.
 This document grants no execution and changes no old case or runner. The
-[parent D6-A contract](../superpowers/specs/2026-11-13-distance-dissipation-design.md)
+[parent D6-A contract](../archive/specs/2026-11-13-distance-dissipation-design.md)
 must pass its kernel, public D1 and short D3 integration before the parent may
 authorize this application. The original [D4 protocol and failures](p65-deformable-normal-load-protocol.md)
 remain separate results. In particular, original run46 strict qualification

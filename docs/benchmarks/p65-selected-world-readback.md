@@ -128,7 +128,7 @@ python -m pytest tests/scale/test_selected_world_readback.py -k readback_plan -m
 
 ## C1 实际延时、吞吐与范围
 
-[18项汇总](../../artifacts/p65-top-three-batch5-20261106-01/comparison-summary.json)及其54/55/56逐任务`profile.json`保留完整数字和raw帧。下表是三独立进程的最小–最大范围，延时单位为**每32步完整任务的ms**；比值在各轮分别计算后取范围，分母是同轮计划p50。吞吐使用每轮实际`W×640 / 正式whole总秒数`，不由p50反推。两路逐帧同tick、世界键、维度、完整checkpoint或六量输出相等，独立解析位置/速度误差均0。
+18项汇总（本地产物 `artifacts/p65-top-three-batch5-20261106-01/comparison-summary.json`）及其54/55/56逐任务`profile.json`保留完整数字和raw帧。下表是三独立进程的最小–最大范围，延时单位为**每32步完整任务的ms**；比值在各轮分别计算后取范围，分母是同轮计划p50。吞吐使用每轮实际`W×640 / 正式whole总秒数`，不由p50反推。两路逐帧同tick、世界键、维度、完整checkpoint或六量输出相等，独立解析位置/速度误差均0。
 
 | 同种观测任务 | p50：旧→计划 ms | p95：旧→计划 ms | 三轮p50旧/计划 | 世界子步/s：旧→计划 |
 |---|---|---|---:|---|
@@ -155,5 +155,5 @@ snapshot K8的提交/显式同步减少，实际字节不变，出现重复端�
 
 - C1功能：35 interpret **14 passed / 2.69 s**，36 CUDA **13 passed / 4.60 s**，无数值修复。37/38首style的1项import、4项format失败原样保留；39/40处理后41/42全0，43确认4个Python文件non-import AST及scoped imports一致。
 - 关闭异常：44保留有效RED。首计划清理回调抛错时，旧hook跳出循环，第二计划未关；父以`1ca80f6`统一ExitStack关闭回调修复。仅新增留出重验：47 interpret **1 passed / 1.15 s**，48 CUDA **1 passed / 1.68 s**。49 lint0、50首次format1保留，51/52最终0，53 raw AST相同；最终测量源码为`c5bdff9`。A独立复核确认该finding闭环，无新阻断；没有重跑C0或整套旧绿组。
-- [58 wheel构建](../../artifacts/p65-top-three-batch5-20261106-01/58-integrated-wheel-build/)基于父正常集成`dddb612dcfbbbf9305279ff62214ac9d17095055`，RAW0；wheel为1,107,756 B，SHA256 `8a04551901d5ccc884dc9442ea4d2f1ebfa526b4e06c7d523fa137ab5ee1cc4a`。
-- [59源码外组合验收](../../artifacts/p65-top-three-batch5-20261106-01/59-outside-wheel-integration/) RAW0，cwd为`Temp/phymeo-top-three-wheel-dddb612-20261106-01`，所有Phymeo模块的`__file__`均在解包wheelroot。C用真实CUDA、3个world、非连续选择`[503,91]`验证两kind计划的4个接受tick、旧完整snapshot同状态、空选择与close owned bytes归零；同次还覆盖A反序登记40步9门和B04真正朝向变化的独立首触`asin(7/8)/3`。这是源码外解包wheel的组合验收，不是再次全套、安装依赖或全GPU窄相验收。
+- 58 wheel构建（本地产物 `artifacts/p65-top-three-batch5-20261106-01/58-integrated-wheel-build`）基于父正常集成`dddb612dcfbbbf9305279ff62214ac9d17095055`，RAW0；wheel为1,107,756 B，SHA256 `8a04551901d5ccc884dc9442ea4d2f1ebfa526b4e06c7d523fa137ab5ee1cc4a`。
+- 59源码外组合验收（本地产物 `artifacts/p65-top-three-batch5-20261106-01/59-outside-wheel-integration`） RAW0，cwd为`Temp/phymeo-top-three-wheel-dddb612-20261106-01`，所有Phymeo模块的`__file__`均在解包wheelroot。C用真实CUDA、3个world、非连续选择`[503,91]`验证两kind计划的4个接受tick、旧完整snapshot同状态、空选择与close owned bytes归零；同次还覆盖A反序登记40步9门和B04真正朝向变化的独立首触`asin(7/8)/3`。这是源码外解包wheel的组合验收，不是再次全套、安装依赖或全GPU窄相验收。

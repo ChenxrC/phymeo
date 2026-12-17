@@ -42,7 +42,7 @@
 
 ## 已作者的独立案例
 
-[test_mujoco_tyx_runtime.py](../../tests/test_mujoco_tyx_runtime.py) 对每个实际物理案例分别参数化 interpret/CUDA。它们尚未由作者收集或运行：
+[test_mujoco_tyx_runtime.py](../../tests/mj_compat/test_mujoco_tyx_runtime.py) 对每个实际物理案例分别参数化 interpret/CUDA。它们尚未由作者收集或运行：
 
 - 稀疏双 world 无接触 slider：native gear、ctrl clamp、armature、implicit damping；无可能接触对时保默认 condim=3。
 - 0.05 kg、4 kg prismatic 与 0.5 kg free-body：同一原 native source/controls 连续承载、卸载、分离、再进入；逐步比较 q/v、时间和真实 normal force，保存命令/状态/载荷轨迹。

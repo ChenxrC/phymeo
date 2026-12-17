@@ -8,7 +8,6 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import pytest
 
-
 mj = pytest.importorskip("mujoco")
 
 

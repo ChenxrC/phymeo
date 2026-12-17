@@ -18,14 +18,21 @@ from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
-
 from bimanual_musa_env import (
-    BimanualTask, GOAL_DWELL_S, MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime, SIDES, TIMESTEP,
-    _numbers, _rotation, compile_mujoco_xml, make_scene,
+    GOAL_DWELL_S,
+    SIDES,
+    TIMESTEP,
+    BimanualTask,
+    MuJoCoControl,
+    MuJoCoInitialState,
+    MuJoCoRuntime,
+    _numbers,
+    _rotation,
+    compile_mujoco_xml,
+    make_scene,
 )
 from bimanual_rated_push import RATED_N
 from bimanual_wrist_render import BimanualWristRenderer
-
 
 STROKE = (-.16, .22)
 RECESS = .065

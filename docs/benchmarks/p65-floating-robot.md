@@ -24,7 +24,7 @@ world_point_velocity = linear[0] @ state.v
 step = step_free_root(model, state, RigidBodyInputs.zeros(1), 1 / 32)
 ```
 
-`frames.position` 和 `frames.rotation` 给出每个本体原点与本体到世界的旋转矩阵。`com_position`、`origin_velocity`、`com_velocity` 和 `angular_velocity` 对应同一时刻、同一世界坐标系。`floating_point_jacobians` 为每个本体局部点返回两个 3×(6+n) 矩阵。每对矩阵的列次序等于 v，点力 F 与自由力偶 T 对应的广义载荷为 JvᵀF+JωᵀT。[全树解析与留出](../../tests/test_floating_robot.py)
+`frames.position` 和 `frames.rotation` 给出每个本体原点与本体到世界的旋转矩阵。`com_position`、`origin_velocity`、`com_velocity` 和 `angular_velocity` 对应同一时刻、同一世界坐标系。`floating_point_jacobians` 为每个本体局部点返回两个 3×(6+n) 矩阵。每对矩阵的列次序等于 v，点力 F 与自由力偶 T 对应的广义载荷为 JvᵀF+JωᵀT。[全树解析与留出](../../tests/robotics/test_floating_robot.py)
 
 | 构型 | 预期 |
 | --- | --- |
@@ -36,7 +36,7 @@ Newton 对照使用真实 FREE 关节、`eval_fk`、`eval_jacobian`。本体位�
 
 ## 单个自由根的逐步运动
 
-`step_free_root` 用现有刚体步进器推进质量、主惯量、重力和外部 COM 载荷。它返回 StepResult，每次接受后读回新的根原点、XYZW、质心速度和角速度。16 个 1/32 s 无载子步后，质心到达 (1/8,1/8,0) m，Phymeo 主轴自转角为 1 rad，原点在 ((1−cos 1)/8,(1−sin 1)/8,0) m。加载留出使用 2 kg、Izz=1/2 kg·m²、净力 (4,−2,−2) N、力矩 (0,0,1) N·m，再用非主轴角速度检查无载陀螺加速度。[单刚体推进](../../src/phymeo/solvers/free_root.py) · [解析逐步用例](../../tests/test_free_root_dynamics.py)
+`step_free_root` 用现有刚体步进器推进质量、主惯量、重力和外部 COM 载荷。它返回 StepResult，每次接受后读回新的根原点、XYZW、质心速度和角速度。16 个 1/32 s 无载子步后，质心到达 (1/8,1/8,0) m，Phymeo 主轴自转角为 1 rad，原点在 ((1−cos 1)/8,(1−sin 1)/8,0) m。加载留出使用 2 kg、Izz=1/2 kg·m²、净力 (4,−2,−2) N、力矩 (0,0,1) N·m，再用非主轴角速度检查无载陀螺加速度。[单刚体推进](../../src/phymeo/solvers/free_root.py) · [解析逐步用例](../../tests/robotics/test_free_root_dynamics.py)
 
 Newton 的 SolverFeatherstone 对各物理子步的末角速度使用归一化欧拉四元数更新。主轴自转的每步转角为 2 atan(hω/2)，Phymeo 指数映射的转角为 hω。两端分别核对各自的方向、偏心原点、质心轨迹与世界速度。Newton 加载试验用等效净力，Phymeo 将世界外力和重力分别输入。[Newton 实际逐步读回](../../tests/reference_newton/robot/free_root_flight.py)
 
@@ -56,7 +56,7 @@ Phymeo HOST FP64 通过 5 项浮根运动学和 6 项单刚体动力学测试。
 从仓库根目录运行。项目解释器的 PYTHONPATH 指向该工作树 src。后四项使用独立 Newton 1.7.0 和 Warp 1.17.0 环境。
 
 ```powershell
-python -m pytest -q tests/test_floating_robot.py tests/test_free_root_dynamics.py
+python -m pytest -q tests/robotics/test_floating_robot.py tests/robotics/test_free_root_dynamics.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/floating_root.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/floating_root.py --device cuda:0
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/free_root_flight.py --device cpu

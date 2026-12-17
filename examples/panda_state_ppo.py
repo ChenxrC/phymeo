@@ -11,11 +11,10 @@ import copy
 import hashlib
 import json
 import math
-from pathlib import Path
 import traceback
+from pathlib import Path
 
 import numpy as np
-
 
 SCHEMA = "panda-state-ppo-reset-boundary-v1"
 OBSERVATION_SIZE = 23 + 22 + 16 + 16 + 16
@@ -208,7 +207,7 @@ class DeviceTask:
         self.v = torch.empty((args.worlds, max(8, model.nv)), device=device, dtype=torch.float32)
         self.bias = torch.zeros_like(self.v)
         self.ctrl = torch.empty((args.worlds, max(1, model.nu)), device=device, dtype=torch.float32)
-        from _panda_grasp_insert_control import ARM_KP, ARM_KD
+        from _panda_grasp_insert_control import ARM_KD, ARM_KP
         self.kp = torch.tensor(np.r_[ARM_KP, 1400., 1400.], dtype=torch.float32, device=device)
         self.kd = torch.tensor(np.r_[ARM_KD, 12., 12.], dtype=torch.float32, device=device)
         bounds = np.array(model.actuator_ctrlrange, copy=True)
@@ -307,7 +306,8 @@ class DeviceTask:
                                                 self.reach_dwell_steps+1, t.zeros_like(self.reach_dwell_steps))
                 self.reach_previous_qualified = qualified.clone()
                 self.reach_max_dwell_steps = t.maximum(self.reach_max_dwell_steps, self.reach_dwell_steps)
-                substep_q.append(self.q.clone()); substep_v.append(self.v.clone())
+                substep_q.append(self.q.clone())
+                substep_v.append(self.v.clone())
                 qualifications.append(qualified.clone())
         self.previous_action = action.detach().clone()
         controls = t.stack(controls)
@@ -376,8 +376,11 @@ def paired_physics(torch, task, before_actor, after_actor, steps, output, label)
                 mean, _ = actor(obs)
                 action = mean.tanh()
                 obs, reward, control = task.step(action, motors_enabled=enabled)
-                q.append(task.q.clone()); v.append(task.v.clone())
-                actions.append(action); rewards.append(reward); controls.append(control)
+                q.append(task.q.clone())
+                v.append(task.v.clone())
+                actions.append(action)
+                rewards.append(reward)
+                controls.append(control)
                 if task.reach is not None:
                     substeps.append(task.substep_qpos)
                     substep_velocities.append(task.substep_qvel)
@@ -599,6 +602,7 @@ def run(args):
         raise ValueError("evaluate requires a nonnegative --eval-seed distinct from the training --seed")
     torch = require_musa()
     from _panda_grasp_insert_scene import build_scene
+
     from phymeo.backends.mujoco_runtime import MuJoCoRuntime
 
     torch.musa.set_device(args.device_index)

@@ -13,10 +13,10 @@ export MUSA_HOME="${MUSA_HOME:-/usr/local/musa}"
 export PATH="$MUSA_HOME/bin:$PATH"
 export LD_LIBRARY_PATH="$MUSA_HOME/lib:$MUSA_HOME/lib64:${LD_LIBRARY_PATH:-}"
 python -m pip install -e '.[mujoco]' -r requirements/tyx-musa.txt 'pytest>=8,<10'
-PHYMEO_TEST_MUSA=1 python -m pytest -v --require-tyx tests/test_mujoco_tyx_musa.py
-PHYMEO_TEST_MUSA=1 python -m pytest -v --require-tyx tests/test_mujoco_tyx_musa_friction.py
+PHYMEO_TEST_MUSA=1 python -m pytest -v --require-tyx tests/mj_compat/test_mujoco_tyx_musa.py
+PHYMEO_TEST_MUSA=1 python -m pytest -v --require-tyx tests/mj_compat/test_mujoco_tyx_musa_friction.py
 PHYMEO_TEST_MUSA=1 python -m pytest -v --require-tyx \
-  tests/test_mujoco_tyx_constraints.py::test_both_signed_sliding_directions -k musa
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_both_signed_sliding_directions -k musa
 ```
 
 下面是可直接运行的最小模型。两个世界共用同一模型，控制和状态分别保存。
@@ -132,12 +132,12 @@ with MuJoCoRuntime(model, mode="musa", world_keys=tuple(starts), initial_states=
 
 ```bash
 export PHYMEO_TEST_MUSA=1
-python -m pytest -v --require-tyx tests/test_mujoco_tyx_musa_joint_arm.py
+python -m pytest -v --require-tyx tests/mj_compat/test_mujoco_tyx_musa_joint_arm.py
 python -m pytest -v --require-tyx -m musa \
-  tests/test_mujoco_tyx_constraints.py::test_joint_limit_inside_margin_and_outside_bounds \
-  tests/test_mujoco_tyx_constraints.py::test_dry_friction_bounded_force_with_viscous_damping \
-  tests/test_mujoco_tyx_constraints.py::test_same_input_mixed_classes_share_one_physical_solve \
-  tests/test_mujoco_tyx_musa.py::test_joint_limit_overflow_preserves_last_accepted_batch
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_joint_limit_inside_margin_and_outside_bounds \
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_dry_friction_bounded_force_with_viscous_damping \
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_same_input_mixed_classes_share_one_physical_solve \
+  tests/mj_compat/test_mujoco_tyx_musa.py::test_joint_limit_overflow_preserves_last_accepted_batch
 ```
 
 ### 一台双关节机械臂，两个独立世界
@@ -168,10 +168,10 @@ python -m pytest -v --require-tyx -m musa \
 
 ```bash
 export PHYMEO_TEST_MUSA=1
-python -m pytest -v --require-tyx -m musa tests/test_mujoco_tyx_floating.py \
-  tests/test_mujoco_tyx_musa_floating.py \
-  tests/test_mujoco_tyx_constraints.py::test_two_feet_shared_mass_is_not_independent_contacts \
-  tests/test_mujoco_tyx_constraints.py::test_free_root_all_six_dof_dry_rows
+python -m pytest -v --require-tyx -m musa tests/mj_compat/test_mujoco_tyx_floating.py \
+  tests/mj_compat/test_mujoco_tyx_musa_floating.py \
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_two_feet_shared_mass_is_not_independent_contacts \
+  tests/mj_compat/test_mujoco_tyx_constraints.py::test_free_root_all_six_dof_dry_rows
 ```
 
 ## 六维胶囊接触

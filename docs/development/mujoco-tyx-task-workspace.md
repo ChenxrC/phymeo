@@ -11,7 +11,7 @@ public task calls passed in interpret/CUDA (115/116), see [batch acceptance](../
 The authoring labels and manifests below are historical.
 
 This is the bounded first slice of C2 in
-[the 2026-11-11 plan](../superpowers/plans/2026-11-11-newton-parity-until-0800.md),
+[the 2026-11-11 plan](../archive/plans/2026-11-11-newton-parity-until-0800.md),
 following the independently frozen [A1 checkpoint](mujoco-tyx-checkpoint.md).
 The author performed no project import, collection, numerical probe, test,
 lint, formatting, build, installation or native execution. The parent retains
@@ -160,7 +160,7 @@ tests verify explicit CPU-only refusal without claiming GPU Torch execution.
 
 ## Predeclared validation
 
-`tests/test_mujoco_tyx_task_workspace.py` has **25 manually enumerated nodes**:
+`tests/mj_compat/test_mujoco_tyx_task_workspace.py` has **25 manually enumerated nodes**:
 13 non-CUDA and 12 CUDA. Nothing has been collected or executed.
 
 The positive matrix uses fixed hinge/slide, floating hinge/slide, and floating
@@ -198,8 +198,8 @@ Parent-only suggested commands using the existing approved Python and fresh
 absolute basetemp paths, after normal serial guard/environment/static work:
 
 ```text
-python -m pytest tests/test_mujoco_tyx_task_workspace.py -m "not cuda" -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>
-python -m pytest tests/test_mujoco_tyx_task_workspace.py -m cuda -q -x --tb=short -p no:cacheprovider --basetemp=<different-fresh-absolute-path>
+python -m pytest tests/mj_compat/test_mujoco_tyx_task_workspace.py -m "not cuda" -q -x --tb=short -p no:cacheprovider --basetemp=<fresh-absolute-path>
+python -m pytest tests/mj_compat/test_mujoco_tyx_task_workspace.py -m cuda -q -x --tb=short -p no:cacheprovider --basetemp=<different-fresh-absolute-path>
 ```
 
 ## Author delivery
@@ -213,7 +213,7 @@ C2 tests: `920d624ee51751270c63c0127113cffe3406f9df`.
 | `src/phymeo/backends/_mujoco_tyx_runtime.py` | `860b67fdcdac289f2386a1e600426b070941fe59a1a3825845b0cd2b8df761b1` | `07b14552d8a8ef3f5de4fd3d425fc919778a653f` |
 | `src/phymeo/backends/mujoco_task_workspace.py` | `11f7f55b6b216582f98037f1904b02162d428ac04f26cb825df40d4fa3a5de2f` | `b8b2f6cbec1fe66865e5d011686edeba45c7c726` |
 | `src/phymeo/backends/mujoco_tyx/_task_kernels.py` | `de4a1807f735c9fbba06bca71b7e68914dfd232134988deea6408713a26f90c9` | `33df7c6593b5bc2ccd1a3cf59585f93fb5f179be` |
-| `tests/test_mujoco_tyx_task_workspace.py` | `7ad1bafed6cad733b177c657d98747932374ed53e740b4decea7d327191beb75` | `4918f1a70101d771e29c33aa7820d86cd7bfb35d` |
+| `tests/mj_compat/test_mujoco_tyx_task_workspace.py` | `7ad1bafed6cad733b177c657d98747932374ed53e740b4decea7d327191beb75` | `4918f1a70101d771e29c33aa7820d86cd7bfb35d` |
 
 Product/test author strings were read back exactly; explicit staged scope and
 git diff --check passed. Runtime source changes are only public preparation and

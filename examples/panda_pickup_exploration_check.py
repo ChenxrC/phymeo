@@ -6,13 +6,11 @@ from pathlib import Path
 
 import numpy as np
 import torch
-
 from _panda_pickup_loads import LIFT_M
 from _panda_pickup_rl_actor import PRIOR_SHA256, ResidualPickupActorCritic
 from _panda_pickup_rl_domains import make_batch
 from _panda_pickup_rl_native import run_native
 from panda_pickup_ppo import save_json
-
 
 WORLDS, DECISIONS, BATCH, SEED = 16, 160, 401, 271144
 CHECKPOINTS = Path(__file__).resolve().parent / "checkpoints"

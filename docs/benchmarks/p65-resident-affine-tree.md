@@ -148,4 +148,4 @@ C5 固定根 affine-mimic 设备树已完成本地集成验证。产品范围为
 - wheel SHA256：b4a2a170eb827f0b5daa8acd313f1eea94d60ef2a5a2cb3ea098c7380edf2180。295核420个已安装产品成员与280个加载模块均来自源码外包；298另核420个wheel产品成员与build/current源码同字节。291首次消费只因uv未写可选archive_info.hash在零物理步前失败，a4619d8复用既有C4的真实wheel SHA+文件URL+全成员核验，295通过；没有绕过成员检查或重建产品。
 - 新auditor299 Ruff通过、300首次format失败、302排版、303/304最终静态通过；实际301审计在304前自然完成，两者执行时间不重叠。所有项目执行为父同一队列，旧组不重跑。
 
-完整记录在[串行证据](../../artifacts/p65-generic-collision-20261107-01/)。本项作者槽释放；后续沿[设备接触反馈提案](../development/p65-resident-contact-stage-proposal.md)先冻结合同和多案例测试，不把本接受称整个Newton功能对齐或P6.5完成。
+完整记录在串行证据（本地产物 `artifacts/p65-generic-collision-20261107-01`）。本项作者槽释放；后续沿[设备接触反馈提案](../development/p65-resident-contact-stage-proposal.md)先冻结合同和多案例测试，不把本接受称整个Newton功能对齐或P6.5完成。

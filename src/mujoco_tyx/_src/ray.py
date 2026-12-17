@@ -17,6 +17,8 @@ from typing import Tuple
 
 from tyx.compat import warp as wp
 
+from mujoco_tyx._src.warp_util import device_function
+
 from mujoco_tyx._src.math import safe_div
 from mujoco_tyx._src.types import MJ_MAXVAL
 from mujoco_tyx._src.types import MJ_MINVAL
@@ -29,7 +31,7 @@ from mujoco_tyx._src.types import vec6
 wp.set_module_options({"enable_backward": False})
 
 
-@wp.func
+@device_function
 def _ray_map(pos: wp.vec3, mat: wp.mat33, pnt: wp.vec3, vec: wp.vec3) -> Tuple[wp.vec3, wp.vec3]:
   """Maps ray to local geom frame coordinates.
 
@@ -49,7 +51,7 @@ def _ray_map(pos: wp.vec3, mat: wp.mat33, pnt: wp.vec3, vec: wp.vec3) -> Tuple[w
   return lpnt, lvec
 
 
-@wp.func
+@device_function
 def _ray_eliminate(
   # Model:
   body_weldid: wp.array[int],
@@ -102,7 +104,7 @@ def _ray_eliminate(
   return geomgroup[groupid] == 0
 
 
-@wp.func
+@device_function
 def _ray_quad(a: float, b: float, c: float) -> Tuple[float, wp.vec2]:
   """Compute solutions from quadratic: a*x^2 + 2*b*x + c = 0."""
   det = b * b - a * c
@@ -125,7 +127,7 @@ def _ray_quad(a: float, b: float, c: float) -> Tuple[float, wp.vec2]:
     return -1.0, x
 
 
-@wp.func
+@device_function
 def _ray_triangle(
   v0: wp.vec3, v1: wp.vec3, v2: wp.vec3, pnt: wp.vec3, vec: wp.vec3, b0: wp.vec3, b1: wp.vec3
 ) -> Tuple[float, wp.vec3]:
@@ -184,7 +186,7 @@ def _ray_triangle(
   return wp.where(dist >= 0.0, dist, -1.0), wp.normalize(nrm)
 
 
-@wp.func
+@device_function
 def ray_plane(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, wp.vec3]:
   """Returns the distance and normal at which a ray intersects with a plane."""
   # map to local frame
@@ -208,7 +210,7 @@ def ray_plane(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.
     return -1.0, wp.vec3()
 
 
-@wp.func
+@device_function
 def ray_sphere(pos: wp.vec3, dist_sqr: float, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, wp.vec3]:
   """Returns the distance and normal at which a ray intersects with a sphere."""
   dif = pnt - pos
@@ -225,7 +227,7 @@ def ray_sphere(pos: wp.vec3, dist_sqr: float, pnt: wp.vec3, vec: wp.vec3) -> Tup
   return sol, normal
 
 
-@wp.func
+@device_function
 def ray_capsule(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, wp.vec3]:
   """Returns the distance and normal at which a ray intersects with a capsule."""
   # bounding sphere test
@@ -299,7 +301,7 @@ def ray_capsule(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: w
   return x, normal
 
 
-@wp.func
+@device_function
 def ray_ellipsoid(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, wp.vec3]:
   """Returns the distance and normal at which a ray intersects with an ellipsoid."""
   # map to local frame
@@ -330,7 +332,7 @@ def ray_ellipsoid(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec:
   return sol, normal
 
 
-@wp.func
+@device_function
 def ray_cylinder(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, wp.vec3]:
   """Returns the distance and normal at which a ray intersects with a cylinder."""
   # bounding sphere test
@@ -394,7 +396,7 @@ def ray_cylinder(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: 
 _IFACE = wp.types.matrix((3, 2), dtype=int)(1, 2, 0, 2, 0, 1)
 
 
-@wp.func
+@device_function
 def ray_box(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3) -> Tuple[float, vec6, wp.vec3]:
   """Returns distance, per side information, and normal at which a ray intersects with a box."""
   all = vec6(-1.0, -1.0, -1.0, -1.0, -1.0, -1.0)
@@ -448,7 +450,7 @@ def ray_box(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.ve
   return x, all, normal
 
 
-@wp.func
+@device_function
 def ray_hfield(
   # Model:
   geom_type: wp.array[int],
@@ -619,7 +621,7 @@ def ray_hfield(
   return x, normal_local
 
 
-@wp.func
+@device_function
 def ray_mesh(
   # Model:
   nmeshface: int,
@@ -697,7 +699,7 @@ def ray_mesh(
   return x, normal
 
 
-@wp.func
+@device_function
 def ray_mesh_with_bvh(
   # In:
   mesh_bvh_id: wp.array[wp.uint64],
@@ -739,7 +741,7 @@ def ray_mesh_with_bvh(
   return -1.0, wp.vec3(0.0, 0.0, 0.0), 0.0, 0.0, -1, -1
 
 
-@wp.func
+@device_function
 def ray_mesh_with_bvh_anyhit(
   # In:
   mesh_bvh_id: wp.array[wp.uint64],
@@ -759,7 +761,7 @@ def ray_mesh_with_bvh_anyhit(
   return wp.mesh_query_ray_anyhit(mesh_bvh_id[mesh_geom_id], lpnt, lvec, max_t)
 
 
-@wp.func
+@device_function
 def ray_flex_with_bvh(
   # In:
   flex_bvh_id: wp.array[wp.uint64],
@@ -788,7 +790,7 @@ def ray_flex_with_bvh(
   return -1.0, wp.vec3(0.0, 0.0, 0.0), 0.0, 0.0, -1
 
 
-@wp.func
+@device_function
 def ray_flex_with_bvh_anyhit(
   # In:
   flex_bvh_id: wp.array[wp.uint64],
@@ -805,7 +807,7 @@ def ray_flex_with_bvh_anyhit(
   return wp.mesh_query_ray_anyhit(flex_bvh_id[flexid], pnt, vec, max_t, group_root)
 
 
-@wp.func
+@device_function
 def ray_geom(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.vec3, geomtype: int) -> Tuple[float, wp.vec3]:
   """Returns distance along ray to intersection with geom and normal at intersection point.
 
@@ -829,7 +831,7 @@ def ray_geom(pos: wp.vec3, mat: wp.mat33, size: wp.vec3, pnt: wp.vec3, vec: wp.v
     return -1.0, wp.vec3()
 
 
-@wp.func
+@device_function
 def _ray_geom_mesh(
   # Model:
   nmeshface: int,
@@ -1019,7 +1021,7 @@ def _ray(
   normal_out[worldid, rayid] = min_normal
 
 
-@wp.func
+@device_function
 def _ray_geom_mesh_bvh(
   # Model:
   body_weldid: wp.array[int],

@@ -10,7 +10,7 @@ per backend have a pytest pass record, including the 10 touch identities. The
 142 gzip files were not retained, and K0 is not accepted. This file stays the
 author checkpoint and is not that record.
 
-The frozen contract is `docs/superpowers/plans/2026-11-08-device-convex-query.md`.
+The frozen contract is `docs/archive/plans/2026-11-08-device-convex-query.md`.
 The initial public RED is parent job 588: the independent SS separation and old
 HOST finite patch passed; the call failed at the absent public query method.
 That RED does not establish device query behavior.

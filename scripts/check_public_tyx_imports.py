@@ -14,6 +14,9 @@ TORCH_ADAPTER_IMPORTS = {
     "training/manipulation_env.py": frozenset({"from_torch", "stream_from_torch"}),
 }
 ROOT_ADAPTER_IMPORTS = {
+    "sim/_multibody_asset.py": frozenset({"CpuLaunchBatch", "CpuLaunchBatchError"}),
+    "sim/_particle_surface.py": frozenset({"Array", "vec3f"}),
+    "sim/_rigid_boundary.py": frozenset({"Array", "f32", "get_stream"}),
     "training/policy_response_diagnostics.py": frozenset(
         {"Runtime", "CudaStream", "use_runtime", "CudaArray"}
     ),
@@ -56,18 +59,26 @@ def violations(source: str, *, in_adapter: bool, relative_path: str = "") -> lis
                 kernel_compat = (
                     (path.startswith("_multibody/") or path in {
                         "backends/_phycore_owners.py", "backends/_actuation_tyx.py",
+                        "backends/phycore_cpu_runtime.py",
+                        "backends/_coupled_graph.py",
+                        "sim/_particle_surface.py", "sim/_surface_anisotropy.py",
+                        "sim/_surface_boundary.py",
                     })
                     and node.module == "tyx.compat" and named == {"warp"}
                 )
                 multibody_aot = (
-                    path == "backends/_phycore_aot.py"
+                    in_adapter and path == "backends/_phycore_aot.py"
                     and node.module == "tyx.aot_package" and named == {"KernelSet"}
                 )
                 cpu_mode = (
                     path == "backends/_phycore_sites.py"
                     and node.module == "tyx.runtime" and named == {"get_cpu_mode"}
                 )
-                if not (root_ok or torch_ok or kernel_compat or multibody_aot or cpu_mode):
+                surface_tables = (
+                    path == "sim/_particle_surface.py" and node.module == "tyx.algorithms"
+                    and named == {"marching_cubes_tables"}
+                )
+                if not (root_ok or torch_ok or kernel_compat or multibody_aot or cpu_mode or surface_tables):
                     errors.append(
                         f"line {node.lineno}: import named public tyx adapter exports only"
                     )
@@ -86,7 +97,7 @@ def violations(source: str, *, in_adapter: bool, relative_path: str = "") -> lis
                 if root.id in root_aliases and chain[-1] == "torch":
                     errors.append(f"line {node.lineno}: use declared named tyx.torch imports")
                 if root.id in restricted_roots and chain[-1] not in root_names:
-                    errors.append(f"line {node.lineno}: undeclared training tyx root export")
+                    errors.append(f"line {node.lineno}: undeclared tyx root export")
     return errors
 
 

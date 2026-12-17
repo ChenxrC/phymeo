@@ -385,6 +385,9 @@ RUNTIME_COUNTERS = frozenset(
         "control_pack_kernels",
     )
 )
+# Area-pressure copies belong to the runtime, not its replaceable device.
+# Older paired snapshots predate both fields.
+AREA_COPY_COUNTERS = frozenset(("area_copies", "area_copy_bytes"))
 TASK_COUNTERS = frozenset(
     (
         "task_kernels",
@@ -508,6 +511,9 @@ def counter_accounting(before, after, transitions):
     """Keep replaceable device snapshots signed; accumulate only proven scopes."""
     if before["owners"] != after["owners"]:
         raise ValueError("public measurement owner changed")
+    runtime_counters = RUNTIME_COUNTERS
+    if AREA_COPY_COUNTERS.intersection(before["counts"].get("runtime", ())):
+        runtime_counters |= AREA_COPY_COUNTERS
     for value in (before["counts"], after["counts"]):
         if set(value) != ENV_COUNTERS | {"runtime", "task"}:
             raise ValueError("unclassified environment counter schema")
@@ -519,8 +525,8 @@ def counter_accounting(before, after, transitions):
             "control_host_uploaded_bytes",
         }
         if (
-            not (RUNTIME_COUNTERS | required_device) <= runtime_keys
-            or runtime_keys - RUNTIME_COUNTERS - DEVICE_COUNTERS
+            not (runtime_counters | required_device) <= runtime_keys
+            or runtime_keys - runtime_counters - DEVICE_COUNTERS
         ):
             raise ValueError("unclassified runtime counter schema")
         for group in ({k: value[k] for k in ENV_COUNTERS}, value["task"], value["runtime"]):
@@ -532,8 +538,8 @@ def counter_accounting(before, after, transitions):
             {k: a[k] for k in ENV_COUNTERS}, {k: b[k] for k in ENV_COUNTERS}
         ),
         "runtime": counter_delta(
-            {k: a["runtime"][k] for k in RUNTIME_COUNTERS},
-            {k: b["runtime"][k] for k in RUNTIME_COUNTERS},
+            {k: a["runtime"][k] for k in runtime_counters},
+            {k: b["runtime"][k] for k in runtime_counters},
         ),
         "task": counter_delta(a["task"], b["task"]),
     }

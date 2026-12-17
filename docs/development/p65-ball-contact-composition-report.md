@@ -52,8 +52,8 @@ routing files and every execution. This is a test/consumer delivery, not accepta
 ## Frozen source and matrix
 
 Exactly four NEW files:
-- tests/test_mujoco_tyx_ball_contacts.py
-- tests/test_mujoco_tyx_ball_contacts_lifecycle.py
+- tests/mj_compat/test_mujoco_tyx_ball_contacts.py
+- tests/mj_compat/test_mujoco_tyx_ball_contacts_lifecycle.py
 - tests/installed/check_ball_contacts.py
 - this report
 

@@ -1,7 +1,7 @@
 """Frozen pickup prior, native feature parity, and residual policy density."""
-from importlib import import_module
 import io
 import math
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np

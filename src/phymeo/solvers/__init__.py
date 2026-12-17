@@ -2,7 +2,7 @@
 
 __all__ = [
     "SOLVER_REGISTRY", "SolverArticulation", "SolverHostWorlds", "SolverImplicitMPM",
-    "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD", "create_solver",
+    "SolverMuJoCo", "SolverOptions", "SolverPhyCore", "SolverXPBD", "SolverVBD", "create_solver",
 ]
 
 

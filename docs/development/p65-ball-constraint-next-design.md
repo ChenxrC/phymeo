@@ -161,7 +161,7 @@ The final text-only review by the original source and test authors found no
 source requirement for a new row kernel, solver or device ABI in the first
 scalar-limit / native-DOF-dry composition. This is a feasibility finding, not a
 runtime result. M-B1 has meanwhile completed its independent-single-body scope;
-see the [accepted report](p65-multibody-deformable-report-20261113.md). Non-root
+see the [accepted report](../archive/reports/p65-multibody-deformable-report-20261113.md). Non-root
 articulated rigid-deformable coupling remains the separate M-B2 gap.
 
 Three compiler seams need a future bounded change:
@@ -188,7 +188,7 @@ narrow composition and requires a separately specified module.
 The test work is more than cloning an R3-A XML. Its current checker assumes
 contact type6 rows, contact-start zero and the contact working set; it cannot
 validate mixed dry type1, scalar-limit type3 and signed bounds. Reuse the
-independent full-EFC oracle in `tests/test_mujoco_tyx_constraints.py` (native
+independent full-EFC oracle in `tests/mj_compat/test_mujoco_tyx_constraints.py` (native
 row decoding and `assert_receipt`) together with R3-A activation observation and
 its independently advanced continuous CPU reference. The former alone omits
 activation state; the latter alone misses mixed-row semantics.

@@ -56,7 +56,7 @@ subsequent fixed-source commits are separate deliverables, not author-run result
 in this report. No old test was modified here. The parent retires only exact
 old activation-negative sources that receive a corresponding positive successor.
 These include original R2, R3-N and R3-P `activation` sources plus the fourth
-original R1 `tests/test_mujoco_tyx_ball_activation.py` `NEGATIVES['free']`.
+original R1 `tests/mj_compat/test_mujoco_tyx_ball_activation.py` `NEGATIVES['free']`.
 That last source wraps the complete original `r5-mixed` worldbody, including its
 box support, under a new FREE root; it is not a FREE-target actuator. Preserve
 that exact XML/default entry for two actual steps, without manufacturing nonzero

@@ -3,7 +3,7 @@
 `builders.mujoco_scene.compile_mujoco_world` 将现有 `ArticulationWorld` 编译为
 `CompiledMuJoCoWorld`，属于专用 solver 适配，不增加第二套模型/状态，也不导入 Newton、
 Warp 或 MuJoCo-Warp。resident 继续使用同一声明与原 `compile_scene`，不需要原生模型。
-本入口完成冷编译；PhySolveRuntime 已可消费完整结果。P2PE Stage 的原生资产切片
+本入口完成冷编译；PhyCoreRuntime 已可消费完整结果。P2PE Stage 的原生资产切片
 见[装配与初态](native-assembly.md)，两个入口均未取得 C ABI 资格。
 
 ## 输入与物理语义
@@ -57,7 +57,7 @@ CompiledMuJoCoWorld。MJB 的 qpos0 是结构参考，不能为设置初态改�
 
 ## 验证入口与剩余工作
 
-`tests/test_mujoco_scene.py` 使用 FP64 FK/COM、质量矩阵及 CPU 原生模型作编译对照，
+`tests/archive/test_mujoco_scene.py` 使用 FP64 FK/COM、质量矩阵及 CPU 原生模型作编译对照，
 覆盖初始控制、固定/浮根、树排序、多 shape、域身份、过滤、owner 隔离与拒绝路径。
 FP64 pose/mass 绝对门限 1e-10，原生 FP32 hull 顶点几何为 2e-7 m；resident 小样继承
 原 FP32 用例 2e-7/3e-5 门限。所有门限在相应候选对照前定义，没有放宽历史机器人门限。

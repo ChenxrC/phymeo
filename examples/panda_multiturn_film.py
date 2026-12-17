@@ -8,23 +8,21 @@ Linux headless example: MUJOCO_GL=egl python examples/panda_multiturn_film.py ..
 Use --diagram-only for two measured orthographic views without an OpenGL context.
 """
 import argparse
-from contextlib import ExitStack
 import hashlib
 import itertools
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from contextlib import ExitStack
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
 from _panda_grasp_insert_scene import PAD_NAMES
 from _panda_multiturn_metrics import _relative_turns
 from _panda_multiturn_scene import ANGLE, DEPTH, build_multiturn_scene
-
+from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1280, 720
 MAIN, DETAIL = (714, 406), (522, 406)

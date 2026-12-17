@@ -28,4 +28,4 @@ held阶段从原状态/输入完整原生重放，节点p与机器人反作用�
 
 [唯一审阅](p65-dynamic-normal-review.md)、所有本地测试和正式计量已结束，不再重复旧pipeline、全量或审阅。本次专用分支远程SHA与准确aa8ec42的两项CI已核对成功；下一步继续摩擦框架的原生候选和生产合同，不重复本阶段验收。
 
-本能力不是摩擦、有限三角/边特征切换、旋转FK保守CCD或真实夹持。之后仍须这些框架能力、弯曲/自碰撞、单爪承重与低摩擦滑落、目标/IK/history、双臂交接及同源Three.js。NUM-005积分器角动量损失未被修复；TYX-003长期CPP和TYX-004严格解释器cos仍开放。保持[冻结合同](../superpowers/specs/2026-10-29-p65-dynamic-normal-design.md)与[实施计划](../superpowers/plans/2026-10-29-p65-dynamic-normal.md)的门槛，不扩P7/P8。
+本能力不是摩擦、有限三角/边特征切换、旋转FK保守CCD或真实夹持。之后仍须这些框架能力、弯曲/自碰撞、单爪承重与低摩擦滑落、目标/IK/history、双臂交接及同源Three.js。NUM-005积分器角动量损失未被修复；TYX-003长期CPP和TYX-004严格解释器cos仍开放。保持[冻结合同](../archive/specs/2026-10-29-p65-dynamic-normal-design.md)与[实施计划](../archive/plans/2026-10-29-p65-dynamic-normal.md)的门槛，不扩P7/P8。

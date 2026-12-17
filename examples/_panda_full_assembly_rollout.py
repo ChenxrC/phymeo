@@ -4,13 +4,18 @@ from collections import Counter
 
 import numpy as np
 import torch
-
 from _panda_full_assembly_ppo import assembly_observation
-from _panda_full_assembly_reward import FullAssemblyReward, ReleaseDiagnostics, ReleaseProgress, ResidentAssemblyLoads
+from _panda_full_assembly_reward import (
+    FullAssemblyReward,
+    ReleaseDiagnostics,
+    ReleaseProgress,
+    ResidentAssemblyLoads,
+)
 from _panda_grasp_insert_scene import TIP_Z
 from _panda_ppo_reach import ReachTask
 from panda_pickup_from_reach import DT, KD, KP
 from panda_pickup_musa_compare import handoff_reset
+
 from phymeo.backends.mujoco_runtime import MuJoCoRuntime
 
 

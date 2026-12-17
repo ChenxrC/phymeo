@@ -60,4 +60,4 @@ python -m pytest tests/collision/test_tyx_triangle_pair_sweep.py tests/collision
 python -m pytest tests/collision/test_tyx_triangle_pair_sweep.py tests/collision/test_tyx_collision_pipeline.py tests/collision/test_tyx_round_collision.py tests/collision/test_tyx_sphere_face_sweep.py -q -p no:cacheprovider --tyx-mode=cuda --require-tyx
 ```
 
-[DD03](p65-collision-m2-cloth-adjacency.md) 已验收合法邻接与异处相交，下一批补四面体外边界及所属单元地址。[多案例实施计划](../superpowers/plans/2026-11-02-p65-tyx-collision-pipeline.md)
+[DD03](p65-collision-m2-cloth-adjacency.md) 已验收合法邻接与异处相交，下一批补四面体外边界及所属单元地址。[多案例实施计划](../archive/plans/2026-11-02-p65-tyx-collision-pipeline.md)

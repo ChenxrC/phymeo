@@ -9,7 +9,7 @@
 仅新增：
 
 - `src/phymeo/runtime/material_stations.py`
-- `tests/test_material_stations.py`
+- `tests/deformables/test_material_stations.py`
 - 本报告
 
 本批复用 B2 的真实 `PairLoad`/`LoadSite`、双方 material local point、物理 owner 与原法则标记；B3 的身份、运输、丢弃储能和纯事务保持原实现。`NormalLayer` 与 `RobotContactMaterial` 仍是不同原力律，没有把开距改成穿深或互相换算。

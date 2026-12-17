@@ -3,7 +3,7 @@
 Status: **CODE_READY_TESTS_PENDING / UNEXECUTED**.
 
 Author-only source commit: `a74117574d94834f88a131a1676e9aeab5a76f21`.
-Parent interface authority: `2fe2e3f8c6e200119570fb45eb41e74e89094974`, [mixed-constraints plan](../superpowers/plans/2026-11-10-mujoco-tyx-mixed-constraints.md).
+Parent interface authority: `2fe2e3f8c6e200119570fb45eb41e74e89094974`, [mixed-constraints plan](../archive/plans/2026-11-10-mujoco-tyx-mixed-constraints.md).
 This isolated branch starts from research commit `e4a543575054505be0bc4b625ce47c81454f326d`; no parent WIP was merged or modified.
 
 ## Scope and binding

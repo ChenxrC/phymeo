@@ -22,7 +22,7 @@ The sole parent patch is `artifacts/p65-rob2b-authoring-20261112/runtime-capabil
 
 ## Tests authored before execution
 
-The new `tests/test_mujoco_tyx_activation_composed.py` has **22 predeclared nodes per backend /44 total**, with original h=.001, source Newton128/tolerance1e-10, no tuned source parameters or output-dependent case selection:
+The new `tests/mj_compat/test_mujoco_tyx_activation_composed.py` has **22 predeclared nodes per backend /44 total**, with original h=.001, source Newton128/tolerance1e-10, no tuned source parameters or output-dependent case selection:
 
 - Eight continuous paths: free R/P (actearly false/true,64 steps each); fixed normal support with filtered loading/reversal/zero-control decay (96); free contact condim3/6 (64 each); fixed zero-contact limit+dry friction with normal/disabled group variants (64 each); simultaneous free contact+limit+dry friction (64).
 - One free-root+29 scalar driven joints/29 activation coordinates (nv35/nq36), four steps, bounded capacity qualification only.

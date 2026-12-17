@@ -1,5 +1,5 @@
-from importlib import import_module
 import json
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 

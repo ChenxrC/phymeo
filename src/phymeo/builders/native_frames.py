@@ -22,6 +22,12 @@ class NativeJointFrame:
     dof_axes: tuple[tuple[float, ...], ...] = ()
     parent_is_world: bool | None = None
 
+    @property
+    def motion_dimensions(self):
+        return self.dof_dimensions or {
+            "free": (3, 3), "ball": (0, 3), "revolute": (0, 1), "prismatic": (1, 0)
+        }.get(self.kind, (0, 0))
+
 
 @dataclass(frozen=True)
 class NativeFrameMetadata:

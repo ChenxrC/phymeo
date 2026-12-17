@@ -9,7 +9,7 @@ This lane authored exactly one new implementation module, `src/phymeo/backends/m
 
 ## Contract and interface
 
-Authority is the parent plan `docs/superpowers/plans/2026-11-10-mujoco-tyx-mixed-constraints.md` at parent `2fe2e3f8`, read in full before authoring. Subsequent parent clarifications preserve logical efc_capacity=0 with at least one allocated row, the fixed ten diagnostics, and the stated mass-residual gate. The research [derivation and fixed-source references](mujoco-tyx-t4-research.md) is background; the parent's frozen ABI wins wherever its fields differ.
+Authority is the parent plan `docs/archive/plans/2026-11-10-mujoco-tyx-mixed-constraints.md` at parent `2fe2e3f8`, read in full before authoring. Subsequent parent clarifications preserve logical efc_capacity=0 with at least one allocated row, the fixed ten diagnostics, and the stated mass-residual gate. The research [derivation and fixed-source references](mujoco-tyx-t4-research.md) is background; the parent's frozen ABI wins wherever its fields differ.
 
 The new module exports exactly one `@tx.kernel solve` with the frozen argument order:
 

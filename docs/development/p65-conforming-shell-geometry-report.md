@@ -31,7 +31,7 @@ The run directory numbers reflect prepared commands; actual temporal order is05,
 
 The only post-code edits to Python were import ordering, formatting and the single test-local twice lambda rewritten as a def with the identical argument/Interval return expression. This is not raw AST identity: seven files have identical raw AST; the other five differ by four import-order ASTs and that one local lambda-to-def. The saved comparison sorts only contiguous import blocks and explicitly transforms that single lambda; all twelve then match. It makes no independent execution or general semantic-equivalence claim. Original bytes and all first static failures remain available. No oracle, limit, threshold, fixture, input grid or assertion was changed. There was no numerical failure, numerical repair, exploratory collection or repeat of an unchanged green suite.
 
-Cleanup/tested-code commit: **be650fda9254666be20fabdee23e0b772293d23f**. It was clean before the host run. The command was the existing Python interpreter followed by -m pytest tests/test_conforming_shell.py tests/test_shell_intervals.py tests/test_shell_directors.py tests/test_shell_embedding.py tests/test_shell_sweep.py tests/test_shell_certificate_verifier.py -q -x --tb=short -p no:cacheprovider --basetemp C:/Users/38347/AppData/Local/Temp/phymeo-p65-s2-fg-a3f80fb-serial/11-host-complete/basetemp. This absolute basetemp was checked absent immediately before launch. Raw result:99 passed; no skip, deselection or fallback. The 204 source/config/report entries before and after run11 are identical, as are those surrounding audit12. Final report changes are the only later changes; all202 non-report entries remain checked against the tested snapshot in the final receipt.
+Cleanup/tested-code commit: **be650fda9254666be20fabdee23e0b772293d23f**. It was clean before the host run. The command was the existing Python interpreter followed by -m pytest tests/contact_laws/test_conforming_shell.py tests/contact_laws/test_shell_intervals.py tests/contact_laws/test_shell_directors.py tests/contact_laws/test_shell_embedding.py tests/contact_laws/test_shell_sweep.py tests/contact_laws/test_shell_certificate_verifier.py -q -x --tb=short -p no:cacheprovider --basetemp C:/Users/38347/AppData/Local/Temp/phymeo-p65-s2-fg-a3f80fb-serial/11-host-complete/basetemp. This absolute basetemp was checked absent immediately before launch. Raw result:99 passed; no skip, deselection or fallback. The 204 source/config/report entries before and after run11 are identical, as are those surrounding audit12. Final report changes are the only later changes; all202 non-report entries remain checked against the tested snapshot in the final receipt.
 
 ## Same-run F1 evidence and scope
 
@@ -53,12 +53,12 @@ The two final report SHA256/Git blobs are supplied in final-source-manifest.json
 | src/phymeo/geometry/shell_embedding.py | ed833268ad8a0de789d3c9e1841d3ff757b41113af183e2f1fe789c8d9bf2fc5 | 460d4d692d3ed0164bd93f1111b989d3002e4edf |
 | src/phymeo/geometry/shell_sweep.py | 4e677947c3c3b09f29148e9670d302b0b646cad4c2667717240734b4f3f0f8c4 | 565bbb0027f9c67d14f3055c67b8ee25ed2db9c5 |
 | src/phymeo/validation/conforming_shell.py | 372c0bfcf46d83012bd842a02d92371ef2b40b6f200e81e5363f7ceb3b464ad4 | b158975e5bf37759378134e768f933c58a1fd466 |
-| tests/test_conforming_shell.py | 82f4ae30d5739c27c3acb1bda2cf65931f9b1e206d1feeeb4ce7a7170799f9d5 | 413a8cef7e978cfdfb9fa4dddc3efa4e13157dc2 |
-| tests/test_shell_intervals.py | 6af8a900c0e8cf8bb8713b1b66c1508c80e79a254b535dc4ac5e676b4efc0752 | 4af13b2c4f850c0b8dd35c57ee2d49d9b386d0e7 |
-| tests/test_shell_directors.py | 0b21a5eed09e3844ce3382a8785d2a8042f5aa375d190e3def865fdff2d3b9d2 | f5783d181b8f4f1f4645bf4e6ac44a29464079aa |
-| tests/test_shell_embedding.py | fc716c10848c9a0980b25b35148e45ff6313260a50770e6a435d025e5778f0fd | 16f81decda33d2f1dd351efdb13d6e2ad7abec17 |
-| tests/test_shell_sweep.py | a703d8f0bc8cbaac7ccf7417d7ebeb5b77d225b755fec61f493bffb7eae86a5b | 74835c516bfba61f94140c03576d6f6d79504f26 |
-| tests/test_shell_certificate_verifier.py | d2cbd4d715922c56d8792a44f376d42b5ea0f57c4964cdab835d062518bf8006 | eb20f1bfbd304a109ff326768331358a785e65d9 |
+| tests/contact_laws/test_conforming_shell.py | 82f4ae30d5739c27c3acb1bda2cf65931f9b1e206d1feeeb4ce7a7170799f9d5 | 413a8cef7e978cfdfb9fa4dddc3efa4e13157dc2 |
+| tests/contact_laws/test_shell_intervals.py | 6af8a900c0e8cf8bb8713b1b66c1508c80e79a254b535dc4ac5e676b4efc0752 | 4af13b2c4f850c0b8dd35c57ee2d49d9b386d0e7 |
+| tests/contact_laws/test_shell_directors.py | 0b21a5eed09e3844ce3382a8785d2a8042f5aa375d190e3def865fdff2d3b9d2 | f5783d181b8f4f1f4645bf4e6ac44a29464079aa |
+| tests/contact_laws/test_shell_embedding.py | fc716c10848c9a0980b25b35148e45ff6313260a50770e6a435d025e5778f0fd | 16f81decda33d2f1dd351efdb13d6e2ad7abec17 |
+| tests/contact_laws/test_shell_sweep.py | a703d8f0bc8cbaac7ccf7417d7ebeb5b77d225b755fec61f493bffb7eae86a5b | 74835c516bfba61f94140c03576d6f6d79504f26 |
+| tests/contact_laws/test_shell_certificate_verifier.py | d2cbd4d715922c56d8792a44f376d42b5ea0f57c4964cdab835d062518bf8006 | eb20f1bfbd304a109ff326768331358a785e65d9 |
 
 Only the original14 NEW paths relative to c35a13a changed. No shared seam, export, old source/test/report, dependency, parent contract or runtime file was edited. No helper/reviewer, remote action, old suite, interpret/CUDA/C++, compiler/build/profile or install was used. Weak remote boundary touching, loaded rotating directors, contact capacity/cones/transactions, B2 ordinary-mass nonlinear integration and robot/fold/grasp/full P6.5 remain open. Positive local tetrahedra alone and blanket incident exclusions are still insufficient; unknown remains unknown.
 
@@ -179,64 +179,64 @@ The twelve Python file hashes below describe the final authored bytes; no execut
 | src/phymeo/geometry/shell_embedding.py | 90121e9689aa80f8d9560a931bca955ce3eef645eb97bc4aa828a8d0373e85b8 | 0beac6b065627be3e62539707a5aaa2ca6a66b58 |
 | src/phymeo/geometry/shell_sweep.py | 6d878f0c50ac6b8f49aa7e9b33450beff60a71f73ea7073dc6a16d84812a5956 | cf5c9076aa7b0a83a59c4a09d22f8eb3019e0e7c |
 | src/phymeo/validation/conforming_shell.py | 52a9f4cfc22ef39d039074ab9abcebafc65754dbc8ad4812fa869b39e53dd5de | 33a7f18e19d51e00e8a7acb26fb9bb5c0a20eb6c |
-| tests/test_conforming_shell.py | 13c663da0e21751a396d9bcc0be4c627f660ed41c0301a9728962e7afdc1bd63 | ef707cb73c1d2e4961ead3726c0331eb931d5fb8 |
-| tests/test_shell_intervals.py | b6b945c87457d5410349eb67889b3934ae204ffd65a574afc9c71e88c70a990f | bf3e5f8ad2b9c82cb75e5ed17e6909e27a1dc0b0 |
-| tests/test_shell_directors.py | 87483a8c4cb091119f105a5885f9b7ff249df5b96383f6afe4a2ca9dcd84fce1 | 6a09f9877d50c94eefbddae23134845ac068359f |
-| tests/test_shell_embedding.py | 8cd439d1efd9ff2043fac6cf3434fc66113ef6eaa9191d8a968512a966743fb2 | 30439a1773fdcc132d684202c17f87c9f4476639 |
-| tests/test_shell_sweep.py | 44fe0898faf8c474f2db2c91f40abf61c57c2f903dfa0612c9625830eae90e77 | 0fe1ee8f18965342100e3343123b258ff001246f |
-| tests/test_shell_certificate_verifier.py | f94f805ce7412bd30d14bbe7931816fb3cbce4833e00fce75ab862403b98098c | baa6c2d1e98ccc7093e166bb90a156db77ff810b |
+| tests/contact_laws/test_conforming_shell.py | 13c663da0e21751a396d9bcc0be4c627f660ed41c0301a9728962e7afdc1bd63 | ef707cb73c1d2e4961ead3726c0331eb931d5fb8 |
+| tests/contact_laws/test_shell_intervals.py | b6b945c87457d5410349eb67889b3934ae204ffd65a574afc9c71e88c70a990f | bf3e5f8ad2b9c82cb75e5ed17e6909e27a1dc0b0 |
+| tests/contact_laws/test_shell_directors.py | 87483a8c4cb091119f105a5885f9b7ff249df5b96383f6afe4a2ca9dcd84fce1 | 6a09f9877d50c94eefbddae23134845ac068359f |
+| tests/contact_laws/test_shell_embedding.py | 8cd439d1efd9ff2043fac6cf3434fc66113ef6eaa9191d8a968512a966743fb2 | 30439a1773fdcc132d684202c17f87c9f4476639 |
+| tests/contact_laws/test_shell_sweep.py | 44fe0898faf8c474f2db2c91f40abf61c57c2f903dfa0612c9625830eae90e77 | 0fe1ee8f18965342100e3343123b258ff001246f |
+| tests/contact_laws/test_shell_certificate_verifier.py | f94f805ce7412bd30d14bbe7931816fb3cbce4833e00fce75ab862403b98098c | baa6c2d1e98ccc7093e166bb90a156db77ff810b |
 | docs/development/p65-conforming-shell-geometry-report.md | final out-of-band handoff | final out-of-band handoff |
-| .superpowers/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-conforming-shell-geometry-report.md | final out-of-band handoff | final out-of-band handoff |
+| docs/archive/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-conforming-shell-geometry-report.md | final out-of-band handoff | final out-of-band handoff |
 
 ## Authored, uncollected test function node IDs
 
 These names are extracted as text, not through pytest collection; parametrized node IDs and a collected/pass count are deliberately not claimed. Every listed test is UNEXECUTED.
 
-- tests/test_conforming_shell.py::test_f1_exact_six_oriented_tetrahedra_and_shared_diagonal
-- tests/test_conforming_shell.py::test_reference_owns_arrays_with_immutable_backing_and_canonical_identity
-- tests/test_conforming_shell.py::test_rejects_malformed_owned_inputs
-- tests/test_conforming_shell.py::test_disconnected_vertex_link_rejects_bow_tie
-- tests/test_conforming_shell.py::test_nonmanifold_edge_rejects_before_geometry
-- tests/test_conforming_shell.py::test_law_limits_and_address_are_exact_owned_values
-- tests/test_conforming_shell.py::test_cyclic_face_order_preserves_canonical_identity_but_binds_input_order
-- tests/test_conforming_shell.py::test_constructor_shape_ceiling_precedes_owned_copy
-- tests/test_shell_intervals.py::test_sqrt_exact_squares_and_nonsquare_integer_bounds
-- tests/test_shell_intervals.py::test_interval_arithmetic_and_denominator_sign
-- tests/test_shell_intervals.py::test_polynomial_bernstein_encloses_interior_extremum
-- tests/test_shell_intervals.py::test_publication_has_exact_storage_error_not_correct_rounding_claim
-- tests/test_shell_intervals.py::test_operation_and_intermediate_bit_budgets_are_enforced
-- tests/test_shell_intervals.py::test_created_cells_count_failed_parents_and_depth
-- tests/test_shell_intervals.py::test_unary_fraction_negation_and_negative_absolute_value_are_metered
-- tests/test_shell_directors.py::test_f2_complete_five_node_jacobian_and_exact_independent_response
-- tests/test_shell_directors.py::test_f2_independent_impulse_squares_virtual_work_and_reaction
-- tests/test_shell_directors.py::test_shared_material_parent_address_does_not_change_point_or_star
-- tests/test_shell_directors.py::test_f1_nonflat_full_map_along_independently_differentiated_free_tangent
-- tests/test_shell_directors.py::test_geometry_only_status_storage_errors_and_vanishing_sum_rejection
-- tests/test_shell_embedding.py::test_f1_static_all_tetra_pair_coverage_and_strict_bound
-- tests/test_shell_embedding.py::test_n1_n2_positive_local_geometry_does_not_certify_overlapping_star
-- tests/test_shell_embedding.py::test_n4_exact_degenerate_or_inverted_tetra_despite_valid_directors
-- tests/test_shell_embedding.py::test_general_reference_remains_owned_but_unsupported_chart
-- tests/test_shell_embedding.py::test_ordered_collinear_boundary_subdivision_is_valid
-- tests/test_shell_embedding.py::test_wrong_reference_point_incidence_rejects_even_without_positive_area_overlap
-- tests/test_shell_embedding.py::test_strict_remote_component_boundary_touch_excluded
-- tests/test_shell_embedding.py::test_resource_limits_are_not_silently_reset_in_reference_proof
-- tests/test_shell_embedding.py::test_concave_reference_is_supported_topology_but_not_this_proof_chart
-- tests/test_shell_embedding.py::test_closed_triangle_intersections_retain_exact_point_and_edge_contacts
-- tests/test_shell_sweep.py::test_f1_whole_window_every_substep_two_independent_rebuilds
-- tests/test_shell_sweep.py::test_n3_legal_endpoint_components_cross_interior
-- tests/test_shell_sweep.py::test_pure_large_common_translation_is_factored_before_interval_bounds
-- tests/test_shell_sweep.py::test_interior_time_face_or_director_collapse_not_endpoint_sampling
-- tests/test_shell_sweep.py::test_failed_parent_cells_and_depth_are_charged_not_dropped
-- tests/test_shell_certificate_verifier.py::test_verifiers_do_not_call_producers_or_constructor_topology
-- tests/test_shell_certificate_verifier.py::test_forged_full_star_material_point_rejects
-- tests/test_shell_certificate_verifier.py::test_wider_containing_interval_is_valid_but_merely_overlapping_is_not
-- tests/test_shell_certificate_verifier.py::test_static_coverage_topology_and_binding_forgeries_reject
-- tests/test_shell_certificate_verifier.py::test_alternative_rational_separator_not_producer_byte_identity
-- tests/test_shell_certificate_verifier.py::test_alternative_complete_dyadic_partition_and_missing_cells
-- tests/test_shell_certificate_verifier.py::test_full_material_and_charge_forgeries_are_not_authenticated_by_constructor
-- tests/test_shell_certificate_verifier.py::test_sweep_rejects_missing_endpoint_publication_and_mutated_path
-- tests/test_shell_certificate_verifier.py::test_point_address_tetra_and_winding_are_bound
-- tests/test_shell_certificate_verifier.py::test_independent_nonmidpoint_rational_partition_is_accepted_without_new_oracle_run
+- tests/contact_laws/test_conforming_shell.py::test_f1_exact_six_oriented_tetrahedra_and_shared_diagonal
+- tests/contact_laws/test_conforming_shell.py::test_reference_owns_arrays_with_immutable_backing_and_canonical_identity
+- tests/contact_laws/test_conforming_shell.py::test_rejects_malformed_owned_inputs
+- tests/contact_laws/test_conforming_shell.py::test_disconnected_vertex_link_rejects_bow_tie
+- tests/contact_laws/test_conforming_shell.py::test_nonmanifold_edge_rejects_before_geometry
+- tests/contact_laws/test_conforming_shell.py::test_law_limits_and_address_are_exact_owned_values
+- tests/contact_laws/test_conforming_shell.py::test_cyclic_face_order_preserves_canonical_identity_but_binds_input_order
+- tests/contact_laws/test_conforming_shell.py::test_constructor_shape_ceiling_precedes_owned_copy
+- tests/contact_laws/test_shell_intervals.py::test_sqrt_exact_squares_and_nonsquare_integer_bounds
+- tests/contact_laws/test_shell_intervals.py::test_interval_arithmetic_and_denominator_sign
+- tests/contact_laws/test_shell_intervals.py::test_polynomial_bernstein_encloses_interior_extremum
+- tests/contact_laws/test_shell_intervals.py::test_publication_has_exact_storage_error_not_correct_rounding_claim
+- tests/contact_laws/test_shell_intervals.py::test_operation_and_intermediate_bit_budgets_are_enforced
+- tests/contact_laws/test_shell_intervals.py::test_created_cells_count_failed_parents_and_depth
+- tests/contact_laws/test_shell_intervals.py::test_unary_fraction_negation_and_negative_absolute_value_are_metered
+- tests/contact_laws/test_shell_directors.py::test_f2_complete_five_node_jacobian_and_exact_independent_response
+- tests/contact_laws/test_shell_directors.py::test_f2_independent_impulse_squares_virtual_work_and_reaction
+- tests/contact_laws/test_shell_directors.py::test_shared_material_parent_address_does_not_change_point_or_star
+- tests/contact_laws/test_shell_directors.py::test_f1_nonflat_full_map_along_independently_differentiated_free_tangent
+- tests/contact_laws/test_shell_directors.py::test_geometry_only_status_storage_errors_and_vanishing_sum_rejection
+- tests/contact_laws/test_shell_embedding.py::test_f1_static_all_tetra_pair_coverage_and_strict_bound
+- tests/contact_laws/test_shell_embedding.py::test_n1_n2_positive_local_geometry_does_not_certify_overlapping_star
+- tests/contact_laws/test_shell_embedding.py::test_n4_exact_degenerate_or_inverted_tetra_despite_valid_directors
+- tests/contact_laws/test_shell_embedding.py::test_general_reference_remains_owned_but_unsupported_chart
+- tests/contact_laws/test_shell_embedding.py::test_ordered_collinear_boundary_subdivision_is_valid
+- tests/contact_laws/test_shell_embedding.py::test_wrong_reference_point_incidence_rejects_even_without_positive_area_overlap
+- tests/contact_laws/test_shell_embedding.py::test_strict_remote_component_boundary_touch_excluded
+- tests/contact_laws/test_shell_embedding.py::test_resource_limits_are_not_silently_reset_in_reference_proof
+- tests/contact_laws/test_shell_embedding.py::test_concave_reference_is_supported_topology_but_not_this_proof_chart
+- tests/contact_laws/test_shell_embedding.py::test_closed_triangle_intersections_retain_exact_point_and_edge_contacts
+- tests/contact_laws/test_shell_sweep.py::test_f1_whole_window_every_substep_two_independent_rebuilds
+- tests/contact_laws/test_shell_sweep.py::test_n3_legal_endpoint_components_cross_interior
+- tests/contact_laws/test_shell_sweep.py::test_pure_large_common_translation_is_factored_before_interval_bounds
+- tests/contact_laws/test_shell_sweep.py::test_interior_time_face_or_director_collapse_not_endpoint_sampling
+- tests/contact_laws/test_shell_sweep.py::test_failed_parent_cells_and_depth_are_charged_not_dropped
+- tests/contact_laws/test_shell_certificate_verifier.py::test_verifiers_do_not_call_producers_or_constructor_topology
+- tests/contact_laws/test_shell_certificate_verifier.py::test_forged_full_star_material_point_rejects
+- tests/contact_laws/test_shell_certificate_verifier.py::test_wider_containing_interval_is_valid_but_merely_overlapping_is_not
+- tests/contact_laws/test_shell_certificate_verifier.py::test_static_coverage_topology_and_binding_forgeries_reject
+- tests/contact_laws/test_shell_certificate_verifier.py::test_alternative_rational_separator_not_producer_byte_identity
+- tests/contact_laws/test_shell_certificate_verifier.py::test_alternative_complete_dyadic_partition_and_missing_cells
+- tests/contact_laws/test_shell_certificate_verifier.py::test_full_material_and_charge_forgeries_are_not_authenticated_by_constructor
+- tests/contact_laws/test_shell_certificate_verifier.py::test_sweep_rejects_missing_endpoint_publication_and_mutated_path
+- tests/contact_laws/test_shell_certificate_verifier.py::test_point_address_tetra_and_winding_are_bound
+- tests/contact_laws/test_shell_certificate_verifier.py::test_independent_nonmidpoint_rational_partition_is_accepted_without_new_oracle_run
 
 Final authoring verification is limited to manual source/math/contract reading, exact file/Git hashes, Git whitespace/scope inspection and the clean commit receipt. No claims of syntax/import/static/test/native success are made. All first executable outcomes belong to the later separately authorized focused-host grant.
 

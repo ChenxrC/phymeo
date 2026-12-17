@@ -8,10 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-
 from _panda_full_assembly_bank import AssemblyBank, _row, _stage_indices, _trace
 from _panda_grasp_insert_control import PHASES, _smooth, phase_at
-
 
 TRAIN_SHA = "66d06dd8343a955c4eaeba3dfa06b316d48a47f4e8992e9a46662bbf022e7edc"
 EVAL_SHA = "f6029a57d60573d1d728adb115287d2eba39dcbdae02e180faaf501fd2e66759"

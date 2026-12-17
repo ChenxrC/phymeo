@@ -21,8 +21,8 @@ The NEW files are:
   per-world native arrays, uploads/readbacks/counters and the existing resource ledger.
 - `src/phymeo/backends/_tyx_deformable_state.py`: three small state helpers:
   candidate copy/clear, exact unselected-state copy, compensated clock/tick advance.
-- `tests/test_tyx_deformable_batch.py` and
-  `tests/test_tyx_deformable_lifecycle.py`: declared physics and transaction cases.
+- `tests/tyx_ops/test_tyx_deformable_batch.py` and
+  `tests/tyx_ops/test_tyx_deformable_lifecycle.py`: declared physics and transaction cases.
 - `tests/installed/check_deformable_bank.py`: standalone installed public consumer.
 - This report.
 
@@ -229,8 +229,8 @@ with full gzip JSONL and summary including PASS/FAIL, mode, counts and consumer 
 Parent execution entrypoints (not executed here):
 
 ```text
-pytest tests/test_tyx_deformable_batch.py tests/test_tyx_deformable_lifecycle.py --tyx-mode interpret
-pytest tests/test_tyx_deformable_batch.py tests/test_tyx_deformable_lifecycle.py --tyx-mode cuda
+pytest tests/tyx_ops/test_tyx_deformable_batch.py tests/tyx_ops/test_tyx_deformable_lifecycle.py --tyx-mode interpret
+pytest tests/tyx_ops/test_tyx_deformable_batch.py tests/tyx_ops/test_tyx_deformable_lifecycle.py --tyx-mode cuda
 python check_deformable_bank.py --mode interpret --expected-install-root ABS_SITE --output FRESH_DIR
 python check_deformable_bank.py --mode cuda --expected-install-root ABS_SITE --output FRESH_DIR
 ```

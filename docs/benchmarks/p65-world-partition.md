@@ -1,6 +1,6 @@
 # G1 世界内碰撞配对的存储、隔离和 GPU 查询成本
 
-2026-11-04，`WorldCollisionWorkspace` 在 64 个共址的四球世界上只存储 384 个配对槽。正式 W32 同输出对照中，每秒可接受的世界查询数三次均超过原逐世界调用的 1.25 倍门槛。W1 有两轮延迟回退超过 10%。原 `CollisionWorkspace.detect` 保持默认，新的分区入口由调用方选择。[实现](../../src/phymeo/geometry/batched_collision.py) · [阶段任务卡](../superpowers/plans/2026-11-03-p65-next-parallel-dispatch.md)
+2026-11-04，`WorldCollisionWorkspace` 在 64 个共址的四球世界上只存储 384 个配对槽。正式 W32 同输出对照中，每秒可接受的世界查询数三次均超过原逐世界调用的 1.25 倍门槛。W1 有两轮延迟回退超过 10%。原 `CollisionWorkspace.detect` 保持默认，新的分区入口由调用方选择。[实现](../../src/phymeo/geometry/batched_collision.py) · [阶段任务卡](../archive/plans/2026-11-03-p65-next-parallel-dispatch.md)
 
 ## 存储和结果归属
 

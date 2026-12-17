@@ -8,10 +8,8 @@ poses before descending, without a phase clock.
 import math
 
 import numpy as np
-
 from _panda_grasp_insert_control import _bounded, _rotation_vector
 from _panda_grasp_insert_scene import OPEN_JAW_M
-
 
 _APPROACH_OFFSETS_M = (.075, .050, .025, 0.)
 

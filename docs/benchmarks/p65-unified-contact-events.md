@@ -7,8 +7,8 @@
 作者树基线 `69bd12d7abd322a894c45b8a15a5d9d3bb6187c8`；父负责两场景薄接缝，作者树接缝提交 `76225f9`。本批只新增：
 
 - `src/phymeo/runtime/contact_events.py`
-- `tests/test_contact_events.py`
-- `tests/test_robot_contact_events.py`
+- `tests/contact_laws/test_contact_events.py`
+- `tests/robotics/test_robot_contact_events.py`
 - 本报告
 
 父已运行两个公开入口 RED：真实普通 4 N 和机器人两条 2 N 链的物理前置通过，随后均因缺少 `.contact_events` 失败；`2 failed / 1.17 s / RAW1`。随后两个公开 GREEN 为 `2 passed / 1.38 s / RAW0`，普通 4 N 与机器人双 2 N 链、事件公开视图均实际通过。其余专项由父独占串行执行，作者不运行项目命令；结果待实测后补入。

@@ -1,7 +1,7 @@
 # 面积摩擦从独立参考进入生产路径的接缝图
 
 生产源码按父 `codex/exp` 的 `c56b92c072e56dc3da9c31729e7faedb0e10ec5f` 核读；至 `5784012499e57d9dd86404def1c336f665532c65`，`src/phymeo` 无增量。
-I3r 已在 `57840124` 获独立参考资格：首次 5 CUDA＋1 HOST mock 共 6 passed / 4.22s / RAW_EXIT=0，见[原日志](../../artifacts/area-pressure-tyx-coupled-friction-20261118-01/05-first-full.stdout.log)与[完整摘要](../../artifacts/area-pressure-tyx-coupled-friction-20261118-01/validation-summary.json)。
+I3r 已在 `57840124` 获独立参考资格：首次 5 CUDA＋1 HOST mock 共 6 passed / 4.22s / RAW_EXIT=0，见原日志（本地产物 `artifacts/area-pressure-tyx-coupled-friction-20261118-01/05-first-full.stdout.log`）与完整摘要（本地产物 `artifacts/area-pressure-tyx-coupled-friction-20261118-01/validation-summary.json`）。
 六个 W1、反序 W6 同字节、W32 分片、非对角主元交换及故障边界已验；制造例角速度误差约 3.76225e-5、质量残差约 2.27663e-6 满足固定 FP32 门，但没有通过 HOST 1e-10 严格门。
 这是独立共享 DOF 方程/FP32 workspace 的资格，没有 q 积分、自动面积场景或生产 type7 摩擦接入；不能据此宣称生产场景已支持摩擦。
 以下“当前”均指该源码基准；“建议”是待另行设计、冻结并验证的范围，不授予执行许可，不设置新物理参数或通过门。
@@ -87,4 +87,4 @@ native pyramidal 摩擦、soft limits、dry friction 与新面积摩擦共用自
 
 ## 2026-11-18后续状态入口
 
-以上表格保留原c56b92c0/57840124基准，不倒灌后续结果。现已新增[I3u 128点backend](area-pressure-backend-friction-report-20261118.md)、[I3v真实历史入步适配](area-pressure-entry-friction-report-20261118.md)、[I3w resident设备装配](area-pressure-resident-friction-pack-report-20261118.md)及源码外安装包验证。生产Scene摩擦仍待接通；下一工作以[live交接](area-friction-live-integration-handoff-20261118.md)和[B1–B3计划](../superpowers/plans/2026-11-18-area-friction-production-integration.md)为准，不按本表旧“8点”容量重复开发。
+以上表格保留原c56b92c0/57840124基准，不倒灌后续结果。现已新增[I3u 128点backend](../archive/reports/area-pressure-backend-friction-report-20261118.md)、[I3v真实历史入步适配](../archive/reports/area-pressure-entry-friction-report-20261118.md)、[I3w resident设备装配](../archive/reports/area-pressure-resident-friction-pack-report-20261118.md)及源码外安装包验证。生产Scene摩擦仍待接通；下一工作以[live交接](../archive/reports/area-friction-live-integration-handoff-20261118.md)和[B1–B3计划](../archive/plans/2026-11-18-area-friction-production-integration.md)为准，不按本表旧“8点”容量重复开发。

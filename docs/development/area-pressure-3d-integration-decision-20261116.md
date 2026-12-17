@@ -1,6 +1,6 @@
 # 面积压力三维接口与求解接线裁定
 
-2026-11-16，codex/exp。对应[冻结批次合同](../superpowers/plans/2026-11-16-area-pressure-3d-port.md)。本文件先记录设计，实际结果在末节追加；本段不是运行通过声明。
+2026-11-16，codex/exp。对应[冻结批次合同](../archive/plans/2026-11-16-area-pressure-3d-port.md)。本文件先记录设计，实际结果在末节追加；本段不是运行通过声明。
 
 ## 采用范围
 
@@ -62,4 +62,4 @@ I1 从“一枚有正体积的四面体内仿射压力场，与有限刚性三�
 
 ## I1 结果更新（2026-11-16）
 
-真实tetra–finite triangle生成已完成小型HOST验收：源码9640a1de，45新HOST/七解析案例全通过，见[报告](area-pressure-tetra-intersection-report-20261116.md)。采用full/local显式资产域，且保留全部正梯度及shared-face gradient一致性门；不是一般full资产所有姿态均可接触。下一I2沿上文真实速度响应方程推进共同步，无需再重跑已过静态生成。实际阻尼、pair唯一归属、事务和joint/free-body运动仍待实现与验证。
+真实tetra–finite triangle生成已完成小型HOST验收：源码9640a1de，45新HOST/七解析案例全通过，见[报告](../archive/reports/area-pressure-tetra-intersection-report-20261116.md)。采用full/local显式资产域，且保留全部正梯度及shared-face gradient一致性门；不是一般full资产所有姿态均可接触。下一I2沿上文真实速度响应方程推进共同步，无需再重跑已过静态生成。实际阻尼、pair唯一归属、事务和joint/free-body运动仍待实现与验证。

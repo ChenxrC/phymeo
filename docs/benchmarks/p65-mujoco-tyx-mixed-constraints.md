@@ -4,7 +4,7 @@ Status: **LOCAL_VALIDATED — T4 mixed constraints and T5 finite G1 support**, c
 
 ## Implemented scope
 
-The [frozen plan](../superpowers/plans/2026-11-10-mujoco-tyx-mixed-constraints.md) connects native pyramidal condim1/3/4/6 contact edges, scalar soft joint limits and DOF dry friction to one physical mass matrix and one bounded box solve. All forces and motion publish atomically. The device visits all admitted pairs, compacts actual contacts/EFC rows, retains inactive-contact six-dimensional Jacobians, and explicitly rejects overflow. Limits remain G128/P1024/static slots2048, actual contacts128/EFC512; defaults64/256 remain.
+The [frozen plan](../archive/plans/2026-11-10-mujoco-tyx-mixed-constraints.md) connects native pyramidal condim1/3/4/6 contact edges, scalar soft joint limits and DOF dry friction to one physical mass matrix and one bounded box solve. All forces and motion publish atomically. The device visits all admitted pairs, compacts actual contacts/EFC rows, retains inactive-contact six-dimensional Jacobians, and explicitly rejects overflow. Limits remain G128/P1024/static slots2048, actual contacts128/EFC512; defaults64/256 remain.
 
 Cold active-set solving uses original source iterations as the face budget, no CPU/Warp fallback or parameter repair. Small faces use QR of the physical-mass-whitened Jacobian augmented with sqrt(R); larger faces use the equivalent primal correction. The same checked physical M determines qacc, and the existing M+hD Euler solve integrates the state. This is an independent bounded algorithm, not MuJoCo's native Newton iteration. Existing T0–T3 routes remain separate.
 

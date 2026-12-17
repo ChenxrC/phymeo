@@ -1,6 +1,6 @@
 # 真实关节端凸工具与可动布同步步进
 
-同一个有限凸工具登记到 2 kg 滑轨和偏心转腕后，入步均从材料覆盖矩形上测到 **4 N**。滑轨的广义力为 **+4 N**。转腕工具关于连杆质心的力矩为 **−1.5 N·m**，力作用于偏心质心的另一个 **−0.5 N·m** 使转动关节实际承受 **−2 N·m**。每组另有一件登记在同一连杆上、与布分离的工具。两例各推进八个 `1/128 s` 物理步，实际关节坐标和布节点同时变化。[滑轨实测](../../artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host/test_actual_articulated_tool_u0/articulated-tool.json) · [偏心转腕实测](../../artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host/test_actual_articulated_tool_u1/articulated-tool.json)
+同一个有限凸工具登记到 2 kg 滑轨和偏心转腕后，入步均从材料覆盖矩形上测到 **4 N**。滑轨的广义力为 **+4 N**。转腕工具关于连杆质心的力矩为 **−1.5 N·m**，力作用于偏心质心的另一个 **−0.5 N·m** 使转动关节实际承受 **−2 N·m**。每组另有一件登记在同一连杆上、与布分离的工具。两例各推进八个 `1/128 s` 物理步，实际关节坐标和布节点同时变化。滑轨实测（本地产物 `artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host/test_actual_articulated_tool_u0/articulated-tool.json`） · 偏心转腕实测（本地产物 `artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host/test_actual_articulated_tool_u1/articulated-tool.json`）
 
 ## 公开入口与材料测量
 
@@ -10,9 +10,9 @@
 
 ## 共同运动
 
-两套资产初始关节速度均为 +0.125，滑轨用 m/s，转腕用 rad/s。滑轨第一步中点载荷 3.9375 N，四点承担反力；第八步中点为 2.487624 N，有限面变为单点支撑。末位置 0.0112804 m、末速度 0.227453 m/s。转腕第一步中点下实际有限支撑为两个点，力 4.039061 N，广义力矩 −2.524166 N·m；第八步中点为一个点，末角速度 **−0.154702 rad/s**。按转腕相对于固定轴的惯量 17/32 kg·m²，对各步观测的关节动量变化逐一核对。布节点的动量同时与中点材料内力和外层接触载荷核对。[两份八步轨迹](../../artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host)
+两套资产初始关节速度均为 +0.125，滑轨用 m/s，转腕用 rad/s。滑轨第一步中点载荷 3.9375 N，四点承担反力；第八步中点为 2.487624 N，有限面变为单点支撑。末位置 0.0112804 m、末速度 0.227453 m/s。转腕第一步中点下实际有限支撑为两个点，力 4.039061 N，广义力矩 −2.524166 N·m；第八步中点为一个点，末角速度 **−0.154702 rad/s**。按转腕相对于固定轴的惯量 17/32 kg·m²，对各步观测的关节动量变化逐一核对。布节点的动量同时与中点材料内力和外层接触载荷核对。两份八步轨迹（本地产物 `artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-host`）
 
-额外的两片共享边、五条弹性距离约束布在六个真实步中持续向关节传力。有限边外侧的留出由真实三角边及已知法向、高度偏差独立重建间隙。实际 CUDA 资格在滑轨的一次物理步中用两个材料核分别计算入步和中点的四个积分站，法向模块共上传 13,312 字节、下载 5,120 字节。该组的机器人动力学、FK、布弹性和扫掠核查在 HOST，CUDA 执行材料层；末关节速度为 0.015625 m/s。[CUDA 收据](../../artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-cuda/test_midpoint_uses_one_native_0/tool-material-backend.json) · [TYX 解释执行](../../artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-interpret/test_midpoint_uses_one_native_0/tool-material-backend.json)
+额外的两片共享边、五条弹性距离约束布在六个真实步中持续向关节传力。有限边外侧的留出由真实三角边及已知法向、高度偏差独立重建间隙。实际 CUDA 资格在滑轨的一次物理步中用两个材料核分别计算入步和中点的四个积分站，法向模块共上传 13,312 字节、下载 5,120 字节。该组的机器人动力学、FK、布弹性和扫掠核查在 HOST，CUDA 执行材料层；末关节速度为 0.015625 m/s。CUDA 收据（本地产物 `artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-cuda/test_midpoint_uses_one_native_0/tool-material-backend.json`） · TYX 解释执行（本地产物 `artifacts/p65-articulated-convex-tool-cloth-20261105-01/pytest-interpret/test_midpoint_uses_one_native_0/tool-material-backend.json`）
 
 ## 带厚度的连续间隙
 

@@ -37,6 +37,11 @@ def bind_stream(runtime, handle, owner):
         graph_commands = graph.substep_commands if graph is not None else None
         try:
             runtime._release_step_graphs()
+            for observations in (runtime._body_observations, runtime._contact_observations):
+                if observations is not None:
+                    observations.cuda_commands.close()
+            if runtime._tyx_execution is not None:
+                runtime._tyx_execution.close()
         except Exception as error:
             if candidate is not default:
                 candidate.destroy()

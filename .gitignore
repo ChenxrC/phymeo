@@ -16,3 +16,8 @@ artifacts/
 .env
 .env.*
 !.env.example
+
+# Regenerate or restore archived rendering payloads locally.
+/rendering/results/**/*.npz
+/rendering/results/**/*.whl
+/rendering/results/progressive-room/room/calibration.zip

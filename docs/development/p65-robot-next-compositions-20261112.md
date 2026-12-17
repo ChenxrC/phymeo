@@ -97,7 +97,7 @@
 | 原机器人作者 | NEW `src/phymeo/backends/mujoco_tyx/_joint_transmission.py`；MOD `_tree_model.py/_tree_kernels.py/_tree_device.py` | 静态 native moment 表、实际标量力/统一 scatter、表与设备资源；复用原 mechanics/solve |
 | 父共享接缝 owner | `_model.py`、`_mujoco_tyx_runtime.py`，必要 NEW `mujoco_joint_transmission.py` public record | 明示能力/路由、immutable receipt 和共同发布；不碰旧 checkpoint 字节或 act schema |
 | 父共享接缝 owner | 若 mechanics ABI 改动，仅 `_normal_device.py/_constraint_device.py` 的调用参数 | 保留旧 wrapper 的完整表/字段与 scalar 调用；不准入未测新球电机接触 |
-| 原测试作者或机器人作者独占 | NEW `tests/test_mujoco_tyx_ball_joint_motor.py`、`..._transactions.py`、`tests/installed/check_ball_joint_motor.py` | 十组固定矩阵、独立 oracle、源码外有限消费者；不能导入私有 bank |
+| 原测试作者或机器人作者独占 | NEW `tests/mj_compat/test_mujoco_tyx_ball_joint_motor.py`、`..._transactions.py`、`tests/installed/check_ball_joint_motor.py` | 十组固定矩阵、独立 oracle、源码外有限消费者；不能导入私有 bank |
 | 另一个独立 author lane | 仅先 SceneDeclaration/ROB1 装配合同与 tests-first | 不碰上述 native files；父审后另授前端文件，不能与本片混合提交 |
 
 本片不需要修改 `_floating_*`、`_actuator_kernels.py`、contact solver、training/PPO 或 G1。如果实现要求这些改动，应停止当前片并报具体依赖，而不是顺手扩域。旧 scalar 的 arithmetic/order、3-launch stateless路径和资源释放必须有 focused compatibility；只补实际受影响资格，不重复已绿全套。

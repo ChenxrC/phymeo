@@ -48,8 +48,8 @@
 | 自动接触生命周期与几何覆盖 | Task1末冲量机制与Task2自动求解/history（4ff19ea）本地验收完成：独立审阅无发现、两CPU各1865、完整CUDA2216、Ubuntu112、源码外wheel及900次串行观测通过；准确aa8ec42两CI成功、交付关闭。范围仍仅全prismatic/无限平面/无摩擦 | 未接入完整案例 |
 | 声明仿射路径的正净距认证（H1有限子集） | 已交付5c35200，两CI成功；唯一review无发现、900观测通过 | 薄事务/真实端点已验收；尚未接入完整案例，不覆盖FK曲线或接触响应 |
 | 两阶段动态摩擦（H1有限切片） | 产品6df5b14及唯一审阅闭环；两CPU各1945、完整CUDA2307、Ubuntu80、源码外wheel和三模式900正式计量通过；7960b47远程SHA一致，准确CI40843093401/Documentation40843093367均成功，交付关闭。仅all-prismatic/零半径/无限固定平面 | 未接入完整案例，不等于有限特征或旋转CCD |
-| 有限凸面与机器人FK路径接触（H1有限切片） | [集成合同](../superpowers/specs/2026-10-29-p65-finite-fk-design.md)/选测计划已实现于736fb21/2e222d1；新host42项和设备每模式10项及直接旧消费者已覆盖，唯一review两项finding已由d6b302e定向修复闭环，本地安装/C++短程验证已通过，131855f远程SHA一致，准确CI40884138347/Documentation40884138390均success，交付闭环。正半径双面无摩擦、全prismatic或单恒I转子；原能量/CCD门槛保持 | 未接入完整案例；不等于一般树/有限厚度摩擦或完整H1 |
-| 有限厚度体与有限面摩擦（H1集成切片） | [生产合同](../superpowers/specs/2026-10-29-p65-thick-friction-design.md)已实现于1fcd0e7；[验收](../benchmarks/p65-thick-friction-acceptance.md)记录版本化host60/严格窗口、最终实际interpret13/CUDA13通过。唯一fresh review已结束，2Important经e8c821d/33ec9ea关闭，修复版host7+17/interpret10/CUDA10通过，C++/wheel工程已通过，新产品准确CI待。支持坐标local轴prismatic树和完整厚度棱柱/有限patch、材料anchor/真实J.T反作用 | 未接入完整案例，不称一般机器人或完整H1 |
+| 有限凸面与机器人FK路径接触（H1有限切片） | [集成合同](../archive/specs/2026-10-29-p65-finite-fk-design.md)/选测计划已实现于736fb21/2e222d1；新host42项和设备每模式10项及直接旧消费者已覆盖，唯一review两项finding已由d6b302e定向修复闭环，本地安装/C++短程验证已通过，131855f远程SHA一致，准确CI40884138347/Documentation40884138390均success，交付闭环。正半径双面无摩擦、全prismatic或单恒I转子；原能量/CCD门槛保持 | 未接入完整案例；不等于一般树/有限厚度摩擦或完整H1 |
+| 有限厚度体与有限面摩擦（H1集成切片） | [生产合同](../archive/specs/2026-10-29-p65-thick-friction-design.md)已实现于1fcd0e7；[验收](../benchmarks/p65-thick-friction-acceptance.md)记录版本化host60/严格窗口、最终实际interpret13/CUDA13通过。唯一fresh review已结束，2Important经e8c821d/33ec9ea关闭，修复版host7+17/interpret10/CUDA10通过，C++/wheel工程已通过，新产品准确CI待。支持坐标local轴prismatic树和完整厚度棱柱/有限patch、材料anchor/真实J.T反作用 | 未接入完整案例，不称一般机器人或完整H1 |
 | 弯曲与自碰撞 | B1 host98/S1基础80已验收；B2复合/native与S2完整接触/CCD仍待实施 | 未接入完整案例 |
 | 有限驱动单爪与低摩擦失败 | 已有有限驱动核心；完整控制/接触承重待验收 | 未接入完整案例 |
 | 双臂流程与同源Three.js | 依赖上述能力；回放消费真实数值记录 | 未完成 |
@@ -66,8 +66,8 @@
 
 沿本页子agent任务单明确接口/测例/文件范围后实施；保持每项至少两个非递布场景及最终全流程门槛。静态证书已验收不勾H1/H2完成，也不重复builder/已关闭review或扩大成无关通用数学库。
 
-仿射整段证书与平面法向/摩擦阶段已交付；当前详细切片为[有限凸面/旋转FK接触](../superpowers/specs/2026-10-29-p65-finite-fk-design.md)，将真实反作用、身份切换与accepted-path认证一起实施。有限子集不勾完整H1。
+仿射整段证书与平面法向/摩擦阶段已交付；当前详细切片为[有限凸面/旋转FK接触](../archive/specs/2026-10-29-p65-finite-fk-design.md)，将真实反作用、身份切换与accepted-path认证一起实施。有限子集不勾完整H1。
 
 [仿射净距阶段验收](../benchmarks/p65-linear-sweep-acceptance.md)已完成本地闭环。接下来优先交付能产生真实反作用的自动建立/分离框架闭环，必要的侧/法向/身份/history作为同一目标的合同内容；不能无限增加独立几何工具而推迟真实接触集成。
 
-当前详细动态切片为[两阶段法向生命周期](../superpowers/specs/2026-10-29-p65-dynamic-normal-design.md)。原生预设冲量6例证明执行边界可行，Task1→Task2→一次review/工程闭环后才新增已验收框架能力；固定朝向无摩擦平面不替代完整H1或综合案例。
+当前详细动态切片为[两阶段法向生命周期](../archive/specs/2026-10-29-p65-dynamic-normal-design.md)。原生预设冲量6例证明执行边界可行，Task1→Task2→一次review/工程闭环后才新增已验收框架能力；固定朝向无摩擦平面不替代完整H1或综合案例。

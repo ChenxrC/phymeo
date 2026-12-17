@@ -61,4 +61,4 @@ action-pack复用活跃物理Runtime编译缓存，固定W1/8/32小案例的稳�
 
 完整本机原始证据根：`artifacts/p65-parity-20261111-01`。B3为100–105、静态107–108；安装为110–122及125，113/124首错保留；483成员核对复用112，不再重哈希全库。正式wheel汇总SHA256 `296c6e3bb1d0363da60253b6220bc814a81dc70c781920534e699ffddf8e1fd4`。
 
-当前全景见[八方向表](../development/phymeo-newton-panorama-2026-11-11.md)。下一开发主线为[GPU训练N1→N2→N3](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md)：独立CUDA Torch资格/真实策略消费、两任务实际PPO更新、更新边界组合恢复。目前三项仅为已调研计划。G1保留失败，采取有限保存诊断；不以第三次全窗试参替代通用模块补齐。
+当前全景见[八方向表](../development/phymeo-newton-panorama-2026-11-11.md)。下一开发主线为[GPU训练N1→N2→N3](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md)：独立CUDA Torch资格/真实策略消费、两任务实际PPO更新、更新边界组合恢复。目前三项仅为已调研计划。G1保留失败，采取有限保存诊断；不以第三次全窗试参替代通用模块补齐。

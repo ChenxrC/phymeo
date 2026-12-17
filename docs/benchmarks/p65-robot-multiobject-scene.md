@@ -50,7 +50,7 @@ with builder.build(backend="host") as scene:
 
 这一例同时辨别漏掉物体互撞、重复推进机器人、按参与者次序串行重采样。另有斜轴与共同速度、箱/球留出、注册顺序和原 body ID 冲突、实际 COM 外力/力矩与关节 feedforward、越限拒步后重试、观测副本和未知输入检查。sphere 与旋转 box 的 sampled-pad 留出分别核实体材料表面，并保持实际共作用点和力不变：`(surface_second - surface_first)·normal = gap`。
 
-父串行执行的聚焦功能节点共 18 项通过。真实首次失败未删：正常入口缺少 add_urdf；两项 pad 表面把内部施力点当成实体边界；四项资产别名导致外部质量修改污染本场景与第二次 build；opaque loader 缺少类型门。对应首红为 1、2、4、1 项。修复后分别验证，未重跑旧大型集合。所有源码/命令/输出/原始退出码保存在 [本批证据](../../artifacts/p65-postnight-batch1-20261105-01/)。
+父串行执行的聚焦功能节点共 18 项通过。真实首次失败未删：正常入口缺少 add_urdf；两项 pad 表面把内部施力点当成实体边界；四项资产别名导致外部质量修改污染本场景与第二次 build；opaque loader 缺少类型门。对应首红为 1、2、4、1 项。修复后分别验证，未重跑旧大型集合。所有源码/命令/输出/原始退出码保存在 本批证据（本地产物 `artifacts/p65-postnight-batch1-20261105-01`）。
 
 ## 两个冻结的实际资产窗口
 
@@ -70,8 +70,8 @@ with builder.build(backend="host") as scene:
 
 Panda 末步主球竖直速度仍为 −0.15457 m/s；mimic 主箱为 −0.04424 m/s。不能将这些短窗解释成稳态放置。两条 JSON 均包含全部真实 q/v、双方接触、外载、时间，以及初态/保持末/最后接受状态的同刻完整几何。
 
-- [Panda 原轨迹](../../artifacts/p65-postnight-batch1-20261105-01/a1-panda-window.json)
-- [mimic 原失败轨迹](../../artifacts/p65-postnight-batch1-20261105-01/a1-mimic-window.json)
+- Panda 原轨迹（本地产物 `artifacts/p65-postnight-batch1-20261105-01/a1-panda-window.json`）
+- mimic 原失败轨迹（本地产物 `artifacts/p65-postnight-batch1-20261105-01/a1-mimic-window.json`）
 
 ### mimic 首失败的最小力学解释
 
@@ -89,12 +89,12 @@ Panda 末步主球竖直速度仍为 −0.15457 m/s；mimic 主箱为 −0.04424
 
 CPU 实测质量为 2/1/1 kg，三个球与有限箱对应的原生 shape body 为 1/2/3/−1。FP32 初始距离 0.12399999797344208 m 导致每处力 2.0000040531158447 N；末速分别为 −0.0010000020265579224、0、+0.0020000040531158447 m/s，无角速率。总动量和按施加力计算的逐体冲量残差都读得零；8 个冻结门全部通过，RAW_EXIT=0。本批未重复 CUDA 版本。
 
-[原生 CPU 读数](../../artifacts/p65-postnight-batch1-20261105-01/a1-three-body-native-cpu.json)保留形状、入步/出步位姿和 twist、实际完整施力向量及源 URDF 摘要。所有项目命令由父串行执行；九个新 Python 文件的初次格式修订保留原件并通过规范化 AST 与导入绑定一致性检查，opaque 小门及新增负控又单独完成 lint/format。
+原生 CPU 读数（本地产物 `artifacts/p65-postnight-batch1-20261105-01/a1-three-body-native-cpu.json`）保留形状、入步/出步位姿和 twist、实际完整施力向量及源 URDF 摘要。所有项目命令由父串行执行；九个新 Python 文件的初次格式修订保留原件并通过规范化 AST 与导入绑定一致性检查，opaque 小门及新增负控又单独完成 lint/format。
 
 ## 重现入口
 
 ```powershell
-python -m pytest tests/test_robot_multiobject_scene.py tests/test_robot_scene_boundaries.py tests/test_robot_scene_pad_witness.py tests/test_robot_scene_asset_ownership.py tests/test_robot_scene_loader_boundary.py -q
+python -m pytest tests/robotics/test_robot_multiobject_scene.py tests/robotics/test_robot_scene_boundaries.py tests/robotics/test_robot_scene_pad_witness.py tests/robotics/test_robot_scene_asset_ownership.py tests/robotics/test_robot_scene_loader_boundary.py -q
 python examples/urdf_multiobject_contact.py --asset panda --out panda.json
 python examples/urdf_multiobject_contact.py --asset mimic --urdf tests/reference_newton/robot/mimic_jaws.urdf --out mimic.json
 # 独立 Newton 1.7 环境；没有 Phymeo import 或轨迹状态注入。

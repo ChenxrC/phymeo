@@ -4,7 +4,7 @@
 from ._compute import wp
 from ._compute import fem
 
-import newton
+from ._particles import ParticleFrame
 
 __all__ = ["sample_render_grains", "update_render_grains"]
 
@@ -103,7 +103,7 @@ def project_grains(
     positions[pid, k] = p_pos_adv
 
 
-def sample_render_grains(state: newton.State, particle_radius: wp.array, grains_per_particle: int):
+def sample_render_grains(state: ParticleFrame, particle_radius: wp.array, grains_per_particle: int):
     """Generate per-particle point samples used for high-resolution rendering.
 
     For each simulation particle, this creates ``grains_per_particle`` random
@@ -139,8 +139,8 @@ def sample_render_grains(state: newton.State, particle_radius: wp.array, grains_
 
 
 def update_render_grains(
-    state_prev: newton.State,
-    state: newton.State,
+    state_prev: ParticleFrame,
+    state: ParticleFrame,
     grains: wp.array,
     particle_radius: wp.array,
     dt: float,

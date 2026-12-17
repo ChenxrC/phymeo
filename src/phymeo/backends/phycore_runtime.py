@@ -19,8 +19,10 @@ from ._phycore_environment import (
     access_gravity,
     bind_solver_options,
     bind_world_gravity,
+    jacobian_layout,
     solver_options_readback,
 )
+from .phycore_batch import PhyCoreBatchExecution
 from .phycore_initial import INTEGRATION_FIELDS, _equality_rows, initial_body_wrench_array
 from .phycore_payload import PhyCorePayload
 
@@ -48,7 +50,7 @@ class PhyCoreInputError(RuntimeError):
     """Only input conversion failed; the unpublished candidate can be discarded."""
 
 
-class PhyCoreRuntime:
+class PhyCoreRuntime(PhyCoreBatchExecution):
     """Own model/banks/handles/stream; borrow the immutable compilation source.
 
     Contacts and xpos are solver evaluation-time results, not a separate
@@ -81,6 +83,7 @@ class PhyCoreRuntime:
     body_wrench_contract_version = 1
     initial_body_wrench_contract_version = 1
     scalar_drive_parameter_contract_version = 1
+    supports_scalar_passive_damping_updates = True
     scalar_joint_parameter_contract_version = 1
     staged_update_contract_version = 1
     command_continuation_contract_version = 1
@@ -90,7 +93,9 @@ class PhyCoreRuntime:
         self,
         compilation,
         *,
-        payload,
+        payload=None,
+        use_mujoco_tyx=False,
+        sort_constraints=False,
         nworld=1,
         nconmax=64,
         njmax=256,
@@ -124,14 +129,24 @@ class PhyCoreRuntime:
         scalar = isinstance(compilation, ScalarCompilation)
         if not scalar and not isinstance(compilation, PrimitiveCompilation):
             raise TypeError("PhyCore requires PHYMEO native model compilation")
-        if not isinstance(payload, PhyCorePayload):
+        if type(use_mujoco_tyx) is not bool:
+            raise TypeError("use_mujoco_tyx requires a boolean")
+        if type(sort_constraints) is not bool:
+            raise TypeError("sort_constraints requires a bool")
+        if sort_constraints and use_mujoco_tyx:
+            raise ValueError("sort_constraints requires native PhyCore CUDA")
+        if use_mujoco_tyx and payload is not None:
+            raise ValueError("mujoco_tyx executes without a native payload")
+        if not use_mujoco_tyx and not isinstance(payload, PhyCorePayload):
             raise TypeError("an explicit frozen PhyCorePayload is required")
+        if sort_constraints and not (payload.explicit_bindings or payload.uses_phymeo_host):
+            raise ValueError("sort_constraints requires a schema 3 or 4 PhyCore payload")
         self.nworld = _positive(nworld, "nworld")
         self.nconmax = _positive(nconmax, "nconmax")
         self.njmax = _positive(njmax, "njmax")
         import tyx as tx
 
-        if payload.explicit_bindings or payload.uses_phymeo_host:
+        if use_mujoco_tyx or payload.explicit_bindings or payload.uses_phymeo_host:
             from .. import _multibody as frontend
             from .._multibody import primitive as primitive_frontend
         else:
@@ -165,11 +180,18 @@ class PhyCoreRuntime:
 
         velocity_limits = compile_joint_velocity_limits(compilation, joint_velocity_limit_scale, scalar=scalar)
         self._tx, self._frontend = tx, frontend
+        self._primitive_frontend = primitive_frontend
         selected = tx.get_device(device)
-        payload.require_device(selected)
-        self._native = payload.load()
+        if not selected.is_cuda:
+            raise ValueError("the CUDA runtime requires a CUDA device")
+        self._native = None
+        self._tyx_execution = None
+        if payload is not None:
+            payload.require_device(selected)
+            self._native = payload.load()
         self._closed, self._closing, self._active = False, False, 0
         self._banks, self._handles = [], []
+        self._solver_failures = []
         self._stream = self._model = None
         self._actuator_control_uploads = {}
         self._imported_controls_finite = None
@@ -198,6 +220,10 @@ class PhyCoreRuntime:
         self._storage_generation = 1
         self._pending = None
         self._execution_epoch = 0
+        self._joint_frame = None
+        self._host_reads = 0
+        self._previous_host_pair = False
+        self._host_bank = None
         self._capture_reset_banks = None
         self._compilation = compilation
         self._autonomous_drive_parameters = None
@@ -210,6 +236,7 @@ class PhyCoreRuntime:
                 self._owned_stream = self._stream
                 with tx.use_stream(self._stream):
                     self._model = compilation.upload_model(primitive_frontend)
+                    self._model._native_dense_order = sort_constraints
                     bind_world_gravity(self._model, compilation, self.nworld)
                     bind_solver_options(self._model, compilation.solver_options)
                     self._model.opt.graph_conditional = True
@@ -221,26 +248,35 @@ class PhyCoreRuntime:
                         )
 
                         tendon_observations = TENDON_OBSERVATIONS
-                    capacity = dict(nworld=self.nworld, nconmax=self.nconmax, njmax=self.njmax)
                     commands = initial_body_wrench_array(
                         initial_body_wrenches, nworld=self.nworld, nbody=self._model.nbody,
                         lifetime=self._body_wrench_lifetime,
                     )
                     host_args = ()
-                    if payload.explicit_bindings:
+                    if use_mujoco_tyx:
+                        from ._phycore_owners import TyxCudaExecution
+                        self._tyx_execution = TyxCudaExecution(
+                            self._model, selected, integrator=compilation.integrator, stream=self._stream)
+                    elif payload.explicit_bindings:
                         from .._multibody._binding import host_modules
                         host_args = (host_modules(),)
+                    self._host_args = host_args
                     for _ in range(2):
-                        data = compilation.create_initial_bank(primitive_frontend, self._model, **capacity)
+                        data = self._new_bank()
                         self._banks.append(data)
                         if commands is not None:
                             data.xfrc_applied.view(tx.f32).flatten().assign(commands, stream=self._stream)
-                        # Each bank owns its frontend scratch before Host prepare/capture.
-                        frontend.prepare_workspace(self._model, data)
-                        handle = self._native._create_runtime(self._model, data, "tyx", "tyx", *host_args)
-                        self._handles.append(handle)
-                        self._native._prepare_runtime(handle)
-                        self._native._forward_runtime(handle)
+                        if self._tyx_execution is not None:
+                            self._tyx_execution.add_bank(self._model, data)
+                            self._solver_failures.append(None)
+                        else:
+                            # Each bank owns its frontend scratch before Host prepare/capture.
+                            frontend.prepare_workspace(self._model, data)
+                            handle = self._native._create_runtime(self._model, data, "tyx", "tyx", *host_args)
+                            self._handles.append(handle)
+                            self._native._prepare_runtime(handle)
+                            self._solver_failures.append(self._solver_failure_view(handle))
+                        self._forward_bank(len(self._banks) - 1)
                         if tendon_observations:
                             prepare_tendon_force(self._model, data, self._stream)
                         self._validate(data)
@@ -276,7 +312,10 @@ class PhyCoreRuntime:
                             {**body, **{name: getattr(bank, name) for name in tendon_observations}}
                             for body, bank in zip(body_banks, self._banks, strict=True)
                         )
-                    self._validation = PreparedValidation(self._banks, selected, extra_banks=extra_banks)
+                    self._validation = PreparedValidation(
+                        self._banks, selected, extra_banks=extra_banks,
+                        solver_failures=self._solver_failures,
+                    )
                     if velocity_limits is not None:
                         self._validation.prepare_joint_velocity_limits(
                             self._banks, compilation.scalar_offsets[2], velocity_limits,
@@ -302,6 +341,7 @@ class PhyCoreRuntime:
                         self._controls_binding.initialize(
                             scalar_controls, self._banks, self._model.nu, gains, biases,
                             self.nworld, device, self._validation.flags, followers=follower_drives,
+                            joints=compilation.joints,
                         )
                         self._controls_binding.prepare(self._stream)
                     if substep_pd is not None:
@@ -354,12 +394,37 @@ class PhyCoreRuntime:
                 raise error from cleanup
             raise
 
+    def _new_bank(self):
+        return self._compilation.create_initial_bank(
+            self._primitive_frontend, self._model, nworld=self.nworld,
+            nconmax=self.nconmax, njmax=self.njmax,
+        )
+
+    def _solver_failure_view(self, handle):
+        get_failure = getattr(self._native, "_solver_failure_address", None)
+        address = get_failure(handle) if get_failure else 0
+        if address:
+            return self._tx.Array.from_ptr(address, self._tx.i32, (1,), device=self._device, owner=handle)
+        return None
+
+    def _forward_bank(self, index):
+        if self._tyx_execution is not None:
+            self._tyx_execution.forward(index)
+        else:
+            self._native._forward_runtime(self._handles[index])
+
+    def _step_bank(self, index):
+        if self._tyx_execution is not None:
+            self._tyx_execution.step(index)
+        else:
+            self._native._step_runtime(self._handles[index])
+
     @contextmanager
     def _scope(self):
         with self._lock:
             if self._closed or self._closing:
                 raise RuntimeError("PhyCore runtime is closing or closed")
-            with self._tx.use_device(self._device), self._tx.use_stream(self._stream):
+            with self._tx.use_stream(self._stream):
                 yield
 
     def _prepare_body_measurements(self):
@@ -496,6 +561,11 @@ class PhyCoreRuntime:
                         scope='allocated_contact_and_constraint_arrays_both_banks',
                         total_device_memory=False)
 
+    @property
+    def effective_jacobian(self):
+        with self._scope():
+            return jacobian_layout(self._model)
+
     def configuration_info(self):
         """Cold, synchronous readback of the native execution configuration.
 
@@ -512,6 +582,7 @@ class PhyCoreRuntime:
             return {
                 'contract_version': 1,
                 'device': str(self._device),
+                'sort_constraints': self._model._native_dense_order,
                 'nworld': self.nworld,
                 'timestep': self._timestep,
                 'gravity': list(self._gravity),
@@ -569,7 +640,11 @@ class PhyCoreRuntime:
             from ._phycore_graph import PreparedStepGraphs
             self._step_graphs = PreparedStepGraphs(self, steps, substep_commands)
             try:
-                self._step_graphs.prepare()
+                if self._tyx_execution is None:
+                    self._step_graphs.prepare()
+                else:
+                    with self._tyx_execution.graph_options():
+                        self._step_graphs.prepare()
                 self._graph_captures += 2
             except Exception as error:
                 try:
@@ -587,12 +662,19 @@ class PhyCoreRuntime:
             return
         # Cold construction validation before persistent device checks exist.
         self._complete()
-        if (
-            int(data.nacon.numpy()[0]) > data.naconmax
-            or int(data.ncollision.numpy()[0]) > data.naconmax
-            or np.any(data.nefc.numpy() > data.njmax)
-        ):
-            raise RuntimeError("PhyCore contact/constraint capacity exceeded; not published")
+        from ._phycore_validation import capacity_failure, check_solver_failure
+
+        for bank, failure in zip(self._banks, self._solver_failures, strict=True):
+            if bank is data and failure is not None:
+                check_solver_failure(int(failure.numpy()[0]))
+
+        contacts = int(data.nacon.numpy()[0])
+        pairs = int(data.ncollision.numpy()[0])
+        rows = data.nefc.numpy()
+        peak_rows = rows.max()
+        if (not 0 <= contacts <= data.naconmax or not 0 <= pairs <= data.naconmax
+                or rows.min() < 0 or peak_rows > data.njmax):
+            raise capacity_failure((contacts, pairs, peak_rows), data.naconmax, data.njmax)
         activation_fields = ("act",) if data.act.size else ()
         for name in ("qpos", "qvel", "qacc", "time", *activation_fields):
             if not np.isfinite(getattr(data, name).numpy()).all():
@@ -600,10 +682,13 @@ class PhyCoreRuntime:
 
     def _candidate(self):
         index = 1 - self._active
-        data, previous = self._banks[index], self._banks[self._active]
+        self._copy_integration(self._active, index)
+        return index, self._banks[index]
+
+    def _copy_integration(self, source, target):
+        data, previous = self._banks[target], self._banks[source]
         for name in INTEGRATION_FIELDS:
             getattr(data, name).assign(getattr(previous, name), stream=self._stream)
-        return index, data
 
     def _controls(self, controls):
         result = {}
@@ -753,7 +838,9 @@ class PhyCoreRuntime:
             contacts = self._contact_observations
             return {"body_parameter_derived_device_bytes": self._body_parameters.allocated_bytes,
                     "validation_readbacks": self._validation.readbacks,
-                    "validation_d2h_bytes": 4 * self._validation.readbacks,
+                    "validation_d2h_bytes": self._validation.host.nbytes * self._validation.readbacks,
+                    "synchronous_frame_bytes": self._validation.frame_bytes,
+                    "synchronous_frame_readbacks": self._validation.frame_readbacks,
                     "endpoint_kinematics_passes": 0 if bodies is None else bodies.kinematics_passes,
                     "body_observation_publications": 0 if bodies is None else bodies.publications,
                     "body_observation_device_bytes": 0 if bodies is None else bodies.allocated_bytes,
@@ -834,7 +921,30 @@ class PhyCoreRuntime:
 
     def prepare_current_observations(self, fields):
         """Prepare device-only current forward, without publishing a physical state."""
-        raise NotImplementedError("current dynamics observations are unqualified for PhyCore")
+        from ._phycore_current import CurrentForwardFrame
+
+        with self._scope():
+            self._require_idle()
+            if self._tyx_execution is not None:
+                raise NotImplementedError("current-forward frames require the native PhyCore CUDA Host")
+            if self._stream.is_capturing:
+                raise RuntimeError("cannot prepare current observations during capture")
+            if any(not frame.closed for frame in self._current_frames):
+                raise RuntimeError("reuse the existing current-forward frame")
+            frame = CurrentForwardFrame(self, fields)
+            self._current_frames[:] = [frame]
+            try:
+                frame.prepare()
+            except Exception as error:
+                try:
+                    frame.close()
+                except Exception as cleanup:
+                    self._closing = True
+                    error.runtime = self
+                    raise error from cleanup
+                self._current_frames.remove(frame)
+                raise
+            return frame
 
     def _require_idle(self):
         if self._pending is not None:
@@ -856,9 +966,7 @@ class PhyCoreRuntime:
                 raise ValueError("observation continuation requires this runtime's pending frame")
             if pending_frames and observations is None:
                 raise RuntimeError("complete the idle current-forward sample before execution")
-            self._execution_epoch += 1
-            ticket = (self._execution_epoch, 1 - self._active)
-            self._pending = {"ticket": ticket, "phase": "preparing"}
+            ticket = self._open_ticket()
             # On failure retain the candidate until discard/close confirms completion.
             if observations is None:
                 self._validation.clear(self._stream)
@@ -866,13 +974,86 @@ class PhyCoreRuntime:
                 # Transfer the unresolved observation error into this transaction.
                 # No readback, reset of flags or publication occurs at this boundary.
                 observations.idle_pending = False
-            self._candidate()
-            if self._controls_binding is not None:
-                self._controls_binding.copy(self._active, ticket[1], self._stream)
+            graphs = self._step_graphs
+            if self.step_graph_ready and graphs.control_binding is self._controls_binding and not self._stream.is_capturing:
+                graphs.bank_copies[ticket[1]].replay()
+            else:
+                self._candidate()
+                if self._controls_binding is not None:
+                    self._controls_binding.copy(self._active, ticket[1], self._stream)
             self._pending["phase"] = "prepared"
             if self._capture_reset_banks is not None:
                 self._capture_reset_banks.select(ticket[1], self._stream)
             return ticket
+
+    def prepare_joint_readback(self):
+        """Opt in to paired full q/v host reads. Device-only steps keep compact validation."""
+        from ._phycore_validation import SynchronousFrame
+
+        with self._scope():
+            self._require_idle()
+            if self._validation.frame is not None:
+                raise RuntimeError("synchronous state publication already owns the frame")
+            if self._joint_frame is None:
+                self._joint_frame = SynchronousFrame(self._banks, self._validation.flags, self._device)
+            return self._read_joint_coordinate
+
+    def _read_joint_coordinate(self, name, destination):
+        """Read a committed coordinate and predict the next host read set."""
+        with self._lock:
+            self._require_idle()
+            if self._closed or self._closing or self._joint_frame is None:
+                raise RuntimeError("joint readback is closed")
+            slot = ("qpos", "qvel").index(name)
+            source = self._joint_frame.coordinates[slot]
+            if (destination.shape != source.shape or destination.dtype != np.float32
+                    or not destination.flags.c_contiguous or not destination.flags.writeable):
+                raise ValueError("expected writable contiguous float32 joint coordinates")
+            if self._host_bank == self._active:
+                np.copyto(destination, source)
+            else:
+                getattr(self._banks[self._active], name).copy_to_host(destination, stream=self._stream)
+            self._host_reads |= 1 << slot
+
+    def _open_ticket(self):
+        # A bank index alone is insufficient after two swaps, a reset or a discard.
+        self._host_bank = None
+        self._execution_epoch += 1
+        ticket = (self._execution_epoch, 1 - self._active)
+        self._pending = {"ticket": ticket, "phase": "preparing"}
+        return ticket
+
+    def enqueue_steps(self, steps, *, execution_mode="direct"):
+        with self._lock:
+            graphs = self._step_graphs
+            if (execution_mode != "cuda_graph" or self._pending is not None or not self.step_graph_ready
+                    or not graphs.fresh_steps or graphs.control_binding is not self._controls_binding
+                    or _positive(steps, "steps") != graphs.steps
+                    or any(frame.idle_pending for frame in self._current_frames)):
+                return super().enqueue_steps(steps, execution_mode=execution_mode)
+            ticket = self._open_ticket()
+            self._pending["phase"] = "fresh"
+            self.enqueue_step(ticket, steps=steps, execution_mode=execution_mode)
+
+    def _stage_elastic_reaction(self, ticket, apply):
+        """Read this candidate after control composition, before a one-step replay.
+
+        The feedback depends on this step's contacts. Capturing the Python
+        callback would bake the first frame into every subsequent replay.
+        """
+        with self._scope():
+            index = self._require_ticket(ticket, "prepared")
+            if (not self.step_graph_ready or self._step_graphs.steps != 1
+                    or self._step_graphs.substep_commands is not None or self._substep_pd is not None):
+                raise RuntimeError("elastic coupling requires a single step graph without embedded commands")
+            try:
+                # Consumes the staged update so enqueue_step cannot overwrite the reaction.
+                self._updates.compose_for_execution(self, index)
+                bank = self._banks[index]
+                apply(self._stream, 0, bank.qpos, bank.qvel, bank.ctrl, bank.qfrc_applied)
+            except Exception:
+                self._pending["phase"] = "failed"
+                raise
 
     def enqueue_step(self, ticket, *, steps=1, execution_mode='direct', substep_commands=None):
         """Advance one candidate for all substeps; no publication or host readback here.
@@ -890,7 +1071,8 @@ class PhyCoreRuntime:
             if substep_commands is not None and self._substep_pd is not None:
                 raise ValueError("substep_commands cannot be combined with substep_pd")
             index = self._require_ticket(ticket)
-            if self._pending['phase'] not in {'prepared', 'enqueued'}:
+            fresh = self._pending['phase'] == "fresh"
+            if self._pending['phase'] not in {'fresh', 'prepared', 'enqueued'}:
                 raise ValueError('step requires prepared/enqueued execution')
             if execution_mode not in ('direct', 'cuda_graph'):
                 raise ValueError('unknown step execution mode')
@@ -902,9 +1084,17 @@ class PhyCoreRuntime:
             try:
                 self._updates.compose_for_execution(self, index)
                 if execution_mode == 'cuda_graph':
-                    self._step_graphs.replay(index)
+                    if fresh and self._capture_reset_banks is not None:
+                        self._capture_reset_banks.select(index, self._stream)
+                    self._step_graphs.replay(index, fresh=fresh)
                 else:
                     self._enqueue_step_work(index, steps, substep_commands=substep_commands)
+                if self._validation.frame is not None:
+                    self._pending["packed_frame"] = True
+                elif self._host_reads == 3 and execution_mode == "cuda_graph":
+                    # An isolated sample (e.g. every tenth step) should not cause
+                    # an unused full-frame transfer on the following step.
+                    self._pending["paired_reads"] = True
                 self._pending['observations_ready'] = True
             except Exception:
                 self._pending["phase"] = "failed"
@@ -942,7 +1132,7 @@ class PhyCoreRuntime:
                 self._body_measurements.capture(index, self._stream)
             if self._contact_observations is not None and substep == steps - 1:
                 self._contact_observations.capture_time(index, self._stream)
-            self._native._step_runtime(self._handles[index])
+            self._step_bank(index)
             self._validation.enqueue(index, self._stream, include_extra=False)
             self._validation.enqueue_joint_velocity(index, self._stream)
         self._sample_tendon_force(index)
@@ -958,6 +1148,8 @@ class PhyCoreRuntime:
         # For multiple substeps it was already consumed before the second solve.
         if steps == 1 and self._body_wrench_lifetime == "one_substep":
             self._banks[index].xfrc_applied.zero_(stream=self._stream)
+        if self._validation.frame is not None:
+            self._validation.frame.plans[index].launch(stream=self._stream)
 
     def enqueue_forward(self, ticket):
         with self._scope():
@@ -965,7 +1157,7 @@ class PhyCoreRuntime:
             self._pending["phase"] = "enqueued"
             try:
                 self._updates.compose_for_execution(self, index)
-                self._native._forward_runtime(self._handles[index])
+                self._forward_bank(index)
                 self._sample_tendon_force(index)
                 if self._body_observations is not None:
                     self._body_observations.update(index, self._stream, integrated=False)
@@ -1045,7 +1237,7 @@ class PhyCoreRuntime:
                 if refresh_state:
                     if continuing_reset:
                         self._reset.save_candidate(index, self._stream)
-                    self._native._forward_runtime(self._handles[index])
+                    self._forward_bank(index)
                     self._sample_tendon_force(index)
                     if self._body_observations is not None:
                         self._body_observations.update(index, self._stream, integrated=False)
@@ -1187,7 +1379,7 @@ class PhyCoreRuntime:
                                           and self._controls_binding.recompose_reset),
                                       selected_worlds=selector, restore_contacts=True)
                     return
-                self._native._forward_runtime(self._handles[index])
+                self._forward_bank(index)
                 self._sample_tendon_force(index)
                 if self._body_observations is not None:
                     self._body_observations.update(index, self._stream, integrated=False)
@@ -1233,7 +1425,7 @@ class PhyCoreRuntime:
             conditional = self._model.opt.graph_conditional
             try:
                 self._model.opt.graph_conditional = False
-                self._native._forward_runtime(self._handles[1])
+                self._forward_bank(1)
             finally:
                 self._model.opt.graph_conditional = conditional
             self._sample_tendon_force(1)
@@ -1251,23 +1443,48 @@ class PhyCoreRuntime:
             banks.publish(self._validation.flags, self._stream)
 
     def complete_execution(self, ticket):
-        """Wait for the canonical stream and check 4 bytes; do not publish."""
+        """Wait for the canonical stream and check its compact validation result."""
         with self._scope():
-            self.flush_updates(ticket)
-            index = self._require_ticket(ticket, "enqueued")
-            try:
+            self._complete_ticket(ticket)
+
+    def _complete_ticket(self, ticket):
+        self._require_ticket(ticket)
+        self._updates.flush(self, ticket)
+        index = self._require_ticket(ticket, "enqueued")
+        self._host_reads = 0
+        try:
+            if self._pending.get("packed_frame"):
+                self._validation.read(self._stream, frame=self._validation.frame)
+            elif self._previous_host_pair and self._pending.get("paired_reads"):
+                # Gather once after the last enqueue and all validation writers.
+                # The read handle checks the accepted bank before exposing data.
+                self._joint_frame.plans[index].launch(stream=self._stream)
+                self._validation.read(self._stream, frame=self._joint_frame)
+                self._host_bank = index
+            else:
                 self._validate(self._banks[index])
-            except Exception:
-                self._pending["phase"] = "failed"
-                raise
-            self._pending["phase"] = "completed"
+        except Exception:
+            self._pending["phase"] = "failed"
+            raise
+        self._pending["phase"] = "completed"
+        return index
+
+    def _publish_ticket(self, index):
+        # Only accepted steps advance the read history. Retrying a discarded
+        # candidate must not count as observing another simulation frame.
+        self._previous_host_pair = self._pending.get("paired_reads", False)
+        self._active = index
+        self._pending = None
+
+    def commit_execution(self, ticket):
+        with self._scope():
+            self._publish_ticket(self._complete_ticket(ticket))
 
     def accept_execution(self, ticket):
         """Publish only this completed candidate, once; no GPU work."""
         with self._scope():
             index = self._require_ticket(ticket, "completed")
-            self._active = index
-            self._pending = None
+            self._publish_ticket(index)
 
     def discard_execution(self, ticket):
         """Keep the accepted bank; failed completion retains all owners for retry."""
@@ -1347,6 +1564,11 @@ class PhyCoreRuntime:
             for stream in self._stream_retained:
                 self._synchronize_stream(stream)
             self._release_step_graphs()
+            if self._tyx_execution is not None:
+                self._tyx_execution.close()
+            for observations in (self._body_observations, self._contact_observations):
+                if observations is not None:
+                    observations.cuda_commands.close()
             while self._current_frames:
                 self._current_frames[-1].close()
                 self._current_frames.pop()
@@ -1360,6 +1582,7 @@ class PhyCoreRuntime:
                 if handle is not None:
                     self._native._close_runtime(handle, True)
                     self._handles[index] = None
+            self._solver_failures.clear()
             while self._stream_retained:
                 stream = self._stream_retained[-1]
                 stream.destroy()
@@ -1378,7 +1601,9 @@ class PhyCoreRuntime:
                 self._owned_stream = None
             self._actuator_control_uploads.clear()
             self._imported_controls_finite = None
+            self._tyx_execution = None
             self._banks.clear()
+            self._joint_frame = None
             if self._storage is not None:
                 self._storage._release()
             self._storage = self._validation = self._pending = self._capture_reset_banks = None

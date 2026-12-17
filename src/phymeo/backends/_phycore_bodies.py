@@ -8,6 +8,8 @@ from types import SimpleNamespace
 
 import tyx as tx
 
+from ._phycore_graph import DirectCudaCommands
+
 
 @tx.kernel(gradient="unsupported")
 def _publish(
@@ -85,6 +87,7 @@ class PreparedBodyObservations:
         self.flat_outputs = tuple(tuple(bank[name].flatten() for name in self.field_names)
                                   for bank in self.banks)
         self.kinematics_passes = self.publications = 0
+        self.cuda_commands = DirectCudaCommands()
 
     def _update_kinematics(self, index):
         for operation in self.operations:
@@ -114,6 +117,8 @@ class PreparedBodyObservations:
         if integrated:
             if self.cpu_kinematics:
                 self.cpu_kinematics[index].replay()
+            elif self._mode == "cuda":
+                self.cuda_commands.run(index, stream, self._update_kinematics)
             else:
                 self._update_kinematics(index)
             if record:

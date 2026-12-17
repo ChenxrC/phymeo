@@ -41,6 +41,6 @@ assert model.lookup(arm, "joint", "slide").local_index == 1
 
 实测示例输出为 `world 17, Q=4, V=4, D=3`。左臂目标为 `[0.0, 0.0]`，右臂初态为 `[0.25, 0.05]`、滑轨目标为 `[0.1]`。重复配置测试发现四元数二次归一化会改变指纹末位；现在每次编辑均使用登记时复制的源位姿，原样编辑保持完全相同的构建键。
 
-Windows HOST 在新临时目录完成 316 项测试，耗时 16.38 秒。一项需要 TYX 的原生网格测试按本批范围排除。执行范围为 `tests/sim_v1`（排除已留存的 PR00 旧轨迹）、`tests/test_urdf_fixed_tools.py` 和 `tests/test_robot_mesh_assets.py`，标记过滤为 `-m "not tyx"`。首次运行使用系统默认 pytest 临时目录时遭遇权限错误；改用工作树内全新目录后，所有选中的测试均已执行。本批涉及的 11 个 Python 文件通过 Ruff 检查。
+Windows HOST 在新临时目录完成 316 项测试，耗时 16.38 秒。一项需要 TYX 的原生网格测试按本批范围排除。执行范围为 `tests/sim_v1`（排除已留存的 PR00 旧轨迹）、`tests/robotics/test_urdf_fixed_tools.py` 和 `tests/robotics/test_robot_mesh_assets.py`，标记过滤为 `-m "not tyx"`。首次运行使用系统默认 pytest 临时目录时遭遇权限错误；改用工作树内全新目录后，所有选中的测试均已执行。本批涉及的 11 个 Python 文件通过 Ruff 检查。
 
 下一批 PR03 将冻结模型交给 HOST 单机器人求解器，并逐步对照已有直接调用的状态、时间、限位和提交结果。两台机械臂的示例在本批验收到场景装配与控制写入。

@@ -31,4 +31,4 @@
 
 父继续唯一串行owner：fresh入口检查→独立venv/profile与完整依赖来源记录→import/实际CUDA tensor与TYX互操作资格→N1既定两模型八组连续案例及负控→需要的源码外公共调用。失败保留原日志；不CPU fallback，不更换物理fixture/预算，也不在N1通过前启动N2 PPO。空间阻塞期间可完成N1代码/静态检查、ROB1/COL1接口冻结，不声明N1已验收。
 
-依据：[PyTorch官方cu126索引](https://download.pytorch.org/whl/cu126/torch/)、[CUDA兼容说明](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html)、[N1实施合同](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md)。CUDA12系列的驱动兼容只是选型依据；特定PTX/库功能可能有额外要求，真实资格仍以执行结果为准。
+依据：[PyTorch官方cu126索引](https://download.pytorch.org/whl/cu126/torch/)、[CUDA兼容说明](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html)、[N1实施合同](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md)。CUDA12系列的驱动兼容只是选型依据；特定PTX/库功能可能有额外要求，真实资格仍以执行结果为准。

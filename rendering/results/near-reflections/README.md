@@ -55,7 +55,7 @@ finally:
 
 以上计时包括同步到主机拥有的四通道字节，图像保存与编码另计。同设备、同场景各运行一次。两档都复用硬件阴影路径的加速结构，每档关闭后当前分配归零。三个影片各 90 帧；全幅几何传感来自未压缩的原始曝光。[逐帧测量](comparison.json) · [采集协议](protocol.json) · [环境档采集记录](environment/capture.json) · [一次反射采集记录](single_bounce/capture.json) · [视频帧与解码](encoding.json)
 
-交付中保存了两档各两个测量时刻的全幅 PNG 和几何数组，以及全部帧的哈希。把画面暂停在画外时刻，可以对照[环境档原帧](environment/frames/0075.png)、[反射档原帧](single_bounce/frames/0075.png)与[预先计算的球面区域](reference/0075.npz)。查看器在 Edge 上实测了两个时刻的跳转、暂停换档和连续播放。[查看器验证](viewer-check.json)
+交付中保存了两档各两个测量时刻的全幅 PNG 和几何数组，以及全部帧的哈希。把画面暂停在画外时刻，可以对照[环境档原帧](environment/frames/0075.png)、[反射档原帧](single_bounce/frames/0075.png)与[预先计算的球面区域（归档）](../../ARCHIVE.md) `reference/0075.npz`。查看器在 Edge 上实测了两个时刻的跳转、暂停换档和连续播放。[查看器验证](viewer-check.json)
 
 ## 构建范围
 

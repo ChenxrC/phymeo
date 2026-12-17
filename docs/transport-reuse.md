@@ -7,7 +7,7 @@ articulation 事务 API 并不在该检查点，不能只凭相同包名或版�
 ## 已完成的实际验证
 
 独立消费者 consumer/transport/reuse-probe 保留原 PHYMEO 算法/状态事务/观测、
-原 Transport controller、checkpoint 和成功判据。仅绑定当前 physolve_tyx 和
+原 Transport controller、checkpoint 和成功判据。仅绑定当前 phycore_tyx 和
 逐实例 frozen Host，启用条件 Graph，并准备已有 frontend workspace。
 没有导入 Newton、Warp 或 mujoco_warp；没有改变六个 CUBIN。
 
@@ -47,7 +47,7 @@ articulation 事务 API 并不在该检查点，不能只凭相同包名或版�
 原交付 FP32 quaternion 合同（1e-5），普通 NativeInitialState 的 strict_v1
 仍为 1e-10，不归一化输入。球关节消费绑定、额外 Stage 物理覆盖仍拒绝。
 
-`PhySolveRuntime.prepare_current_observations(fields)` 只创建一份派生 scratch
+`PhyCoreRuntime.prepare_current_observations(fields)` 只创建一份派生 scratch
 Data 和输出，不增加权威状态。两份捕获分别借用原 accepted/candidate bank，
 warmup 使用当前 active bank；integration D2D copy 字节与刷新计数可查询。
 scratch 原生总显存尚未测量，不宣称零复制或零额外显存。
@@ -81,7 +81,7 @@ This is a correctness-oriented binding, not a claim of scalable performance.
 observation error into the next physical transaction without clearing its flags
 or reading them back. The default begin call still refuses unresolved idle work.
 Completion and discard remain mandatory. The existing scratch and both captured
-source bindings remain owned by PhySolveRuntime; six solver CUBIN are unchanged.
+source bindings remain owned by PhyCoreRuntime; six solver CUBIN are unchanged.
 
 Visual contract v2 owns immutable compiled texture pixels and preserves 2D,
 cube and skybox projections, source names, native color-space, material roles,

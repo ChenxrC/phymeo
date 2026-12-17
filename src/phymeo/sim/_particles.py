@@ -9,6 +9,13 @@ from ..constraints.distance import DistanceConstraints
 from ..core.model import ParticleModel
 from ..core.validation import finite_real
 
+MPM_MATERIAL_DEFAULTS = {
+    "young_modulus": 1.0e15, "poisson_ratio": 0.3, "damping": 0.0,
+    "hardening": 0.0, "friction": 0.5, "yield_pressure": 1.0e15,
+    "tensile_yield_ratio": 0.0, "yield_stress": 0.0, "hardening_rate": 1.0,
+    "softening_rate": 1.0, "dilatancy": 0.0, "viscosity": 0.0,
+}
+
 
 def mpm_material_parameters(material):
     """Freeze only material parameters. Initial state and solver options have other owners."""
@@ -16,10 +23,7 @@ def mpm_material_parameters(material):
         return ()
     if not isinstance(material, Mapping):
         raise TypeError("mpm_material must be a mapping")
-    names = {"young_modulus", "poisson_ratio", "damping", "friction", "yield_pressure",
-             "tensile_yield_ratio", "yield_stress", "viscosity", "hardening",
-             "hardening_rate", "softening_rate", "dilatancy"}
-    if not material.keys() <= names:
+    if not material.keys() <= MPM_MATERIAL_DEFAULTS.keys():
         raise ValueError("unknown MPM material parameter")
     result = []
     for name, raw in sorted(material.items()):
@@ -53,7 +57,7 @@ class ParticleLayout:
     contact_materials: tuple
 
     @classmethod
-    def compile(cls, particles, edges, gravity, world_gravity, ground_heights, materials, mpm_parameters=()):
+    def compile(cls, particles, edges, gravity, world_gravity, ground_heights, materials, mpm_parameters=(), meshes=(), spheres=()):
         positions, velocities, weights, radii = zip(*particles.values())
         indices = {key: [] for key in world_gravity}
         for handle in particles:
@@ -73,15 +77,36 @@ class ParticleLayout:
             fp32([rest for _, _, rest, _ in edges]),
             fp32([compliance for _, _, _, compliance in edges]),
         )
-        layout_type = MPMParticleLayout if mpm_parameters else cls
+        if meshes and mpm_parameters:
+            raise ValueError("mesh and MPM material declarations cannot be combined")
+        layout_type, extensions = cls, {}
+        if meshes:
+            layout_type = ElasticParticleLayout
+            extensions = dict(meshes=tuple(meshes), rigid_spheres=tuple(spheres))
+        elif mpm_parameters:
+            layout_type = MPMParticleLayout
+            extensions = dict(mpm_parameters=tuple(mpm_parameters))
         return layout_type(
             ParticleModel(fp32(weights), fp32(gravity)), fp32(positions), fp32(velocities),
             constraints, tuple(tuple(ids) for ids in indices.values()),
             tuple(tuple(fp32(g)) for g in world_gravity.values()),
             tuple(ground_heights.get(key) for key in world_gravity),
             fp32(radii), tuple(tuple(fp32(materials.get(key, (0, 0)))) for key in world_gravity),
-            **({"mpm_parameters": tuple(mpm_parameters)} if mpm_parameters else {}),
+            **extensions,
         )
+
+
+@dataclass(frozen=True)
+class ElasticParticleLayout(ParticleLayout):
+    meshes: tuple
+    rigid_spheres: tuple
+
+    def sphere_index(self, name, *, world=None):
+        """Global position, velocity and force row for a frictionless rigid sphere."""
+        rows = [s.index for s in self.rigid_spheres if s.name == name and (world is None or s.world == world)]
+        if len(rows) != 1:
+            raise KeyError(f"unknown or ambiguous rigid sphere {name!r}")
+        return rows[0]
 
 
 @dataclass(frozen=True)

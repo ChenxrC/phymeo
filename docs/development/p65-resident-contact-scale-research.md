@@ -19,7 +19,7 @@
 
 尤其不能把几个旧 plan 的 `_stage_tree` 放进循环：每个都会重写同一个 mechanics/vector/candidate bank，可能擦掉另一页载荷并再次 solve。即使各页 world 不重叠，这也不成立。
 
-K1 的[原未提交计划](../superpowers/plans/2026-11-08-device-convex-patch.md)只研究设备完整接触集合及权重；它明确不接载荷、Jᵀ、solve 或发布，K2 才消费。这次不能修改旧 WIP 或把其解释器局部记录当完成。当前受载链仍调用 HOST `contact_patch_sample`，分页本身不应声称设备窄相或零往返。
+K1 的原未提交计划（未入库的 `2026-11-08-device-convex-patch.md`）只研究设备完整接触集合及权重；它明确不接载荷、Jᵀ、solve 或发布，K2 才消费。这次不能修改旧 WIP 或把其解释器局部记录当完成。当前受载链仍调用 HOST `contact_patch_sample`，分页本身不应声称设备窄相或零往返。
 
 ## 固定 Newton 1.7.0 的参照与边界
 

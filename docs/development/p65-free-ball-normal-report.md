@@ -99,13 +99,13 @@ this is not called a device-only or zero-readback observation pipeline.
 
 ## Predeclared source matrix
 
-[Main tests](../../tests/test_mujoco_tyx_free_ball_normal.py): **33** manually
+[Main tests](../../tests/mj_compat/test_mujoco_tyx_free_ball_normal.py): **33** manually
 enumerated, UNEXECUTED nodes:
 4 continuous (2 models x 2 backends), 15 source/domain/capacity rejections before
 allocation, 4 direct-compiler flag bypass negatives, 2 exact original static
 capacity boundaries, 8 root/child zero/nonunit quaternion negatives.
 
-[Transactions](../../tests/test_mujoco_tyx_free_ball_normal_transactions.py):
+[Transactions](../../tests/mj_compat/test_mujoco_tyx_free_ball_normal_transactions.py):
 **22** manually enumerated nodes:
 4 checkpoint/clone/partial-reset cases; 16 two-model/two-backend late status,
 actual readback, final-world transmission publication or verified restore

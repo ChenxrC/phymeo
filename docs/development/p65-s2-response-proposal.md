@@ -652,12 +652,12 @@ If parent freezes A, propose this bounded response lane allowlist, all NEW files
    bounded held/terminal iteration, complete acceptance and lifecycle.
 7. src/phymeo/solvers/_cloth_self_contact_replay.py — public replay/load-plan/
    terminal receipts and selected-pre binding, no private native mutation.
-8. tests/test_cloth_self_response.py — full W/phase law/pressure/capacity tests.
-9. tests/test_cloth_self_anchors.py — exact material ownership/extrema/ties.
-10. tests/test_cloth_self_mapping.py — independent map/couple/work and corruptions.
-11. tests/test_cloth_self_physics.py — complete A/B/C controls and rebuilds.
-12. tests/test_cloth_self_transaction.py — late failure, full rollback and retry.
-13. tests/test_cloth_self_response_tyx.py — actual selected backend/state receipts.
+8. tests/contact_laws/test_cloth_self_response.py — full W/phase law/pressure/capacity tests.
+9. tests/contact_laws/test_cloth_self_anchors.py — exact material ownership/extrema/ties.
+10. tests/contact_laws/test_cloth_self_mapping.py — independent map/couple/work and corruptions.
+11. tests/contact_laws/test_cloth_self_physics.py — complete A/B/C controls and rebuilds.
+12. tests/contact_laws/test_cloth_self_transaction.py — late failure, full rollback and retry.
+13. tests/contact_laws/test_cloth_self_response_tyx.py — actual selected backend/state receipts.
 14. docs/development/p65-s2-response-report.md — original/final evidence and limits.
 
 This is an implementation proposal only; none of those files is authorized or
@@ -666,7 +666,7 @@ No new dependency, plugin, backend pin or workflow change is proposed.
 
 Parent-exclusive new generic seam:
 `src/phymeo/runtime/point_participant_program.py` and
-`tests/test_point_participant_program.py`, for the robot-free participant scene
+`tests/deformables/test_point_participant_program.py`, for the robot-free participant scene
 adapter. Alternatively parent can explicitly extend ClothProgram's public
 terminal protocol; that would be an old shared edit requiring its own narrow
 consumer checks. The self-contact lane must not make that choice silently.

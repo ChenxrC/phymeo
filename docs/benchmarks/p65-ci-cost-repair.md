@@ -20,7 +20,7 @@
 
 用户选择保持 CPU job 30 分钟限时，另行优化耗时。完整八格矩阵、测试、示例、required、fail-fast 和依赖均未改。原5150c3e的CI40950637127因超时cancelled，Documentation40950637280success；历史失败保留。a478828 的准确 CI40991186564 已取消：1 格 CPU 测试和示例通过（Ubuntu/py3.12/pip，1357s），其余7格明确30m0s超时，required失败；Documentation40991186517成功。完整交付仍开放。
 
-产品0065200、实现报告d2cacff仅修改厚度模块的 `_prism_exact.py`，增加独立数学测试。纯有理数与已规范化同域运算免去重复根式分类及零项计算；保留Fraction精确值、非法输入/跨域/零除、规范形、符号/排序/hash、向外界和float位模式。没有geometry/solver/cache/physics/旧测试改动。设计与边界见[优化合同](../superpowers/specs/2026-10-30-p65-ci-cost-repair-design.md)和[计划](../superpowers/plans/2026-10-30-p65-ci-cost-repair.md)。
+产品0065200、实现报告d2cacff仅修改厚度模块的 `_prism_exact.py`，增加独立数学测试。纯有理数与已规范化同域运算免去重复根式分类及零项计算；保留Fraction精确值、非法输入/跨域/零除、规范形、符号/排序/hash、向外界和float位模式。没有geometry/solver/cache/physics/旧测试改动。设计与边界见[优化合同](../archive/specs/2026-10-30-p65-ci-cost-repair-design.md)和[计划](../archive/plans/2026-10-30-p65-ci-cost-repair.md)。
 
 34项数学控制初次通过，2项冗余运算成本控制真实RED，修复后36通过，新增c8域控制后37通过。冻结旧模块的119次构造和6682次运算差分全等。相同A单步三个独立旧进程为12.29–12.59s，三个新进程为5.89–5.95s，该负载中位观察降低52.1%；不是P95、跨后端或完整CI速度结论。六次完整输入、state/history、53held+1terminal和CCD相同。父直接遍历原始报告，唯一差异为既有SceneSubstepReport.timings墙钟字段；R5只在观察器排除这个精确类型字段，原始报告及计时完整保留。
 

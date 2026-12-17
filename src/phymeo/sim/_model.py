@@ -1,6 +1,7 @@
 """Owned authoring records and independent Q/V/drive layouts; no runtime allocation."""
 
 import posixpath
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import StrEnum
@@ -274,6 +275,10 @@ class AssetRecord(_HeaderIsolation):
     options: Mapping = field(default_factory=dict)
     dependencies: tuple = ()
     names: Mapping = field(default_factory=dict)
+    _urdf_friction: tuple = field(default=(), init=False, repr=False, compare=False)
+    _mesh_files: tuple = field(default=(), init=False, repr=False, compare=False)
+    _model_xml: bytes | None = field(default=None, init=False, repr=False, compare=False)
+    _excluded_links: tuple = field(default=(), init=False, repr=False, compare=False)
     _urdf_source: bytes | None = field(default=None, init=False, repr=False, compare=False)
     identity: str = field(init=False)
 
@@ -420,6 +425,12 @@ def _drive_ranges(record):
 
     # Internal frozen storage is safe to inspect without cloning the exposed tree.
     asset = object.__getattribute__(record, "asset")
+    from ._multibody_asset import MultibodyAsset
+    if isinstance(asset, MultibodyAsset):
+        by_channel = asset.drive_bounds
+        channels = dict(zip(asset.drive_v, asset.drive_names, strict=True))
+        return tuple(tuple(by_channel[channels[v]][column] for v in record.drive_v_indices)
+                     for column in range(4))
     if not isinstance(asset, (RobotAsset, FloatingRobotAsset)):
         absent = (None,) * record.nd
         return absent, absent, absent, absent
@@ -485,6 +496,7 @@ class Model(_HeaderIsolation):
     actuators: tuple[ActuatorHandle, ...] = field(default=(), kw_only=True)
     actuation: ActuationPlan = field(init=False, repr=False)
     device: str = field(default="cpu", kw_only=True)
+    _scene_identity: str | None = field(default=None, kw_only=True, repr=False)
     precision: str = field(default="float64", init=False)
     model_id: str = field(default_factory=lambda: uuid4().hex, init=False)
     fingerprint: str = field(init=False)
@@ -508,8 +520,9 @@ class Model(_HeaderIsolation):
     _sources: Mapping = field(init=False, repr=False)
 
     def __post_init__(self):
-        targets = ("cpu", "cuda", "cuda:0")
-        if self.device not in targets:
+        from ._multibody_asset import MultibodyAsset
+        targets = ("cpu", "cuda", "cuda:<ordinal>")
+        if not isinstance(self.device, str) or not re.fullmatch(r"cpu|cuda(?::(?:0|[1-9][0-9]*))?", self.device):
             raise ValueError(f"E_DEVICE: supported model targets are {targets}")
         if type(self.builder_id) is not BuilderIdentity:
             raise TypeError("model builder_id requires BuilderIdentity")
@@ -551,9 +564,13 @@ class Model(_HeaderIsolation):
             target = q0[list(record.drive_q_indices)]
             speed = v0[list(record.drive_v_indices)]
             lo, hi, vmax, hard = _drive_ranges(record)
+            native_limits = isinstance(record.asset, MultibodyAsset)
             for j in range(record.nd):
                 if hard[j] is not None and cap[j] > hard[j]:
                     raise ValueError("configured effort_limit exceeds RobotAsset effort limit")
+                if native_limits:
+                    # A compliant limit permits an initial violation and supplies a reaction.
+                    continue
                 if (lo[j] is not None and target[j] < lo[j]) or (
                     hi[j] is not None and target[j] > hi[j]
                 ):
@@ -621,6 +638,8 @@ class Model(_HeaderIsolation):
             self, "drive_effort_limit", _vector(efforts, len(efforts), "effort_limit")
         )
         identity = fingerprint(("phymeo-sim-model-v2", gravity, worlds, content))
+        if self._scene_identity is not None:
+            identity = fingerprint((identity, self._scene_identity))
         object.__setattr__(self, "actuators", tuple(self.actuators))
         object.__setattr__(self, "actuation", ActuationPlan.compile(self))
         if self.actuators:
@@ -665,12 +684,63 @@ class Model(_HeaderIsolation):
             fingerprint(("phymeo-sim-build-v1", identity, self.device, self.precision)),
         )
         object.__setattr__(self, "_headers_ready", True)
-        if self.device == "cuda" and self.particles is None:
+        if self.device == "cuda" and self.particles is None and not any(
+            isinstance(row.record.asset, MultibodyAsset) for row in rows
+        ):
             # Pure admission only: no optional compiler, CUDA context, allocation,
             # or source-file reread occurs while freezing the declaration.
             from ._mujoco_model import validate_cuda_target
 
             validate_cuda_target(self)
+
+    @property
+    def joint_layout(self):
+        """Public joint names, coordinate widths and native gather indices for one world."""
+        return self.multibody_template.joint_effort_layout()
+
+    @property
+    def multibody_template(self):
+        if getattr(self, "_multibody_layout", None) is None:
+            raise NotImplementedError(getattr(self, "_multibody_error", "model has no multibody binding"))
+        return self._multibody_layout.template
+
+    @property
+    def initial_time(self):
+        layout = getattr(self, "_multibody_layout", None)
+        reset = None if layout is None else getattr(layout.template.compilation, "keyframe_reset", None)
+        return 0. if reset is None else reset.time
+
+    def _initial_feedforward(self):
+        layout = getattr(self, "_multibody_layout", None)
+        reset = None if layout is None else getattr(layout.template.compilation, "keyframe_reset", None)
+        if reset is None or not reset.ctrl:
+            return np.zeros(self.nd)
+        from ._multibody_asset import compiled_joint_motors
+        ctrl = dict(reset.ctrl)
+        by_dof = {m.dof: ctrl[m.ctrl] * m.gear for m in compiled_joint_motors(layout.template).values()
+                  if m.ctrl in ctrl}
+        return np.tile([by_dof.get(v, 0.) for v in layout.v_index[layout.drive_v]], len(self.world_keys))
+
+    def joint_descriptions(self):
+        from ._multibody_asset import describe_assets
+        return dict(describe_assets(self.multibody_template))
+
+    def kinematics(self, instance):
+        """Create an isolated CPU forward-kinematics workspace for an authored instance."""
+        from ._multibody_asset import MultibodyKinematics
+        return MultibodyKinematics(self, instance)
+
+    def editor_coordinates(self, instance, joint_types, nq):
+        from ._multibody_asset import editor_coordinates
+        return editor_coordinates(self.multibody_template, instance, joint_types, nq)
+
+    def apply_initial_followers(self, instance, q, qd, authored):
+        from ._multibody_asset import apply_initial_followers
+        apply_initial_followers(self.multibody_template, instance, q, qd, authored)
+
+    def bind_multibody(self, nworld):
+        from ..builders.native_assembly import HomogeneousNativeBinding
+        return HomogeneousNativeBinding(self.multibody_template, nworld, model=self)
 
     @property
     def physical_fingerprint(self):

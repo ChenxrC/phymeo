@@ -3,6 +3,8 @@
 import numpy as np
 import tyx as tx
 
+from ._phycore_graph import DirectCudaCommands
+
 
 @tx.kernel(gradient="unsupported")
 def _next_sample(serial: tx.Array[tx.i64]):
@@ -157,6 +159,7 @@ class PreparedContacts:
         self.model, self.native, self.flags = model, banks, flags
         self._mode = "cpu_cpp" if tx.get_device(device).is_cpu else "cuda"
         self.force_operation = frontend.contact_force
+        self.cuda_commands = DirectCudaCommands()
         self.capacity, self.nworld = banks[0].naconmax, banks[0].nworld
         # Never roll this counter back: discarded candidates must not reuse IDs.
         # Device increments also run on every Graph replay, not just capture.
@@ -218,6 +221,16 @@ class PreparedContacts:
 
     def update(self, index, stream, *, mask=None, integrated=False, record=True,
                restore_initial=False, previous_candidate=False):
+        if self._mode == "cuda" and integrated and mask is None and not restore_initial and not previous_candidate:
+            self.cuda_commands.run(index, stream, self._update, stream, integrated=True, record=False)
+            if record:
+                self.extractions += 1
+            return
+        self._update(index, stream, mask=mask, integrated=integrated, record=record,
+                     restore_initial=restore_initial, previous_candidate=previous_candidate)
+
+    def _update(self, index, stream, *, mask=None, integrated=False, record=True,
+                restore_initial=False, previous_candidate=False):
         native = self.native[index]
         previous = index if previous_candidate else 1 - index
         old_rows = self.flat[previous][:3]

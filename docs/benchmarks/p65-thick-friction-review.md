@@ -2,7 +2,7 @@
 
 唯一 fresh review `thick_friction_final_review` 已结束：**0 Critical / 2 Important / 0 Minor，request changes**。BASE `6e818f574d097ce415940289a58847d4c8ba49fb`，HEAD `f2d499914e109fdc9194a8f64c5e56544475ca8c`。两个发现经父读取源码、冻结合同和独立探针后确认，已由原实现者 e8c821d / 33ec9ea 定向 TDD 修复，父核对源码、原反例及原始退出码后关闭；未安排第二次 fresh review。
 
-审阅覆盖全部 11 个新模块、5 个测试文件、导出和 smoke。依据为[生产合同](../superpowers/specs/2026-10-29-p65-thick-friction-design.md)、[验收](p65-thick-friction-acceptance.md)及[工程记录](p65-thick-friction-engineering.json)。两探针独立核对 307 文件摘要 `e3ee006f6ae79baa808b679ce4958464b5af28aef928f815a7dc685b603e8637`；观察到的父 HEAD `14097418` 只修改文档。审阅未改源码、测试、index 或 HEAD，全部资源已关闭，最终探针进程数为 0。
+审阅覆盖全部 11 个新模块、5 个测试文件、导出和 smoke。依据为[生产合同](../archive/specs/2026-10-29-p65-thick-friction-design.md)、[验收](p65-thick-friction-acceptance.md)及[工程记录](p65-thick-friction-engineering.json)。两探针独立核对 307 文件摘要 `e3ee006f6ae79baa808b679ce4958464b5af28aef928f815a7dc685b603e8637`；观察到的父 HEAD `14097418` 只修改文档。审阅未改源码、测试、index 或 HEAD，全部资源已关闭，最终探针进程数为 0。
 
 ## I1 — 侧接触使用整个 patch 最近点，丢失选中支撑面的 signed gap
 

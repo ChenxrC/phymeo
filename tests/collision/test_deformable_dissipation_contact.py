@@ -38,7 +38,7 @@ def consumer():
 
 @pytest.mark.parametrize("case", ("E", "C"))
 def test_public_scene_preserves_dissipation_and_restored_successor(case, tyx_mode, tmp_path):
-    path = Path(__file__).parents[1] / "test_deformable_scene_compiler.py"
+    path = Path(__file__).parents[1] / "deformables" / "test_deformable_scene_compiler.py"
     spec = importlib.util.spec_from_file_location("d6_public_scene_cases", path)
     assembly = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(assembly)

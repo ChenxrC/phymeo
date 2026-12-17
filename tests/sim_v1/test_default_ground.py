@@ -1,5 +1,6 @@
 """Default Z-up ground is compiled and stepped with each world."""
 
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -13,6 +14,56 @@ from phymeo.sim.ground import ensure_mjcf_ground
 def ball(builder, **placement):
     body = sim.RigidBody((sim.Shape("ball", sim.Sphere(.1)),), sim.ShapeMass(density=1000))
     return builder.add_body(body, **placement)
+
+
+@pytest.mark.parametrize("method, filename", [
+    ("add_urdf", "arm.urdf"), ("add_mjcf", "arm.mjcf.xml"), ("add_usd", "arm.usda"),
+])
+def test_shared_plane_survives_multibody_import_and_replication(method, filename):
+    if method == "add_usd":
+        pytest.importorskip("pxr.Usd")
+    template = sim.ModelBuilder()
+    path = Path(__file__).resolve().parents[1] / "reference_newton" / "robot" / filename
+    getattr(template, method)(path, name="arm", articulation=sim.ArticulationOptions())
+    builder = sim.ModelBuilder()
+    builder.add_ground_plane(height=-.25)
+    builder.replicate(template, copy_count=2)
+    model = builder.finalize()
+    assert model.world_keys == (0, 1)
+    assert tuple(c.world_key for c in model.terrain_colliders) == model.world_keys
+    for world in model.world_keys:
+        floor = model.find_instance("ground", world=world)
+        np.testing.assert_array_equal(model.instance(floor).base_position, [0., 0., -.25])
+    shapes = model.multibody_template.contact_shapes
+    assert sum(s.name == "ground::surface" for s in shapes) == 1
+
+
+def test_explicit_ground_supports_rigid_sphere_at_requested_height():
+    builder = sim.ModelBuilder()
+    builder.add_ground_plane(height=.25)
+    ball(builder, base_position=(0, 0, .351), linear_velocity=(0, 0, -1))
+    model = builder.finalize()
+    solver = sim.RigidHostSolver(model)
+    try:
+        endpoint = model.state()
+        assert solver.step(model.state(), endpoint, model.control(), .01).accepted == (True,)
+        assert endpoint.joint_q[2] == pytest.approx(.35) and endpoint.contact_effort[2] > 0
+    finally:
+        solver.close()
+
+
+def test_template_floor_height_and_material_survive_a_shared_destination_floor():
+    material = sim.ContactMaterial(friction=.375)
+    template = sim.ModelBuilder(ground_material=material)
+    template.add_ground_plane(height=.25)
+    template.add_particle((0, 0, 1), inverse_mass=1)
+    builder = sim.ModelBuilder(world_key=7)
+    builder.add_ground_plane(height=-.25)
+    builder.add_particle((0, 0, 1), inverse_mass=1)
+    builder.replicate(template, copy_count=2)
+    particles = builder.finalize().particles
+    assert particles.ground_heights == (-.25, .25, .25)
+    assert particles.contact_materials == ((0., 0.), (.375, 0.), (.375, 0.))
 
 
 def test_new_scene_has_stable_ground_per_world_and_raw_model_stays_explicit():

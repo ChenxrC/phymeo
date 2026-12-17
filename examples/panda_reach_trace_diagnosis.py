@@ -8,12 +8,15 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_ppo_reach import (
-    BOARD_DISPLACEMENT_M, BOARD_ROTATION_RAD, DISTANCE_M, DWELL_S,
-    ORIENTATION_RAD, PART_DRIFT_M, SITE_NAMES,
+    BOARD_DISPLACEMENT_M,
+    BOARD_ROTATION_RAD,
+    DISTANCE_M,
+    DWELL_S,
+    ORIENTATION_RAD,
+    PART_DRIFT_M,
+    SITE_NAMES,
 )
-
 
 LIMITS = dict(distance_m=DISTANCE_M, orientation_rad=ORIENTATION_RAD,
               board_displacement_m=BOARD_DISPLACEMENT_M, board_tilt_rad=BOARD_ROTATION_RAD,

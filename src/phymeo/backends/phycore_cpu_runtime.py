@@ -1,6 +1,6 @@
 """Synchronous native PhyCore execution over two persistent CPU banks."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import fields
 from threading import RLock
 
@@ -17,6 +17,7 @@ from ._phycore_environment import (
     access_gravity,
     bind_solver_options,
     bind_world_gravity,
+    jacobian_layout,
     solver_options_readback,
 )
 from ._phycore_reset import PreparedReset
@@ -26,17 +27,30 @@ from ._phycore_tendon_states import (
     sample_tendon_force,
     tendon_states,
 )
-from ._phycore_validation import compile_joint_velocity_limits
+from ._phycore_validation import capacity_failure, compile_joint_velocity_limits
+from .phycore_batch import PhyCoreBatchExecution
 from .phycore_initial import INTEGRATION_FIELDS, _equality_rows, initial_body_wrench_array
 from .phycore_runtime import OBSERVATION_FIELDS, PhyCoreInputError, _positive
 
 
-class PhyCoreCpuRuntime:
+@contextmanager
+def _cpu_scope():
+    import tyx as tx
+    from tyx.compat import warp as wp
+
+    with tx.use_device("cpu"), wp.use_cpu_mode("cpu_llvm"):
+        yield
+
+
+class PhyCoreCpuRuntime(PhyCoreBatchExecution):
     """Own CPU physics and publish only completed candidates."""
 
+    body_observation_contract_version = 1
+    contact_observation_contract_version = 1
     configuration_readback_contract_version = 1
     capacity_info_contract_version = 1
     scalar_drive_parameter_contract_version = 1
+    supports_scalar_passive_damping_updates = True
     scalar_joint_parameter_contract_version = 1
     scalar_drive_command_contract_version = 1
     body_wrench_contract_version = 1
@@ -52,16 +66,12 @@ class PhyCoreCpuRuntime:
     def __init__(self, compilation, *, nworld, nconmax=64, njmax=256,
                  scalar_controls=(), follower_drives=(), body_measurements=False, substep_pd=None,
                  joint_velocity_limit_scale=None, body_wrench_lifetime="persistent",
-                 initial_body_wrenches=None):
+                 initial_body_wrenches=None, use_cpu_cg_default=True):
         import tyx as tx
-        from phycore_tyx import (
-            cpu_execution_scope,
-            prepare_rigid_cpu_step,
-            prepare_workspace,
-            primitive,
-        )
-        from phycore_tyx._src.forward import forward, step
-        from phycore_tyx._src.types import DisableBit, EqType, GeomType
+
+        from mujoco_tyx._src.types import EqType, GeomType
+
+        from .._multibody import primitive
 
         if not isinstance(compilation, (PrimitiveCompilation, ScalarCompilation)):
             raise TypeError("PhyCore CPU requires autonomous model compilation")
@@ -89,7 +99,7 @@ class PhyCoreCpuRuntime:
         capacity = dict(nworld=self.nworld, nconmax=self.nconmax, njmax=self.njmax)
         self._timestep, self._gravity = compilation.timestep, compilation.gravity
         self._tx = tx
-        self._cpu_execution_scope = cpu_execution_scope
+        self._cpu_execution_scope = _cpu_scope
         self._stream = None
         self._actuator_control_uploads = {}
         self._imported_controls_finite = None
@@ -98,7 +108,6 @@ class PhyCoreCpuRuntime:
         self._drive_parameter_updates = self._drive_parameter_rollbacks = 0
         self._drive_parameter_upload_bytes = 0
         self._lock = RLock()
-        self._forward, self._step = forward, step
         self._active = 0
         self._generation = 1
         self._ticket = None
@@ -114,8 +123,9 @@ class PhyCoreCpuRuntime:
             compilation, joint_velocity_limit_scale, scalar=isinstance(compilation, ScalarCompilation)
         )
 
-        with self._cpu_execution_scope():
+        with self._cpu_execution_scope(), ExitStack() as pending_plans:
             self.kernel_execution = prepare_native_programs("cpu")
+            self._cpu_aux_mode = "cpu_cpp" if self.kernel_execution == "aot" else "cpu_llvm"
             model = compilation.upload_model(primitive)
             bind_world_gravity(model, compilation, self.nworld)
             supported = {GeomType.PLANE, GeomType.SPHERE, GeomType.BOX, GeomType.ELLIPSOID,
@@ -124,11 +134,9 @@ class PhyCoreCpuRuntime:
                 raise NotImplementedError("PhyCore CPU contact requires primitive or convex mesh geometry")
             if set(model.eq_type.host_view()) - {EqType.JOINT, EqType.WELD, EqType.CONNECT, EqType.TENDON}:
                 raise NotImplementedError("PhyCore CPU requires supported joint, body or tendon equalities")
-            if compilation.integrator == "euler":
-                if not (model.dof_damping.host_view().any() or model.dof_dampingpoly.host_view().any()):
-                    model.opt.disableflags |= DisableBit.EULERDAMP
-            bind_solver_options(model, compilation.solver_options, cpu=True)
-            model.opt.graph_conditional = True
+            model.opt.ls_parallel = True
+            bind_solver_options(model, compilation.solver_options, cpu=use_cpu_cg_default)
+            model.opt.graph_conditional = False
             self._model = model
             self._banks = tuple(compilation.create_initial_bank(primitive, model, **capacity) for _ in range(2))
             if initial_body_wrenches is not None:
@@ -166,6 +174,7 @@ class PhyCoreCpuRuntime:
                     scalar_controls, self._banks, model.nu, [1.] * len(compilation.joints),
                     [[0., -row.kp, -row.kd] for row in compilation.joints],
                     self.nworld, "cpu", self._flags, followers=follower_drives,
+                    joints=compilation.joints,
                 )
                 self._controls_binding.prepare(None)
             if substep_pd is not None:
@@ -174,22 +183,41 @@ class PhyCoreCpuRuntime:
                 self._substep_pd = PreparedSubstepPD(
                     compilation, self._banks, self._controls_binding, substep_pd,
                     "cpu", self._flags,
-                    mode="cpu_cpp" if self.kernel_execution == "aot" else "cpu_llvm",
+                    mode=self._cpu_aux_mode,
                 )
                 self._substep_pd.prepare(None)
-            self._cpu_step_plans = []
+            import mujoco_tyx
+            from mujoco_tyx._src import cpu_step_plan, types
+
+            from ._phycore_owners import _tyx_record, bind_tyx_data
+
+            # Both record types reference the same TYX arrays. The product banks
+            # remain the owners of inputs, accepted observations, and reset data.
+            self._solver_model = _tyx_record(model, types)
+            self._refresh_euler_damping()
+            self._solver_banks = tuple(bind_tyx_data(model, bank, types) for bank in self._banks)
+            self._forward, self._step = mujoco_tyx.forward, mujoco_tyx.step
             for index, bank in enumerate(self._banks):
-                prepare_workspace(model, bank)
-                forward(model, bank)
-                prepare_tendon_force(model, bank, None)
+                self._forward(self._solver_model, self._solver_banks[index])
+                prepare_tendon_force(model, bank, None, cpu_mode=self._cpu_aux_mode)
                 self._validate(index)
-                self._cpu_step_plans.append(prepare_rigid_cpu_step(model, bank))
             self._observation_fields = (*OBSERVATION_FIELDS, *TENDON_OBSERVATIONS) if model.ntendon else OBSERVATION_FIELDS
             self._reset = PreparedReset(self._banks, self.nworld, "cpu", self._observation_fields)
             self._reset.prepare(None)
+            self._cpu_step_plans = []
+            if self._solver_banks[0].njmax and cpu_step_plan.supports(self._solver_model):
+                try:
+                    for bank in self._solver_banks:
+                        plan = cpu_step_plan.CpuStepPlan(self._solver_model, bank)
+                        pending_plans.callback(plan.close)
+                        self._cpu_step_plans.append(plan)
+                except tx.CpuLaunchBatchError:
+                    # A kernel without a prepared CPU binding can still execute eagerly.
+                    pending_plans.close()
+                    self._cpu_step_plans.clear()
+            prepare_cpu = bool(self._cpu_step_plans)
             self._bodies = PreparedBodyObservations(model, self._banks, "cpu")
-            prepared_dynamics = all(plan is not None for plan in self._cpu_step_plans)
-            self._bodies.prepare(None, self._reset.all_mask, prepare_cpu=prepared_dynamics)
+            self._bodies.prepare(None, self._reset.all_mask, prepare_cpu=prepare_cpu)
             self._finite_observations = tuple(
                 (tuple(bank[name].host_view() for bank in self._bodies.banks),
                  np.empty(self._bodies.banks[0][name].shape, dtype=bool))
@@ -208,9 +236,9 @@ class PhyCoreCpuRuntime:
 
                 self._body_measurements = PreparedMeasurements(
                     model, self._banks, "cpu", self._flags,
-                    mode="cpu_cpp" if self.kernel_execution == "aot" else "cpu_llvm",
+                    mode=self._cpu_aux_mode,
                 )
-                self._body_measurements.prepare(None, self._reset.all_mask, prepare_cpu=prepared_dynamics)
+                self._body_measurements.prepare(None, self._reset.all_mask, prepare_cpu=prepare_cpu)
             self._validate(0)
             self._validate(1)
             self._validate_observations(0)
@@ -230,6 +258,7 @@ class PhyCoreCpuRuntime:
                 validation=self._flags, measurements=self._body_measurements,
                 parameters=self._body_parameters,
             )
+            pending_plans.pop_all()
 
     @contextmanager
     def _scope(self):
@@ -242,9 +271,12 @@ class PhyCoreCpuRuntime:
         if outputs:
             bank = self._banks[index]
             contacts, pairs, rows = self._counts[index]
+            peak_rows = rows.max()
             if (not 0 <= contacts[0] <= bank.naconmax or not 0 <= pairs[0] <= bank.naconmax
-                    or rows.min() < 0 or rows.max() > bank.njmax or self._flag_value[0]):
-                raise RuntimeError("PhyCore CPU capacity or contact validation failed")
+                    or rows.min() < 0 or peak_rows > bank.njmax):
+                raise capacity_failure((contacts[0], pairs[0], peak_rows), bank.naconmax, bank.njmax)
+            if self._flag_value[0]:
+                raise RuntimeError("PhyCore CPU contact validation failed")
         checked = self._checked_fields if outputs else self._checked_fields[:-1]
         for arrays, scratch in checked:
             if not np.isfinite(arrays[index], out=scratch).all():
@@ -328,6 +360,11 @@ class PhyCoreCpuRuntime:
             return access_gravity(self._model, indices, rows, stream=None,
                                   mark_rollback_failed=mark_rollback_failed)
 
+    @property
+    def effective_jacobian(self):
+        with self._scope():
+            return jacobian_layout(self._model)
+
     def configuration_info(self):
         with self._scope():
             if self._ticket is not None:
@@ -335,6 +372,7 @@ class PhyCoreCpuRuntime:
             opt = self._model.opt
             return dict(
                 contract_version=1, device="cpu", nworld=self.nworld,
+                engine="mujoco_tyx", cpu_mode="cpu_llvm",
                 timestep=self._timestep, gravity=list(self._gravity),
                 device_timestep=opt.timestep.host_view().reshape(-1).tolist(),
                 device_gravity=opt.gravity.host_view().reshape(-1, 3).tolist(),
@@ -445,7 +483,7 @@ class PhyCoreCpuRuntime:
         with self._scope():
             update_articulated_body_inertia(self, body_id, mass=mass, diag_inertia=diag_inertia)
 
-    def _advance(self, ticket, *, steps, mask=None, selected_worlds=None):
+    def _advance(self, ticket, *, steps, mask=None, selected_worlds=None, substep_commands=None):
         index = self._require_ticket(ticket)
         if self._phase != "prepared" and not (steps and self._phase == "enqueued"):
             raise RuntimeError("execution is not prepared")
@@ -463,26 +501,27 @@ class PhyCoreCpuRuntime:
                     bank.xfrc_applied.zero_()
                 if self._substep_pd is not None:
                     self._substep_pd.apply(index, None)
+                if substep_commands is not None:
+                    substep_commands(None, substep, bank.qpos, bank.qvel, bank.ctrl, bank.qfrc_applied)
                 if substep == steps - 1:
                     self._contacts.capture_time(index, None)
                     if self._body_measurements is not None:
                         self._body_measurements.capture(index, None)
-                plan = self._cpu_step_plans[index]
-                if plan is None:
-                    self._step(self._model, bank)
+                if self._cpu_step_plans:
+                    self._cpu_step_plans[index].advance()
                 else:
-                    plan.advance()
+                    self._step(self._solver_model, self._solver_banks[index])
                 self._validate(index)
                 if guard_velocity:
                     self._validate_joint_velocity(index)
-            sample_tendon_force(self._model, bank, None)
+            sample_tendon_force(self._model, bank, None, cpu_mode=self._cpu_aux_mode)
         else:
             if mask is not None:
                 selector = self._reset.restore(index, mask, None)
                 if self._controls_binding is not None:
                     self._controls_binding.reset(index, selector, None)
-            self._forward(self._model, bank)
-            sample_tendon_force(self._model, bank, None)
+            self._forward(self._solver_model, self._solver_banks[index])
+            sample_tendon_force(self._model, bank, None, cpu_mode=self._cpu_aux_mode)
             self._validate(index)
             if selector is not None:
                 self._reset.preserve_observations(index, None, selector)
@@ -498,11 +537,13 @@ class PhyCoreCpuRuntime:
         self._validate_observations(index)
         self._phase = "enqueued"
 
-    def enqueue_step(self, ticket, *, steps=1, execution_mode="direct"):
+    def enqueue_step(self, ticket, *, steps=1, execution_mode="direct", substep_commands=None):
         if execution_mode != "direct":
             raise ValueError("PhyCore CPU requires direct execution")
         with self._scope():
-            self._advance(ticket, steps=_positive(steps, "steps"))
+            if substep_commands is not None and self._substep_pd is not None:
+                raise ValueError("substep_commands cannot be combined with substep_pd")
+            self._advance(ticket, steps=_positive(steps, "steps"), substep_commands=substep_commands)
 
     def enqueue_forward(self, ticket):
         with self._scope():
@@ -640,7 +681,20 @@ class PhyCoreCpuRuntime:
         from ._phycore_drive_parameters import update
 
         with self._scope():
-            return update(self, updates, **options)
+            result = update(self, updates, **options)
+            if any("passive_damping" in patch for patch in updates.values()):
+                self._refresh_euler_damping()
+            return result
+
+    def _refresh_euler_damping(self):
+        """Skip the Euler damping solve only while all effective coefficients are zero."""
+        if self._compilation.integrator == "euler":
+            from mujoco_tyx._src.types import DisableBit
+
+            flags = self._model.opt.disableflags
+            if not (self._model.dof_damping.host_view().any() or self._model.dof_dampingpoly.host_view().any()):
+                flags |= DisableBit.EULERDAMP
+            self._solver_model.opt.disableflags = flags
 
     @contextmanager
     def _synchronous_execution(self):
@@ -661,6 +715,9 @@ class PhyCoreCpuRuntime:
         with self._lock:
             if self._closed:
                 return
+            for plan in self._cpu_step_plans:
+                plan.close()
+            self._cpu_step_plans.clear()
             while self._ray_queries:
                 self._ray_queries[-1].close()
                 self._ray_queries.pop()
@@ -672,11 +729,7 @@ class PhyCoreCpuRuntime:
             if self._body_measurements is not None:
                 for batch in self._body_measurements.cpu_evaluations:
                     batch.close()
-            while self._cpu_step_plans:
-                plan = self._cpu_step_plans[-1]
-                if plan is not None:
-                    plan.close()
-                self._cpu_step_plans.pop()
+            self._solver_model, self._solver_banks = None, ()
             self._closed = True
             self._generation += 1
             self._storage._release()

@@ -81,7 +81,7 @@ bias approximation is justified by this research.
 
 ## Predeclared multi-case acceptance
 
-Use unchanged fixed-tree gates from tests/test_mujoco_tyx_tree.py:21-35:
+Use unchanged fixed-tree gates from tests/mj_compat/test_mujoco_tyx_tree.py:21-35:
 pose/COM rtol2e-5/atol3e-5; J2e-4/5e-5; M2e-4/3e-5;
 bias/passive/applied3e-4/2e-4; acceleration5e-4/8e-4;
 continuous q atol5e-5, v3e-4 and time2e-6. Freeze actual fixture numbers before
@@ -107,8 +107,8 @@ observer. No G1 or PPO run is necessary to qualify this joint type.
 ## Ownership, order and stopping point
 
 Proposed author MOD: `src/phymeo/backends/mujoco_tyx/_tree_model.py`,
-`_tree_kernels.py`, `_tree_device.py`; NEW tests/test_mujoco_tyx_ball.py,
-tests/test_mujoco_tyx_ball_transactions.py and result report. No alternative
+`_tree_kernels.py`, `_tree_device.py`; NEW tests/mj_compat/test_mujoco_tyx_ball.py,
+tests/mj_compat/test_mujoco_tyx_ball_transactions.py and result report. No alternative
 integrator. First freeze native-joint vs DOF metadata and calls, then tests-first.
 
 Parent seams: `_model.py` route; `_mujoco_tyx_runtime.py` pack/capabilities;

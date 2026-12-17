@@ -1,7 +1,7 @@
 """Compact pickup handoff binding and replay dispatch."""
+import json
 from argparse import Namespace
 from importlib import import_module
-import json
 from pathlib import Path
 
 import numpy as np

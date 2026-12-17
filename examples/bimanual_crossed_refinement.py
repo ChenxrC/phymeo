@@ -17,10 +17,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-import numpy as np
-
 import bimanual_policy_replay as frozen
-
+import numpy as np
 
 ARMS = ((6, 7), (7, 6))
 TRAIN = ((81001, 81002), (81003, 81004))

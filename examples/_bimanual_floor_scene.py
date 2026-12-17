@@ -5,13 +5,12 @@ right-handed metres, Z up. Matrices are mathematical world-from-mesh transforms
 in C-contiguous row-major arrays; transpose once when packing a GLSL mat4.
 """
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass
-import json
 
 import mujoco as mj
 import numpy as np
-
 from bimanual_wrist_render import LEGACY_MARKER_LAYOUT, _box_faces, marker_layout
 
 
@@ -242,7 +241,9 @@ class TrainingFloor:
             locals_.append(local)
             colors.append(rgba)
         box = atlas.mesh(("box",))
-        add_global = lambda p, dims, rgba: append(box,-1,0,_transform(p,scale=dims),rgba)
+        def add_global(p, dims, rgba):
+            return append(box, -1, 0, _transform(p, scale=dims), rgba)
+
         # Keep the factory floor under the entire moving camera frustum.
         add_global((0,0,-.785),(100.,100.,.024),(.28,.32,.32,1.))
         back = yy[-1] + 3.4

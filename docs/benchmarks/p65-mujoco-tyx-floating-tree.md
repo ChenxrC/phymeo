@@ -30,9 +30,9 @@ ENV用nq=9/nv=8的偏心自由根双关节模型、稀疏世界4/31，独立CPU�
 
 ## 证据与交付
 
-原始命令、guard、前后源码、logs、28个同次JSONL及wheel在 [T2证据目录](../../artifacts/p65-mujoco-tyx-t2-20261110-01)。完整动力学按预定首/中/末步保存，所有主轨迹保存q/v/控制；没有为报告重跑producer。
+原始命令、guard、前后源码、logs、28个同次JSONL及wheel在 T2证据目录（本地产物 `artifacts/p65-mujoco-tyx-t2-20261110-01`）。完整动力学按预定首/中/末步保存，所有主轨迹保存q/v/控制；没有为报告重跑producer。
 
-[最终纯文件核对](../../artifacts/p65-mujoco-tyx-t2-20261110-01/final-audit.json)覆盖13个完成命令、62项当前源码绑定、28个保存文件以及466个wheel产品/资源成员；源码、wheel和实际安装目录全部一致，0 mismatch，fresh执行guard匹配0。wheel SHA256：`6f828b167fd7605ca892d460f3e1372dad24611a5ce5ac30400095e3e1fdd3ce`。LICENSE/NOTICE/AUTHORS随包；消费者核所有已加载PhyMeo模块都来自新安装目录。
+最终纯文件核对（本地产物 `artifacts/p65-mujoco-tyx-t2-20261110-01/final-audit.json`）覆盖13个完成命令、62项当前源码绑定、28个保存文件以及466个wheel产品/资源成员；源码、wheel和实际安装目录全部一致，0 mismatch，fresh执行guard匹配0。wheel SHA256：`6f828b167fd7605ca892d460f3e1372dad24611a5ce5ac30400095e3e1fdd3ce`。LICENSE/NOTICE/AUTHORS随包；消费者核所有已加载PhyMeo模块都来自新安装目录。
 
 三个原作者分别完成产品、独立测试、源码语义审阅，父完成共享接缝和唯一串行执行。原K1三个WIP保留；无远程CI、push、main合并、依赖pin变更或周期任务。
 

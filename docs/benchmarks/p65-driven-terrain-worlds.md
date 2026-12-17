@@ -16,4 +16,4 @@
 
 关节运动来自 `DrivenRobotProgram` 的 HOST 积分，工具中心来自 `RobotPointPort` 的实际前向运动学。CUDA 配置完成逐三角候选核、同步与下载，HOST 隔离连续首触和末触。此例测量工具运动生成的碰撞查询，地形反力未反馈给滑轨。[关节受力与延迟](p65-driven-robot-substeps.md) · [地形候选与精确见证](p65-heightfield-device-candidates.md)
 
-独立执行收据位于 `artifacts/p65-wave4-integration-20261103-01`。两次查询分别为 `integrated-host`、`integrated-cuda`，各 1 项通过。相同目录保留了执行前声明的解析值、实际源码绑定及公共导出的 Ruff 检查。多世界成本使用独立的 G1 四球工作负载和基础提交单独测量。[分方向后续顺序](../superpowers/plans/2026-11-03-newton-reference-development.md)
+独立执行收据位于 `artifacts/p65-wave4-integration-20261103-01`。两次查询分别为 `integrated-host`、`integrated-cuda`，各 1 项通过。相同目录保留了执行前声明的解析值、实际源码绑定及公共导出的 Ruff 检查。多世界成本使用独立的 G1 四球工作负载和基础提交单独测量。[分方向后续顺序](../archive/plans/2026-11-03-newton-reference-development.md)

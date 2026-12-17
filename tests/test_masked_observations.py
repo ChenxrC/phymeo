@@ -4,22 +4,22 @@ import traceback
 
 import numpy as np
 import pytest
-from test_physolve_runtime import CONTACT, FREE
+from phycore_cases import compile_case
+from test_phycore_runtime import CONTACT, FREE
 
-from phymeo import PhySolveRuntime
-from phymeo.builders.mujoco_compiler import compile_mujoco_xml
+from phymeo import PhyCoreRuntime
 
-pytest_plugins = ["test_physolve_runtime"]
+pytest_plugins = ["test_phycore_runtime"]
 
 
 @pytest.mark.cuda
 @pytest.mark.parametrize("nworld", [1, 8, 64])
 @pytest.mark.parametrize("xml", [FREE, CONTACT], ids=["freefall", "contact"])
 def test_masked_reset_keeps_all_published_observations(payload, nworld, xml):
-    record = compile_mujoco_xml(xml, require_asset=False)
+    record = compile_case(xml)
     with (
-        PhySolveRuntime(record, payload=payload, nworld=nworld) as runtime,
-        PhySolveRuntime(record, payload=payload, nworld=nworld) as reference,
+        PhyCoreRuntime(record, payload=payload, nworld=nworld) as runtime,
+        PhyCoreRuntime(record, payload=payload, nworld=nworld) as reference,
     ):
         initial = runtime.snapshot()
         for _ in range(3):
@@ -47,8 +47,8 @@ def test_masked_reset_keeps_all_published_observations(payload, nworld, xml):
 
 @pytest.mark.cuda
 def test_reset_does_not_hide_unselected_forward_error(payload, monkeypatch):
-    record = compile_mujoco_xml(FREE, require_asset=False)
-    with PhySolveRuntime(record, payload=payload, nworld=8) as runtime:
+    record = compile_case(FREE)
+    with PhyCoreRuntime(record, payload=payload, nworld=8) as runtime:
         runtime.step()
         before = runtime.snapshot()
         native_forward = runtime._native._forward_runtime
@@ -73,14 +73,14 @@ def test_reset_does_not_hide_unselected_forward_error(payload, monkeypatch):
 
 @pytest.mark.cuda
 def test_reset_copy_failure_keeps_previous_publication(payload, monkeypatch):
-    record = compile_mujoco_xml(FREE, require_asset=False)
-    with PhySolveRuntime(record, payload=payload, nworld=8) as runtime:
+    record = compile_case(FREE)
+    with PhyCoreRuntime(record, payload=payload, nworld=8) as runtime:
         runtime.step()
         before = runtime.snapshot()
         preserve = runtime._reset.preserve_observations
 
-        def rejected(index, stream):
-            preserve(index, stream)
+        def rejected(index, stream, selector):
+            preserve(index, stream, selector)
             raise RuntimeError("injected observation copy failure")
 
         monkeypatch.setattr(runtime._reset, "preserve_observations", rejected)
@@ -94,8 +94,8 @@ def test_reset_copy_failure_keeps_previous_publication(payload, monkeypatch):
 
 @pytest.mark.cuda
 def test_reset_prepared_bindings_and_completion_cost(payload, monkeypatch):
-    record = compile_mujoco_xml(FREE, require_asset=False)
-    with PhySolveRuntime(record, payload=payload, nworld=8) as runtime:
+    record = compile_case(FREE)
+    with PhyCoreRuntime(record, payload=payload, nworld=8) as runtime:
         runtime.step()
         bindings = tuple(
             id(view)
@@ -111,11 +111,10 @@ def test_reset_prepared_bindings_and_completion_cost(payload, monkeypatch):
         def tracked_factory(name):
             def tracked(*args, **kwargs):
                 result = factories[name](*args, **kwargs)
-                origin = next(
-                    frame.name
-                    for frame in reversed(traceback.extract_stack())
-                    if "physolve_tyx" in frame.filename and "_src" in frame.filename
-                )
+                origin = next((
+                    frame.name for frame in reversed(traceback.extract_stack())
+                    if "_multibody" in frame.filename or "mujoco_tyx" in frame.filename
+                ), "unknown")
                 allocations.append((name, tuple(result.shape), str(result.dtype), origin))
                 return result
 

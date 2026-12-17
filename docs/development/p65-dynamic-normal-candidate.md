@@ -2,7 +2,7 @@
 
 此页是设计证据，不是生产程序验收。此前仿射净距模块交付5c35200，两项准确CI已success并由1fa44eb关闭。
 
-现有完整 force replay 在返回时已经关闭native工作区。实验用显式wrapper在base velocity收敛、关闭前，通过真实participant施加预先给定末冲量。独立Fraction推导的自由探头和两节点距离链两个非递布案例，NumPy→interpret→CUDA串行各2/2通过。原式和分数oracle见[新设计](../superpowers/specs/2026-10-29-p65-dynamic-normal-design.md)。
+现有完整 force replay 在返回时已经关闭native工作区。实验用显式wrapper在base velocity收敛、关闭前，通过真实participant施加预先给定末冲量。独立Fraction推导的自由探头和两节点距离链两个非递布案例，NumPy→interpret→CUDA串行各2/2通过。原式和分数oracle见[新设计](../archive/specs/2026-10-29-p65-dynamic-normal-design.md)。
 
 最终脚本[scripts/probe_dynamic_normal_split.py](../../scripts/probe_dynamic_normal_split.py) SHA256为9b21867792a8b502c92badf24b652b288d687739eacc6ba8eb457b8070b94dae。
 原始记录：[NumPy](../benchmarks/p65-dynamic-normal-candidate-numpy.json)、[interpret](../benchmarks/p65-dynamic-normal-candidate-interpret.json)、[CUDA](../benchmarks/p65-dynamic-normal-candidate-cuda.json)。

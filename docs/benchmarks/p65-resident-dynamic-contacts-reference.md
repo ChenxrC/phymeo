@@ -2,7 +2,7 @@
 
 当前状态：**LOCAL_ACCEPTED / 原生参照与源码外wheel均完成**。历史作者和首失败记录保留，实际接受范围见末节。
 
-历史状态：**父原生参照已验证，公开wheel消费者待执行**。原作者交接记录如下，实际执行补充在末节。2026-11-08，按父冻结 [C8 计划](../superpowers/plans/2026-11-08-resident-tree-dynamic-contact-feedback.md) 编写；没有运行 import、collection、数值、pytest、静态、build、安装或设备程序。本文不是验收记录，以下计数均是预声明执行规模。
+历史状态：**父原生参照已验证，公开wheel消费者待执行**。原作者交接记录如下，实际执行补充在末节。2026-11-08，按父冻结 [C8 计划](../archive/plans/2026-11-08-resident-tree-dynamic-contact-feedback.md) 编写；没有运行 import、collection、数值、pytest、静态、build、安装或设备程序。本文不是验收记录，以下计数均是预声明执行规模。
 
 ## 精确文件与边界
 

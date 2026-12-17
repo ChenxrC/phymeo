@@ -2,7 +2,7 @@
 
 本批优先交付真实G1完整舞蹈和可核实的公共连接。**官方全131.48秒动作在Phymeo HOST上完成，没有跌倒或拒步；原两项工程门仍失败。** 新公共HOST入口另完成20秒，CUDA受载入口另完成2秒，均通过各自原工程门。安装包已跑通真实含接触PPO、两质量组学习及新世界重载；这些范围分别记录，不互借标签。
 
-[已实现架构](../architecture/robot-environment-connections-2026-11-10.md) · [离线连接图](../architecture/robot-environment-connections-2026-11-10.html) · [原批次计划](../superpowers/plans/2026-11-10-0800-robot-environment-connections.md)
+[已实现架构](../architecture/robot-environment-connections-2026-11-10.md) · [离线连接图](../architecture/robot-environment-connections-2026-11-10.html) · [原批次计划](../archive/plans/2026-11-10-0800-robot-environment-connections.md)
 
 ## G1真实运动与工程边界
 

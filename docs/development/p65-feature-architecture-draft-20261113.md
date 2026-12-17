@@ -7,7 +7,7 @@ JSON与Git，没有执行项目、数值、保存审计或安装消费者。安�
 
 现有[统一编译架构](../architecture/unified-scene-compilation.md)、
 [续作入口](p65-continuation.md)与[全景](phymeo-newton-panorama-2026-11-12.md)
-由父任务统一更新，本文件不覆盖它们。[本轮计划](../superpowers/plans/2026-11-13-feature-completion-until-0730.md)
+由父任务统一更新，本文件不覆盖它们。[本轮计划](../archive/plans/2026-11-13-feature-completion-until-0730.md)
 的07:30窗口也不表示整个P6.5完成。下图的三条runtime路径各有自己的来源、
 准入和发布事务，不能把它们的支持表相乘成任意耦合。
 
@@ -277,10 +277,10 @@ G2-R0修复restore提交前候选清理双失败的owner归属与异常聚合，
 
 layout从每participant单body扩为完整canonical `(participant, group, body_id)` 地址；没有collider的root/child也进入source和预算。实际accepted FK/current group提供点速、COM lever与有限步功；设备transpose后按participant切出完整B×6零/非零载荷，原Jᵀ投影、全耦合M、偏置和控制只推进一次。没有新增第二套机器人积分或独立发布。
 
-每world允许原多个独立单体，或一个ordinary R/P树，两个域可跨world混合。本批新源码25、受影响兼容39及安装每后端40worldsteps通过；新包534成员同源。[M-B2报告](p65-articulated-deformable-report-20261113.md)保留完整边界。图中的ordinary树不等于MuJoCo FREE＋BALL；多个关节机器人同world、摩擦/CCD/稳态和带D6的新树组合仍待各自资格。
+每world允许原多个独立单体，或一个ordinary R/P树，两个域可跨world混合。本批新源码25、受影响兼容39及安装每后端40worldsteps通过；新包534成员同源。[M-B2报告](../archive/reports/p65-articulated-deformable-report-20261113.md)保留完整边界。图中的ordinary树不等于MuJoCo FREE＋BALL；多个关节机器人同world、摩擦/CCD/稳态和带D6的新树组合仍待各自资格。
 
 ## 11. BALL-S：把关节行接到既有完整约束路径
 
 fixed/FREE BALL/R/P 的完整结构与 native 地址检查先完成，再按 scalar limit、DOF dry、contact 需要选择原T4；joint-only不会被no-pair早退跳过。已有NONE/FILTEREXACT JOINT与原condim1/3复用同一full-J混合上下界QP、质量方程与一次act/force/motion发布，没有新建一套接触求解器。能力报告区分native行来源、静态上界、请求硬容量和每步实际行。
 
-恢复入口在替换设备前核对已接受mirror与receipt的qacc/qfrc_actuator/qfrc_constraint完整bytes。实际负控曾暴露缺口，修复和首失败均保留。132新唯一节点、8受影响兼容、两后端包外各448worldsteps已验，见[BALL-S报告](p65-ball-scalar-constraints-report-20261113.md)。这条MuJoCo-TYX路径仍不连接resident刚柔，BALL角限位/G1长舞/扩容也未取得资格；前文历史R3范围不代表当前BALL-S仍未实现。
+恢复入口在替换设备前核对已接受mirror与receipt的qacc/qfrc_actuator/qfrc_constraint完整bytes。实际负控曾暴露缺口，修复和首失败均保留。132新唯一节点、8受影响兼容、两后端包外各448worldsteps已验，见[BALL-S报告](../archive/reports/p65-ball-scalar-constraints-report-20261113.md)。这条MuJoCo-TYX路径仍不连接resident刚柔，BALL角限位/G1长舞/扩容也未取得资格；前文历史R3范围不代表当前BALL-S仍未实现。

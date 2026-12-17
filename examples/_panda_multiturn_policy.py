@@ -10,9 +10,7 @@ No recorded commands, episode clock, regrasp counter or controller phase is used
 import math
 
 import numpy as np
-
 from _panda_assembly_sgs import TerminalCEM
-
 
 FEATURES = ("bias", "wrist_position", "wrist_rate", "finger_opening", "finger_rate",
             "finger_asymmetry", "bilateral_normal", "pad_imbalance", "workpiece_turn",

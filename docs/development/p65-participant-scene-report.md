@@ -7,7 +7,7 @@ The [frozen contract](p65-participant-scene-contract.md) is implemented by a new
 ## Exact new files and reuse
 
 1. `src/phymeo/builders/participant_scene_compiler.py`: ParticipantArticulation, ParticipantSceneDeclaration, CompiledParticipantScene, compile_participant_scene.
-2. `tests/test_participant_scene_compiler.py`: structural and original multi-case physical contracts.
+2. `tests/scene_runtime/test_participant_scene_compiler.py`: structural and original multi-case physical contracts.
 3. `tests/installed/check_participant_scene.py`: standalone public installed consumer.
 4. `docs/development/p65-participant-scene-contract.md`: pre-execution declaration/identity/transaction contract.
 5. This report.
@@ -39,9 +39,9 @@ The core complete-window tests save complete source declarations, identity maps,
 Suggested parent commands, **not executed by the author**:
 
 ```text
-python -m pytest tests/test_participant_scene_compiler.py -m "not tyx" -q
-python -m pytest tests/test_participant_scene_compiler.py -m tyx --tyx-mode interpret -q
-python -m pytest tests/test_participant_scene_compiler.py -m tyx --tyx-mode cuda -q
+python -m pytest tests/scene_runtime/test_participant_scene_compiler.py -m "not tyx" -q
+python -m pytest tests/scene_runtime/test_participant_scene_compiler.py -m tyx --tyx-mode interpret -q
+python -m pytest tests/scene_runtime/test_participant_scene_compiler.py -m tyx --tyx-mode cuda -q
 ```
 
 The installed consumer is copied outside the checkout and run with `--mode interpret|cuda --expected-install-root <absolute site-packages> --output <fresh absolute directory>`. It constructs two original massive free-body assets in sparse worlds 91/503, original R01 masses/radii/stiffness/h, nonzero entry velocity and existing external force channel values 0 or +/-1/32 N. Twelve real batch steps (24 world steps) cover controls, save/A/restore/B and selected reset; all physical statuses must accept. The independent spring/mass recurrence checks force, torque, M/J/b, q/v and continuous motion. Full gzip JSONL, checksum, module origins and final summary are saved. CPU integrator sentinels guard the explicit installed path. It does not import source tests/examples or claim a new solver/performance result.
@@ -58,7 +58,7 @@ R03 is excluded from the positive matrix because its earlier independent acceler
 | --- | --- | ---: |
 | docs/development/p65-participant-scene-contract.md | a7956ca7132e9330f2ee51c9fcfc95ad6edf3fd8147ce0b457f7494aa33576aa | 6909 |
 | src/phymeo/builders/participant_scene_compiler.py | 57d84bc0e96aba2207a0a6f7886980ffed6b0cfcaedb8420bb5adef749f1c86a | 24505 |
-| tests/test_participant_scene_compiler.py | 27fcada440d9efd7ac0d14d165b9e5f3b9fbdfcdabb75c000eeea3a039bc16b8 | 30272 |
+| tests/scene_runtime/test_participant_scene_compiler.py | 27fcada440d9efd7ac0d14d165b9e5f3b9fbdfcdabb75c000eeea3a039bc16b8 | 30272 |
 | tests/installed/check_participant_scene.py | 19ace6ed45698d91c2825692a59dbaaae7aca7014e20bdaaf5dcbb7518a71433 | 16273 |
 
 This report's own hash is handed off separately after its final write to avoid a recursive manifest.

@@ -3,7 +3,7 @@
 状态：**LOCAL_VERIFIED_ACCEPTED**，2026-11-08。产品与完整 CUDA / wheel 源码基线
 `4927ef9414754cb13bf3a2edab97f334025e49e8`；最终保存读取器已提交
 `cd454cf9475de80cc41eb296011302675f8077c9`。本批项目执行已结束。
-这是[冻结 C9 计划](../superpowers/plans/2026-11-08-resident-floating-tree.md)的局部接受，
+这是[冻结 C9 计划](../archive/plans/2026-11-08-resident-floating-tree.md)的局部接受，
 持续总目标仍 ACTIVE，无 08:00 截止。
 
 ## 可以交付的能力
@@ -50,9 +50,9 @@ Newton 采用自身归一 Euler 姿态更新，与本项目 exp-map 的算法差
 读取器只按实际 producer schema、工作目录和公开计数纠正；
 未补造缺失首失败文件，未改保存字节，也未重跑物理窗口。
 
-- [固定身份 manifest](../../artifacts/p65-generic-collision-20261107-01/c9-saved-manifest.json)：SHA256 `095b3e963ad2d39d03bfa427d208cfbc6730713bf82a6aeee7c5155549e7f646`。
-- [最终完整保存审计](../../artifacts/p65-generic-collision-20261107-01/495-c9-saved-audit-reader-v4/audit)：SHA256 `7b0a831eaac34e2036a5c1a0770c0dda650e05d5e185dab4c74e7e3a1c353fe2`。
-- [新 wheel](../../artifacts/p65-generic-collision-20261107-01/465-c9-wheel-build/wheels/phymeo-0.1.0a0-py3-none-any.whl)：SHA256 `4022b455f2219aab6f61a66eee000c2cf3deab7ac3efba5916dcb48c56a08e57`，429 个安装产品文件、287 个加载模块来源已核。
+- 固定身份 manifest（本地产物 `artifacts/p65-generic-collision-20261107-01/c9-saved-manifest.json`）：SHA256 `095b3e963ad2d39d03bfa427d208cfbc6730713bf82a6aeee7c5155549e7f646`。
+- 最终完整保存审计（本地产物 `artifacts/p65-generic-collision-20261107-01/495-c9-saved-audit-reader-v4/audit`）：SHA256 `7b0a831eaac34e2036a5c1a0770c0dda650e05d5e185dab4c74e7e3a1c353fe2`。
+- 新 wheel（本地产物 `artifacts/p65-generic-collision-20261107-01/465-c9-wheel-build/wheels/phymeo-0.1.0a0-py3-none-any.whl`）：SHA256 `4022b455f2219aab6f61a66eee000c2cf3deab7ac3efba5916dcb48c56a08e57`，429 个安装产品文件、287 个加载模块来源已核。
 - [读取器及原保存边界](p65-resident-floating-saved-audit-plan.md)。
 - [原实现交接](p65-resident-floating-tree-implementation.md)、[原测试交接](p65-resident-floating-tree-tests.md)、[独立外部合同](p65-resident-floating-external-validation.md)保持原历史状态。
 
@@ -61,7 +61,7 @@ Newton 采用自身归一 Euler 姿态更新，与本项目 exp-map 的算法差
 C9 是普通浮根设备运动和当前姿态宽相；不是浮根接触、浮根 affine/mimic、
 持续摩擦、CCD、全设备窄相、跨独立 participant 共同求解或完整 Newton 对齐。
 C8 已有固定根同树双侧接触继续复用，不重跑旧验收。
-现在解除 [C10 浮根接触](../superpowers/plans/2026-11-08-resident-floating-contacts.md)
+现在解除 [C10 浮根接触](../archive/plans/2026-11-08-resident-floating-contacts.md)
 的 C9 前置：父导入已审 NEW 交付、最小公开有效 RED、接旧共享接缝，
 再验多案例、事务、真实原生接触及新安装包。其执行仍由父独占串行槽；
 原 agents 可在隔离树继续无依赖纯作者工作。

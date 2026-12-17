@@ -1,6 +1,6 @@
 # C9 普通浮根树设备驻留：实现交接
 
-状态：**CODE_READY_TESTS_PENDING / UNEXECUTED**。本报告对应纯作者交接，未执行 import、collection、数值脚本、pytest、lint、format、编译、构建或设备程序。权威边界为 `docs/superpowers/plans/2026-11-08-resident-floating-tree.md`，包括父 `f1d22c6` 的大坐标完整检查点裁定。解释器、CUDA、独立 time-jet/Newton、保存审计及 wheel 验收均由父串行执行，本报告不预写通过结果或性能收益。
+状态：**CODE_READY_TESTS_PENDING / UNEXECUTED**。本报告对应纯作者交接，未执行 import、collection、数值脚本、pytest、lint、format、编译、构建或设备程序。权威边界为 `docs/archive/plans/2026-11-08-resident-floating-tree.md`，包括父 `f1d22c6` 的大坐标完整检查点裁定。解释器、CUDA、独立 time-jet/Newton、保存审计及 wheel 验收均由父串行执行，本报告不预写通过结果或性能收益。
 
 父已报告作业 434 的有效首 RED：现有 HOST 浮根 P03 的真实 7×7 质量矩阵和内部 3 N 导致根加速度 −1.5、相对关节加速度 +4.5 的前置成立，随后准确停在缺少公开 `ph.FloatingRobotTree`。此处仅记录父提供的结果，作者未复跑。
 

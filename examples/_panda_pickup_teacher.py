@@ -4,8 +4,12 @@ import math
 
 import mujoco as mj
 import numpy as np
-
-from _panda_grasp_insert_control import ARM_SPEED_RAD_S, OPENING_PER_FINGER_M, _bounded, _rotation_vector
+from _panda_grasp_insert_control import (
+    ARM_SPEED_RAD_S,
+    OPENING_PER_FINGER_M,
+    _bounded,
+    _rotation_vector,
+)
 from _panda_grasp_insert_scene import PAD_NAMES
 from _panda_reach_teacher import _motor_limits
 

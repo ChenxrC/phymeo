@@ -284,7 +284,7 @@ Proposed NEW production files, subject to parent scope adjudication:
 4. src/phymeo/geometry/shell_boundary_sweep.py — actual paths, endpoint/cell/event witnesses and complete covers.
 5. src/phymeo/validation/shell_boundary.py — independently derived original-input verifier, including point/J/publication checks.
 
-Matching NEW tests: tests/test_shell_contact_field.py, tests/test_shell_boundary.py, tests/test_shell_boundary_sweep.py, tests/test_shell_boundary_verifier.py, tests/test_shell_boundary_points.py. New lane/SDD implementation reports would be separately named by parent. These are proposed files and tests, not authored code or an implicit allowlist grant. This current task changes ONLY this one document.
+Matching NEW tests: tests/contact_laws/test_shell_contact_field.py, tests/contact_laws/test_shell_boundary.py, tests/contact_laws/test_shell_boundary_sweep.py, tests/contact_laws/test_shell_boundary_verifier.py, tests/contact_laws/test_shell_boundary_points.py. New lane/SDD implementation reports would be separately named by parent. These are proposed files and tests, not authored code or an implicit allowlist grant. This current task changes ONLY this one document.
 
 Parent retains every OLD seam: accepted strict/conforming/dyadic-address source/tests/exports; all legacy prism/S1/LG/S2-L APIs; public base/port and point-participant adapter; material/mapping/energy/phase ledgers; load replay, terminal delivery, history/scene/transaction ownership; R7/B2 typed dispatch and native representation; robot participants and all shared exports. The new exact point consumer must be adjudicated before any code depends on it. A private old helper or a rounded dyadic substitute is not an authorized shortcut.
 

@@ -8,8 +8,8 @@ from ._compute import fem
 from ._compute import sparse as sp
 from ._compute import symmetric_eigenvalues_qr
 
-_DELASSUS_PROXIMAL_REG = wp.constant(1.0e-6)
-"""Cutoff for the trace of the diagonal block of the Delassus operator to disable constraints"""
+_DELASSUS_SCALED_REG = wp.constant(1.0e-2)
+"""Fraction of a full cell's inertial compliance used for proximal regularization."""
 
 _SLIDING_NEWTON_TOL = wp.constant(1.0e-7)
 """Tolerance for the Newton method to solve for the sliding velocity"""
@@ -128,7 +128,9 @@ def _symmetric_part_op(b: wp.vec3, u: wp.vec3):
 
 @wp.func
 def _symmetric_part_transposed_op(b: wp.vec3, sig: vec6):
-    return fem.SymmetricTensorMapper.dof_to_value_3d(sig) @ (b * 0.5)
+    # The mapper halves the Frobenius inner product. The factor two in
+    # _symmetric_part_op already cancels it, so this must be the full traction.
+    return fem.SymmetricTensorMapper.dof_to_value_3d(sig) @ b
 
 
 @wp.kernel
@@ -170,6 +172,8 @@ def compute_delassus_diagonal(
     compliance_mat_values: wp.array[mat66],
     strain_batch: wp.array[int],
     mass_multiplicity: wp.array2d[float],
+    inertial_scale: float,
+    majorize: bool,
     delassus_rotation: wp.array[mat55],
     delassus_diagonal: wp.array[vec6],
 ):
@@ -222,17 +226,28 @@ def compute_delassus_diagonal(
         b_v2 = _symmetric_part_op(b_val, wp.vec3(0.0, 0.0, 1.0))
         diag_block += inv_frac * wp.outer(b_v2, b_v2)
 
-    diag_block += _DELASSUS_PROXIMAL_REG * wp.identity(n=6, dtype=float)
+    reg = _DELASSUS_SCALED_REG * inertial_scale
+    diag_block += reg * wp.identity(n=6, dtype=float)
 
+    coupling = vec6(0.0)
     for k in range(1, 6):
+        coupling[k] = diag_block[k, 0]
         diag_block[0, k] = 0.0
         diag_block[k, 0] = 0.0
 
-    diag, ev = symmetric_eigenvalues_qr(diag_block, _DELASSUS_PROXIMAL_REG * 0.1)
+    diag, ev = symmetric_eigenvalues_qr(diag_block, reg * 0.1)
 
     if not (wp.ddot(ev, ev) < 1.0e16 and wp.length_sq(diag) < 1.0e16):
         diag = wp.get_diag(diag_block)
         ev = wp.identity(n=6, dtype=float)
+
+    if majorize:
+        # Bound the omitted normal/shear coupling in the rotated basis.
+        cross = ev @ coupling
+        norm_sq = float(0.0)
+        for k in range(1, 6):
+            norm_sq += cross[k] * cross[k] / diag[k]
+        diag = diag * (1.0 + wp.sqrt(norm_sq / diag[0]))
 
     if wp.static(_ISOTROPIC_LOCAL_LHS):
         diag = vec6(wp.max(diag))

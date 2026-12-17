@@ -753,6 +753,7 @@ def _audit(payload, summary):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.cuda
 def test_one_saved_free_body_window_has_independent_native_dynamics_and_wrenches(tmp_path):
     pytest.importorskip("mujoco")

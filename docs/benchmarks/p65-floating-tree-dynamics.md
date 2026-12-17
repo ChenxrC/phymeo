@@ -43,14 +43,14 @@ Newton 1.7 的对照在一组 articulation 中建立真实 FREE 根与一个活�
 
 反向加共同初速的 4 步后，Phymeo 实测整机总线动量 (1.5,−0.75,0.375) kg·m/s、动能 2.1796875 J。受外力与重力的 3 步后总线动量为 (0.375,0,−1.125) kg·m/s。静止偏心斜铰的一步相对角加速度为 5.5 rad/s²，末动能为 5.24520874×10⁻⁵ J。无载旋转滑轨从 2.0859375 J 出发，在 1/256 s 后，Phymeo 动能增加 4.24934×10⁻⁵ J，世界 Y 动量增加 8.86751×10⁻⁵ kg·m/s。Newton CPU/CUDA 的相同增量分别约为 4.23222×10⁻⁵ J 和 8.85725×10⁻⁵ kg·m/s。两个数值步进器的漂移均经过独立末态姿态及速度公式核对。
 
-Phymeo HOST 共通过 11 项专项，另有 34 项相邻回归通过。Newton 1.7.0、Warp 1.17.0 在 CPU 与实际 CUDA 上各运行 5 个构型、13 个物理步。多轴三孩子分支的解析偏置、大载荷拒步与重试为 Phymeo HOST 专项。[HOST 独立验收](../../tests/test_floating_tree_dynamics.py)
+Phymeo HOST 共通过 11 项专项，另有 34 项相邻回归通过。Newton 1.7.0、Warp 1.17.0 在 CPU 与实际 CUDA 上各运行 5 个构型、13 个物理步。多轴三孩子分支的解析偏置、大载荷拒步与重试为 Phymeo HOST 专项。[HOST 独立验收](../../tests/robotics/test_floating_tree_dynamics.py)
 
 各向同性留出找到了一个额外失败。对于 XYZW=(1,2,3,4)/√30 的同心自由铰，两个球惯量为 0.3I、0.7I，根的实际角惯量块应为 I。原来的逐元素纯相对对称检查误拒了接近零的非对角舍入项。共享组装器现在用与该元素单位相同的尺度 32ε√Mii√Mjj 判断消去误差，并在该分支对称化后再做 Cholesky 检查。单位尺度上刻意注入的 10⁻⁸ 非对称项仍被拒绝。证据目录 `artifacts/p65-night-floating-tree-20261104-01` 包含缺少新模块的首次退出码 2、该留出的首次退出码 1、修复后的全部收据及静态检查。最终专项、独立引擎对照、相邻回归和静态检查的退出码均为 0。
 
 ## 复现
 
 ```powershell
-python -m pytest -s -q tests/test_floating_tree_dynamics.py
+python -m pytest -s -q tests/robotics/test_floating_tree_dynamics.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/floating_tree.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/floating_tree.py --device cuda:0
 ```

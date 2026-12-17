@@ -560,13 +560,13 @@ also remains pending until parent explicitly resolves the revised test matrix.
 
 Retain these exact direct-consumer nodes, with original decorators/modes:
 
-- Host: `tests/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution`.
-- Host: `tests/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material`.
-- Host: `tests/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs`.
-- Host once: `tests/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial` (no tyx_mode; defaults to NumPy).
-- Actual interpret/CUDA: `tests/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss`.
-- Actual interpret/CUDA: `tests/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction`.
-- Actual interpret/CUDA: `tests/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state`.
+- Host: `tests/deformables/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution`.
+- Host: `tests/robotics/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material`.
+- Host: `tests/contact_laws/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs`.
+- Host once: `tests/contact_laws/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial` (no tyx_mode; defaults to NumPy).
+- Actual interpret/CUDA: `tests/tyx_ops/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss`.
+- Actual interpret/CUDA: `tests/tyx_ops/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction`.
+- Actual interpret/CUDA: `tests/tyx_ops/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state`.
 
 These unchanged nodes establish old-consumer regression evidence. New represented
 consumer controls are additionally required; those old nodes do not exercise v2.
@@ -589,9 +589,9 @@ host paths remain untouched. For option A the minimum scoped set is:
 | New `src/phymeo/backends/tyx_represented_material.py` | B2 lane: deterministic input codec, native adapter and represented workspace, private encoded lifecycle and declared decoder; no host solver |
 | New `src/phymeo/validation/material_representation.py` | B2 lane: independent codec/decode checking, versioned world row reader, represented path ledger and ordered world-work diagnostics; reuse unchanged bounds/domain algebra |
 | Change `src/phymeo/backends/tyx_composite_cloth.py` | B2 lane only after a grant: explicit representation option/signature and workspace dispatch; v1 default/semantics preserved |
-| New `tests/test_material_representation.py` | B2 lane: hand-derived input/decode/update expectations, scale/translation, ownership, byte serialization and finite limits |
-| New `tests/test_composite_representation_path.py` | B2 lane: independent world accounting, complete wire/identity/negative/domain/transaction controls |
-| New `tests/test_tyx_represented_composite_material.py` | B2 lane: complete actual-mode matrix and independent existing physical equations for v2; no reductions of frozen windows |
+| New `tests/deformables/test_material_representation.py` | B2 lane: hand-derived input/decode/update expectations, scale/translation, ownership, byte serialization and finite limits |
+| New `tests/deformables/test_composite_representation_path.py` | B2 lane: independent world accounting, complete wire/identity/negative/domain/transaction controls |
+| New `tests/tyx_ops/test_tyx_represented_composite_material.py` | B2 lane: complete actual-mode matrix and independent existing physical equations for v2; no reductions of frozen windows |
 | New `docs/development/p65-b2-native-representation-report.md` | B2 lane: new execution status/receipts only when authorized; retain the original failed v1 reports |
 
 Option B uses the same ownership paths, with pair primitives/sidecars and their

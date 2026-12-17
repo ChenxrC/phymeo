@@ -14,17 +14,17 @@ RMS .3044/.2136m/s；原门分别12.8–19.2N和.1m/s。7条弹性短速度精�
 
 当前能从源码确定：
 
-- [固定输入](../../examples/deformable_normal_load_cases.py:39)仅中心节点活动
+- [固定输入](../../examples/deformable_normal_load_cases.py#L39)仅中心节点活动
   （质量.5kg），四角固定；四条径向 distance 边、四个原三角面。
   这些面分别贡献 NormalLayer site，不能把整个膜当单根法向弹簧、忽略面数。
-- [D6实际核](../../src/phymeo/backends/_tyx_distance_dissipation.py:19)在同一候选
+- [D6实际核](../../src/phymeo/backends/_tyx_distance_dissipation.py#L19)在同一候选
   几何上**按声明边序只走一次**隐式轴向速度更新；
-  [D1接线](../../src/phymeo/backends/tyx_deformable_batch.py:981)先完成位置/重构速度，
+  [D1接线](../../src/phymeo/backends/tyx_deformable_batch.py#L981)先完成位置/重构速度，
   再做该耗散，随后共同发布。它既不是全网络隐式解，也不提供弯曲耗散。
-- [接触核](../../src/phymeo/backends/_tyx_normal_layer.py:7)只阻尼接触相对法向率，
-  离层时为零；[D3](../../src/phymeo/backends/tyx_deformable_contact.py:513)从共同入步
+- [接触核](../../src/phymeo/backends/_tyx_normal_layer.py#L7)只阻尼接触相对法向率，
+  离层时为零；[D3](../../src/phymeo/backends/tyx_deformable_contact.py#L513)从共同入步
   采样载荷后推进。接触对象同向运动不等于相对压缩运动。
-- [已有 BendingConstraints](../../src/phymeo/constraints/bending.py:1)是 HOST FP64
+- [已有 BendingConstraints](../../src/phymeo/constraints/bending.py#L1)是 HOST FP64
   独立 signed-dihedral 原语；当前 resident D1 没有接入该材料，也没有弯曲速度相。
   “已有弯曲类”不能当这条运行路径有板/壳弯曲刚度。
 

@@ -13,11 +13,7 @@ from ._compute import wp
 from ._compute import fem
 from ._compute import sparse as wps
 
-import newton
-
-from newton._src.core.types import override
-from newton._src.solvers.flags import SolverNotifyFlags
-from newton._src.solvers.solver import SolverBase
+from ._particles import ParticleBinding, ParticleFrame
 from .implicit_mpm_model import ImplicitMPMModel
 from .rasterized_collisions import (
     build_rigidity_operator,
@@ -44,6 +40,7 @@ from .implicit_mpm_solver_kernels import (
     compute_eigenvalues,
     compute_unilateral_strain_offset,
     fill_uniform_color_block_indices,
+    buffered_cell_colors,
     free_velocity,
     integrate_collider_fraction,
     integrate_collider_fraction_apic,
@@ -611,7 +608,7 @@ class LastStepData:
             self.body_q_prev.assign(collider_body_q)
 
 
-class SolverImplicitMPM(SolverBase):
+class SolverImplicitMPM:
     """Implicit MPM solver for granular and elasto-plastic materials.
 
     Implements an implicit Material Point Method (MPM) algorithm roughly
@@ -623,17 +620,15 @@ class SolverImplicitMPM(SolverBase):
     the fully inelastic limit. It is less versatile than traditional explicit
     MPM but offers unconditional stability with respect to the time step.
 
-    Call :meth:`register_custom_attributes` on your :class:`~newton.ModelBuilder`
-    before building the model to enable the MPM-specific per-particle material
-    parameters and state variables (e.g. ``mpm:young_modulus``,
-    ``mpm:friction``, ``mpm:particle_elastic_strain``).
+    The PHYMEO particle binding provides material arrays and two independent
+    constitutive-history buffers on the solver's TYX device.
 
     [1] https://doi.org/10.1145/2897824.2925877
 
     Args:
         model: The model to simulate.
         config: Solver configuration. See :class:`SolverImplicitMPM.Config`.
-        temporary_store: Optional Warp FEM temporary store for reusing scratch
+        temporary_store: Optional TYX FEM temporary store for reusing scratch
             allocations across steps.
         verbose: Enable verbose solver output. Defaults to ``wp.config.verbose``.
         enable_timers: Enable per-section wall-clock timings.
@@ -644,7 +639,7 @@ class SolverImplicitMPM(SolverBase):
         """Configuration for :class:`SolverImplicitMPM`.
 
         Per-particle properties can be configured using custom attributes on the Model.
-        See :meth:`SolverImplicitMPM.register_custom_attributes` for details.
+        Material parameters are bound from the public particle layout.
         """
 
         # numerics
@@ -710,220 +705,17 @@ class SolverImplicitMPM(SolverBase):
         """Velocity basis function. Common values are ``"Q1"``, ``"B2"``,
         or ``"B3"``."""
 
-    @classmethod
-    def register_custom_attributes(cls, builder: newton.ModelBuilder) -> None:
-        """Register MPM-specific custom attributes in the 'mpm' namespace.
-
-        This method registers per-particle material parameters and state variables
-        for the implicit MPM solver.
-
-        Attributes registered on Model (per-particle):
-            - ``mpm:young_modulus``: Young's modulus in Pa
-            - ``mpm:poisson_ratio``: Poisson's ratio for elasticity
-            - ``mpm:damping``: Elastic damping relaxation time in seconds
-            - ``mpm:friction``: Friction coefficient
-            - ``mpm:yield_pressure``: Yield pressure in Pa
-            - ``mpm:tensile_yield_ratio``: Tensile yield ratio
-            - ``mpm:yield_stress``: Deviatoric yield stress in Pa
-            - ``mpm:hardening``: Hardening factor for plasticity
-            - ``mpm:hardening_rate``: Hardening rate for plasticity
-            - ``mpm:softening_rate``: Softening rate for plasticity
-            - ``mpm:dilatancy``: Dilatancy factor for plasticity
-            - ``mpm:viscosity``: Viscosity for plasticity [Pa·s]
-
-        Attributes registered on State (per-particle):
-            - ``mpm:particle_qd_grad``: Velocity gradient for APIC transfer
-            - ``mpm:particle_elastic_strain``: Elastic deformation gradient
-            - ``mpm:particle_Jp``: Determinant of plastic deformation gradient
-            - ``mpm:particle_stress``: Cauchy stress tensor [Pa]
-            - ``mpm:particle_transform``: Overall deformation gradient for rendering
-        """
-        # Per-particle material parameters
-        from ._storage import wp
-
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="young_modulus",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=1.0e15,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="poisson_ratio",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.3,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="damping",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="hardening",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="friction",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.5,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="yield_pressure",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=1.0e15,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="tensile_yield_ratio",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="yield_stress",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="hardening_rate",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=1.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="softening_rate",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=1.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="dilatancy",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="viscosity",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.MODEL,
-                dtype=wp.float32,
-                default=0.0,
-                namespace="mpm",
-            )
-        )
-
-        # Per-particle state attributes (attached to State objects)
-        identity = wp.mat33(np.eye(3))
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="particle_qd_grad",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.STATE,
-                dtype=wp.mat33,
-                default=wp.mat33(0.0),
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="particle_elastic_strain",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.STATE,
-                dtype=wp.mat33,
-                default=identity,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="particle_Jp",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.STATE,
-                dtype=wp.float32,
-                default=1.0,
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="particle_stress",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.STATE,
-                dtype=wp.mat33,
-                default=wp.mat33(0.0),
-                namespace="mpm",
-            )
-        )
-        builder.add_custom_attribute(
-            newton.ModelBuilder.CustomAttribute(
-                name="particle_transform",
-                frequency=newton.Model.AttributeFrequency.PARTICLE,
-                assignment=newton.Model.AttributeAssignment.STATE,
-                dtype=wp.mat33,
-                default=identity,
-                namespace="mpm",
-            )
-        )
-
     def __init__(
         self,
-        model: newton.Model,
+        model: ParticleBinding,
         config: Config,
         temporary_store: fem.TemporaryStore | None = None,
         verbose: bool | None = None,
         enable_timers: bool = False,
+        *,
+        _dense_replay: bool = False,
     ):
-        super().__init__(model)
+        self.model = model
 
         self._mpm_model = ImplicitMPMModel(model, config)
 
@@ -988,7 +780,12 @@ class SolverImplicitMPM(SolverBase):
         # Pre-allocate scratchpad and last step data so that step() can be graph-captured
         self._scratchpad = None
         self._last_step_data = LastStepData()
+        self._dense_plan = None
         with wp.ScopedDevice(model.device):
+            if _dense_replay:
+                from ._dense_grid import DenseGridReplay
+                self._dense_plan = DenseGridReplay()
+                self._dense_plan.prepare(self, model.particle_q)
             pic = self._particles_to_cells(model.particle_q)
             self._rebuild_scratchpad(pic)
             self._require_velocity_space_fields(self._scratchpad, self._mpm_model.has_compliant_particles)
@@ -1009,7 +806,7 @@ class SolverImplicitMPM(SolverBase):
         collider_friction: list[float] | None = None,
         collider_adhesion: list[float] | None = None,
         collider_projection_threshold: list[float] | None = None,
-        model: newton.Model | None = None,
+        model: ParticleBinding | None = None,
         body_com: wp.array | None = None,
         body_mass: wp.array | None = None,
         body_inv_inertia: wp.array | None = None,
@@ -1055,13 +852,12 @@ class SolverImplicitMPM(SolverBase):
         """Grid voxel size used by the solver."""
         return self._mpm_model.voxel_size
 
-    @override
     def step(
         self,
-        state_in: newton.State,
-        state_out: newton.State,
-        control: newton.Control,
-        contacts: newton.Contacts,
+        state_in: ParticleFrame,
+        state_out: ParticleFrame,
+        control,
+        contacts,
         dt: float,
     ) -> None:
         """Advance the simulation by one time step.
@@ -1086,12 +882,7 @@ class SolverImplicitMPM(SolverBase):
             self._step_impl(state_in, state_out, dt, pic, scratch)
             scratch.release_temporaries()
 
-    @override
-    def notify_model_changed(self, flags: int) -> None:
-        if flags & SolverNotifyFlags.MODEL_PROPERTIES:
-            self._mpm_model.notify_particle_material_changed()
-
-    def collect_collider_impulses(self, state: newton.State) -> tuple[wp.array, wp.array, wp.array]:
+    def collect_collider_impulses(self, state: ParticleFrame) -> tuple[wp.array, wp.array, wp.array]:
         """Collect current collider impulses and their application positions.
 
         Returns a tuple of 3 arrays:
@@ -1120,7 +911,7 @@ class SolverImplicitMPM(SolverBase):
         """
         return self._mpm_model.collider.collider_body_index
 
-    def project_outside(self, state_in: newton.State, state_out: newton.State, dt: float, gap: float | None = None):
+    def project_outside(self, state_in: ParticleFrame, state_out: ParticleFrame, dt: float, gap: float | None = None):
         """Project particles outside of colliders, and adjust their velocity and velocity gradients
 
         Args:
@@ -1164,8 +955,8 @@ class SolverImplicitMPM(SolverBase):
 
     def update_particle_frames(
         self,
-        state_prev: newton.State,
-        state: newton.State,
+        state_prev: ParticleFrame,
+        state: ParticleFrame,
         dt: float,
         min_stretch: float = 0.25,
         max_stretch: float = 2.0,
@@ -1191,7 +982,7 @@ class SolverImplicitMPM(SolverBase):
             device=state.mpm.particle_qd_grad.device,
         )
 
-    def sample_render_grains(self, state: newton.State, grains_per_particle: int) -> wp.array:
+    def sample_render_grains(self, state: ParticleFrame, grains_per_particle: int) -> wp.array:
         """Generate per-particle point samples used for high-resolution rendering.
 
         Args:
@@ -1207,8 +998,8 @@ class SolverImplicitMPM(SolverBase):
 
     def update_render_grains(
         self,
-        state_prev: newton.State,
-        state: newton.State,
+        state_prev: ParticleFrame,
+        state: ParticleFrame,
         grains: wp.array,
         dt: float,
     ) -> None:
@@ -1366,7 +1157,9 @@ class SolverImplicitMPM(SolverBase):
 
         # Rebuild grid
 
-        if self._scratchpad is not None and self.grid_type == "fixed":
+        if self._dense_plan is not None:
+            grid = self._dense_plan.grid
+        elif self._scratchpad is not None and self.grid_type == "fixed":
             grid = self._scratchpad.grid
         else:
             grid = self._allocate_grid(
@@ -1392,7 +1185,9 @@ class SolverImplicitMPM(SolverBase):
         with self._timer("Bin particles"):
             domain = fem.Cells(geo_partition)
 
-            if self.gimp:
+            if self._dense_plan is not None:
+                particle_locations = positions
+            elif self.gimp:
                 particle_locations = self._particle_grid_locations_gimp(
                     domain, positions, self._mpm_model.particle_radius
                 )
@@ -1555,8 +1350,8 @@ class SolverImplicitMPM(SolverBase):
 
     def _step_impl(
         self,
-        state_in: newton.State,
-        state_out: newton.State,
+        state_in: ParticleFrame,
+        state_out: ParticleFrame,
         dt: float,
         pic: fem.PicQuadrature,
         scratch: ImplicitMPMScratchpad,
@@ -1607,7 +1402,7 @@ class SolverImplicitMPM(SolverBase):
 
         # Solve implicit system
         # Keep _solve_graph alive until end of function as destruction may cause sync point
-        _solve_graph = self._solve_rheology(pic, scratch, rigidity_operator, last_step_data, inv_cell_volume)
+        _solve_graph = self._solve_rheology(pic, scratch, rigidity_operator, last_step_data, inv_cell_volume, dt)
 
         self._save_for_next_warmstart(scratch, pic, last_step_data)
 
@@ -1619,7 +1414,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _compute_unconstrained_velocity(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         dt: float,
         pic: fem.PicQuadrature,
         scratch: ImplicitMPMScratchpad,
@@ -1692,7 +1487,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _rasterize_colliders(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         dt: float,
         last_step_data: LastStepData,
         scratch: ImplicitMPMScratchpad,
@@ -1760,7 +1555,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _build_collider_rigidity_operator(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         scratch: ImplicitMPMScratchpad,
         cell_volume: float,
     ):
@@ -1785,7 +1580,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _build_elasticity_system(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         dt: float,
         pic: fem.PicQuadrature,
         scratch: ImplicitMPMScratchpad,
@@ -1866,7 +1661,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _build_plasticity_system(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         dt: float,
         pic: fem.PicQuadrature,
         scratch: ImplicitMPMScratchpad,
@@ -2138,6 +1933,7 @@ class SolverImplicitMPM(SolverBase):
         rigidity_operator: tuple[wps.BsrMatrix, wps.BsrMatrix, wps.BsrMatrix] | None,
         last_step_data: LastStepData,
         inv_cell_volume: float,
+        dt: float,
     ):
         M_ev, rotated_volume = self._build_strain_eigenbasis(pic, scratch, inv_cell_volume)
 
@@ -2149,6 +1945,7 @@ class SolverImplicitMPM(SolverBase):
                 velocity=scratch.velocity_field.dof_values,
             )
             rheology_data = RheologyData(
+                inertial_scale=(dt / self._mpm_model.voxel_size) ** 2 / (self._mpm_model.max_density or 1.0),
                 strain_mat=scratch.strain_matrix,
                 transposed_strain_mat=scratch.transposed_strain_matrix,
                 compliance_mat=scratch.compliance_matrix,
@@ -2195,8 +1992,8 @@ class SolverImplicitMPM(SolverBase):
 
     def _update_particles(
         self,
-        state_in: newton.State,
-        state_out: newton.State,
+        state_in: ParticleFrame,
+        state_out: ParticleFrame,
         dt: float,
         pic: fem.PicQuadrature,
         scratch: ImplicitMPMScratchpad,
@@ -2206,47 +2003,44 @@ class SolverImplicitMPM(SolverBase):
         model = self.model
         mpm_model = self._mpm_model
 
-        has_compliant_particles = mpm_model.min_young_modulus < INFINITY
-        has_hardening = mpm_model.max_hardening > 0.0
+        # Stress and plastic volume are physical state even without a stress warm start.
+        with self._timer("Particle strain update"):
+            # Update particle elastic strain from grid strain delta
 
-        if self._stress_warmstart == "particles" or has_compliant_particles or has_hardening:
-            with self._timer("Particle strain update"):
-                # Update particle elastic strain from grid strain delta
+            if state_in is state_out:
+                elastic_strain_prev = wp.clone(state_in.mpm.particle_elastic_strain)
+                particle_Jp_prev = wp.clone(state_in.mpm.particle_Jp)
+            else:
+                elastic_strain_prev = state_in.mpm.particle_elastic_strain
+                particle_Jp_prev = state_in.mpm.particle_Jp
 
-                if state_in is state_out:
-                    elastic_strain_prev = wp.clone(state_in.mpm.particle_elastic_strain)
-                    particle_Jp_prev = wp.clone(state_in.mpm.particle_Jp)
-                else:
-                    elastic_strain_prev = state_in.mpm.particle_elastic_strain
-                    particle_Jp_prev = state_in.mpm.particle_Jp
+            state_out.mpm.particle_Jp.zero_()
+            state_out.mpm.particle_stress.zero_()
+            state_out.mpm.particle_elastic_strain.zero_()
 
-                state_out.mpm.particle_Jp.zero_()
-                state_out.mpm.particle_stress.zero_()
-                state_out.mpm.particle_elastic_strain.zero_()
-
-                fem.interpolate(
-                    update_particle_strains,
-                    at=pic,
-                    values={
-                        "dt": dt,
-                        "particle_flags": model.particle_flags,
-                        "particle_density": mpm_model.particle_density,
-                        "particle_volume": mpm_model.particle_volume,
-                        "elastic_strain_prev": elastic_strain_prev,
-                        "elastic_strain": state_out.mpm.particle_elastic_strain,
-                        "particle_stress": state_out.mpm.particle_stress,
-                        "particle_Jp_prev": particle_Jp_prev,
-                        "particle_Jp": state_out.mpm.particle_Jp,
-                        "material_parameters": mpm_model.material_parameters,
-                    },
-                    fields={
-                        "grid_vel": scratch.velocity_field,
-                        "plastic_strain_delta": scratch.plastic_strain_delta_field,
-                        "elastic_strain_delta": scratch.elastic_strain_delta_field,
-                        "stress": scratch.stress_field,
-                    },
-                    temporary_store=self.temporary_store,
-                )
+            fem.interpolate(
+                update_particle_strains,
+                at=pic,
+                values={
+                    "dt": dt,
+                    "particle_flags": model.particle_flags,
+                    "particle_density": mpm_model.particle_density,
+                    "particle_volume": mpm_model.particle_volume,
+                    "elastic_strain_prev": elastic_strain_prev,
+                    "elastic_strain": state_out.mpm.particle_elastic_strain,
+                    "particle_stress": state_out.mpm.particle_stress,
+                    "particle_Jp_prev": particle_Jp_prev,
+                    "particle_Jp": state_out.mpm.particle_Jp,
+                    "material_parameters": mpm_model.material_parameters,
+                },
+                fields={
+                    "grid_vel": scratch.velocity_field,
+                    "plastic_strain_delta": scratch.plastic_strain_delta_field,
+                    "elastic_strain_delta": scratch.elastic_strain_delta_field,
+                    "stress": scratch.stress_field,
+                },
+                temporary_store=self.temporary_store,
+            )
 
         # (A)PIC advection
         with self._timer("Advection"):
@@ -2274,10 +2068,10 @@ class SolverImplicitMPM(SolverBase):
 
     def _save_data(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         scratch: ImplicitMPMScratchpad,
         last_step_data: LastStepData,
-        state_out: newton.State,
+        state_out: ParticleFrame,
     ):
         """Save data for next step or further processing."""
 
@@ -2313,7 +2107,7 @@ class SolverImplicitMPM(SolverBase):
 
     def _load_warmstart(
         self,
-        state_in: newton.State,
+        state_in: ParticleFrame,
         last_step_data: LastStepData,
         scratch: ImplicitMPMScratchpad,
         pic: fem.PicQuadrature,
@@ -2352,6 +2146,8 @@ class SolverImplicitMPM(SolverBase):
         """
 
         prev_impulse_field = last_step_data.ws_impulse_field
+        if self._dense_plan is not None:
+            prev_impulse_field = self._dense_plan.previous_impulse(prev_impulse_field)
         prev_stress_field = last_step_data.ws_stress_field
 
         domain = scratch.velocity_test.domain
@@ -2464,18 +2260,23 @@ class SolverImplicitMPM(SolverBase):
 
             colors = fem.borrow_temporary(self.temporary_store, shape=colored_element_count * 2 + 1, dtype=int)
             color_indices = scratch.color_indices.flatten()
-            wp.launch(
-                make_cell_color_kernel(space_partition.geo_partition),
-                dim=colored_element_count,
-                inputs=[
-                    partition_arg,
-                    stencil_size,
-                    voxels,
-                    res,
-                    colors,
-                    color_indices,
-                ],
-            )
+            if self._dense_plan is not None:
+                wp.launch(buffered_cell_colors, dim=colored_element_count, device=colors.device,
+                          inputs=[space_partition.geo_partition.cell_indices, grid.metric_data,
+                                  stencil_size, colors, color_indices])
+            else:
+                wp.launch(
+                    make_cell_color_kernel(space_partition.geo_partition),
+                    dim=colored_element_count,
+                    inputs=[
+                        partition_arg,
+                        stencil_size,
+                        voxels,
+                        res,
+                        colors,
+                        color_indices,
+                    ],
+                )
 
         elif self.strain_basis == "Q1":
             nodes_per_color_element = 1

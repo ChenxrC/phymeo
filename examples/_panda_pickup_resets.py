@@ -6,15 +6,13 @@ changes only the free part's initial pose. Each split uses separate seeds and
 disjoint yaw strata. The records describe planned geometry before simulation.
 """
 
+import math
 from dataclasses import replace
 from functools import lru_cache
-import math
 from xml.etree import ElementTree as ET
 
 import numpy as np
-
 from _panda_assembly_scene import _free_transform, _quaternion
-
 
 # Geometry from _panda_grasp_insert_scene. Verify these dimensions against the
 # actual supplied XML before a planned case can become a simulator input.

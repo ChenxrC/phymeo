@@ -1,0 +1,1 @@
+"""PHYMEO native assets tests."""

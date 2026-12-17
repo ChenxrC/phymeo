@@ -9,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 
-
 SCHEMA = "dual-panda-pickup-rbf-student-v1"
 
 

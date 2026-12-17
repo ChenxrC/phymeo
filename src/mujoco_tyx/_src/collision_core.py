@@ -19,6 +19,7 @@ import dataclasses
 from typing import Tuple
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src.math import safe_div
 from mujoco_tyx._src.types import MJ_MINMU
@@ -62,7 +63,7 @@ class Geom:
   index: int
 
 
-@wp.func
+@device_function
 def geom_collision_pair(
   # Model:
   geom_type: wp.array[int],
@@ -156,7 +157,7 @@ def geom_collision_pair(
   return geom1, geom2
 
 
-@wp.func
+@device_function
 def write_contact(
   # Data in:
   naconmax_in: int,
@@ -232,7 +233,7 @@ def write_contact(
   return 0
 
 
-@wp.func
+@device_function
 def contact_params(
   # Model:
   geom_condim: wp.array[int],

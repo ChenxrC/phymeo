@@ -1,6 +1,6 @@
 # C9 外部验证作者交接：原生 Newton 与安装后消费
 
-状态：**AUTHORING_RELEASED / UNEXECUTED**。仅三个 NEW 文件，不修改 C9 产品、共享源、旧报告、测试或输入门。权威合同为 `docs/superpowers/plans/2026-11-08-resident-floating-tree.md`（含 public export 与 local_origin_m 后续裁定）。本作者未运行 import、collection、数值脚本、pytest、lint、格式化、编译、安装、构建或 native 程序；以下是第一次运行前的案例与失败口径，不是通过结果。
+状态：**AUTHORING_RELEASED / UNEXECUTED**。仅三个 NEW 文件，不修改 C9 产品、共享源、旧报告、测试或输入门。权威合同为 `docs/archive/plans/2026-11-08-resident-floating-tree.md`（含 public export 与 local_origin_m 后续裁定）。本作者未运行 import、collection、数值脚本、pytest、lint、格式化、编译、安装、构建或 native 程序；以下是第一次运行前的案例与失败口径，不是通过结果。
 
 父报告 C9 首公开 P03 interpret 445/CUDA 443 通过；本交接不将其外推为此新 native/wheel 消费者已通过。所有实际执行、源码绑定和首失败保留由父唯一串行队列负责。
 

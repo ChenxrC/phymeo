@@ -1,6 +1,6 @@
 # 已承重的捐出臂对目标材料边的控制权
 
-本实验固定接收臂 B 的可执行指令，检验改变 A 的真实执行器控制后，受载布边能否改变接近路径。样本来自已有的 [0° 早窗](../../artifacts/p65-night-kinodynamic-approach-20261104-01/05-early-vertical.json.gz) 与 [2° 同源延长窗](../../artifacts/p65-night-kinodynamic-approach-20261104-01/12-first-loaded-tilted.json.gz)。起点分别为 0.81 s 和 0.75 s。B 仍受关节、材料、指垫和结构载荷作用，其四个执行器的逐帧输入在同一倾角三支中逐元素相同。
+本实验固定接收臂 B 的可执行指令，检验改变 A 的真实执行器控制后，受载布边能否改变接近路径。样本来自已有的 0° 早窗（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/05-early-vertical.json.gz`） 与 2° 同源延长窗（本地产物 `artifacts/p65-night-kinodynamic-approach-20261104-01/12-first-loaded-tilted.json.gz`）。起点分别为 0.81 s 和 0.75 s。B 仍受关节、材料、指垫和结构载荷作用，其四个执行器的逐帧输入在同一倾角三支中逐元素相同。
 
 ## 激励和观察
 
@@ -16,11 +16,11 @@
 1. 同时刻正、负 A 输入在同一投影上分处中性两侧，至少一支在危险法向或入口有利方向连续两帧各改变至少 0.75 mm。该同一对照窗口中，两支 A 的较弱指垫在每个物理力样本都超过 0.20 N，且逐帧平均竖直力超过 0.25 倍布重。两支实际速度也须在原预算内。
 2. 同一支还须在中性原首个受载帧将真实最小结构净空提高至少 0.75 mm，或将真实首次结构载荷至少推后 10 ms，或取得连续两帧原双臂共同承重。窗末仍未受载只作为延时下界。0° 是前一批仍受阻的输入，须在这里通过两项条件才开发双方运动分配。2° 作为独立留出。
 
-独立小例覆盖激励速度与加速度、镜像方向、有限指窗的侧边和轴向余量，以及 2 kg 执行体通过真实弹簧发力后才移动 1 kg 材料的离散两步解。负控分别撤去传力、破坏负支的响应符号，降低 A 支撑或只微调几何净空。[独立测试](../../tests/test_donor_material_authority.py)
+独立小例覆盖激励速度与加速度、镜像方向、有限指窗的侧边和轴向余量，以及 2 kg 执行体通过真实弹簧发力后才移动 1 kg 材料的离散两步解。负控分别撤去传力、破坏负支的响应符号，降低 A 支撑或只微调几何净空。[独立测试](../../tests/deformables/test_donor_material_authority.py)
 
 ### 0° 的实测结构层
 
-同一份 B 扭矩下，中性支的首笔结构力在 0.893281250 s。A 正向激励令首次力推后至 0.893515625 s，负向激励令其提前至 0.892968750 s。旧受载帧中，三支最小结构层间隙依次为 −1.2103、−1.1505 和 −1.2401 mm。正向改善 0.0598 mm 与 0.234375 ms，负向变化为 −0.0298 mm 与 −0.312500 ms。原受阻输入这两项的改善都低于预先设定的下游门槛；A 保持了真实双侧夹持。[中性逐帧](../../artifacts/p65-night-donor-authority-20261104-01/03-neutral-vertical.report.json) · [正向力与运动](../../artifacts/p65-night-donor-authority-20261104-01/05-positive-vertical.report.json.gz) · [负向力与运动](../../artifacts/p65-night-donor-authority-20261104-01/06-negative-vertical.report.json.gz)
+同一份 B 扭矩下，中性支的首笔结构力在 0.893281250 s。A 正向激励令首次力推后至 0.893515625 s，负向激励令其提前至 0.892968750 s。旧受载帧中，三支最小结构层间隙依次为 −1.2103、−1.1505 和 −1.2401 mm。正向改善 0.0598 mm 与 0.234375 ms，负向变化为 −0.0298 mm 与 −0.312500 ms。原受阻输入这两项的改善都低于预先设定的下游门槛；A 保持了真实双侧夹持。中性逐帧（本地产物 `artifacts/p65-night-donor-authority-20261104-01/03-neutral-vertical.report.json`） · 正向力与运动（本地产物 `artifacts/p65-night-donor-authority-20261104-01/05-positive-vertical.report.json.gz`） · 负向力与运动（本地产物 `artifacts/p65-night-donor-authority-20261104-01/06-negative-vertical.report.json.gz`）
 
 
 ### 材料响应与可通行性
@@ -36,17 +36,17 @@
 
 0° 两支的 A 弱指在每个物理样本中至少分别有 0.2703 N、0.2554 N。捐出工具实际移动约 3.16 mm，所追踪材料点虽移动最多 0.902 mm，在指定有利方向上均未达到连续两帧 0.75 mm。末帧该材料地址在指面侧边界内，但在并列两指的轴向预留范围外，正、负支的轴向余量分别为 −8.214 与 −8.465 mm。这里测量的始终是起点冻结的材料地址。
 
-2° 两支的 A 弱指最低分别为 0.5200 N、0.4339 N，最低逐帧平均竖直承载力分别为 0.3110 N、0.2387 N。A 对材料的方向性控制在此成立。真实的正、负支在 0.85–0.87 s 连续通过危险法向和入口方向各自的幅度判据。正支一度让 0.83–0.84 s 的最小结构余量从 2.0914 提升到 3.8271 mm；其首个腕部载荷仍出现在 0.864531250 s，负支则在 0.853437500 s。原受载帧里两支均没有改善实际最小间隙。正支材料边沿先验危险法向偏移 +3.389 mm，同一时间真正挡腕的面 2 相对杆轴的投影仅变 −0.038 mm。这两个地址属于不同的材料三角形。2° 负支虽向指垫入口改善，最终的有限侧边和轴向余量仍分别为 −52.016 与 −32.225 mm。[2° 正向力与运动](../../artifacts/p65-night-donor-authority-20261104-01/07-positive-tilted.report.json.gz) · [2° 负向力与运动](../../artifacts/p65-night-donor-authority-20261104-01/08-negative-tilted.report.json.gz)
+2° 两支的 A 弱指最低分别为 0.5200 N、0.4339 N，最低逐帧平均竖直承载力分别为 0.3110 N、0.2387 N。A 对材料的方向性控制在此成立。真实的正、负支在 0.85–0.87 s 连续通过危险法向和入口方向各自的幅度判据。正支一度让 0.83–0.84 s 的最小结构余量从 2.0914 提升到 3.8271 mm；其首个腕部载荷仍出现在 0.864531250 s，负支则在 0.853437500 s。原受载帧里两支均没有改善实际最小间隙。正支材料边沿先验危险法向偏移 +3.389 mm，同一时间真正挡腕的面 2 相对杆轴的投影仅变 −0.038 mm。这两个地址属于不同的材料三角形。2° 负支虽向指垫入口改善，最终的有限侧边和轴向余量仍分别为 −52.016 与 −32.225 mm。2° 正向力与运动（本地产物 `artifacts/p65-night-donor-authority-20261104-01/07-positive-tilted.report.json.gz`） · 2° 负向力与运动（本地产物 `artifacts/p65-night-donor-authority-20261104-01/08-negative-tilted.report.json.gz`）
 
-四条非零路径均符合实测速度预算，关节限位违例为零，接收臂双侧夹持阈值均未达到。A 的实际材料控制权在两倾角有显著差别，本轮没有一支同时满足冻结的方向响应和下游通行条件。双臂运动分配没有获得开发放行；这组有限激励也不足以判断新增腕轴是否必要。[0° 判定](../../artifacts/p65-night-donor-authority-20261104-01/09-decision-vertical.summary.json) · [2° 判定](../../artifacts/p65-night-donor-authority-20261104-01/10-decision-tilted.summary.json) · [完整分量与载荷](../../artifacts/p65-night-donor-authority-20261104-01/11-complete-readout.json)
+四条非零路径均符合实测速度预算，关节限位违例为零，接收臂双侧夹持阈值均未达到。A 的实际材料控制权在两倾角有显著差别，本轮没有一支同时满足冻结的方向响应和下游通行条件。双臂运动分配没有获得开发放行；这组有限激励也不足以判断新增腕轴是否必要。0° 判定（本地产物 `artifacts/p65-night-donor-authority-20261104-01/09-decision-vertical.summary.json`） · 2° 判定（本地产物 `artifacts/p65-night-donor-authority-20261104-01/10-decision-tilted.summary.json`） · 完整分量与载荷（本地产物 `artifacts/p65-night-donor-authority-20261104-01/11-complete-readout.json`）
 
-两倾角共新算 46 个控制帧、5,888 个物理子步。4 个中性重复窗口的双臂 q/v 与材料 x/v 最大差均为零；每支 B 扭矩的 SHA-256 均与各自中性支一致。5 项镜像/独立测试通过。[中性 2°](../../artifacts/p65-night-donor-authority-20261104-01/04-neutral-tilted.report.json) · [测试收据](../../artifacts/p65-night-donor-authority-20261104-01/15-frozen-final/final.json)
+两倾角共新算 46 个控制帧、5,888 个物理子步。4 个中性重复窗口的双臂 q/v 与材料 x/v 最大差均为零；每支 B 扭矩的 SHA-256 均与各自中性支一致。5 项镜像/独立测试通过。中性 2°（本地产物 `artifacts/p65-night-donor-authority-20261104-01/04-neutral-tilted.report.json`） · 测试收据（本地产物 `artifacts/p65-night-donor-authority-20261104-01/15-frozen-final/final.json`）
 
 
 ## 复现
 
 ```powershell
-python -m pytest -q tests/test_donor_material_authority.py
+python -m pytest -q tests/deformables/test_donor_material_authority.py
 python scripts/benchmark_donor_authority.py --source <accepted-trace.json.gz> --sign 1 --out <plus.report.json>
 python scripts/benchmark_donor_authority.py --compare <neutral.report.json> <plus.report.json> <minus.report.json> --out <qualification.json>
 ```

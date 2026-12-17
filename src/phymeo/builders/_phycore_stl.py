@@ -37,6 +37,47 @@ def stl_visual(name, content, scale):
     return VisualMesh(name, vertices, faces)
 
 
+def _tetra_volumes(triangles):
+    a, b, c = triangles.transpose(1, 0, 2)
+    return np.einsum("ij,ij->i", a, np.cross(b, c)) / 6
+
+
+def solid_mass_properties(mesh, density, *, legacy=False):
+    """Integrate authored triangles; MuJoCo legacy meshes use unsigned pyramids."""
+    vertices = mesh.vertices.astype(np.float64)
+    anchor = vertices.mean(axis=0)
+    triangles = (vertices - anchor)[mesh.triangles]
+    if legacy:
+        # First find the area-weighted face centroid, then the volume-weighted
+        # COM. MuJoCo measures the final unsigned pyramids about this new COM.
+        a, b, c = triangles.transpose(1, 0, 2)
+        areas = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        if not areas.sum():
+            raise ValueError(f"{mesh.name}: mesh has no surface area")
+        face_center = np.average(triangles.mean(axis=1), axis=0, weights=areas)
+        pyramids = triangles - face_center
+        weights = np.abs(_tetra_volumes(pyramids))
+        if not weights.sum():
+            raise ValueError(f"{mesh.name}: mesh has no usable volume")
+        center = face_center + np.average(pyramids.sum(axis=1), axis=0, weights=weights) / 4
+        anchor += center
+        triangles -= center
+    volumes = _tetra_volumes(triangles)
+    if legacy:
+        volumes = np.abs(volumes)
+    volume = volumes.sum()
+    if not np.isfinite(volume) or abs(volume) <= np.finfo(float).eps * np.abs(volumes).sum():
+        raise ValueError(f"{mesh.name}: collision mesh has no usable signed volume")
+    weights = volumes * np.sign(volume) * density
+    mass = weights.sum()
+    sums = triangles.sum(axis=1)
+    center = np.zeros(3) if legacy else weights @ sums / (4 * mass)
+    second = (sums.T @ (weights[:, None] * sums)
+              + np.einsum("t,tvi,tvj->ij", weights, triangles, triangles)) / 20
+    second -= mass * np.outer(center, center)
+    return mass, anchor + center, np.eye(3) * np.trace(second) - second
+
+
 def compile_stl(name, content, scale):
     """Keep the original triangles and compile the support surface for PhyCore."""
     return compile_convex_mesh(stl_visual(name, content, scale))

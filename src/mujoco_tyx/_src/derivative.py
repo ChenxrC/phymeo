@@ -641,13 +641,14 @@ def rne_vel_deriv(m: Model, d: Data, out: wp.array2d[float]):
 
 
 @event_scope
-def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
+def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float], *, actuator_velocity=None):
   """Analytical derivative of smooth forces w.r.t. velocities.
 
   Args:
     m: The model containing kinematic and dynamic information (device).
     d: The data object containing the current state and output arrays (device).
     out: qM - dt * qDeriv (derivatives of smooth forces w.r.t velocities).
+    actuator_velocity: Optional per-bank scratch for a recorded implicit step.
   """
   qMi = m.qM_fullm_i
   qMj = m.qM_fullm_j
@@ -656,7 +657,7 @@ def deriv_smooth_vel(m: Model, d: Data, out: wp.array2d[float]):
     # TODO(team): only clear elements not set by _qderiv_actuator_passive
     out.zero_()
     if m.nu > 0 and not (m.opt.disableflags & DisableBit.ACTUATION):
-      vel = wp.empty((d.nworld, m.nu), dtype=float)
+      vel = actuator_velocity if actuator_velocity is not None else wp.empty((d.nworld, m.nu), dtype=float)
       wp.launch(
         _qderiv_actuator_passive_vel,
         dim=(d.nworld, m.nu),

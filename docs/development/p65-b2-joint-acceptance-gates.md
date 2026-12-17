@@ -1,6 +1,6 @@
 # N1 接受条件与 N2 首个候选的判定
 
-代码基线 `c327181`。N1 的产物为下表。N2 的证据是源码条件和原 SC1 理想有限重放的手推。本次没有生成运行轨迹。SC1 为预应变布支撑，SC2 为带弯曲速率的入射。[节点与原门槛](../superpowers/plans/2026-10-31-p65-delivery-replan.md) · [两例的原始输入](p65-b2-contact-integration-proposal.md)
+代码基线 `c327181`。N1 的产物为下表。N2 的证据是源码条件和原 SC1 理想有限重放的手推。本次没有生成运行轨迹。SC1 为预应变布支撑，SC2 为带弯曲速率的入射。[节点与原门槛](../archive/plans/2026-10-31-p65-delivery-replan.md) · [两例的原始输入](p65-b2-contact-integration-proposal.md)
 
 | 实际关口 | 输入 → 接受条件或拒绝分支 | 两例要核对的证据 |
 | --- | --- | --- |

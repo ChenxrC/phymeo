@@ -23,7 +23,7 @@
 | 已啮合旋拧，6 个起点 | 2/6 | 4/6 | 4/6 |
 | 已啮合旋拧，另 12 个起点 | 4/12 | 8/12 | 8/12 |
 
-两条失败插销轨迹停在 **6.89 和 7.39 mm**，原门槛要求至少 8 mm。其横偏约 1 mm，单轴门槛是 0.9 mm。两条失败旋拧轨迹的终角为 **1.046 和 1.059 rad**，都低于 1.07 rad。过程中孔壁最大穿入为 **1.07 和 0.91 mm**，都超过 0.7 mm。以上对照来自一个优化器种子，SGS 与均匀采样得到相同通过数。[插销结果](../../artifacts/s4000-panda-assembly-sgs-20261126/pin-result.json) · [旋拧结果](../../artifacts/s4000-panda-assembly-sgs-20261126/screw-result.json) · [均匀采样插销](../../artifacts/s4000-panda-assembly-sgs-20261126/pin-uniform-result.json) · [均匀采样旋拧](../../artifacts/s4000-panda-assembly-sgs-20261126/screw-uniform-result.json)
+两条失败插销轨迹停在 **6.89 和 7.39 mm**，原门槛要求至少 8 mm。其横偏约 1 mm，单轴门槛是 0.9 mm。两条失败旋拧轨迹的终角为 **1.046 和 1.059 rad**，都低于 1.07 rad。过程中孔壁最大穿入为 **1.07 和 0.91 mm**，都超过 0.7 mm。以上对照来自一个优化器种子，SGS 与均匀采样得到相同通过数。插销结果（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/pin-result.json`） · 旋拧结果（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/screw-result.json`） · 均匀采样插销（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/pin-uniform-result.json`） · 均匀采样旋拧（本地产物 `artifacts/s4000-panda-assembly-sgs-20261126/screw-uniform-result.json`）
 
 近景还暴露了夹具本身的几何问题。左腕支杆半径 12 mm，球头中心与方孔中心同在左手局部坐标 (0.18, 0, 0.12) m。孔宽 10 mm、半板厚 6 mm，球头甚至覆盖了入口的四个角。支杆关闭了碰撞，模拟中的销仍可通过。它解释了影片中的遮挡，也说明实体夹具需要重设。上述失败数据记录的是启用的孔壁接触。[场景几何与碰撞设置](../../examples/_panda_assembly_scene.py) · [轨迹驱动及电机控制](../../examples/panda_assembly_sgs_train.py)
 

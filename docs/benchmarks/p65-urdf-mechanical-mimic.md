@@ -54,10 +54,10 @@ CPU 和 CUDA 的最大加速度误差均为 2.81×10⁻⁵，原生速度增量�
 弱例的最后一次双侧受力在 0.318 s，0.319 s 起持续无指面载荷，未从桌面搬起。0.697 s 的最后接受状态中，夹臂下缘比箱顶高 18.527 mm，桌面对箱施加 0.981 N。丝杠距 22 mm 联合上限仅 0.0962 mm，仍以 0.10522 m/s 闭合。两指折算质量 0.5 kg，剩余 0.35 N 全力制动需要 7.908 mm；按同一半隐式步长计算，下一位置至少 22.0083 mm。该步拒绝后，关节、自由箱、时刻和已发布载荷均保持上一状态。完整弱力窗口的原始退出码 1 与这项单独的边界核验退出码 0 都保留。
 
 ```powershell
-python -m pytest -q tests/test_mechanical_mimic.py
+python -m pytest -q tests/robotics/test_mechanical_mimic.py
 python tests/reference_newton/robot/mimic_grip_window.py --case strong --out strong.json
 python tests/reference_newton/robot/mimic_grip_window.py --case weak --expect loss-and-limit --out weak-limit.json
 python tests/reference_newton/robot/mimic_native.py --device cuda:0 --out native-cuda.json
 ```
 
-新增 HOST 专项 12 项、旧入口及固定工具相邻回归 4 项和最终静态检查均通过。证据目录保存 8 N 全窗、0.35 N 首次未完成全窗、末步诊断和两端原生对照。[原始物理记录和运行收据](../../artifacts/p65-night-mechanical-mimic-20261105-01/)
+新增 HOST 专项 12 项、旧入口及固定工具相邻回归 4 项和最终静态检查均通过。证据目录保存 8 N 全窗、0.35 N 首次未完成全窗、末步诊断和两端原生对照。原始物理记录和运行收据（本地产物 `artifacts/p65-night-mechanical-mimic-20261105-01`）

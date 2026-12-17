@@ -229,7 +229,7 @@ budget, changed tie rule, epsilon or sampling fallback. All 42 authored function
 declarations and their 69 collected test cases ran in the complete command:
 
 ```text
-C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -B -m pytest tests/test_prism_pair_exact.py tests/test_prism_prism_manifold.py tests/test_prism_prism_sweep.py -q -x --tb=short -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s2-1058d34-serial\pytest-first
+C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -B -m pytest tests/contact_laws/test_prism_pair_exact.py tests/contact_laws/test_prism_prism_manifold.py tests/contact_laws/test_prism_prism_sweep.py -q -x --tb=short -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s2-1058d34-serial\pytest-first
 ```
 
 The absolute basetemp was checked absent immediately before that command; its
@@ -263,6 +263,6 @@ is formal only after that final receipt exists and the parent is notified.
 - src/phymeo/geometry/_prism_pair_exact.py: 25416a4f261a5554912f35d60221408908964ce269dba79241acc941565bdb14
 - src/phymeo/geometry/prism_prism_manifold.py: 540b80713dba6d68198ea55f09689035ca00984f5f7f5d0be0c9c238d6966f27
 - src/phymeo/geometry/prism_prism_sweep.py: c77a6113fcd437548cc9cd8d84231021d7943b128193f712ed6ffc4c827bf5b3
-- tests/test_prism_pair_exact.py: 602a9218616e28021de5742ffbfa608234be16014536bfaab0d0cddffd0ad0c2
-- tests/test_prism_prism_manifold.py: 1a397790a852a59951ea67e92fa591ac59cd624e4fd9e1a93f801c66dc541b46
-- tests/test_prism_prism_sweep.py: e47db0809c6edee802d60fd9064dc2541caa81054e603526c0c25a0bb20fe16e
+- tests/contact_laws/test_prism_pair_exact.py: 602a9218616e28021de5742ffbfa608234be16014536bfaab0d0cddffd0ad0c2
+- tests/contact_laws/test_prism_prism_manifold.py: 1a397790a852a59951ea67e92fa591ac59cd624e4fd9e1a93f801c66dc541b46
+- tests/contact_laws/test_prism_prism_sweep.py: e47db0809c6edee802d60fd9064dc2541caa81054e603526c0c25a0bb20fe16e

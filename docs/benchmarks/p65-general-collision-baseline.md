@@ -1,6 +1,6 @@
 # 通用碰撞检测 M0 逐案例差异表
 
-2026-11-02。**M0 的 HOST 案例基线已完成。** 15 个基础案例全部有独立真值和现有接口观测。四批分别产生 12、15、16、31 个几何构型，共 74 个；目录检查另计。这里验收的是案例、差异矩阵与复现路径。通用 tyx 接口、实际 CUDA、Newton 对跑及动力学仍属后续节点。[案例目录](p65-general-collision-cases.json) · [首批](../../tests/collision/test_case_catalog.py) · [第二批](../../tests/collision/test_contact_regions.py) · [第三批](../../tests/collision/test_solid_boundaries.py) · [收尾批](../../tests/collision/test_detection_matrix.py) · [总路线](../superpowers/plans/2026-11-02-p65-tyx-collision-pipeline.md)
+2026-11-02。**M0 的 HOST 案例基线已完成。** 15 个基础案例全部有独立真值和现有接口观测。四批分别产生 12、15、16、31 个几何构型，共 74 个；目录检查另计。这里验收的是案例、差异矩阵与复现路径。通用 tyx 接口、实际 CUDA、Newton 对跑及动力学仍属后续节点。[案例目录](p65-general-collision-cases.json) · [首批](../../tests/collision/test_case_catalog.py) · [第二批](../../tests/collision/test_contact_regions.py) · [第三批](../../tests/collision/test_solid_boundaries.py) · [收尾批](../../tests/collision/test_detection_matrix.py) · [总路线](../archive/plans/2026-11-02-p65-tyx-collision-pipeline.md)
 
 ## 首批 · 连续首触
 
@@ -90,7 +90,7 @@ DD03 的零厚度网格不符合旧 `ClothSelfContactTopology` 的正厚度输�
 | DD04 · base、thick、lateral_clear、reversed_thick | 整片首触面积约 0.02 m²。半厚度从 0 改为 0.02 m，首触从 0.75 提前到 0.7。反向绕序交换材料侧，物理时刻和区域不变。侧移负控的间隙下界为 1.2 m。 | 已知外面时，投影裁剪和材料权重可复用。正厚度角点扫掠给出越界见证 0.75，名义零厚度不属于该接口的合同。 |
 | DD04 · moving_tet_holdout | 变形四面体与厚布在 9/14 首次相触，面积 0.046875 m²。末态第三个布角的厚度段又与斜面相交。 | 首张外面的整步和二分见证均映到 0.75；斜面 (1,2,3) 在末态另有见证 1。完整面表保留两个事件。 |
 
-**DD04 的首轮失败。** 最初断言将首张面当成全步唯一可能相交的面。收尾批首次运行有 36 项通过、1 项失败，原输入单例复现了斜面的额外见证。在末态，斜面与第三个布角的实际厚度段相交于 (3/14,3/16,9/16) m。交点沿厚度方向距中面 3/112 m，小于半厚度 1/32 m，四面体权重为 (0,1/7,3/14,9/14)。独立参考现按每张面、每个角分别给出全段距离下界或真实相交见证；输入、首次事件及原比较带保持。该检查只确认有后续相交，不给它臆定出生时刻。[首次失败收据](../../artifacts/p65-general-collision-m0-20261102-04/matrix-pytest-132723989/final.json) · [单例复现](../../artifacts/p65-general-collision-m0-20261102-04/diagnose-pytest-132928702/final.json)
+**DD04 的首轮失败。** 最初断言将首张面当成全步唯一可能相交的面。收尾批首次运行有 36 项通过、1 项失败，原输入单例复现了斜面的额外见证。在末态，斜面与第三个布角的实际厚度段相交于 (3/14,3/16,9/16) m。交点沿厚度方向距中面 3/112 m，小于半厚度 1/32 m，四面体权重为 (0,1/7,3/14,9/14)。独立参考现按每张面、每个角分别给出全段距离下界或真实相交见证；输入、首次事件及原比较带保持。该检查只确认有后续相交，不给它臆定出生时刻。首次失败收据（本地产物 `artifacts/p65-general-collision-m0-20261102-04/matrix-pytest-132723989/final.json`） · 单例复现（本地产物 `artifacts/p65-general-collision-m0-20261102-04/diagnose-pytest-132928702/final.json`）
 
 ## 配对差异矩阵
 
@@ -120,13 +120,13 @@ DD03 的零厚度网格不符合旧 `ClothSelfContactTopology` 的正厚度输�
 
 在项目的 Python 3.11 环境中，首批命令为 `python -m pytest tests/collision/test_case_catalog.py -q -p no:cacheprovider`，第二批命令为 `python -m pytest tests/collision/test_contact_regions.py -q -p no:cacheprovider`，第三批命令为 `python -m pytest tests/collision/test_solid_boundaries.py -q -p no:cacheprovider`，收尾批命令为 `python -m pytest tests/collision/test_detection_matrix.py -q -p no:cacheprovider`。指定一个新的绝对 `--basetemp` 可保存每个几何构型的 `observation.json`。文件包含原几何、独立预期、实际入口、距离或返回分类。目录里的编写状态与本表的执行结果分别维护。
 
-首批在 `04a246c` 工作树上加入测试和结构化变体后执行。初次目录回归因缺少机器可读变体出现 3 项预期失败，随后完整新增文件 15 passed / 0.62 s / exit 0。两份测试文件通过 Ruff 和格式检查。完整运行前后的 7 项文件绑定一致；父串行槽已释放。完整日志与 12 条原始观测位于本机 `artifacts/p65-general-collision-m0-20261102-01`，本表保留了可随仓库复查的结果。[本次运行收据](../../artifacts/p65-general-collision-m0-20261102-01/m0-suite-113958353/final.json)
+首批在 `04a246c` 工作树上加入测试和结构化变体后执行。初次目录回归因缺少机器可读变体出现 3 项预期失败，随后完整新增文件 15 passed / 0.62 s / exit 0。两份测试文件通过 Ruff 和格式检查。完整运行前后的 7 项文件绑定一致；父串行槽已释放。完整日志与 12 条原始观测位于本机 `artifacts/p65-general-collision-m0-20261102-01`，本表保留了可随仓库复查的结果。本次运行收据（本地产物 `artifacts/p65-general-collision-m0-20261102-01/m0-suite-113958353/final.json`）
 
-第二批的独立执行结果为 18 passed / 0.57 s / exit 0，其中 3 项目录检查、15 项几何观测。4 份测试相关文件通过 Ruff 与格式检查，本轮测试前后 11 项输入文件绑定一致。共用目录读取器沿用首批输入语义，既有几何组复用原运行证据。原始日志和 15 份观测位于 `artifacts/p65-general-collision-m0-20261102-02`。父串行槽已释放。[第二批运行收据](../../artifacts/p65-general-collision-m0-20261102-02/second-pytest-122253879/final.json)
+第二批的独立执行结果为 18 passed / 0.57 s / exit 0，其中 3 项目录检查、15 项几何观测。4 份测试相关文件通过 Ruff 与格式检查，本轮测试前后 11 项输入文件绑定一致。共用目录读取器沿用首批输入语义，既有几何组复用原运行证据。原始日志和 15 份观测位于 `artifacts/p65-general-collision-m0-20261102-02`。父串行槽已释放。第二批运行收据（本地产物 `artifacts/p65-general-collision-m0-20261102-02/second-pytest-122253879/final.json`）
 
-第三批在 `e9f4bdb` 的工作树加入用例后执行。目录首次预期失败 3 项；完整新增文件 19 passed / 1.39 s / exit 0，其中 16 项产生几何观测。两份新增测试文件通过 Ruff 和格式检查，9 项测试输入/源码在运行前后及当前绑定一致。父串行槽已释放，前两批沿用原证据。[第三批运行收据](../../artifacts/p65-general-collision-m0-20261102-03/third-pytest-124742855/final.json)
+第三批在 `e9f4bdb` 的工作树加入用例后执行。目录首次预期失败 3 项；完整新增文件 19 passed / 1.39 s / exit 0，其中 16 项产生几何观测。两份新增测试文件通过 Ruff 和格式检查，9 项测试输入/源码在运行前后及当前绑定一致。父串行槽已释放，前两批沿用原证据。第三批运行收据（本地产物 `artifacts/p65-general-collision-m0-20261102-03/third-pytest-124742855/final.json`）
 
-收尾批在 `4e19864` 工作树增加六个案例后执行。目录初次出现六项预期失败；后续 DD04 原构型暴露上文的错误断言，修正后单项通过，完整新增文件最终 **37 passed / 0.94 s / exit 0**。其中 31 项产生几何观测，6 项检查目录。两份新增测试文件通过 Ruff 与格式检查，最终运行的 18 项输入和源码绑定前后一致。证据位于 `artifacts/p65-general-collision-m0-20261102-04`，父串行槽已释放。[修正后的单项](../../artifacts/p65-general-collision-m0-20261102-04/fixed-node-pytest-133137235/final.json) · [收尾批运行收据](../../artifacts/p65-general-collision-m0-20261102-04/matrix-final-pytest-133148760/final.json)
+收尾批在 `4e19864` 工作树增加六个案例后执行。目录初次出现六项预期失败；后续 DD04 原构型暴露上文的错误断言，修正后单项通过，完整新增文件最终 **37 passed / 0.94 s / exit 0**。其中 31 项产生几何观测，6 项检查目录。两份新增测试文件通过 Ruff 与格式检查，最终运行的 18 项输入和源码绑定前后一致。证据位于 `artifacts/p65-general-collision-m0-20261102-04`，父串行槽已释放。修正后的单项（本地产物 `artifacts/p65-general-collision-m0-20261102-04/fixed-node-pytest-133137235/final.json`） · 收尾批运行收据（本地产物 `artifacts/p65-general-collision-m0-20261102-04/matrix-final-pytest-133148760/final.json`）
 
 **M0 之后的公共入口已经接通。** M1 用同一混合模型核对 HOST、tyx interpret 和实际 CUDA 的候选。原 M0 几何观测继续作为 M2 各配对的独立预期。[M1 支持表和实测](p65-collision-m1.md)
 

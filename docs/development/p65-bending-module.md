@@ -15,7 +15,7 @@ Worktree: `C:/Users/38347/.codex/worktrees/p65-bending-module/phymeo`.
 Branch: `codex/p65-bending-module`.
 Frozen contract base: `1ccab18635a3b89c09a0c2e3f735bca2f823e65d`.
 Ownership is limited to `constraints/bending.py`, `constraints/bending_trace.py`,
-`tests/test_bending.py`, `tests/test_bending_trace.py` and this document. No shared
+`tests/deformables/test_bending.py`, `tests/deformables/test_bending_trace.py` and this document. No shared
 exports, distance law, runtime, native backend or material ledger are modified.
 
 ## Angle, derivative and units
@@ -112,14 +112,14 @@ continuous geometry proofs or a second time integrator. In particular,
 
 ## Authored coverage and original deferred state
 
-`tests/test_bending.py` covers literal flat/right-angle values, all three
+`tests/deformables/test_bending.py` covers literal flat/right-angle values, all three
 orientation permutations, rigid translation/proper rotation/scaling, independent
 centered angle derivatives, translation and rotational identities, a two-hinge
 shared-node energy derivative, constitutive residual normalization, all-fixed
 soft behavior, owned configuration, duplicate/invalid inputs, dimensionless
 face conditioning, antipodal/degenerate/extreme geometry and empty sets.
 
-`tests/test_bending_trace.py` covers an independent centered-gradient two-hinge
+`tests/deformables/test_bending_trace.py` covers an independent centered-gradient two-hinge
 reference sweep, full ordered trace replay, late second-hinge geometry/arithmetic
 rollback, explicit branch jump, pre/post angular-error rejection, trace ownership
 across later sweeps, malformed records, invalid input transactionality, supported
@@ -166,8 +166,8 @@ $b1Python = 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.
 $b1Files = @(
     'src/phymeo/constraints/bending.py',
     'src/phymeo/constraints/bending_trace.py',
-    'tests/test_bending.py',
-    'tests/test_bending_trace.py'
+    'tests/deformables/test_bending.py',
+    'tests/deformables/test_bending_trace.py'
 )
 & $b1Python -m ruff check @b1Files
 & $b1Python -m ruff format --check @b1Files
@@ -179,7 +179,7 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:OMP_NUM_THREADS = '1'
 $env:OPENBLAS_NUM_THREADS = '1'
 $env:MKL_NUM_THREADS = '1'
-& $b1Python -m pytest tests/test_bending.py tests/test_bending_trace.py -vv --basetemp 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b1-local-20261030-141144\pytest-first-basetemp' -p no:cacheprovider
+& $b1Python -m pytest tests/deformables/test_bending.py tests/deformables/test_bending_trace.py -vv --basetemp 'C:\Users\38347\.codex\worktrees\p65-bending-module\phymeo\artifacts\p65-b1-local-20261030-141144\pytest-first-basetemp' -p no:cacheprovider
 ```
 
 Each command's stdout/stderr was redirected to its separate artifact log, and
@@ -224,8 +224,8 @@ Tested file SHA256 values:
 | --- | --- |
 | `src/phymeo/constraints/bending.py` | `3425E035A7B52279D94EA66F3B4D13669BFA45BB9B2C63E2E25557ABB8CA33CC` |
 | `src/phymeo/constraints/bending_trace.py` | `AD102923C3985A134D338441A66AE6BA28ABD599A5347772FC3E5C3097FCA13C` |
-| `tests/test_bending.py` | `3C5219D7D791671F397819C89C0D386A6E05C851462BAC08952F3BBAA4032369` |
-| `tests/test_bending_trace.py` | `5EBBA8D96512EDCAE3E7641A68C828075241A06B7BDAB46F7D22437D3FD2D536` |
+| `tests/deformables/test_bending.py` | `3C5219D7D791671F397819C89C0D386A6E05C851462BAC08952F3BBAA4032369` |
+| `tests/deformables/test_bending_trace.py` | `5EBBA8D96512EDCAE3E7641A68C828075241A06B7BDAB46F7D22437D3FD2D536` |
 | `pyproject.toml` | `9DE728C631C14DBAFE50BEEE0E9BCF5A2C07E03E8A40C57BBA073D85225A1D14` |
 | `tests/conftest.py` | `979DC68D6D47B0016AE1F2E2765592C0914E773352FA246EFD8953617AF20614` |
 

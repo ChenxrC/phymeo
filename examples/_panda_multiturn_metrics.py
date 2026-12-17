@@ -12,7 +12,6 @@ from os import PathLike
 
 import numpy as np
 
-
 TAU = 2.*np.pi
 PITCH_M_PER_TURN = .0015
 GOAL_TURNS = 2.

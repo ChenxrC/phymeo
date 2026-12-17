@@ -2,11 +2,10 @@
 
 import argparse
 import hashlib
-from pathlib import Path
 import time
+from pathlib import Path
 
 import torch
-
 from _panda_full_assembly_bank import AssemblySampler, _batch
 from _panda_full_assembly_ppo import AssemblyActorCritic, update_policy
 from _panda_full_assembly_storage import AssemblyStorage
@@ -16,6 +15,7 @@ from _panda_screw_sgs_rollout import CRITERIA, rollout
 from panda_full_assembly_train import _seed
 from panda_pickup_long_train import _restore_rng, _rng, _writer
 from panda_state_ppo import require_musa
+
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
 

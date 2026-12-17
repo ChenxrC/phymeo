@@ -14,7 +14,7 @@ claim. Raw first-run and final evidence are recorded below.
 - Frozen base: `1ccab18635a3b89c09a0c2e3f735bca2f823e65d`.
 - Worktree: `C:/Users/38347/.codex/worktrees/p65-self-contact-module/phymeo`.
 - Branch: `codex/p65-self-contact-module`.
-- Contract: `docs/superpowers/specs/2026-10-30-p65-parallel-cloth-modules-design.md`,
+- Contract: `docs/archive/specs/2026-10-30-p65-parallel-cloth-modules-design.md`,
   S1/shared contracts/parent rulings; matching implementation plan Task S1.
 - Changes are limited to three new production modules, two new test modules, and
   this report. No shared source, exports, workflow, dependency pin, delivery
@@ -87,7 +87,7 @@ The following are the 30 authored source node IDs. Under the later explicit
 parent queue grant, all parametrizations in both complete files were collected
 and executed: 80 passed on the original code and 80 passed on the final source.
 
-`tests/test_cloth_self_candidates.py`:
+`tests/contact_laws/test_cloth_self_candidates.py`:
 
 - `test_unequal_thickness_equality_is_inclusive_without_epsilon`
 - `test_affine_swept_union_finds_crossing_with_separated_endpoint_boxes`
@@ -104,7 +104,7 @@ and executed: 80 passed on the original code and 80 passed on the final source.
 - `test_endpoint_sizes_must_match_and_topology_type_is_explicit`
 - `test_empty_mesh_is_supported_without_bypassing_input_validation`
 
-`tests/test_cloth_self_operator.py`:
+`tests/contact_laws/test_cloth_self_operator.py`:
 
 - `test_single_base_apply_and_separated_point_actual_moment`
 - `test_coincident_opposite_requests_cancel_without_duplicate_state_advance`
@@ -198,7 +198,7 @@ reported as initial lint/format success.
 Complete first test command, from `05-original-pytest.log`:
 
 ```text
-C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -m pytest tests/test_cloth_self_candidates.py tests/test_cloth_self_operator.py -q -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s1-8d6a403-20261030-serial\05-original-pytest-temp
+C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -m pytest tests/contact_laws/test_cloth_self_candidates.py tests/contact_laws/test_cloth_self_operator.py -q -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s1-8d6a403-20261030-serial\05-original-pytest-temp
 80 passed in 0.40s
 RAW_EXIT=0
 ```
@@ -210,8 +210,8 @@ Original input SHA-256 values (raw working-file bytes):
 | `src/phymeo/constraints/cloth_self_contact.py` | `5c184257a8c78b95297824662fecba10cf6ce46020b43dc54b2f0ee9c9d939cf` |
 | `src/phymeo/geometry/cloth_self_candidates.py` | `dbb66a6f3b968bd03ccf6ca41a0538f96fdf0fd22ff1dcb6ea628f733a2745f2` |
 | `src/phymeo/coupling/cloth_self_contact.py` | `5d5c56b279115b591baac9c57c8acec38c7f6526989a1c095a21e388ddaee707` |
-| `tests/test_cloth_self_candidates.py` | `b1cdb4cdf68910cb281809956a00e1b9b8bf4f0ebd92140f62f558dd361b7cd8` |
-| `tests/test_cloth_self_operator.py` | `609760710efb5711efb7e9d2b82c3499a51e182f93acffe9ce8ff92108685162` |
+| `tests/contact_laws/test_cloth_self_candidates.py` | `b1cdb4cdf68910cb281809956a00e1b9b8bf4f0ebd92140f62f558dd361b7cd8` |
+| `tests/contact_laws/test_cloth_self_operator.py` | `609760710efb5711efb7e9d2b82c3499a51e182f93acffe9ce8ff92108685162` |
 | `docs/development/p65-self-contact-module.md` | `24fcfc98f517789a30284f87e277ca746e65cffc66d559d670060633090cbf42` |
 
 ### Narrow cleanup and final same-snapshot evidence
@@ -237,7 +237,7 @@ and two test files; their exact commands remain in the raw logs.
 Complete final command, from `16-final-pytest.log`:
 
 ```text
-C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -m pytest tests/test_cloth_self_candidates.py tests/test_cloth_self_operator.py -q -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s1-8d6a403-20261030-serial\16-final-pytest-temp
+C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe -m pytest tests/contact_laws/test_cloth_self_candidates.py tests/contact_laws/test_cloth_self_operator.py -q -p no:cacheprovider --basetemp C:\Users\38347\AppData\Local\Temp\phymeo-p65-s1-8d6a403-20261030-serial\16-final-pytest-temp
 80 passed in 0.39s
 RAW_EXIT=0
 ALL_SIX_TESTED_INPUT_HASHES_UNCHANGED=true
@@ -250,8 +250,8 @@ Final tested input SHA-256 values:
 | `src/phymeo/constraints/cloth_self_contact.py` | `5b685dfd0b30ff3a871189d1cb38393db78b9d84f3378b112bc1c0aacbeea72b` |
 | `src/phymeo/geometry/cloth_self_candidates.py` | `f15474020c709ae4eaa2a050d7bfa490510978a8541f5de70948a754cc075e67` |
 | `src/phymeo/coupling/cloth_self_contact.py` | `660a14c65ec3d6305478105762a0c2093120fc7d666c2f0075b038502e5f395d` |
-| `tests/test_cloth_self_candidates.py` | `e43f1c555536686170e8d5e26739c48453ea8666fa94dcf8d52413c6b71d27f6` |
-| `tests/test_cloth_self_operator.py` | `6406237d6ac29ca148cf942b4fe986c0370fd05e7305658d8cadca76ff25acab` |
+| `tests/contact_laws/test_cloth_self_candidates.py` | `e43f1c555536686170e8d5e26739c48453ea8666fa94dcf8d52413c6b71d27f6` |
+| `tests/contact_laws/test_cloth_self_operator.py` | `6406237d6ac29ca148cf942b4fe986c0370fd05e7305658d8cadca76ff25acab` |
 | `docs/development/p65-self-contact-module.md` | `24fcfc98f517789a30284f87e277ca746e65cffc66d559d670060633090cbf42` |
 
 All six hashes matched again after the final test process exited naturally.

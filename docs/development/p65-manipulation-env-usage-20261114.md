@@ -1,6 +1,6 @@
 # 异构 GPU 操作 Env 用法
 
-2026-11-14，B3源码资格；[验证报告与限制](p65-manipulation-env-report-20261114.md)。
+2026-11-14，B3源码资格；[验证报告与限制](../archive/reports/p65-manipulation-env-report-20261114.md)。
 本层管理episode与任务目标；物理仍由公共 MuJoCo-TYX heterogeneous batch 执行。
 
 ## 八场景接入
@@ -109,7 +109,7 @@ Env借用batch并要求独占其写操作；直接在外部step/set_controls/res
 COM使用同一入步body rotation和绑定模型body_ipos；顶层q/v为步后端点，不能拿来解释本次入步载荷。other包含所有非分组对象接触，不能一概称台面；total不含重力。
 这是HOST诊断消费，不再执行forward/step，未声称零读回GPU训练路径。
 
-原三构型当前只过完整参考接近与2秒局部传力，完整原PushT目标仍未过；见[结果](p65-manipulation-push-route-report-20261115.md)。
+原三构型当前只过完整参考接近与2秒局部传力，完整原PushT目标仍未过；见[结果](../archive/reports/p65-manipulation-push-route-report-20261115.md)。
 
 ## 目标反馈 PushT 与连续 episode（2026-11-15 第十二批）
 

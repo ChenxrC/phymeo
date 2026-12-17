@@ -1,9 +1,14 @@
 """Scene authoring and publication contracts for the experimental joint-state API."""
 
+from ..backends.batch import BatchExecution, BatchRejected
+from ..backends.phycore_batch import DriveLayout
+from ..builders.phycore_actuators import JointMotorSpec
+from ..builders.urdf_assembly import UrdfAttachment, compose_urdf
 from ..constraints.collision_shapes import CollisionPolicy
 from ..geometry.compact_contacts import ContactBufferLimits
 from . import solvers
 from ._aot import AotDevice, ModelBundle, export_model_bundle
+from ._articulation_import import ArticulationOptions, articulation_joint_catalog
 from ._async_device import (
     AsyncDeviceBusy,
     AsyncDeviceTyx,
@@ -46,6 +51,7 @@ from ._rigid import (
     ShapeMass,
     Sphere,
 )
+from ._rigid_mpm import RigidMPMCoupling
 from ._rigid_runtime import RigidHostSolver
 from ._rigid_tyx import RigidTyxSolver
 from ._solver import Solver
@@ -60,6 +66,7 @@ from .interaction import (
 from .solvers import SolverHostWorlds, SolverOptions
 
 __all__ = [
+    "ArticulationOptions", "JointMotorSpec", "articulation_joint_catalog", "UrdfAttachment", "compose_urdf",
     "AotDevice",
     "AssetHandle",
     "AssetRecord",
@@ -85,6 +92,9 @@ __all__ = [
     "DeviceContactObservation",
     "DeviceContacts",
     "DeviceFrame",
+    "BatchExecution",
+    "BatchRejected",
+    "DriveLayout",
     "DeviceGraphBatch",
     "DeviceMuJoCo",
     "DeviceReadLease",
@@ -107,6 +117,7 @@ __all__ = [
     "Pose",
     "RigidBody",
     "RigidHostSolver",
+    "RigidMPMCoupling",
     "RigidTyxSolver",
     "SceneBuilder",
     "RobotContactMaterial",

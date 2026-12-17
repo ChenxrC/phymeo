@@ -24,22 +24,22 @@ This supplies a runtime seam only. Full S2 response, B2 typed contact ledger, la
 | File | SHA256 |
 | --- | --- |
 | src/phymeo/runtime/point_participant_program.py | a19efbbeb23dcdb928a7b1cde309d16df541727a2386b9d3cc2af2871d24d319 |
-| tests/test_point_participant_program.py | 62322ab0d403525bbb7a41ac15d07091f11eef31b6f4399eac4eeb520e823ae5 |
-| tests/test_tyx_point_participant_program.py | 11fb834963af9a87d3e33b09a5356f32ec53449dea124c116282dc22a7168412 |
+| tests/deformables/test_point_participant_program.py | 62322ab0d403525bbb7a41ac15d07091f11eef31b6f4399eac4eeb520e823ae5 |
+| tests/tyx_ops/test_tyx_point_participant_program.py | 11fb834963af9a87d3e33b09a5356f32ec53449dea124c116282dc22a7168412 |
 
 ## Authored test functions, not collected nodes
 
-- tests/test_point_participant_program.py::test_terminal_duplicate_rows_match_independent_particle_equations
-- tests/test_point_participant_program.py::test_replay_p_zero_p_retains_original_history_and_borrowed_factory
-- tests/test_point_participant_program.py::test_all_request_validation_precedes_any_native_mutation_and_poison
-- tests/test_point_participant_program.py::test_one_terminal_batch_per_domain_and_repeated_call_rejected
-- tests/test_point_participant_program.py::test_partial_construction_closes_preceding_participant
-- tests/test_point_participant_program.py::test_late_second_substep_failure_rolls_back_and_retry_is_fresh
-- tests/test_point_participant_program.py::test_mismatched_factory_contract_rejects_before_workspace
-- tests/test_point_participant_program.py::test_binding_mutation_and_history_schema_are_not_silently_rebound
-- tests/test_tyx_point_participant_program.py::test_actual_point_adapter_bound_stages_and_terminal_receipts
-- tests/test_tyx_point_participant_program.py::test_actual_point_adapter_terminal_failure_retries_from_original
-- tests/test_tyx_point_participant_program.py::test_actual_point_adapter_bounded_distance_terminal
+- tests/deformables/test_point_participant_program.py::test_terminal_duplicate_rows_match_independent_particle_equations
+- tests/deformables/test_point_participant_program.py::test_replay_p_zero_p_retains_original_history_and_borrowed_factory
+- tests/deformables/test_point_participant_program.py::test_all_request_validation_precedes_any_native_mutation_and_poison
+- tests/deformables/test_point_participant_program.py::test_one_terminal_batch_per_domain_and_repeated_call_rejected
+- tests/deformables/test_point_participant_program.py::test_partial_construction_closes_preceding_participant
+- tests/deformables/test_point_participant_program.py::test_late_second_substep_failure_rolls_back_and_retry_is_fresh
+- tests/deformables/test_point_participant_program.py::test_mismatched_factory_contract_rejects_before_workspace
+- tests/deformables/test_point_participant_program.py::test_binding_mutation_and_history_schema_are_not_silently_rebound
+- tests/tyx_ops/test_tyx_point_participant_program.py::test_actual_point_adapter_bound_stages_and_terminal_receipts
+- tests/tyx_ops/test_tyx_point_participant_program.py::test_actual_point_adapter_terminal_failure_retries_from_original
+- tests/tyx_ops/test_tyx_point_participant_program.py::test_actual_point_adapter_bounded_distance_terminal
 
 ## Final local acceptance (2026-10-31)
 
@@ -62,7 +62,7 @@ Before taking the slot, unrelated Python3.13 QA appeared after B2's formal proce
 
 Final working hashes:
 - runtime/point_participant_program.py: b5ded24790e1ef9cc5c08c4d7d1b1f710171e5fe212da21969c0d4b8fa8cda39
-- tests/test_point_participant_program.py: 0cbf98082e874ac39207ec66e5127e7f5b29076ae194ed0163786265672de429
-- tests/test_tyx_point_participant_program.py: 3a6dba6a73674826584a7f1a6c374ab2557e1303cf8717ea7227e83b62da53c2
+- tests/deformables/test_point_participant_program.py: 0cbf98082e874ac39207ec66e5127e7f5b29076ae194ed0163786265672de429
+- tests/tyx_ops/test_tyx_point_participant_program.py: 3a6dba6a73674826584a7f1a6c374ab2557e1303cf8717ea7227e83b62da53c2
 
 The adapter is available for the response lane's later clean integration and sole serial grant. B2 internal-contact material accounting, S2 response/lawful fold/general robot, final integrated review/build/wheel and complete P6.5 remain open. Remote CI remains deferred/unpassed.

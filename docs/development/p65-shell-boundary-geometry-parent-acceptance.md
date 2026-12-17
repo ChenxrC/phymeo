@@ -4,7 +4,7 @@ Status: VALIDATED_ACCEPTED_SLOT_RELEASED, limited HOST geometry scope.
 
 The original S2 owner completed the frozen five-file validation and same-run saved-evidence audit. Parent independently authenticated the delivery and evidence, archived the compressed representation without deleting the originals, and normally merged the twelve NEW paths as eae9143ceabd8b9bb05c78de6e1b43fa2900d980. All twelve parent Git blobs and working bytes equal the final child delivery. No parent project execution or old accepted-suite rerun was used for acceptance.
 
-Authority: [frozen design](../superpowers/specs/2026-10-31-p65-shell-boundary-geometry-design.md), [validation grant](../../.superpowers/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-shell-boundary-geometry-validation-grant.md), and [final lane report](p65-shell-boundary-geometry-report.md).
+Authority: [frozen design](../archive/specs/2026-10-31-p65-shell-boundary-geometry-design.md), [validation grant](../archive/sdd/2026-10-30-p65-material-self-gripper-integration/task-2-shell-boundary-geometry-validation-grant.md), and [final lane report](p65-shell-boundary-geometry-report.md).
 
 ## Exact version and observed results
 
@@ -35,12 +35,12 @@ Each column gives its observed maximum, not an additional counting experiment. O
 
 ## Parent evidence and integration
 
-[Archived evidence](../../artifacts/p65-shell-boundary-local-13bd742-serial/final-physical-evidence-inventory-v2.json) contains 11925 inventoried physical files / 270451842 bytes, plus the inventory and its sidecar: 11927 archived files. All source originals remain in the original Temp root. The 1413 independent gzip streams preserve 3437166226 original payload bytes in 213077480 compressed bytes. Parent copies and hashes the compressed representation; it does not repeat decompression or numerical verification.
+Archived evidence（本地产物 `artifacts/p65-shell-boundary-local-13bd742-serial/final-physical-evidence-inventory-v2.json`） contains 11925 inventoried physical files / 270451842 bytes, plus the inventory and its sidecar: 11927 archived files. All source originals remain in the original Temp root. The 1413 independent gzip streams preserve 3437166226 original payload bytes in 213077480 compressed bytes. Parent copies and hashes the compressed representation; it does not repeat decompression or numerical verification.
 
-- [Tested source audit](../../artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-tested-source-audit-01.json): each run's 355 before/after entries, 710 snapshot files and current353 nonreport files match. Thirteen actual command exits/log hashes are bound; run12 is a pre-execution guard without a RAW_EXIT.
-- [Final handoff audit](../../artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-handoff-audit-01.json): exact twelve NEW paths; all final blobs/filtered working blobs and report hashes match. The two historical report prefixes are retained; both final validation sections were text-reviewed.
-- [Evidence archive audit](../../artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-evidence-audit-01.json): exact physical membership, all file sizes/hashes and all11927 destination hashes match. The already completed710 source-snapshot hash checks are reused, with fresh destination verification. A fresh parent guard also found zero matching execution.
-- [Merge parity](../../artifacts/p65-parallel-parent-audits/s2-shell-boundary-merge-byte-parity-01.json): all twelve Git blobs and working-byte SHA256 values match the delivered child snapshot.
+- Tested source audit（本地产物 `artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-tested-source-audit-01.json`）: each run's 355 before/after entries, 710 snapshot files and current353 nonreport files match. Thirteen actual command exits/log hashes are bound; run12 is a pre-execution guard without a RAW_EXIT.
+- Final handoff audit（本地产物 `artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-handoff-audit-01.json`）: exact twelve NEW paths; all final blobs/filtered working blobs and report hashes match. The two historical report prefixes are retained; both final validation sections were text-reviewed.
+- Evidence archive audit（本地产物 `artifacts/p65-parallel-parent-audits/s2-shell-boundary-final-evidence-audit-01.json`）: exact physical membership, all file sizes/hashes and all11927 destination hashes match. The already completed710 source-snapshot hash checks are reused, with fresh destination verification. A fresh parent guard also found zero matching execution.
+- Merge parity（本地产物 `artifacts/p65-parallel-parent-audits/s2-shell-boundary-merge-byte-parity-01.json`）: all twelve Git blobs and working-byte SHA256 values match the delivered child snapshot.
 
 Anchors: handoff manifest7551f2a06466c70ea15b803e03d4e043f389ea0d2ae30bf6943e6436432811d0; final physical inventory1bf5f8cbdbab549a7444cdc57bfc1e5b6943e402bd8f59a74835f7a37dcca141; saved summaryfeea3255011d68759c9de2205219db2f3ebe75745e1f1f17f16088e8a3ad3b99; release guard242d67d1a2b3d128976070b81f12183a24e12aa7be113f7f32bed79333c749c3.
 

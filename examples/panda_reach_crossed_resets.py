@@ -6,10 +6,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-
 from _panda_grasp_insert_scene import build_scene
 from _panda_pickup_resets import initial_state
-
 
 # seed, absolute world yaw (degrees), absolute fork cross offset (m), fork along offset (m)
 SPLITS = {"crossed": (271130, 26., .001, -.009), "validation": (271131, 22., .0008, .007),

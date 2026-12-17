@@ -2,7 +2,7 @@
 
 Date: 2026-11-11. Status: CODE_READY_TESTS_PENDING / UNEXECUTED.
 
-Authority: [GPU training plan](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md), parent baseline 95212cff. This author changed only the new example, focused test and this case table. No imports, collection, numerical probes, tests, lint, formatter, build, installation or CUDA operation were executed by the author. The tests-first commit is eaaba58c. Original backends, physical tests, CPU profile, pins and budgets are unchanged.
+Authority: [GPU training plan](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md), parent baseline 95212cff. This author changed only the new example, focused test and this case table. No imports, collection, numerical probes, tests, lint, formatter, build, installation or CUDA operation were executed by the author. The tests-first commit is eaaba58c. Original backends, physical tests, CPU profile, pins and budgets are unchanged.
 
 The parent reported an environment qualification blocker: only 2,006,888,448 B free on C:, with no other disk; the official torch 2.14.1+cu126 cp311 Windows wheel alone is 2,602,753,280 B compressed and about 4.192 GB unpacked (at least 6.794 GB combined). The known wheel SHA256 is 4cff57ddd28c8bdf8bf2fc473f149c1b5f0063b1a6bd57593288e0bf18459adb. This is parent-supplied environment evidence, not an installation performed here. No Torch/CUDA version is claimed qualified by this handoff. N1 inference and N2 PPO remain unverified until the parent resolves qualification and runs the frozen matrix.
 

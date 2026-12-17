@@ -20,8 +20,6 @@ from copy import copy
 
 from tyx.compat import warp as wp
 
-from ._src import smooth
-
 
 class PostConstraintWorkspace:
     """拥有共享测量 scratch，不拥有或写入原生物理 bank。
@@ -48,6 +46,10 @@ class PostConstraintWorkspace:
         shape = (first.nworld, first.naconmax, first.njmax, first.qvel.shape, first.qvel.device)
         if any((b.nworld, b.naconmax, b.njmax, b.qvel.shape, b.qvel.device) != shape for b in banks):
             raise ValueError("postconstraint banks require identical layout/device")
+        # Resolve the optional operators before capture, only for measurements.
+        from ._src import smooth
+
+        self._smooth = smooth
         self.model, self.banks = model, tuple(banks)
         self.layout = (model.nbody, model.neq, shape)
         # 普通资源准备，只发生在创建时；RNE 的三个输出共用一份 scratch。
@@ -92,6 +94,7 @@ class PostConstraintWorkspace:
         同一求值。输出写入本计划 scratch；下一次 evaluate 会覆盖，调用方先消费。
         """
         self._require(index)
+        smooth = self._smooth
         m, d = self.model, self.inputs[index]
         # 与锁定 smooth.rne_postconstraint 的算子顺序一致，只有存储由冷准备提供。
         wp.launch(smooth._cfrc_ext, dim=(d.nworld, m.nbody),

@@ -77,10 +77,10 @@ post-code verification, not a fabricated historical TDD RED cycle.
 
 Host full selection used the six new host files plus these four unchanged nodes:
 
-- tests/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution
-- tests/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material
-- tests/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs
-- tests/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial
+- tests/deformables/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution
+- tests/robotics/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material
+- tests/contact_laws/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs
+- tests/contact_laws/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial
 
 Those four nodes expand to7 cases; the six new files supplied68 cases, total75.
 Direct source inspection found the last node has no tyx_mode and defaults to
@@ -89,9 +89,9 @@ relabeling or replacement. consumer-grouping-ruling.txt retains that ruling.
 
 The interpret full selection was both new native files plus:
 
-- tests/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss
-- tests/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction
-- tests/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state
+- tests/tyx_ops/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss
+- tests/tyx_ops/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction
+- tests/tyx_ops/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state
 
 It used --tyx-mode interpret --require-tyx. The equivalent full CUDA group and
 one bounded cpu_cpp first-sweep smoke were **not run**, because native failure
@@ -188,7 +188,7 @@ checkpoint, not a verified physical/native capability claim. First post-code
 execution has not occurred. No historical TDD RED or passing result is claimed.
 
 Contract: parent checkpoint `17b7afa9d2f46acb12ba4e7dceaf0cf01f63405a`, including
-R1-R4 in `docs/superpowers/specs/2026-10-30-p65-material-self-gripper-integration-design.md`.
+R1-R4 in `docs/archive/specs/2026-10-30-p65-material-self-gripper-integration-design.md`.
 Normal merge in this lane: `848f3d2`; existing B1 files were preserved.
 Source checkpoint: `d82bc01`; tests/audit checkpoint:
 `dd81cc6eb9ccadbb35c58f64334f87178449526f`. Conversion-binding checkpoint: `df01584582e223d8021fc12e93306e5b5a1acc35` records explicit prediction/compliance/reconstruction boundaries and alpha launch counts. The final document checkpoint includes
@@ -297,7 +297,7 @@ component/domain contributions; negative steps or opposite moments cannot cancel
 The source-level test names below are **authored functions, not collected nodeids**;
 parametrized expansion and actual collection counts remain unmeasured.
 
-### tests/test_bending_bounds.py
+### tests/deformables/test_bending_bounds.py
 
 - `test_sqrt_enclosures_are_rational_proofs_not_float_roots` — UNEXECUTED.
 - `test_pi_machin_and_quarter_angle_enclose_independent_decimal_brackets` — UNEXECUTED.
@@ -309,7 +309,7 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_degeneracy_and_rest_error_cut_rejected` — UNEXECUTED.
 - `test_proof_policy_validation_and_resource_width_is_visible` — UNEXECUTED.
 
-### tests/test_bending_domain.py
+### tests/deformables/test_bending_domain.py
 
 - `test_bernstein_certificate_bounds_exact_polynomial` — UNEXECUTED.
 - `test_translation_segment_has_complete_strict_partition` — UNEXECUTED.
@@ -320,7 +320,7 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_conversion_domain_loss_cannot_be_hidden_by_valid_original_nodes` — UNEXECUTED.
 - `test_distance_row_must_certify_every_affected_hinge` — UNEXECUTED.
 
-### tests/test_composite_cloth.py
+### tests/deformables/test_composite_cloth.py
 
 - `test_owned_material_empty_blocks_and_positive_mass_scope` — UNEXECUTED.
 - `test_first_unit_hinge_sweep_matches_literal_nonconverged_equations` — UNEXECUTED.
@@ -328,7 +328,7 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_participant_binds_material_identity_and_rejects_unrecorded_load` — UNEXECUTED.
 - `test_empty_material_uses_public_runtime_and_complete_empty_observations` — UNEXECUTED.
 
-### tests/test_composite_material_path.py
+### tests/contact_laws/test_composite_material_path.py
 
 - `test_each_bending_observation_family_is_independently_checked` — UNEXECUTED.
 - `test_missing_frames_and_wrong_material_or_input_binding_rejected` — UNEXECUTED.
@@ -337,7 +337,7 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_ordered_work_includes_numerical_discrepancy_without_erasing_num005` — UNEXECUTED.
 - `test_prediction_reconstruction_and_alpha_compute_boundaries_are_bound` — UNEXECUTED.
 
-### tests/test_composite_material_physics.py
+### tests/contact_laws/test_composite_material_physics.py
 
 - `test_frozen_release_windows_two_fresh_rebuilds` — UNEXECUTED.
 - `test_strip_perturbations_and_proper_transform_keep_original_window_budgets` — UNEXECUTED.
@@ -347,14 +347,14 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_window_positive_parts_and_component_absolute_values_forbid_cancellation` — UNEXECUTED.
 - `test_physical_frozen_force_moment_and_power_match_independent_energy_derivative` — UNEXECUTED.
 
-### tests/test_composite_material_transaction.py
+### tests/contact_laws/test_composite_material_transaction.py
 
 - `test_late_bending_failure_discards_distance_prefix_and_both_lambdas` — UNEXECUTED.
 - `test_later_substep_failure_rolls_back_full_outer_state_history_and_retry` — UNEXECUTED.
 - `test_independent_domain_unknown_rejects_before_private_publication` — UNEXECUTED.
 - `test_hidden_mutation_after_complete_solve_cannot_be_reported_as_acceptance` — UNEXECUTED.
 
-### tests/test_tyx_bending.py
+### tests/tyx_ops/test_tyx_bending.py
 
 - `test_actual_bending_first_sweep_and_launch_receipt` — UNEXECUTED.
 - `test_native_path_cannot_call_host_bending_implementation` — UNEXECUTED.
@@ -362,7 +362,7 @@ parametrized expansion and actual collection counts remain unmeasured.
 - `test_native_conversion_induced_degeneracy_and_cut_do_not_publish` — UNEXECUTED.
 - `test_empty_native_bending_is_explicit_and_does_not_invent_launches` — UNEXECUTED.
 
-### tests/test_tyx_composite_material.py
+### tests/tyx_ops/test_tyx_composite_material.py
 
 - `test_actual_composite_complete_operation_receipts_and_storage` — UNEXECUTED.
 - `test_actual_native_frozen_windows_two_rebuilds` — UNEXECUTED.
@@ -392,14 +392,14 @@ The final Git commit identifies canonical repository contents.
 | src/phymeo/validation/bending_domain.py | 441a3eebd88d64d5c6fe5ebec18e95e0e677aa1e48f1e02c06a36d461e18a9f2 |
 | src/phymeo/validation/composite_material_path.py | 319e461d36d24ce716f3f3b1140ed4c550c54bf4775bde2019db7b519003a6df |
 | src/phymeo/validation/composite_material_energy.py | 8b499ce38667bbd891a424e84db55404bfd2953ef39183477f961660b97223c3 |
-| tests/test_bending_bounds.py | 697c1b87bfb33285d52dfba55cff1f7980dab87b04d2437fd591440518f5ca51 |
-| tests/test_bending_domain.py | 2a39bd01ef769f0e42210de369caac3267b06bc8de1776429a0f6fca87c35107 |
-| tests/test_composite_cloth.py | 4674779b1f3ef7c35752714c449ef5f98b9bbb08a3f49e303b2a65d574db0b75 |
-| tests/test_composite_material_path.py | bbb372a549b52b4cb3a1929833afd7161bb8bc3a1262224c02fae20e2c680437 |
-| tests/test_composite_material_physics.py | d874fdcf7dd7e969a406cb8551406631a49f6c10bcf6b1a4ae2989ea7c4e5f64 |
-| tests/test_composite_material_transaction.py | 3d12ec06cdbd25da3d4459af62ff31d5267254b9872884eee011ed8b20c9bbce |
-| tests/test_tyx_bending.py | d9e0ba24f2c0e11a92bf5532f8d1d70c6c16a640156a82026aaa2f79cd53e9de |
-| tests/test_tyx_composite_material.py | 95cdad84d71d4de5f485b869016f33cb976ce62dcd1ccde542fd349928254dd0 |
+| tests/deformables/test_bending_bounds.py | 697c1b87bfb33285d52dfba55cff1f7980dab87b04d2437fd591440518f5ca51 |
+| tests/deformables/test_bending_domain.py | 2a39bd01ef769f0e42210de369caac3267b06bc8de1776429a0f6fca87c35107 |
+| tests/deformables/test_composite_cloth.py | 4674779b1f3ef7c35752714c449ef5f98b9bbb08a3f49e303b2a65d574db0b75 |
+| tests/contact_laws/test_composite_material_path.py | bbb372a549b52b4cb3a1929833afd7161bb8bc3a1262224c02fae20e2c680437 |
+| tests/contact_laws/test_composite_material_physics.py | d874fdcf7dd7e969a406cb8551406631a49f6c10bcf6b1a4ae2989ea7c4e5f64 |
+| tests/contact_laws/test_composite_material_transaction.py | 3d12ec06cdbd25da3d4459af62ff31d5267254b9872884eee011ed8b20c9bbce |
+| tests/tyx_ops/test_tyx_bending.py | d9e0ba24f2c0e11a92bf5532f8d1d70c6c16a640156a82026aaa2f79cd53e9de |
+| tests/tyx_ops/test_tyx_composite_material.py | 95cdad84d71d4de5f485b869016f33cb976ce62dcd1ccde542fd349928254dd0 |
 
 ## Pending verification and limitations
 
@@ -432,13 +432,13 @@ clean/process0 release. No environment or test command has been run yet.
 
 Direct existing consumers selected by the frozen proposal (future execution):
 
-- tests/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution
-- tests/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss
-- tests/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material
-- tests/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction
-- tests/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state
-- tests/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial
-- tests/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs
+- tests/deformables/test_material_ledger.py::test_angular_loss_is_reported_as_material_discrete_contribution
+- tests/tyx_ops/test_tyx_material_path.py::test_actual_rotating_edge_keeps_original_discrete_loss
+- tests/robotics/test_initial_robot_material.py::test_fixed_angular_budget_rejects_coarse_rotating_material
+- tests/tyx_ops/test_tyx_participants.py::test_cloth_workspace_uses_ordered_constraints_and_device_reconstruction
+- tests/tyx_ops/test_tyx_participants.py::test_node_position_units_reconstruct_only_once_and_reject_bad_state
+- tests/contact_laws/test_load_replay.py::test_actual_xpbd_hidden_multipliers_are_rebuilt_for_each_trial
+- tests/contact_laws/test_load_replay.py::test_p_zero_p_uses_original_time_state_and_inputs
 
 No B1/S1/G1 suite repeat is requested. B2/external-contact dispatch, complete
 folded/self-contact cloth, S2-F, mesh compliance calibration, nonlinear continuum

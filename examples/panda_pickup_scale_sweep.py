@@ -2,12 +2,11 @@
 import argparse
 import datetime
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-
+from pathlib import Path
 
 WORLD_COUNTS = (32, 128, 512, 1024, 2048, 4096)
 WORKER = Path(__file__).with_name("panda_pickup_scale_probe.py")

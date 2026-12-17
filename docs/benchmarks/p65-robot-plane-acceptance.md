@@ -2,7 +2,7 @@
 
 新增RobotPlaneContacts与RobotPlaneContactProgram：原机器人积分器通过完整重放自动求法向/摩擦载荷，最终构型Jacobian、作用点材料速度和广义输入共同验收。**本阶段是机器人对固定无限平面的动态接触；机器人—布节点双向接触、有限夹爪和完整递布尚未实现。**
 
-外层规范M0/b0与几何为host FP64，精确账本使用有理数；实际tyx原程序仍产生候选，超原容差拒绝，不用host状态替换。固定M0/b0在q0/v0取值；载荷G=sum J(q1).T*p一次合并到effort输入，末材料速度J(q1)*v1不等于世界弦速度。完整定义见[冻结合同](../superpowers/specs/2026-10-28-p65-robot-plane-design.md)。
+外层规范M0/b0与几何为host FP64，精确账本使用有理数；实际tyx原程序仍产生候选，超原容差拒绝，不用host状态替换。固定M0/b0在q0/v0取值；载荷G=sum J(q1).T*p一次合并到effort输入，末材料速度J(q1)*v1不等于世界弦速度。完整定义见[冻结合同](../archive/specs/2026-10-28-p65-robot-plane-design.md)。
 
 ## 物理与事务证据
 

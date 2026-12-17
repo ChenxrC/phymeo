@@ -37,7 +37,7 @@ after and raw exits are saved. No native backend or unrelated test suite ran.
 Exact full-file command (one invocation, no deselection/subset/native flags):
 
 ```powershell
-& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' -m pytest tests/test_contact_quotient.py -q -x --tb=short -p no:cacheprovider --basetemp 'C:\Users\38347\AppData\Local\Temp\phymeo-b2-quotient-7673f670-full01'
+& 'C:\Users\38347\Documents\ChatGPT\phymeo\.venv-py311\Scripts\python.exe' -m pytest tests/contact_laws/test_contact_quotient.py -q -x --tb=short -p no:cacheprovider --basetemp 'C:\Users\38347\AppData\Local\Temp\phymeo-b2-quotient-7673f670-full01'
 ```
 
 The absolute basetemp was freshly checked absent immediately before execution;
@@ -134,7 +134,7 @@ the execution slot; this task took none. No observed RED or passing result exist
 ## Authority and checkpoints
 
 Parent contract072f818866e32bbcff37952fe4643ff26a54846b:
-`docs/superpowers/specs/2026-10-31-p65-contact-quotient-design.md`, matching plan,
+`docs/archive/specs/2026-10-31-p65-contact-quotient-design.md`, matching plan,
 and `task-1-quotient-brief.md`, read from the absolute parent integration tree.
 Starting child HEAD43b7f846ef8cf85080ed83fb752efbfa27064d63 was clean; all four
 allowed paths were absent. The existing proposal/history and old source stay intact.
@@ -154,9 +154,9 @@ Branch: `codex/p65-bending-module`.
 | New path | Role / SHA256 at implementation checkpoint |
 | --- | --- |
 | src/phymeo/validation/contact_quotient.py | Stdlib standalone evidence; `3ad9bc3c2ec91b41aeafd7cdf82881d87815813775104e04b38d4b4cd54fd336` |
-| tests/test_contact_quotient.py | Independent unexecuted oracles; `da0d85341fea55970a23a4ed861372e4f40d2c2af3c0765403086d9f07d05fa8` |
+| tests/contact_laws/test_contact_quotient.py | Independent unexecuted oracles; `da0d85341fea55970a23a4ed861372e4f40d2c2af3c0765403086d9f07d05fa8` |
 | docs/development/p65-contact-quotient-report.md | This authoring report |
-| .superpowers/sdd/2026-10-30-p65-material-self-gripper-integration/task-1-quotient-report.md | SDD handoff |
+| docs/archive/sdd/2026-10-30-p65-material-self-gripper-integration/task-1-quotient-report.md | SDD handoff |
 
 Final report-file hashes live in the final handoff rather than self-referential
 report bodies. No old source, tests, package exports, reports, proposals, solver,
@@ -232,10 +232,10 @@ mathematical condition or physical threshold was changed.
 
 ## Authored test inventory — NOT collection or execution
 
-File: `tests/test_contact_quotient.py`. Source text contains28 authored functions.
+File: `tests/contact_laws/test_contact_quotient.py`. Source text contains28 authored functions.
 The83 statically enumerated cases below are an authoring inventory only, not an
 observed pytest collection count. No test outcome or code coverage is claimed.
-Each row's node base is `tests/test_contact_quotient.py::` plus the name shown.
+Each row's node base is `tests/contact_laws/test_contact_quotient.py::` plus the name shown.
 
 | Authored test function | Parameters / authored cases |
 | --- | --- |

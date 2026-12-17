@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<mujoco model="rp_arm">
+  <compiler angle="degree" inertiafromgeom="false"/>
+  <worldbody>
+    <body name="base">
+      <inertial mass="1" pos="0 0 0" diaginertia="0.1 0.1 0.1"/>
+      <include file="parts/links.xml"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="yaw_motor" joint="yaw" gear="1" ctrlrange="-5 5"/>
+  </actuator>
+  <keyframe><key name="push" ctrl="2"/></keyframe>
+</mujoco>

@@ -1,6 +1,6 @@
 # 第五批：前三优先方向的可运行切片
 
-本批按 [用户优先计划](../superpowers/plans/2026-11-06-priority-top-three-parallel.md) 实施。独立作者在三个 worktree 并行编码；父独占旧共享接缝，并串行执行所有项目命令。没有远程 CI、依赖升级、默认分支合并或发布。
+本批按 [用户优先计划](../archive/plans/2026-11-06-priority-top-three-parallel.md) 实施。独立作者在三个 worktree 并行编码；父独占旧共享接缝，并串行执行所有项目命令。没有远程 CI、依赖升级、默认分支合并或发布。
 
 A、B、C 首片均已本地集成，产品提交 `dddb612dcfbbbf9305279ff62214ac9d17095055`。功能、三轮性能配对和最终源码外 wheel 均已完成。这里签收的是三个可复用切片，不是三个大模块已经追平 Newton。
 

@@ -5,6 +5,7 @@ from numbers import Real
 
 import numpy as np
 
+from .._joint_constraints import tree_constraints
 from ..actuation.backends.mjcf import JOINT_TRANSMISSIONS
 from ..builders.scalar_phycore import ScalarCompilation
 from ..builders.stage_joint_phycore import (
@@ -27,7 +28,7 @@ def parameters(runtime):
     compilation = runtime._compilation
     return {
         name: dict(kp=row.kp, kd=row.kd, effort_limit=row.effort_limit,
-                   armature=row.armature, frictionloss=row.frictionloss, mode=None,
+                   armature=row.armature, frictionloss=row.frictionloss, passive_damping=row.damping, mode=None,
                    lower_limit=row.lower_limit, upper_limit=row.upper_limit)
         for name, row in zip(compilation.joint_names, compilation.joints, strict=True)
     }
@@ -62,7 +63,8 @@ def joint_properties(compilation, current, name, joint, dof):
     row = compilation.joints[index]
     armature = row.armature if current is None else current[name]['armature']
     friction = row.frictionloss if current is None else current[name]['frictionloss']
-    return kind, friction, armature, row.damping
+    damping = row.damping if current is None else current[name]['passive_damping']
+    return kind, friction, armature, damping
 
 
 def supports_armature_edits(compilation):
@@ -92,14 +94,22 @@ def _tree_armature_edits(runtime, compilation, effective):
         row = native[joint]
         native[joint] = (*row[:5], (arms[dof],), *row[6:])
     candidate = replace(compilation, native_joints=tuple(native))
-    inverse, body_weights, trace, *_ = tree_reference(candidate)
+    inverse, (dof_weights, body_weights), trace, *_ = tree_reference(candidate)
     acceleration = [float(np.linalg.norm(inverse[:, dof])) for _, _, dof in candidate.managed_indices]
     acceleration.extend(_reference_actuator_acceleration(candidate, inverse))
     mean = np.float32(trace / model.nv)
     if not np.isfinite(mean * np.float32(model.nv)) or mean <= 0.:
         raise ValueError("armature update requires a finite FP32 solver inertia scale")
+    # Coupled inertia can change references on unedited axes too. Keep the
+    # entire joint table in the same rollback journal as the inverse weights.
+    refs = []
+    dof = 0
+    for row, spec in zip(native, tree_constraints(native), strict=True):
+        refs.append(spec.reference(dof_weights[dof]))
+        dof += {"free": 6, "ball": 3}.get(row[1], 1)
     return _model_journal(runtime, (
-        (model.dof_armature, 0, arms), (model.dof_invweight0, 0, inverse.diagonal()),
+        (model.jnt_solref, 0, refs),
+        (model.dof_armature, 0, arms), (model.dof_invweight0, 0, dof_weights),
         (model.body_invweight0, 2, body_weights), (model.stat.meaninertia, 0, [mean]),
         (model.actuator_acc0, 0, acceleration),
     ))
@@ -148,9 +158,11 @@ def _armature_edits(runtime, effective, *, compilation=None):
     if not np.isfinite(scale) or scale <= 0.:
         raise ValueError("armature update requires a finite FP32 solver inertia scale")
 
-    _, _, dof_start = compilation.scalar_offsets
+    joint_start, _, dof_start = compilation.scalar_offsets
+    refs = [spec.reference(dof_weights[dof_start + i]) for i, spec in enumerate(compilation.constraints)]
     first_body = 1 if compilation.extended or compilation.has_free_root else 2
     return _model_journal(runtime, (
+        (model.jnt_solref, 2 * joint_start, refs),
         (model.dof_armature, dof_start, armatures),
         (model.body_invweight0, 2 * first_body, body_weights),
         (model.dof_invweight0, 0, dof_weights),
@@ -237,10 +249,27 @@ def _limit_edits(runtime, effective, updates):
         if authored.lower_limit is None or authored.upper_limit is None:
             raise NotImplementedError(f"{name}: runtime limits require a compiled scalar limit row")
         low, high = effective[name]['lower_limit'], effective[name]['upper_limit']
-        if low is not None and high is not None and np.float32(low) > np.float32(high):
-            raise ValueError(f"{name}: lower_limit exceeds upper_limit")
+        if low is not None and high is not None:
+            if low > high:
+                raise ValueError(f"{name}: lower_limit exceeds upper_limit")
+            if low < high and np.float32(low) == np.float32(high):
+                raise ValueError(f"{name}: distinct scalar limits collapse in FP32")
         proposed[:, joint] = (low if low is not None else -bound, high if high is not None else bound)
     return [(array, original, proposed.ravel())]
+
+
+def _damping_edit(runtime, effective):
+    compilation = runtime._compilation
+    array = runtime._model.dof_damping
+    original = array.numpy(stream=runtime._stream)
+    proposed = original.copy()
+    if isinstance(compilation, ScalarCompilation):
+        start = compilation.scalar_offsets[2]
+        dofs = slice(start, start + len(compilation.joint_names))
+    else:
+        dofs = [row[2] for row in compilation.managed_indices]
+    proposed[:, dofs] = [effective[name]['passive_damping'] for name in compilation.joint_names]
+    return array, original, proposed
 
 
 def update(runtime, updates, *, commands=None, update_reset_baseline=False):
@@ -251,7 +280,7 @@ def update(runtime, updates, *, commands=None, update_reset_baseline=False):
     current = parameters(runtime)
     if not isinstance(updates, dict) or not (updates or commands):
         raise ValueError('drive updates require a nonempty mapping')
-    allowed = {'kp', 'kd', 'effort_limit', 'mode'} | _LIMITS
+    allowed = {'kp', 'kd', 'effort_limit', 'mode', 'passive_damping'} | _LIMITS
     if runtime.supports_scalar_armature_updates:
         allowed.update(('armature', 'frictionloss'))
     for name, values in updates.items():
@@ -273,6 +302,15 @@ def update(runtime, updates, *, commands=None, update_reset_baseline=False):
                     or not np.isfinite(value) or not 0 <= value <= float(np.finfo(np.float32).max)):
                 raise ValueError(f'{name}.{field} requires nonnegative finite FP32')
     effective = {name: {**values, **updates.get(name, {})} for name, values in current.items()}
+    # The scalar drive slot remains addressable for joint state and external
+    # loads. Re-enabling its PD term would bypass the motor's force range.
+    if updates:
+        for motor in getattr(runtime._compilation, "spatial_actuators", ()):
+            if not motor.authored_motor or motor.target not in updates:
+                continue
+            drive = effective[motor.target]
+            if drive["mode"] in {"position", "velocity", "position_velocity"} or any(_active_gains(drive)):
+                raise ValueError(f"{motor.target}: cannot enable a servo alongside a direct motor")
     pending_commands, reset_commands = _command_edits(runtime, commands, update_reset_baseline)
     feedback = getattr(runtime, "_substep_pd", None)
     if feedback is not None and any(any(_active_gains(effective[name]))
@@ -284,6 +322,8 @@ def update(runtime, updates, *, commands=None, update_reset_baseline=False):
     changed = {field for name, patch in updates.items() for field in patch
                if effective[name][field] != current[name][field]}
     journal = _armature_edits(runtime, effective) if 'armature' in changed else []
+    if 'passive_damping' in changed:
+        journal.append(_damping_edit(runtime, effective))
     if _LIMITS & changed:
         journal.extend(_limit_edits(runtime, effective, updates))
     if 'frictionloss' in changed:
@@ -341,6 +381,8 @@ def update(runtime, updates, *, commands=None, update_reset_baseline=False):
             data = original if rollback else proposed
             target.assign(data, stream=runtime._stream)
             runtime._drive_parameter_upload_bytes += data.nbytes
+            if target is model.dof_damping and getattr(runtime, "_tyx_execution", None) is not None:
+                runtime._tyx_execution.configure_damping(data)
 
     try:
         upload(proposed, coefficients)

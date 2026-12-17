@@ -1,13 +1,4 @@
-"""Frozen physical snapshots for bounded MJCF, self-contained USDA and floating URDF.
-
-MJCF retains the legacy explicit-inertia fixed-root scalar-tree subset and reads
-only collision OBJ dependencies. Defaults/includes/actuators and unsupported
-geometry still fail in that parser. USD accepts UTF-8 .usda without asset-path
-tokens: external layers, references, payloads, packages and binary USD require a
-separate dependency collector and are rejected before opening a stage. The USD
-physics subset remains that of the existing loader. Display-only geometry never
-supplies mass or contact. No loader here opens a solver or device workspace.
-"""
+"""Immutable format records and SI catalogs for PHYMEO scene authoring."""
 
 import hashlib
 from collections.abc import Mapping, MutableMapping
@@ -16,13 +7,22 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
+from ..builders._mjcf_include import expand_includes
 from ..builders._robot_mesh import _obj_path
 from ..builders._robot_xml import _name
 from ..builders.floating_urdf import load_floating_urdf
 from ..builders.mjcf import load_mjcf
 from ..builders.usd import load_usd
 from ..core.scene import fingerprint
-from ._importers import _bytes, _canonical, _Manifest, _manifest, _names, _qualified
+from ._importers import (
+    _bytes,
+    _canonical,
+    _Manifest,
+    _manifest,
+    _multibody_urdf_record,
+    _names,
+    _qualified,
+)
 from ._model import AssetRecord, _vector
 
 
@@ -130,12 +130,17 @@ def read_mjcf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
         root = ET.fromstring(source)
     except ET.ParseError as exc:
         raise ValueError(f"Invalid MJCF XML in {path}: {exc}") from exc
+    from ..builders._mjcf_declarations import assign_anonymous_names
+    includes = expand_includes(root, path)
+    expanded = ET.tostring(root, encoding="utf-8") if includes else source
+    assign_anonymous_names(root)
     resources, dependencies = _resources(_mjcf_dependencies(root, path))
+    dependencies = includes + dependencies
     key = _key("mjcf", path, source, dependencies, gravity, config)
     cached = _cached(cache, key)
     if cached is not None:
         return cached
-    asset = load_mjcf(path, gravity=gravity, source=source, resource_bytes=resources)
+    asset = load_mjcf(path, gravity=gravity, source=expanded, resource_bytes=resources)
     links = (asset.root_link, *asset.link_names)
     visuals = tuple(
         (body.get("name"), tuple(
@@ -146,6 +151,8 @@ def read_mjcf(path, *, gravity, options=None, _cache=None) -> AssetRecord:
     )
     names = _names(asset, _Manifest(links, asset.joint_names, (), visuals))
     record = _record(asset, path, source, gravity, config, dependencies, names)
+    object.__setattr__(record, "_mesh_files", tuple((str(p), v) for p, v in resources.items()))
+    object.__setattr__(record, "_model_xml", expanded)
     cache[key] = record
     return record
 
@@ -179,7 +186,7 @@ def read_floating_urdf(path, *, gravity, options=None, _cache=None) -> AssetReco
 
     Root translation/quaternion are unactuated. D maps explicitly to Q[7:] and
     V[6:]. Fixed-joint folding is opt-in, and root-only assets have D=0. The
-    ordinary read_urdf/fixed_base=False behavior remains unchanged.
+    ModelBuilder.add_urdf(fixed_base=False) uses this floating layout.
     """
     config = _options(options, "floating URDF", floating=True)
     path, source, gravity, cache = _input(path, gravity, _cache, "floating URDF")
@@ -191,10 +198,17 @@ def read_floating_urdf(path, *, gravity, options=None, _cache=None) -> AssetReco
     cached = _cached(cache, key)
     if cached is not None:
         return cached
+    if manifest.multibody:
+        record = _multibody_urdf_record(path, source, gravity, config, manifest, resources, dependencies,
+                                        floating=True)
+        cache[key] = record
+        return record
     asset = load_floating_urdf(path, gravity=gravity, source=source, resource_bytes=resources, **config)
     record = _record(
         asset, path, source, gravity, config, dependencies, _names(asset, manifest), floating=True,
     )
+    object.__setattr__(record, "_urdf_source", source)
+    object.__setattr__(record, "_mesh_files", tuple((str(p), v) for p, v in resources.items()))
     cache[key] = record
     return record
 
@@ -254,22 +268,48 @@ def _usd_names(stage, asset):
 
 
 def read_usd(path, *, gravity, options=None, _cache=None) -> AssetRecord:
-    """Freeze self-contained .usda bytes before the real OpenUSD physics importer.
-
-    No externally referenced layer/asset is admitted, so dependencies is empty.
-    Source prim paths are retained separately from joint/link catalog ordinals.
-    Unit/up-axis conversion is performed exactly once by the existing USD loader.
-    """
+    """Resolve and freeze an OpenUSD articulation, including its composed physics."""
     config = _options(options, "USD")
     path, source, gravity, cache = _input(path, gravity, _cache, "USD")
-    if path.suffix.lower() != ".usda":
-        raise ValueError("E_FORMAT: frozen USD subset supports self-contained .usda only")
-    key = _key("usd", path, source, (), gravity, config)
+    suffix = path.suffix.lower()
+    if suffix not in {".usd", ".usda", ".usdc", ".usdz"}:
+        raise ValueError("E_FORMAT: expected a USD layer or package")
+    if ((suffix == ".usdc" and not source.startswith(b"PXR-USDC"))
+            or (suffix == ".usdz" and not source.startswith(b"PK"))):
+        raise ValueError("E_FORMAT: invalid USD crate or package header")
+    stage = None
+    dependencies = ()
+    if suffix in {".usd", ".usda"} and source.lstrip().startswith(b"#usda") and b"@" not in source:
+        key = _key("usd", path, source, (), gravity, config)
+    else:
+        try:
+            from pxr import Usd
+        except ImportError as exc:
+            raise ImportError("E_DEPENDENCY: read_usd requires optional usd-core (phymeo[usd])") from exc
+        try:
+            stage = Usd.Stage.Open(str(path))
+        except RuntimeError as exc:
+            raise ValueError(f"E_FORMAT: cannot open USD {path}") from exc
+        if not stage or stage.GetCompositionErrors():
+            raise ValueError(f"E_DEPENDENCY: could not compose USD {path}")
+        flattened = stage.Flatten(addSourceFileComment=False).ExportToString().encode()
+        dependencies = (("composed-stage", hashlib.sha256(flattened).hexdigest()),)
+        key = _key("usd", path, source, dependencies, gravity, config)
     cached = _cached(cache, key)
     if cached is not None:
         return cached
-    stage = _usd_stage(source)
+    if stage is None:
+        stage = _usd_stage(source)
+    from ..builders.usd_free_articulation import free_articulation_record
+    record = free_articulation_record(stage, path, source, gravity, dependencies)
+    if record is not None:
+        cache[key] = record
+        return record
     asset = load_usd(stage, gravity=gravity)
-    record = _record(asset, path, source, gravity, config, (), _usd_names(stage, asset))
+    record = _record(asset, path, source, gravity, config, dependencies, _usd_names(stage, asset))
+    from ..builders.usd_multibody import usd_multibody_input
+    xml, excluded = usd_multibody_input(asset)
+    object.__setattr__(record, "_model_xml", xml)
+    object.__setattr__(record, "_excluded_links", excluded)
     cache[key] = record
     return record

@@ -1,5 +1,7 @@
 """Authored MJCF actuator transmissions and activation parameters."""
 
+from dataclasses import dataclass, replace
+
 import numpy as np
 
 from ..actuation.backends.mjcf import (
@@ -9,6 +11,61 @@ from ..actuation.backends.mjcf import (
     NativeTendonActuator,
 )
 from ._robot_xml import _attributes, _child, _children, _name, _numbers
+
+
+@dataclass(frozen=True)
+class JointMotorSpec:
+    """Unit transmission on one URDF joint. Forces are N for slides, N m for hinges."""
+
+    name: str
+    joint: str
+    force_range: tuple[float, float]
+    control_range: tuple[float, float] | None = None
+
+    def __post_init__(self):
+        for value in (self.name, self.joint):
+            if not isinstance(value, str) or not value.strip() or "::" in value:
+                raise ValueError("motor name and local joint must be nonempty unscoped names")
+        for key in ("force_range", "control_range"):
+            bounds = getattr(self, key)
+            if bounds is None and key == "control_range":
+                continue
+            if (not isinstance(bounds, (list, tuple)) or len(bounds) != 2
+                    or any(type(v) not in (int, float) or abs(v) > float(np.finfo(np.float32).max)
+                           for v in bounds)):
+                raise ValueError(f"{self.name}: {key} requires two finite FP32 numbers")
+            lo, hi = map(float, np.asarray(bounds, dtype=np.float32))
+            if not (lo <= 0 <= hi and lo < hi):
+                raise ValueError(f"{self.name}: {key} must be increasing and include zero in FP32")
+            object.__setattr__(self, key, (lo, hi))
+
+
+def urdf_joint_motors(asset, names, followers, supplied):
+    """Disable implicit PD only on the axes owned by explicit direct motors."""
+    from .native_assembly import NativeJointInput
+
+    rows, targets, labels = [], set(), set()
+    aliases = dict(asset.joint_aliases)
+    valid = set(names)
+    for spec in asset.joint_motors:
+        if not isinstance(spec, JointMotorSpec):
+            raise TypeError("joint_motors requires JointMotorSpec entries")
+        joint = aliases.get(spec.joint, spec.joint)
+        if joint not in valid or joint in followers:
+            raise ValueError(f"{spec.name}: {spec.joint} must be an independent scalar URDF joint")
+        if joint in targets or spec.name in labels:
+            raise ValueError(f"{spec.name}: duplicate motor name or joint {joint}")
+        targets.add(joint)
+        labels.add(spec.name)
+        base = supplied.get(joint, NativeJointInput(joint))
+        if base.kp or base.kd:
+            raise ValueError(f"{spec.name}: cannot combine a direct motor with an active servo on {joint}")
+        supplied[joint] = replace(base, kp=0., kd=0.)
+        rows.append(NativeTargetActuator(
+            spec.name, "joint", f"{asset.name}::{joint}", None, (1., 0., 0., 0., 0., 0.),
+            spec.control_range, spec.force_range, 1., 0., 0., authored_motor=True,
+        ))
+    return tuple(rows)
 
 
 def _limited_range(item, key, name, autolimits, *, required=False):

@@ -10,8 +10,8 @@
 
 | 锚 | 原输入、独立首步预期 | 来源与区别 |
 |---|---|---|
-| A01 | jaws：root/两子质量2/1/2 kg、+X轴、q₂=−q₁+.004，零速/重力、motor +1 N；Mr 的X块为 `[[5,-1],[-1,3]]`，根/独立/从动 a=`(1/14,5/14,-5/14)`，原行 λ=−4/7 N，根约束反力零。 | `tests/test_floating_mimic.py:76–115`；负比例、offset、内部驱动与真实自由根耦合。h=1/1024。 |
-| A02 | 同 jaws 的 right_pad 有限+X面；对手沿原首载球位置，改为明确静态球；k2048/d0/μ0，穿深1/1024，总N=2。full root-X/right-joint载荷各−2，reduced=`(-2,+2)`；根/独立a=`(-2/7,4/7)`，λ=2/7，静态反力+2 N。 | `tests/test_floating_mimic_scene.py:214–242`及casebook§T3；sphere中心x=`1/4+.004+1/32+1/16−1/1024`，r1/16。仅登记原right_pad与该球，不把原会动的普通机器人冒作此静态对手。h=1/1024。 |
+| A01 | jaws：root/两子质量2/1/2 kg、+X轴、q₂=−q₁+.004，零速/重力、motor +1 N；Mr 的X块为 `[[5,-1],[-1,3]]`，根/独立/从动 a=`(1/14,5/14,-5/14)`，原行 λ=−4/7 N，根约束反力零。 | `tests/robotics/test_floating_mimic.py:76–115`；负比例、offset、内部驱动与真实自由根耦合。h=1/1024。 |
+| A02 | 同 jaws 的 right_pad 有限+X面；对手沿原首载球位置，改为明确静态球；k2048/d0/μ0，穿深1/1024，总N=2。full root-X/right-joint载荷各−2，reduced=`(-2,+2)`；根/独立a=`(-2/7,4/7)`，λ=2/7，静态反力+2 N。 | `tests/robotics/test_floating_mimic_scene.py:214–242`及casebook§T3；sphere中心x=`1/4+.004+1/32+1/16−1/1024`，r1/16。仅登记原right_pad与该球，不把原会动的普通机器人冒作此静态对手。h=1/1024。 |
 | A03 | jaws加原0.5 kg gauge；fan/chain：P=`(1,-1,1/2)`，c=`(0,.004,.002)`/`(0,.004,0)`。完整X块M₀₀=5.5、M₀j=`(1,2,.5)`、joint块diag(1,2,.5)。各body外力=`(1/8,1/4,-3/8,1/2)` N，故full广义外力=`(1/2,1/4,-3/8,1/2)`，motor仅driver +3/8 N，独立入速.02。 | 原test `:180–228`；C的两原行分别`(0,1,1,0)`与fan`(0,-.5,0,1)`/chain`(0,0,.5,1)`。直接literal full KKT核两λ和逐行功；不能用相同P合并图身份。h=1/1024。 |
 | A04 | 原 elbow 四 authored 部件及非平行Z/Y轴、ratio1.5/offset−1/8、偏心fixed工具；保原三根姿态/非零root与joint速度、g/COM力矩、motor13/32 N·m。 | [原casebook](p65-floating-mimic-casebook.md)44–69行全量数值原样引用；三姿态ID为p0/p1/p2。使用独立二阶time jets替代旧FD路径，不换原物理输入。h=1/4096。 |
 | A05 | 原C10 F03 root2/left2/right1 kg、两Px、球r1/8、offset±7/64、k64/d0/μ0、q/v=0；仅新增qR=−qL。首两侧±2 N，Mr=`[[5,1],[1,3]]`、reduced载荷`(0,-4)`，根/独立/从动a=`(2/7,-10/7,10/7)`，λ=−2/7，总动量增量零。 | `resident_floating_contact_reference.py:100–106`及原提案§5；同一完整树双动态，不能沿用无mimic的旧C10加速度。h=1/1024。 |
@@ -108,6 +108,6 @@ Wheel后置每backend一个完整gzip：仅public API，contact W4原40+21、A04
 
 本节是父当前实施清单补足，原49/43全部保留。C11产品final6eb43b8诊断构造遗漏selected full/reduced finite与entry/exit一次推进门，经父与RD文本确认，原robot修NEW storage；这是预执行finding，无已运行失败。
 
-新增T函数 `test_x07_candidate_diagnostics_reject_corrupted_readback`，三个明确ID `full_nan/reduced_nan/stale_tick`，保存 `diagnostic-{variant}.json.gz`。原A05 W1、h1/1024，warm1→一次实际读回破坏→拒步→合法retry1；两接受/一次拒绝attempt，原控制/模型不变。实际IO后在原 `diagnostics_from_arrays` 入口一次修改selected full.mass、reduced.mass或info.exit=entry，再call-through原校验，不手工抛错代替验证。完整原/修改后读回、NaN数组uint32位模式、原错误和全态保留/合法retry证据同次保存。详细语义以[父计划§10](../superpowers/plans/2026-11-08-resident-floating-affine.md#10-预执行交叉审阅闭环实际诊断读回门)为准。
+新增T函数 `test_x07_candidate_diagnostics_reject_corrupted_readback`，三个明确ID `full_nan/reduced_nan/stale_tick`，保存 `diagnostic-{variant}.json.gz`。原A05 W1、h1/1024，warm1→一次实际读回破坏→拒步→合法retry1；两接受/一次拒绝attempt，原控制/模型不变。实际IO后在原 `diagnostics_from_arrays` 入口一次修改selected full.mass、reduced.mass或info.exit=entry，再call-through原校验，不手工抛错代替验证。完整原/修改后读回、NaN数组uint32位模式、原错误和全态保留/合法retry证据同次保存。详细语义以[父计划§10](../archive/plans/2026-11-08-resident-floating-affine.md#10-预执行交叉审阅闭环实际诊断读回门)为准。
 
 更新核心 **52实例/46gzip/backend**；14个无保存preflight不变、38个节点保存，step15/contacts5/transactions32；后置W32额外1/1不变。仍为手工预声明，未collection/未执行。native与wheel不增窗口。本节优先于上述原始作者阶段数量和未授权历史描述。

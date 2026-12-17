@@ -82,7 +82,7 @@ v≤1e-11。A 另有解析质量/动量基准；B 另用独立几何闭合；C �
 这些分开防止“同调用等于同调用”的空验收。
 
 TYX A/C/D 整窗 native Q≤1e-4、V≤1e-3，沿用
-`tests/test_mujoco_tyx_forest.py` 的既有连续轨迹预算；不把 FP32 结果放进
+`tests/mj_compat/test_mujoco_tyx_forest.py` 的既有连续轨迹预算；不把 FP32 结果放进
 CPU FP64 精确门。TYX B 保留 equality 后明确原始 capability error，不算物理通过。
 C 的短离面负控将两机器人移至 x=±0.4，首步无接触。
 
@@ -126,7 +126,7 @@ TYX `MuJoCoTyxContact.active` / `MuJoCoTyxNormalContact.active`。测试显式�
 三类，不补造约束地址。设备接触还使用其真实 force / COM wrench 与同入步点、
 COM 重建验证。两侧力及按原生 FP32 lever 减法规范重建的力矩核1e-10；独立
 CPU 入步几何/Jacobian/广义力对照沿用
-`tests/test_mujoco_tyx_normal_contacts.py::_assert_receipt` 的已有原生精度合同：
+`tests/mj_compat/test_mujoco_tyx_normal_contacts.py::_assert_receipt` 的已有原生精度合同：
 geometry rtol3e-5/atol4e-5，wrench2e-5，J rtol2e-4/atol5e-5，
 广义 constraint rtol3e-5/atol3e-5。该独立诊断在产品设备推进之外执行。
 原 CPU 精确门、设备整窗 Q/V 门和所有物理输入均未修改。

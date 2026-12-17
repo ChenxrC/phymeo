@@ -40,4 +40,4 @@ COL author owns `_device_convex_query.py`, `_tyx_convex_query_kernels.py`, an op
 
 All authors are CODE_AND_TEST_AUTHORING_ONLY until parent handoff review. Tests and literals precede implementation execution. Parent performs fresh entrypoint-aware guards before every import/static/test/build, keeps first failures and freezes source snapshots. New source or unresolved concerns justify affected reruns; unchanged green suites and finished evidence indices are reused. Independent lanes continue when one reaches its two-attempt diagnostic stop.
 
-References: [training N3](../superpowers/plans/2026-11-11-mujoco-tyx-gpu-training.md), [ROB1 contract](../superpowers/plans/2026-11-11-resident-multi-participant.md), [COL remaining failures](p65-device-convex-support-family-report.md), [current panorama](phymeo-newton-panorama-2026-11-11.md).
+References: [training N3](../archive/plans/2026-11-11-mujoco-tyx-gpu-training.md), [ROB1 contract](../archive/plans/2026-11-11-resident-multi-participant.md), [COL remaining failures](p65-device-convex-support-family-report.md), [current panorama](phymeo-newton-panorama-2026-11-11.md).

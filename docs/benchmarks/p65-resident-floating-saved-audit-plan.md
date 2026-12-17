@@ -99,7 +99,7 @@ source集合先按原receipt cwd解析配置相对路径，before/after与snapsh
 
 最终reader SHA256 d3880a247255f70b93d4156d92c7795ff6b9d17dc32e35825192ca38bbac47e2；
 493 Ruff与494 format均0。完整审计结果
-[495/audit](../../artifacts/p65-generic-collision-20261107-01/495-c9-saved-audit-reader-v4/audit)
+495/audit（本地产物 `artifacts/p65-generic-collision-20261107-01/495-c9-saved-audit-reader-v4/audit`）
 SHA256 7b0a831eaac34e2036a5c1a0770c0dda650e05d5e185dab4c74e7e3a1c353fe2；
 原manifest SHA256 095b3e963ad2d39d03bfa427d208cfbc6730713bf82a6aeee7c5155549e7f646。
 未重跑任何物理窗口或生产者，未补造首失败缺失payload，未删除原失败。

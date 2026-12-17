@@ -5,17 +5,15 @@ Replay the recorded contact-solver input for each force report when available.
 Legacy records show the published endpoint and label the force from the preceding step.
 """
 import argparse
-from contextlib import closing
-from dataclasses import dataclass, replace
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from contextlib import closing
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
 from _panda_assembly_appearance import build_appearance
 from panda_assembly_replay import axes, digest
 from phymeo_rendering.cameras import Camera
@@ -23,7 +21,7 @@ from phymeo_rendering.outputs import Channel
 from phymeo_rendering.photography import StudioRenderer, studio_lighting
 from phymeo_rendering.pipeline import CaptureRequest, RenderPath
 from phymeo_rendering.scene import Pose
-
+from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1600, 900
 PANEL = (800, 712)

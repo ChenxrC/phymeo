@@ -18,9 +18,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 import numpy as np
-
 from bimanual_policy_replay import MODEL_DEFAULTS, _film_files, _load, _sources
-
 
 SEEDS = tuple(range(70001,70009))
 LAYOUTS = ((6,7),(7,6))

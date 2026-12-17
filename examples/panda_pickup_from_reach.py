@@ -1,20 +1,18 @@
 """Fit and evaluate pickup from physical endpoints of the published MUSA reach policy."""
 import argparse
-from collections import Counter, defaultdict
-from dataclasses import dataclass
 import hashlib
 import io
 import json
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_grasp_insert_control import ARM_KD, ARM_KP, _rotation_vector
 from _panda_pickup_loads import PickupLoads
 from _panda_pickup_student import PickupStudent
 from _panda_pickup_teacher import PickupTeacher
-
 
 DT, REPEAT, DECISIONS = .002, 8, 160
 PUBLISHED = Path(__file__).resolve().parent / "checkpoints/panda-reach-factors-s4000"
@@ -183,7 +181,8 @@ def train_student(model, train, out, report):
     obs, labels = [], []
     for i, start in enumerate(train):
         r = rollout(model, start)
-        obs.append(r["obs"]); labels.append(r["labels"])
+        obs.append(r["obs"])
+        labels.append(r["labels"])
         report["teacher"].append(dict(world=i, score=r["score"], decisions_by_phase=r["phases"]))
         print("teacher", i, r["score"]["success"], r["phases"], flush=True)
     write_json(out/"training.json", report)
@@ -199,7 +198,8 @@ def train_student(model, train, out, report):
             r = rollout(model, start, student=student, label=iteration == 0)
             candidate.append(r["score"])
             if iteration == 0:
-                obs.append(r["obs"]); labels.append(r["labels"])
+                obs.append(r["obs"])
+                labels.append(r["labels"])
         rank = (sum(s["success"] for s in candidate),
                 sum(s["longest_loaded_dwell_s"] for s in candidate))
         report["training_candidates"].append(dict(iteration=iteration, fit=student.fit_summary,

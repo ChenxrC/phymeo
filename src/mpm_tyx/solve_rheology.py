@@ -254,6 +254,7 @@ class RheologyData:
     elastic_strain_delta: wp.array[vec6]
     plastic_strain_delta: wp.array[vec6]
     stress: wp.array[vec6]
+    inertial_scale: float
 
     has_viscosity: bool = False
     has_dilatancy: bool = False
@@ -322,6 +323,7 @@ class _DelassusOperator:
         split_mass: bool = False,
         strain_batch: wp.array | None = None,
         mass_multiplicity: wp.array | None = None,
+        majorize: bool = True,
     ):
         """Compute or recompute the Delassus diagonal eigendecomposition.
 
@@ -386,6 +388,8 @@ class _DelassusOperator:
                 self.rheology.compliance_mat.values,
                 batch_map,
                 mult,
+                self.rheology.inertial_scale,
+                majorize,
             ],
             outputs=[
                 self.delassus_rotation,
@@ -508,6 +512,7 @@ class _RheologySolver:
         self.device = self.momentum.velocity.device
 
         self.delta_stress = fem.borrow_temporary_like(self.rheology.stress, temporary_store)
+        self.delta_stress.zero_()  # Replay capacity can exceed the active strain count.
         self.strain_residual = fem.borrow_temporary(
             temporary_store, shape=(self.size,), dtype=float, device=self.device
         )
@@ -1304,7 +1309,7 @@ class _LinearSolver:
         self._method_fn = _ITERATIVE_LINEAR_SOLVERS[method]
 
         self.delassus_operator.require_strain_mat_transpose()
-        self.delassus_operator.compute_diagonal_factorization(split_mass=False)
+        self.delassus_operator.compute_diagonal_factorization(split_mass=False, majorize=False)
 
         self.delta_velocity = fem.borrow_temporary_like(self.momentum.velocity, temporary_store)
 
@@ -1571,6 +1576,60 @@ class _SubgridContactSolver(_ContactSolver):
         super().release()
 
 
+_SWEEPS_PER_CHECK = 5
+
+
+def _graph_batch_size(budget):
+    return next(n for n in range(_SWEEPS_PER_CHECK, 0, -1) if budget % n == 0)
+
+
+@wp.kernel
+def _predict_iterate(
+    history: wp.array[float],
+    offset: int,
+    sweeps: int,
+    stress: wp.array[vec6],
+    old_stress: wp.array[vec6],
+    velocity: wp.array[wp.vec3],
+    old_velocity: wp.array[wp.vec3],
+    impulse: wp.array[wp.vec3],
+    old_impulse: wp.array[wp.vec3],
+    friction: wp.array[float],
+):
+    # Extrapolate a consistent stress/velocity/contact iterate. At a restart
+    # or the last sweep of a batch, only seed the next pair of iterates.
+    i = wp.tid()
+    k = history[0] + float(offset) - 1.0
+    predict = k > 0.0 and offset < sweeps - 1
+    beta = wp.max(0.0, k) / (k + 3.0)
+    if i < stress.shape[0]:
+        s = stress[i]
+        if predict:
+            stress[i] = s + beta * (s - old_stress[i])
+        old_stress[i] = s
+    if i < velocity.shape[0]:
+        v = velocity[i]
+        if predict:
+            velocity[i] = v + beta * (v - old_velocity[i])
+        old_velocity[i] = v
+    if i < impulse.shape[0] and friction[i] >= 0.0:
+        j = impulse[i]
+        if predict:
+            impulse[i] = j + beta * (j - old_impulse[i])
+        old_impulse[i] = j
+
+
+@wp.kernel
+def _restart_if_growing(history: wp.array[float], residual: wp.array2d[float], sweeps: int):
+    # The final sweep used no momentum, so residuals compare plain iterates.
+    value = residual[0, 0]
+    if history[0] > 0.0 and value > history[1]:
+        history[0] = 0.0
+    else:
+        history[0] += float(sweeps)
+    history[1] = value
+
+
 def _run_solver_loop(
     rheology_solver: _RheologySolver,
     contact_solver: _ContactSolver,
@@ -1581,9 +1640,35 @@ def _run_solver_loop(
     verbose: bool,
     temporary_store: fem.TemporaryStore,
 ):
+    if max_iterations <= 0:
+        return None
     solve_graph = None
+    device = rheology_solver.device
+    collision = contact_solver.collision
+    # The public particle solver uses fixed or prescribed colliders only.
+    # A two-way rigid operator would also require predicting its body velocity.
+    accelerate = collision.rigidity_operator is None
+    if accelerate:
+        fields = (rheology_solver.rheology.stress, rheology_solver.momentum.velocity, collision.collider_impulse)
+        previous = [fem.borrow_temporary_like(field, temporary_store) for field in fields]
+        history = fem.borrow_temporary(temporary_store, shape=(2,), dtype=float, device=device)
+        history.zero_()
+        pairs = [item for pair in zip(fields, previous, strict=True) for item in pair]
+        count = max(field.shape[0] for field in fields)
+
+    def run_batch(sweeps):
+        for offset in range(sweeps):
+            if accelerate:
+                wp.launch(_predict_iterate, dim=count, device=device,
+                          inputs=[history, offset, sweeps, *pairs, collision.collider_friction])
+            contact_solver.solve()
+            rheology_solver.solve()
+        residual = rheology_solver.eval_residual()
+        if accelerate:
+            wp.launch(_restart_if_growing, dim=1, device=device, inputs=[history, residual, sweeps])
+        return residual
+
     if use_graph:
-        solve_granularity = 5
 
         iteration_and_condition = fem.borrow_temporary(temporary_store, shape=(2,), dtype=int)
         iteration_and_condition.fill_(1)
@@ -1591,18 +1676,19 @@ def _run_solver_loop(
         iteration = iteration_and_condition[:1]
         condition = iteration_and_condition[1:]
 
+        # A captured loop has a fixed number of sweeps. Choose a divisor so
+        # it cannot overshoot a user budget that is not a multiple of five.
+        batch_size = _graph_batch_size(max_iterations)
+
         def do_iteration_with_condition():
-            for _k in range(solve_granularity):
-                contact_solver.solve()
-                rheology_solver.solve()
-            residual = rheology_solver.eval_residual()
+            residual = run_batch(batch_size)
             wp.launch(
                 update_condition,
                 dim=1,
                 inputs=[
                     tolerance * tolerance,
                     l2_tolerance_scale * l2_tolerance_scale,
-                    solve_granularity,
+                    batch_size,
                     max_iterations,
                     residual,
                     iteration,
@@ -1610,7 +1696,6 @@ def _run_solver_loop(
                 ],
             )
 
-        device = rheology_solver.device
         if device.is_capturing:
             with _ScopedDisableGC():
                 wp.capture_while(condition, do_iteration_with_condition)
@@ -1630,23 +1715,22 @@ def _run_solver_loop(
 
         iteration_and_condition.release()
     else:
-        solve_granularity = rheology_solver.solve_granularity
-
-        for batch in range(max_iterations // solve_granularity):
-            for _k in range(solve_granularity):
-                contact_solver.solve()
-                rheology_solver.solve()
-
-            residual = rheology_solver.eval_residual().numpy()
+        for start in range(0, max_iterations, _SWEEPS_PER_CHECK):
+            sweeps = min(max_iterations - start, _SWEEPS_PER_CHECK)
+            residual = run_batch(sweeps).numpy()
             res_l2, res_linf = math.sqrt(residual[0, 0]) / l2_tolerance_scale, math.sqrt(residual[1, 0])
 
             if verbose:
                 print(
-                    f"{rheology_solver.name} iteration #{(batch + 1) * solve_granularity} \t res(l2)={res_l2}, res(linf)={res_linf}"
+                    f"{rheology_solver.name} iteration #{start + sweeps} \t res(l2)={res_l2}, res(linf)={res_linf}"
                 )
             if res_l2 < tolerance and res_linf < tolerance:
                 break
 
+    if accelerate:
+        history.release()
+        for field in previous:
+            field.release()
     return solve_graph
 
 

@@ -2,7 +2,7 @@
 
 本页是 `feature/wh/phymeo-engine-integration` 的集成合同，仅文中明确标记的接口已实现。
 当前同步 Python 求解器的职责与接入规范见[公共模型与求解器接入](public-solver-path.md)。声明式场景的编译范围见[场景编译](unified-scene-compilation.md)，原生实验缺口见
-[PhySolve 运行时](../development/physolve-runtime.md)。P2PE 的 ABI/schema/handle 不进入本仓库。
+[PhyCore 运行时](../development/phycore-runtime.md)。P2PE 的 ABI/schema/handle 不进入本仓库。
 
 使用 Phymeo 随包交付的求解内核推进 MuJoCo 3.8.0 模型，见 [tyx-core-solver](../development/external-mujoco-tyx.md)。
 
@@ -28,23 +28,56 @@ PHYMEO 使用已有物理描述、资产、装配和可组合算子。外部接�
 | 生命周期 | 真实物理实例及可写资源的 owner | close 失败保留资源，外部 stream 只借用 |
 | 测量 | 接触、frame、物理传感器真值及质量 | 产品相机、噪声和训练编排不进入此边界 |
 
-## PhySolve 转换
+## PhyCore 转换
 
-CPU MuJoCo 3.8.0 仅作为本实验 solver profile 的模型编译、初始化和参考依赖，
-不成为 PHYMEO 核心必选依赖。运行候选不安装或导入 Newton、Warp、MuJoCo-Warp。
-`physolve_tyx` 的算法来源与运行依赖分别记录。现有六 CUBIN 保持字节不变。
+PHYMEO 原生编译和 PhyCore 运行候选使用无 MuJoCo、Newton 或 Warp 的独立依赖集。
+历史对照测试可在单独环境使用 MuJoCo。`phycore_tyx` 的算法来源与运行依赖分别记录。
+`PhyCorePayload` 接受 Windows x64 的 `.pyd` 或 Linux x86-64 的 `.so`，要求标准
+CPython 3.13.13、匹配的 frontend/TYX、原生 ABI 1 和各文件精确 SHA-256。
+两平台 CUDA Host 使用同一批六个 CUBIN。目标设备和安装环境分别验收。
 
 碰撞排除由公共身份表达，PHYMEO 适配转换到已有原生输入，codedev 负责专属候选表及
 派生数据。先验证现有原生表达是否足够；不先增加平行过滤机制。不配置新增规则时行为
 不变。来源映射的 native geom 下标只在本次编译内有效，不能作为公共持久身份。
 
-不同接触律没有名称相同即等价的保证。resident 的材料/响应与 PhySolve 原生约束律
+自主装配按完整公共名匹配独立刚体和形状。纯视觉形状复用编译期的精确形状对排除，渲染几何和动态体惯量保留。
+动态复合体允许平面凸壳作为附加网格，保留原显示三角面。平面凸壳不贡献体积惯量，复合体需要有质量和惯量的其他形状。
+恢复系数按线性欠阻尼模型转换为直接格式的 `solref`，以默认接触刚度计算阻尼。显式正值系数与同一形状的 `solref` 互斥。
+显式滑动摩擦零且没有正扭转或滚动摩擦时，未指定 `condim` 的碰撞体使用仅法向约束，避免以接近零的摩擦构建锥面约束。指定的 `condim` 保留。
+CPU 与 CUDA 共用外力命令生命周期。单子步命令由第一个求解子步消耗，持续命令保留到覆盖或 reset。单步求解先完成力矩观测再清除命令，`forward` 保留待施加的命令。
+支持 `initial_body_wrench_contract_version=1` 的运行时接受按原生 body ID 声明的六分量 `initial_body_wrenches`。持续命令模式下，构建时在所有 world 的两个状态银行写入世界坐标系下的质心力和力矩，reset 恢复这份初始命令。
+持续模式下，`update_authored_body_wrench` 原子更新所选 world 与 body 的现行外力及 reset 快照。输入沿用世界坐标系下的质心力和力矩。
+大型标量 URDF 使用原生关节树。全部机器人、自由根及其他活动对象合计超过 60 个速度自由度时，CPU 和 CUDA 在自动模式下均选择稀疏雅可比。显式指定稠密格式时的设备限制和运行容量计数见[原生运行时配置](../development/phycore-runtime.md#雅可比格式和运行容量)。
+
+原生关节树可混合装配固定、旋转、移动、球关节和 D6。固定关节保留端点和公开名称，q 与 DOF 宽度均为零。
+URDF 导入接受一比一的 SimpleTransmission 和 ROS 2 硬件声明。固定关节允许导出器写入多余的 axis 和 limit。上下限相等的滑动关节在该位移焊接，保留名称和两端坐标系，活动坐标及控制列只分配给其余关节。浮动基座可以由无质量的参考连杆和与之固定连接的有惯量连杆组成，各连杆的质量和惯量保留在各自坐标系。连续和有限转角关节可以按弧度建立 mimic 关系。
+
+含标量 mimic 的浮动根 URDF 使用保留原始连杆的原生关节树。自由根的坐标占据前部地址，mimic 约束和派生驱动仍使用各关节的原生地址及同一仿射关系。
+
+自主 MJCF 编译保留腱绳站点的连杆与局部位姿。球或圆柱障碍物及腱绳端点可以随
+标量关节运动。PHYMEO 派生参考长度与惯量耦合，frontend 在障碍物坐标系内根据
+运行期切点、端点和障碍物运动计算偏置力。跨分支惯量可用稠密或稀疏质量矩阵。
+稀疏编译在原始祖先链槽位后追加跨分支项和分解所需的结构零。引导站点
+可随独立关节运动，按各 world 的当前站点位置选择分支。内部引导使用共同表面点的
+驻点条件计算长度曲率。腱绳通用执行器使用独立的 frontend 输入合同 v1。
+PHYMEO 校验动态类型、增益、偏置和限幅，再由 frontend 配置原生执行器数组。
+每个带状态的行分配一个激活槽位，随已发布状态银行读回和局部恢复。
+MJCF 的 site／body 传动按保留的站点和刚体身份绑定。site 可引用另一站点，body
+由原生接触行决定黏附方向。导入执行器控制写入独立于关节驱动的连续列区间，
+由同一候选事务发布。CUDA 控制写入和接触计数使用提交时配置的实例内缓冲区。
+标量 `joint` 和 `jointinparent` 使用编译后的全场景关节索引。源执行器列与管理
+关节驱动列独立。带源轴执行器的关节默认关闭隐式 PD，但保留显式驱动配置。
+`RuntimeStorage` 提供源执行器列区间的有步幅视图 `imported_ctrl`，与原始
+`ctrl` 共用存储。它不包含管理关节驱动列。消费方只通过当前事务的候选 bank
+使用该视图，上传或选列写入失败时保持旧 bank。
+
+不同接触律没有名称相同即等价的保证。resident 的材料/响应与 PhyCore 原生约束律
 分别声明；不得同时施加两次响应。关节命令力、驱动实际输出、约束广义力与 wrench
 分别绑定，不能因为某个数组存在就声明结果为 measured。
 
 ## 执行与演进
 
-PhySolveRuntime 提供版本 1 的字段借用和候选执行入口；同步 step/forward/reset 复用
+PhyCoreRuntime 提供版本 1 的字段借用和候选执行入口；同步 step/forward/reset 复用
 同一事务，snapshot 仍为显式全量 D2H。执行阶段与限制见下节，不以快照包装高频接口。
 resident 的单子步共同发布见下方 publication v1；原有入口默认仍逐 world 接受。
 外部完整事务还需字段、生命周期及多子步验收，不能由 P2PE 整批 host 快照补偿。
@@ -65,7 +98,7 @@ Graph 捕获资源完整保活，同一 stream 包装复用；捕获失败不 fa
 kg*m²；COM 在 body-local，完整惯量为 COM 点、body 轴下 row-major 矩阵。
 质量/COM 借用原生 model；惯量在冷准备由主惯量与惯量轴转换，PHYMEO 持有
 36×native_body 字节的设备派生表及等量上传源，随 runtime 关闭释放。
-不逐 world 复制，不增加 step/forward/reset 工作；本轮参数只读，变化需重新编译。
+存储借用只读，不逐 world 复制。CPU 固定基座标量机构的连杆质量与惯量可通过冷编辑事务修改，事务同步求解器参考惯量与派生参数。
 `execution_costs.body_parameter_derived_device_bytes` 单列设备表成本。
 公共存储借用的 generation、候选写权限及失败关闭保活规则照常适用。
 
@@ -187,7 +220,7 @@ component_flags（position=1、rotation=2、COM linear=4、world angular=8），
 body 须为 1..15；未选 body 的 flags 不消费。可选 bool[N] selected_worlds 与 body
 世界并集合并，供同 ticket 的其他字段写入发布；compose_controls 在同次 forward
 组合控制。新增输入均须 canonical/连续、彼此及与原生存储不重叠，借用到事务结束。
-只有单独输入转换错误抛 PhySolveInputError，调用者可 discard 后继续；混合其他
+只有单独输入转换错误抛 PhyCoreInputError，调用者可 discard 后继续；混合其他
 设备错误仍是 RuntimeError，不将求解/容量故障伪装成可恢复输入错误。
 
 旋转改变时保留未写的世界 COM twist，原生 qvel 转换为 origin/world 线速度和
@@ -197,7 +230,7 @@ body-local 角速度。位置单独修改直接保留原生 qvel，不增加无�
 不进入原生 q/qd，完成时报错；丢弃后可再用。有效输入执行一次原生 forward，
 不推进时间、不改变结构 qpos0。原生条件循环同步依旧存在，不宣称异步/Graph 已合格。
 
-该 PhySolve 专用适配使用已有原生坐标及 COM，不建立通用 Newton-like 模型。
+该 PhyCore 专用适配使用已有原生坐标及 COM，不建立通用 Newton-like 模型。
 冷分配为地址 8F、COM 12F、转换 scratch 52NF、body mask NF 和 world mask N 字节，
 共 20F+53NF+N；scratch 只用于验证后 scatter，不是第二份权威物理状态。
 每次 O(NF) 三个批量转换/选择/scatter 内核，随后一次现有 forward；无逐 world
@@ -220,14 +253,14 @@ P2PE 的 Stage 自由刚体/浮根建模、q/DOF 布局及 body Array/TensorView
 
 ### 步后 body 观测 v1
 
-PhySolveRuntime 的 `body_observations=True` 在冷准备启用端点观测，默认 False
+PhyCoreRuntime 的 `body_observations=True` 在冷准备启用端点观测，默认 False
 保留原有成本。消费者检查 `body_observation_contract_version=1`，从同一
 RuntimeStorage 借用 body_position、body_rotation_wxyz、body_com_twist。
 索引为 native_body，位置是 body origin，旋转为 body-to-world WXYZ；twist 为
 世界系 `[linear_at_body_COM,angular]`，单位分别 m/s、rad/s。采样为 integration
 endpoint，与原 xpos/xquat 的 solver evaluation 区分，不改变旧字段含义。
 
-适配复用锁定 physolve_tyx 的 kinematics/com_pos/com_vel，每次 enqueue_step 的
+适配复用锁定 phycore_tyx 的 kinematics/com_pos/com_vel，每次 enqueue_step 的
 最后子步后运行一次，不执行接触、动力学或完整 forward。forward/reset 已有正确
 运动学输出时只转换到端点输出；命令写入只复制旧输出。masked reset 保持未选
 端点输出逐位不变。新输出进入同一设备有限值 gate，完成失败不允许发布。
@@ -240,7 +273,7 @@ cdof、cvel 和 cdof_dot，这是复用现有算法的额外计算/存储成本�
 数组 D2D，读回不需要 host snapshot；原生 direct 条件同步和显式完成仍保留。
 准备失败和清理失败必须保留这些 owner；关闭成功后借用与原 storage 一同失效。
 
-B1 先实现公共表达到原生输入的最小转换，并用 resident 小样证明其不依赖 PhySolve
+B1 先实现公共表达到原生输入的最小转换，并用 resident 小样证明其不依赖 PhyCore
 格式；覆盖固定/自由根、偏心 COM、多 shape、初态/控制、来源和 world 映射。
 B2 接通原生 step/forward/reset，关闭机器人历史失败，逐层记录分配/传输/同步成本。
 随后与 P2PE 验证 host、D2D、固定 Graph、测量及独立安装，不将源码测试等同消费者资格。
@@ -262,7 +295,7 @@ resident 本轮限定受支持简单模型的 C ABI direct/host、动作、状�
 
 ## Stream binding v1
 
-`PhySolveRuntime.stream_binding_contract_version=1` declares cold
+`PhyCoreRuntime.stream_binding_contract_version=1` declares cold
 `bind_stream(handle=0, owner=None)`. A nonzero handle requires a lifetime owner
 and must belong to the selected TYX CUDA context. Zero restores the runtime's
 own stream. The caller must finish and accept/discard pending execution first;
@@ -284,6 +317,94 @@ contract does not qualify fixed Graph, cross-context streams, or concurrent
 mutation of one runtime. Locks remain per runtime. Native direct conditional
 readbacks and explicit completion costs remain visible.
 
+## Native equality constraints
+
+The autonomous compiler freezes authored body CONNECT and WELD rows at model
+reference coordinates. Articulated and primitive templates bind the same
+native rows. The frontend keeps imported URDF mimic rows ahead of public
+Stage and MJCF scalar joint equations. Each native equality type uses its own
+address table. MJCF site equations retain both site IDs and poses in the model
+and use the native SITE path on CPU and CUDA. Constraint observations use the
+model's parameters and the published Data bank's enabled flags.
+
+CPU direct and CUDA share the optional scalar URDF joint velocity limit scale.
+The candidate bank is checked before the first step and after each substep.
+A limit violation prevents the entire candidate batch from being published.
+The CPU runtime keeps the validation scratch with the two state banks.
+
+## Authored Stage joint trees
+
+The Stage compiler accepts ball and D6 joints with a world, authored body,
+or imported URDF/MJCF link parent. A child can be an authored dynamic body or
+an imported asset's single fixed root link. The attachment anchors define
+the root's reference transform. Imported descendants keep their original
+local transforms, identities and joints. The compiler inserts the attached
+subtree in depth-first order. It orders body and geometry rows together, publishes the
+native order through the catalog, and resolves each joint's reference pose in
+its parent's frame. The frontend receives parent indices and builds native
+kinematics, DOF ancestry, mass sparsity and collision candidates. Each
+articulation's reference weights include descendant mass and inertia. These
+tables are prepared once per template and reused by all worlds.
+
+Direct parent-child contacts are filtered by default. Explicit
+`collision_filter_parent=false` keeps the pair in the collision table.
+The same tree model accepts autonomous MJCF ball joints with their own anchors,
+multiple scalar joints on one body, explicit free roots, and fixed links without
+geometry. It retains the XML joint order and seeds geometry attached to a fixed
+root in the bank. Both entry points can bind body CONNECT and WELD at the
+composed reference frames. Autonomous MJCF trees also bind imported site
+CONNECT and WELD and accept Stage and imported scalar joint equalities in the
+same native model. Scalar joint references resolve only to one-coordinate
+hinge or slide joints. The joint-tree input contract is v7 and requires the
+matching PhyCore frontend module.
+
+Fixed tendons resolve both the native joint index and the velocity column of
+each scalar coordinate. Spatial tendons bind sites and wrapping geoms in the
+same native body tree. Their reference Jacobians contribute to mass and inverse
+weights before actuator acceleration scales and constraint weights are derived.
+Tendon equality rows use the same native index tables as the scalar profile.
+
+One tree can carry native-coordinate MJCF, URDF and authored Stage bodies in the
+same solver. The Stage subtree retains its authored parent frames, collision
+filters, initial coordinates and independent DOF addresses. URDF lowering retains link-local collision and visual geometry,
+reference frames, authored initial state, and scalar drive definitions.
+The merged tree remaps joint, q, DOF, managed actuator, and independent
+command indices separately. Managed URDF drives precede the bank's MJCF
+actuator columns. Substep PD uses the compiled q and DOF addresses of
+independent managed drives in either template. CPU PD prepares through TYX LLVM.
+Runtime armature edits require the scalar-only compilation.
+
+The tree compiler binds authored sites and actuator targets in native index
+space. Ball and free transmissions reserve their full three or six moment
+columns and derive the reference acceleration scale from the articulated
+inverse mass. Native joint and parent frames are evaluated by the solver.
+The compiled actuator offset identifies the first authored command column in
+the shared bank and keeps scalar managed drives separate.
+
+MJCF 的 `intvelocity`、`damper` 和 `cylinder` 在自主编译时映射到通用执行器参数，
+沿用现有的关节、站点和腱绳传动。积分速度伺服通过显式 `actrange` 限制位置激活量。
+可控阻尼器要求非负 `ctrlrange`，其执行器力与传动速度方向相反。压力缸用一阶滤波
+更新压力激活量，压力乘截面积后叠加仿射偏置。提供直径时，截面积由直径计算。
+
+MJCF `muscle` 的显式 `lengthrange` 随模型上传，并与归一化 `range` 分开保留。
+肌肉的激活、主动和被动力沿用原生执行器计算。负 `force` 使用 `scale` 和传动的
+参考加速度确定力尺度，标量关节运行期更新 armature 时一并重算。有显式力参数或
+有效参考加速度的传动才能生成肌肉模型。
+
+省略 `lengthrange` 时，编译器可由标量关节及固定腱绳的有限限位计算传动长度范围。
+固定腱绳先合并同一关节的系数，再求各独立关节限位下的极值，并与本腱绳限位相交。
+默认结果包含传动比和符号。若 `compiler/lengthrange uselimit="true"` 且目标具有限位，
+直接使用目标限位，空间腱绳亦适用。`mode="none"` 要求提供显式范围。
+默认自动估算仅覆盖可由独立限位求解的传动。空间路径的通用搜索、耦合约束与
+无有限范围的传动需要显式 `lengthrange`。
+
+MJCF 的 `dcmotor` 保留电压、位置和速度输入，支持由额定工作点派生电机常数与电阻。
+电气状态、控制器、热模型、LuGre 摩擦和齿槽转矩使用现有原生数据布局。
+腱绳读回的 `activation_fields` 按实际启用的状态排列。顺序为命令变化率限制、
+积分、温升、摩擦内部位移和电流。只有具备激活状态时才提供起始列。
+原控制范围约束输入命令，电机电压上限约束施加到电阻模型的电压。力矩和热模型使用
+同一限幅电压，变化率状态保留自身的积分结果，命令读回保留调用方写入值。
+
 ## Fixed step Graph v1
 
 `step_graph_contract_version=1` adds `prepare_step_graph(steps=4)` and
@@ -293,8 +414,32 @@ reports actual preparation. The runtime owns two TYX native stream Graphs;
 each borrows one native bank, shared prepared observations and error checks.
 Direct remains explicit and Graph failures never fall back to direct.
 
+The caller selects a positive integer for `steps`. Preparation uses the
+compiled CUDA model and the same per-substep work as direct execution. Each
+replay advances `steps * timestep` using the commands published before replay.
+An authored joint velocity guard, when present, still checks every substep.
+
+Native callers can supply `substep_commands` to capture device control before
+each advance. The callable receives the canonical CUDA stream, the zero-based
+substep index, and the current bank's `qpos`, `qvel`, `ctrl`, and
+`qfrc_applied`. It may enqueue device work that reads state and writes the two
+command arrays. It must preserve state arrays and borrow buffers only within
+the call. Capture runs the callable once per bank and substep to record commands.
+Replay runs the captured device work. Direct execution accepts the same callable
+on `enqueue_step`. P2PE does not expose the callable through ABI 3.
+
+The optional `substep_pd` constructor profile prepares a scalar feedback
+controller from public independent joint names. The position/velocity targets
+come from the existing managed command banks. The controller writes the
+corresponding native actuator input and leaves external generalized force
+commands intact. It requires zero native PD gains on those drives and applies
+the authored symmetric effort cap before the native solver. Each direct and
+captured substep reads its own live state. Nonfinite computed effort sets the
+native execution error before publication. The controller cannot be combined
+with a native `substep_commands` callable on the same runtime.
+
 Begin/candidate preparation and completion/publication keep their existing
-contracts. Every Graph contains four native advances, per-step validation,
+contracts. Every Graph contains the configured number of native advances, per-step validation,
 endpoint body measurements and last-substep contact sampling. Capture does not
 increment physical observation counters; runtime capture/replay counters are
 cumulative. Forward, updates and reset remain direct operations.
@@ -312,10 +457,10 @@ must prevalidate input; P2PE tests its finite-value rejection separately.
 
 ## Solve-time body measurements v1
 
-`PhySolveRuntime(body_measurements=True)` opts into
+`PhyCoreRuntime(body_measurements=True)` opts into
 `body_measurement_contract_version=1`. The default is disabled with zero
 additional measurement storage or evaluations. It requires the paired
-`physolve-tyx-frontend` a7 source with `PostConstraintWorkspace.contract_version=1`;
+`phycore-tyx-frontend` a7 source with `PostConstraintWorkspace.contract_version=1`;
 older frontends fail explicitly when this capability is requested.
 
 Readonly storage fields are defined once in `PreparedMeasurements.fields` and
@@ -362,13 +507,21 @@ resolves public body names into an immutable compilation-bound `NativeBodySites`
 Unknown bodies, duplicate names, nonfinite poses and non-unit rotations fail.
 This does not insert native sensors or recompile the physical model.
 
-`PhySolveRuntime.prepare_site_measurements(binding)` requires body measurements
+`PhyCoreRuntime.prepare_site_measurements(binding)` requires body measurements
 and the identical compilation object. It returns a runtime-owned prepared plan
 with `contract_version=1`; the consumer borrows it. Preparation registers the
 owner before uploads. Partial preparation and failed close retain resources for
 retry. Close completes stream work before releasing projection buffers and then
 native resources. A successful runtime stream rebind is reflected by the shared
 storage binding; no second stream wrapper is created.
+
+Both direct runtimes and CUDA Graph expose
+`site_magnetic_measurement_contract_version=1`. With `magnetic=True`, the plan
+appends `R.T * opt.magnetic[world % magnetic_rows]` at columns 12–14. The field
+uses the model's magnetic units. The quaternion belongs to the same retained
+solver-time pose bank used for other site readings. A magnetic-only call
+passes `inertial=False` and only consumes columns 12–14. This mode uses the
+compiled model's pose and field without preparing body measurements.
 
 `sample(selected, count, gate, rows)` enqueues on the canonical stream and returns
 without waiting or producing a host snapshot. The caller must prevalidate unique
@@ -400,7 +553,7 @@ device bytes: output, body indices, local poses and an error flag. These bytes
 are reported by `site_measurement_device_bytes`; consumer borrowed-byte reports
 must not be added again. Body measurement storage remains separately reported.
 Plans are prepared cold and reused, with no host snapshot or per-world dispatch.
-This contract qualifies the PhySolve path only; resident, ray sensors and mounted
+This contract qualifies the PhyCore path only; resident, ray sensors and mounted
 sensor runtime mutation require separate capabilities and tests.
 
 ## Prepared selected ray queries v1
@@ -415,14 +568,15 @@ Dimensions and mesh triangles must remain valid after FP32 representation.
 public representation plus compilation-bound body indices (`NativeRayScene`).
 All public shape identities must be present. Mesh vertices/faces and geom pose
 come from the same compiled model, including native mesh preprocessing. This is
-an explicit PhySolve adapter, not a requirement for every PHYMEO solver to use
+an explicit PhyCore adapter, not a requirement for every PHYMEO solver to use
 MjModel. A returned label indexes the scene's named surface tuple, not a consumer
 public ID or a globally valid native geom ID.
 
-`PhySolveRuntime.prepare_ray_query(scene, max_rays=...)` returns a runtime-owned
-`PreparedRayQuery` and requires endpoint body observations. The plan borrows both
-body pose banks, owns static geometry, mesh BVHs and output/error scratch, and
-uses the current canonical stream. No state snapshot, extra FK or forward is
+`PhyCoreRuntime.prepare_ray_query(scene, max_rays=...)` and the corresponding
+`PhyCoreCpuRuntime` method return a runtime-owned
+`PreparedRayQuery` and require endpoint body observations. The plan borrows both
+body pose banks and owns local geometry and output/error scratch. CUDA also owns
+mesh BVHs and uses the current canonical stream. No state snapshot, extra FK or forward is
 performed. Geometry is not rebuilt or re-uploaded while stepping or sampling.
 
 `sample(selected, count, gate, origins, directions, rows=..., near=..., far=...)`
@@ -446,11 +600,12 @@ surface. Clipping is closed [near,far], rounded inward to representable FP32
 limits. This prepared contract does not alter the older host query normal policy;
 consumer depth/miss conventions require explicit field conversion.
 
-Mesh BVHs are built cold in local coordinates and shared across worlds and
-identical geometry; dynamic rigid poses transform each ray instead of refitting
-triangles. Every ray still traverses the surface list: cost is
-O(selected worlds * rays * (surface count + mesh BVH traversal)). This is **not**
-a scene-level BVH or a claimed O(log surface count) query. Allocation and dispatch
+CUDA mesh BVHs are built cold in local coordinates and shared across worlds and
+identical geometry. CPU packs the same local triangles once per distinct mesh
+and intersects them synchronously through TYX CPU LLVM, using the same triangle
+intersection as CUDA. Dynamic rigid poses transform each ray into the local
+geometry. Each ray traverses the surface list; the per-mesh cost is BVH traversal
+on CUDA and linear in triangle count on CPU. Allocation and dispatch
 do not scale through per-world host calls. Persistent output is 20*N*max_rays
 bytes; geometry/indices/errors are separately owned. `costs()` reports explicit
 array bytes and shared mesh count; TYX internal Mesh/BVH storage is additional.
@@ -549,7 +704,7 @@ completed/accepted/rejected_world_steps 仍只统计已发布调用，含义不�
 
 step_contacts 的原有 HOST 窄相、物理 candidate/诊断读取和成本仍存在；上述“无新增
 下载”不是该接触路径零传输承诺。此合同不使用 Newton、Warp、MuJoCo-Warp、
-MuJoCo 或 PhySolve 的运行 API，也不意味着两种 solver 的物理响应相同。
+MuJoCo 或 PhyCore 的运行 API，也不意味着两种 solver 的物理响应相同。
 
 正式 `tests/scale/test_resident_publication.py` 与既有 test_resident_step 共 31 项通过，
 覆盖 interpret/实际 CUDA、N=1/8/64、球/平面支撑冲量、失败恢复、局部 reset、默认
@@ -762,7 +917,7 @@ reset 成功后仅清除所选时钟与公开 contact receipt；未选世界保�
 不继续释放父 batch，完整依赖链可重试。prepared plan 借用 scene/batch，不增加
 权威物理 state 或 solver。原生接触仍包含 HOST narrow phase、候选诊断读回及
 receipt 组织，这些现有工作没有被 prepared IO 隐藏或删除，不声称完整设备常驻。
-`tests/test_scene_resident_io.py` 与原 scene compiler 测试覆盖 N=1/8/64、实际 CUDA、
+`tests/scene_runtime/test_scene_resident_io.py` 与原 scene compiler 测试覆盖 N=1/8/64、实际 CUDA、
 初态/控制、有限环境接触、未选 reset、限额、共同/部分发布及清理。实验记录为
 `evidence/b7h-summary.json`；P2PE 的 actual DLL resident 路由仍须后续单独验收。
 
@@ -866,7 +1021,7 @@ This adds `16*N+8` persistent device bytes, two constant-count kernel dispatches
 per extraction, and one `8*N` D2D ID copy on the existing command-copy boundary.
 There is no new synchronization or host transfer. IDs are valid for the lifetime
 of a runtime with fewer than 2^63-1 extractions; they are not serialized checkpoints.
-Native tests in `tests/test_physolve_execution.py` cover direct/Graph N=1/8/64,
+Native tests in `tests/test_phycore_execution.py` cover direct/Graph N=1/8/64,
 same-time forward, masked retention, command copy and discard without ID reuse.
 
 
@@ -879,7 +1034,7 @@ are exactly tangent to spheres in the CPU model; their depth errors exceed the
 original 2e-6 absolute/relative tolerance. A separate formal depth test retains
 these original inputs and thresholds so the earlier identity assertion cannot
 hide the second failure. This is not proof of a public-name mapping defect or
-a PhySolve integration-step defect. No epsilon tie merge, clamp, changed initial
+a PhyCore integration-step defect. No epsilon tie merge, clamp, changed initial
 state or relaxed tolerance was introduced. P2PE additionally qualifies explicit
 non-seam public IDs after a permutation of surfaces; that test does not close
 the seam/tangent failures. Source evidence: `evidence/model-summary.json` in the
@@ -890,8 +1045,30 @@ paired experiment workspace. No new installed artifact qualification is implied.
 `NativeRigidShape.axial_direction` 默认为 Z。胶囊和圆柱可以沿 body 局部 Y，
 以既有原生形状局部旋转表达，并在 body 坐标系下排列对角惯量。
 几何局部旋转和 body 初态分别绑定。混合场景中的自由体沿用同一输入。
-自主编译的 Y 轴向自由体要求 PhySolve frontend 自由体几何旋转合同 v1。
+自主编译的 Y 轴向自由体要求 PhyCore frontend 自由体几何旋转合同 v1。
 可选的 MuJoCo 模型编译也使用同一局部轴向字段。
 
 采用 implicitfast 的自主自由刚体可按固定八子步捕获和重放。
 捕获、两个状态 bank 和结果发布沿用既有固定步数 Graph。
+
+自主编译的固定底座标量关节 URDF 支持固定四子步 Graph。自由刚体可选，捕获使用同一模型的两个状态 bank。
+原 C ABI 在 N=1、8、64 验证 direct 与 Graph 环境的步进、重置和渲染变换读回。
+
+自主刚体和标量关节模板可直接生成 RaySurface。静态几何、关节碰撞体与自由体
+沿用原生形状顺序和 body-local 位姿，几何身份与求解器绑定一一核对。
+三角面保留顶点和索引，圆柱或胶囊沿用自主编译记录的局部轴向。
+
+## PHYMEO 自主场景的混合根与测量
+
+自主标量装配可将一个浮动根 URDF 与固定根机器人放在同一模型中。构建时先分配
+浮动根及其子树的原生自由度，再分配固定树，公开资产、连杆和关节身份仍来自各自源
+模型。固定树不继承浮动根的速度或惯量耦合。前端必须提供
+`MIXED_ROOT_INPUT_CONTRACT = 1`。含多个浮动根的 URDF 装配走通用关节树，
+为每棵子树独立分配自由根的 7 个位置坐标和 6 个速度坐标。各资产共用一个
+碰撞空间，公开名称仍按资产作用域保留。
+
+求解时刻的 body 测量按需冷准备。CPU 通过 `create_cpu_runtime(body_measurements=True)`
+申请，CUDA 可在首次执行前通过 site 绑定准备。已有 CUDA Graph 会在测量准备后重新
+捕获，使 direct 与 Graph 使用同一求解时刻口径。Site 投影输出线加速度比力、角速度、
+作用在子体上的力和关于 site 原点的力矩，均在 site 局部坐标下。P2PE 的测量入口和
+Phyzoic 产品消费资格各自验证。

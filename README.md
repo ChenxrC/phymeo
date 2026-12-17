@@ -2,6 +2,15 @@
 
 面向机器人、刚体接触、布料与柔性体的物理仿真引擎设计与首版开发。
 
+快速检查请看[分层测试说明](tests/README.md)。历史渲染数组和安装包的取回方法见[渲染归档](rendering/ARCHIVE.md)。
+
+当前刚体主线为 `sim.ModelBuilder → sim.Model → sim.solvers.SolverPhyCore`。
+P2PE 使用同一求解器的批量接口。旧版 `PhySolveRuntime`、`PhySolvePayload`、`PhySolveInputError`
+已移除，旧前端和载荷不能直接替换为新接口。迁移方式见[运行时说明](docs/development/phycore-runtime.md)。
+历史设计和开发过程见[归档目录](docs/archive/README.md)，实验代码见[实验入口](experiments/README.md)。
+
+开发时在已安装 dev 依赖的环境运行 `python tools/test.py smoke`。提交前运行 `python tools/test.py mr --quality`，涉及求解器时追加 `--solver phycore`、`xpbd`、`vbd` 或 `mpm`。完整套件可按时间预算分片续跑。
+
 ## 用公共 Python 接口推进一步
 
 新场景从 `phymeo.sim.ModelBuilder` 开始。用 `finalize(device=...)` 冻结模型，选择能处理该模型的求解器，再用 `solver.step(a, out, control, contacts, dt=...)` 推进。应用持有两个状态缓冲区，收到 `ACCEPTED` 后交换，读到的就是已提交状态。
@@ -64,17 +73,7 @@ python examples/declared_contact_scene.py --case tool-sheet --backend host --dep
 
 > 当前处于设计与基础实现阶段。图中描述的是目标架构，不能据此推断全部模块已实现、GPU 已通过验证或整体可微。实际交付以[进度记录](docs/progress.md)为准。
 
-上一轮基础开发已收口：交付分支 `codex/architecture-v0` 完成计划 Task 1–15。Task 16 的原始 tyx 刚体原型可在[原型 PR #1](https://github.com/ChenxrC/phymeo/pull/1) 中查阅；本分支已选择性修复并验证刚体预测，整分支独立审阅及问题修复已完成。
-
-刚柔场景目标已完成验收：**一个可重复验证的刚柔双向交互场景**。`codex/rigid-cloth-coupling` 分支提供布片与动态球接触、联合回滚、双向/单向对照、离线回放及实际 tyx CUDA 路径。见[场景与验收设计](docs/superpowers/specs/2026-10-27-rigid-cloth-coupling-design.md)、[七个里程碑](docs/superpowers/plans/2026-10-27-rigid-cloth-coupling.md)与[逐项验收证据](docs/benchmarks/rigid-cloth-acceptance.md)。这只表示所述固定场景完成，不代表整个目标架构已实现。
-
-P1/P2 已在 `codex/p1-p2-runtime` 完成：类型/历史合同、世界点端口、统一阶段运行器和 NumPy/tyx 刚柔迁移通过验收。修复后实际 CUDA 全回归 831 项；CPU/CUDA 各 240 帧、960 个审计子步，22 个数组分别与旧同后端参考完全一致。见[逐项验收与后续](docs/benchmarks/p1-p2-acceptance.md)、[完整实验](docs/benchmarks/p1-p2-runtime.md)和[接入合同](docs/development/runtime-contracts.md)。
-
-P3–P5 已实现固定基座关节树、受限 StVK 四面体材料及机器人—布料—软体 CPU 双向组合。五组完整场景与重复的287个数组完全一致；S4布料/软体分别发生235/207个接触子步，见[真实回放](docs/demos/articulated.html)与[物理报告](docs/benchmarks/p5-coupling.md)。审阅修复后实际CUDA回归1138项通过，两个独立CPU环境各1014项通过；最终性能观测和工程验收见[逐项验收](docs/benchmarks/p3-p5-acceptance.md)。
-
-P6 已接通新机器人、布料、体积材料与联合接触的真实 tyx 路径：状态容器保留 FP64，设备算术明确为 FP32；完整S2/S3/S4 CUDA与FP64对照、186数组精确重复、工程套件、独立审阅修复及180步正式串行性能均通过，证据检查点CI成功。见[P6 验收记录](docs/benchmarks/p6-acceptance.md)与[运行说明](docs/development/p6-device-chain.md)。P6最终汇总提交核验后继续 P6.5 双臂递布，现有球接触案例不能证明夹爪、摩擦或复杂联合碰撞已支持。
-
-独立整分支审阅发现的一个速度重建问题已修复。最终版本六组 CPU 与三组设备实验共 **9,600 个子步全部通过**；CPU 和 CUDA 各两次 240 帧的 22 个数值数组均逐元素一致。CUDA 与同顺序参考的球/布最大位置差为 **0.111/0.020 mm**，低于 2 mm 门槛。[离线回放](docs/demos/rigid-cloth.html)与[完整报告](docs/benchmarks/rigid-cloth.md)均来自修复版；半步长实验仍显示约 0.145 m 的球轨迹差，保留时间步敏感性限制。
+早期原型、刚柔耦合和 P1 到 P6 的验证数据见[阶段性验收记录](docs/archive/reports/v0-through-p6.md)。
 
 ![phymeo 架构图](docs/architecture/phymeo.png)
 
@@ -82,10 +81,11 @@ P6 已接通新机器人、布料、体积材料与联合接触的真实 tyx 路
 
 | 内容 | 入口 |
 | --- | --- |
+| SolverPhyCore 的 CUDA direct / Graph 实测与未解决的性能差距 | [两关节臂与 MuJoCo Warp 对照](docs/benchmarks/solver-phycore-cuda-2026-12-11.md) |
 | 公共 Python 路径、求解器职责、提交与重试、开发验收 | [公共模型与求解器接入](docs/architecture/public-solver-path.md) |
-| 机器人＋布料＋最小体积软体及后续设备链路的范围与里程碑 | [集成框架行动大纲](docs/superpowers/plans/2026-10-27-integrated-framework-outline.md) |
-| P6 后新增：A 夹起软布→交给 B→平台放置，Three.js 三维回放 | [P6.5 综合案例目标](docs/superpowers/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md) |
-| 新机器人/软体核心真实 tyx 执行、明确 FP32 门槛 | [P6 设计](docs/superpowers/specs/2026-10-28-p6-tyx-chain-design.md)与[实施计划](docs/superpowers/plans/2026-10-28-p6-tyx-chain.md) |
+| 机器人＋布料＋最小体积软体及后续设备链路的范围与里程碑 | [集成框架行动大纲](docs/archive/plans/2026-10-27-integrated-framework-outline.md) |
+| P6 后新增：A 夹起软布→交给 B→平台放置，Three.js 三维回放 | [P6.5 综合案例目标](docs/archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md) |
+| 新机器人/软体核心真实 tyx 执行、明确 FP32 门槛 | [P6 设计](docs/archive/specs/2026-10-28-p6-tyx-chain-design.md)与[实施计划](docs/archive/plans/2026-10-28-p6-tyx-chain.md) |
 | P1/P2 已实现的类型、阶段、事务和扩展规则 | [运行器合同与示例](docs/development/runtime-contracts.md) |
 | P1/P2 完成度、迁移证据与下一阶段交接 | [逐项验收](docs/benchmarks/p1-p2-acceptance.md) |
 | 可复现的 tyx 性能/能力问题与 agent 交接 | [tyx_flaw](tyx_flaw/README.md) |
@@ -96,7 +96,7 @@ P6 已接通新机器人、布料、体积材料与联合接触的真实 tyx 路
 | 物理模型、接口与算法边界 | [架构说明](docs/architecture/overview.md) |
 | 两人并行分工、里程碑与测试建议 | [开发与测试](docs/development/team-and-tests.md) |
 | uv/pip、私有依赖、CPU/GPU CI 与发布计划 | [环境与 CI](docs/development/environment-and-ci.md) |
-| 首版可执行大纲 | [v0 实施计划](docs/superpowers/plans/2026-10-27-v0-foundation.md) |
+| 首版可执行大纲 | [v0 实施计划](docs/archive/plans/2026-10-27-v0-foundation.md) |
 | 已验证结果与下一步 | [进度记录](docs/progress.md) |
 | 刚柔固定场景、数值轨迹与对照命令 | [复现实验](docs/benchmarks/rigid-cloth.md) |
 | 双向/单向真实轨迹的暂停与逐帧对比 | [离线回放](docs/demos/rigid-cloth.html) |
@@ -109,15 +109,15 @@ GitHub 文件页不直接运行 HTML；下载后用浏览器打开即可，无�
 
 `ParticleRigidPorts` 提供同作用点的粒子／刚体冲量交换、角冲量记账及每端口有效逆质量，两组状态数值失败时同时回滚。它是耦合响应算子，尚不负责求接触或约束冲量。
 
-P6.5新增`WeightedPointPort`和`PointPairOperator`：面/边重心作用点保留共享节点/关节交叉响应，同域正负载荷合并后只产生一个候选。新增点/三角、边/边静态最近点查询，返回可组合的凸权重；主机FP64映射/几何与底层实际tyx模式明确分开。它们尚未构成双臂接触求解器；近平行边等明确拒绝条件见[几何合同](docs/superpowers/specs/2026-10-28-p65-feature-geometry-design.md)，不得捕获异常后跳过接触对。[小负载性能](docs/performance-bottlenecks/measurements/p65-foundation.md)只作集成观测。
+P6.5新增`WeightedPointPort`和`PointPairOperator`：面/边重心作用点保留共享节点/关节交叉响应，同域正负载荷合并后只产生一个候选。新增点/三角、边/边静态最近点查询，返回可组合的凸权重；主机FP64映射/几何与底层实际tyx模式明确分开。它们尚未构成双臂接触求解器；近平行边等明确拒绝条件见[几何合同](docs/archive/specs/2026-10-28-p65-feature-geometry-design.md)，不得捕获异常后跳过接触对。[小负载性能](docs/performance-bottlenecks/measurements/p65-foundation.md)只作集成观测。
 
-`solve_friction_disk`提供给定法向冲量、固定切向基、正定2×2有效响应下的局部黏着/动摩擦解，含KKT和能量拒绝门禁；它尚未接入完整多接触与时间积分程序。合同及跨精度边界见[H2a规格](docs/superpowers/specs/2026-10-28-p65-friction-disk-design.md)。
+`solve_friction_disk`提供给定法向冲量、固定切向基、正定2×2有效响应下的局部黏着/动摩擦解，含KKT和能量拒绝门禁；它尚未接入完整多接触与时间积分程序。合同及跨精度边界见[H2a规格](docs/archive/specs/2026-10-28-p65-friction-disk-design.md)。
 
-`MultiDomainPointOperator`把A/B/布等域的全部点载荷合并后，每域只求一次候选，全部验证成功才返回。两个实际tyx机器人＋布域的三模式共享响应已测试；图不自行判定接触成立，也不代替全场景时间事务，见[H1c合同](docs/superpowers/specs/2026-10-28-p65-domain-point-graph-design.md)。
+`MultiDomainPointOperator`把A/B/布等域的全部点载荷合并后，每域只求一次候选，全部验证成功才返回。两个实际tyx机器人＋布域的三模式共享响应已测试；图不自行判定接触成立，也不代替全场景时间事务，见[H1c合同](docs/archive/specs/2026-10-28-p65-domain-point-graph-design.md)。
 
-`solve_contact_impulses`联合求已共点、固定构型、零恢复系数下的法向与库仑切向冲量，最终使用实际端口响应复核互补、摩擦和能量，再从原快照施加一次总冲量。两实际tyx机器人＋节点的高/低摩擦小例已在三模式通过；它尚未推进时间或实现布面碰撞、持续夹持，见[H2b范围](docs/superpowers/specs/2026-10-28-p65-contact-impulse-design.md)。
+`solve_contact_impulses`联合求已共点、固定构型、零恢复系数下的法向与库仑切向冲量，最终使用实际端口响应复核互补、摩擦和能量，再从原快照施加一次总冲量。两实际tyx机器人＋节点的高/低摩擦小例已在三模式通过；它尚未推进时间或实现布面碰撞、持续夹持，见[H2b范围](docs/archive/specs/2026-10-28-p65-contact-impulse-design.md)。
 
-`solve_bounded_pd`在同快照M/b上求有界隐式自由预测effort，保留关节质量耦合和真正的饱和解。输出effort送给实际动力学；返回的预测值仅作控制证据，不写回状态。它尚不包含目标限速/阶段历史、关节限位或接触后的闭环稳定性承诺，见[H3a合同](docs/superpowers/specs/2026-10-28-p65-bounded-control-design.md)。
+`solve_bounded_pd`在同快照M/b上求有界隐式自由预测effort，保留关节质量耦合和真正的饱和解。输出effort送给实际动力学；返回的预测值仅作控制证据，不写回状态。它尚不包含目标限速/阶段历史、关节限位或接触后的闭环稳定性承诺，见[H3a合同](docs/archive/specs/2026-10-28-p65-bounded-control-design.md)。
 
 NumPy 支持 FP32/FP64；可选 tyx 已实现 FP32 粒子/自由刚体积分和着色 XPBD 距离/平面投影。`TyxRigidSemiImplicitSolver` 验证了 interpret、实际 C++ 和 CUDA 的平移、四元数、陀螺项与异常回滚。`TyxCoupledXPBDSolver` 已执行真实设备刚柔接触并通过完整 240 帧对照与独立重复。独立的粒子 `TyxXPBDSolver` 可选择图重放一轮投影；联合驱动暂未采用 CUDA 图，均保留主机残差检查。安装及已验证模式见[环境说明](docs/development/environment-and-ci.md)。
 
@@ -125,7 +125,7 @@ NumPy 支持 FP32/FP64；可选 tyx 已实现 FP32 粒子/自由刚体积分和�
 
 ```sh
 uv sync --locked --group dev
-uv run --no-sync python -m pytest
+uv run --no-sync python tools/test.py smoke
 uv run --no-sync python examples/free_fall.py
 uv run --no-sync python examples/hanging_chain.py
 uv run --no-sync python examples/guarded_step.py
@@ -145,7 +145,7 @@ uv run --no-sync python examples/point_impulse.py
 ```sh
 python -m pip install --require-hashes -r requirements/dev.lock
 python -m pip install --no-deps --no-build-isolation -e .
-python -m pytest
+python tools/test.py smoke
 ```
 
 构建与独立安装验证：`python -m build --no-isolation`，然后 `python scripts/verify_wheel.py`。后者先检查 wheel 的 Python 源码与当前 checkout 一致，再使用系统临时目录中新建的原生 pip 环境安装，需要读取公开包索引；它不会自动构建旧 wheel。CI 配置覆盖 Windows/Linux × Python 3.11/3.12 × uv/pip；工作流是否实际成功以 Actions 结果为准。
@@ -207,7 +207,7 @@ program = ph.CompliantRobotContactProgram(
 # SceneState/SceneInputs 使用同一 "arm" 域，交给 program.stepper(...)。
 ```
 
-`solve_point_ik(..., limits=bounds)` 只约束目标坐标，实际关节受外载时可以发生并记录有限的限位压缩。同一连杆上的形状作为一个刚体；其他碰撞对默认开启，机械连接处的排除须用显式形状名称。当前是 NumPy 小步长采样响应，平面为无限半空间，不能据此声称连续防穿透或自动避障。布与夹爪仍使用有限贴片，任意布面与胶囊的碰撞尚未接入。新版 articulated 案例附带上臂、前臂和腕部六个碰撞体，回放读取同一模型的形状与载荷。设计参考 [Newton 的形状与过滤配置](https://newton-physics.github.io/newton/latest/concepts/collisions.html) 与 [MuJoCo 的限位／接触约束说明](https://mujoco.readthedocs.io/en/stable/computation.html)。[本节点计划](docs/superpowers/plans/2026-11-02-robot-limits-contact.md) · [带碰撞体的交接实测](docs/benchmarks/p65-robot-contact-results.json)
+`solve_point_ik(..., limits=bounds)` 只约束目标坐标，实际关节受外载时可以发生并记录有限的限位压缩。同一连杆上的形状作为一个刚体；其他碰撞对默认开启，机械连接处的排除须用显式形状名称。当前是 NumPy 小步长采样响应，平面为无限半空间，不能据此声称连续防穿透或自动避障。布与夹爪仍使用有限贴片，任意布面与胶囊的碰撞尚未接入。新版 articulated 案例附带上臂、前臂和腕部六个碰撞体，回放读取同一模型的形状与载荷。设计参考 [Newton 的形状与过滤配置](https://newton-physics.github.io/newton/latest/concepts/collisions.html) 与 [MuJoCo 的限位／接触约束说明](https://mujoco.readthedocs.io/en/stable/computation.html)。[本节点计划](docs/archive/plans/2026-11-02-robot-limits-contact.md) · [带碰撞体的交接实测](docs/benchmarks/p65-robot-contact-results.json)
 
 ### 调整布料的柔软度
 

@@ -85,8 +85,8 @@ ledger. If an actual missing ABI appears, stop and amend the contract before
 expanding this list. Existing class exports suffice; no new public type is needed.
 
 Proposed NEW independent qualification files:
-`tests/test_mujoco_tyx_free_ball_activation.py`,
-`tests/test_mujoco_tyx_free_ball_activation_transactions.py`,
+`tests/mj_compat/test_mujoco_tyx_free_ball_activation.py`,
+`tests/mj_compat/test_mujoco_tyx_free_ball_activation_transactions.py`,
 `tests/installed/check_free_ball_activation.py`, and a bounded result report.
 The parent can delegate independent tests/consumer; source owner must not edit
 those inputs after a failure without recording a genuine fixture/protocol defect.
@@ -215,12 +215,12 @@ kernels/device ABI, native numerical gates, h, six sources and capacities stay.
 
 - Original audit author: only MOD mujoco_tyx/_floating_model.py and
   mujoco_tyx/_actuator_model.py; NEW docs/development/p65-free-ball-activation-report.md.
-- Original source author: only NEW tests/test_mujoco_tyx_free_ball_activation.py
+- Original source author: only NEW tests/mj_compat/test_mujoco_tyx_free_ball_activation.py
   and tests/installed/check_free_ball_activation.py. Own the six fixed sources
   and independent reference/continuous consumer; communicate helper functions to
   the transaction author before writing duplicate cases.
 - Original tests author: after closing the already assigned saved-plot task,
-  only NEW tests/test_mujoco_tyx_free_ball_activation_transactions.py. Reuse the
+  only NEW tests/mj_compat/test_mujoco_tyx_free_ball_activation_transactions.py. Reuse the
   authored source family's inputs and public expected schemas; no second fixture.
 - Root: MOD mujoco_tyx/_model.py, _mujoco_tyx_runtime.py, mujoco_actuation.py,
   mujoco_joint_transmission.py and mujoco_checkpoint.py under src/phymeo/backends.

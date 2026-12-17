@@ -37,7 +37,7 @@ No state is reset/repositioned to manufacture entry/release/unload inside any wi
 
 ## 3. Independent oracle and original gates
 
-Standalone installed consumer copies independent native decoding locally, not imports from tests/examples. Combine `tests/test_mujoco_tyx_constraints.py::native/assert_receipt` with R3-A analytic activation/transmission observation from `tests/installed/check_free_ball_activation.py`. **Set q, v, act and time before every same-entry `mj_forward`.** Retain a separate continuous MjData per world and advance it by native `mj_step`; never replace it with device outputs.
+Standalone installed consumer copies independent native decoding locally, not imports from tests/examples. Combine `tests/mj_compat/test_mujoco_tyx_constraints.py::native/assert_receipt` with R3-A analytic activation/transmission observation from `tests/installed/check_free_ball_activation.py`. **Set q, v, act and time before every same-entry `mj_forward`.** Retain a separate continuous MjData per world and advance it by native `mj_step`; never replace it with device outputs.
 
 Native type1 rows map to DOF and bounds±frictionloss; type3 to native scalar joint and actual signed J side; types5/6 to complete geometry-only bijection and native contact offset. Read full J/R/D/aref/impedance/diagApprox/position/margin/force and retain every row, including zero forces. Independently reconstruct full H/b/KKT and physical M residual. For tiny joint-only examples, enumerate all signed box faces (at most six rows), independent of native force and product solver. Contacts retain both body COM wrenches, all row contributions, work and complete EFC address offsets.
 
@@ -80,7 +80,7 @@ Package consumer runs the twelve new windows plus representative lifecycle using
 Pre-execution admission clarification: reversed scalar range is checked as native XML compilation rejection, before any TYX runtime. Negative margin is not newly classified invalid. Direct native-model mutation covers nonfinite scalar law and negative/nonfinite dry friction only. This preserves original admission semantics; tests-first 2e59ce48 remains historical and was never executed.
 ## 7. Authoring handoff and exact selection (not collected)
 
-Historical authoring status **CODE_READY_TESTS_PENDING / AUTHORING_SLOT_RELEASED**. Parent subsequently completed the [bounded source and installed acceptance](p65-ball-scalar-constraints-report-20261113.md); the original cases below were frozen before execution. No project imports, collection, numerical probes, tests, lint, formatter, build, installation or CI were executed by this author. Source product/admission changes are outside this lane.
+Historical authoring status **CODE_READY_TESTS_PENDING / AUTHORING_SLOT_RELEASED**. Parent subsequently completed the [bounded source and installed acceptance](../archive/reports/p65-ball-scalar-constraints-report-20261113.md); the original cases below were frozen before execution. No project imports, collection, numerical probes, tests, lint, formatter, build, installation or CI were executed by this author. Source product/admission changes are outside this lane.
 
 | New source test group | Manual identities per backend | HOST-only identities |
 | --- | ---: | ---: |

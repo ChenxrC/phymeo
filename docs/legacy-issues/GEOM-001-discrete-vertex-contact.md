@@ -14,7 +14,7 @@
 - [粒子/球几何](../../src/phymeo/geometry/particle_sphere.py)：`particle_sphere_geometry`（57 行）。
 - [接触响应](../../src/phymeo/constraints/particle_sphere.py)：`project_particle_spheres`（145 行）。
 - [球形状](../../src/phymeo/geometry/sphere.py)：`SphereShapes`。
-- [原场景设计](../superpowers/specs/2026-10-27-rigid-cloth-coupling-design.md)：明确的离散顶点接触合同。
+- [原场景设计](../archive/specs/2026-10-27-rigid-cloth-coupling-design.md)：明确的离散顶点接触合同。
 
 ## 本轮处理与后续方向
 

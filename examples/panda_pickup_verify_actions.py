@@ -5,10 +5,14 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from _panda_pickup_student import PickupStudent
 from panda_pickup_from_reach import (
-    OBSERVATION_CONTRACT, PickupFeatures, apply_action, read_handoffs, sha, write_json,
+    OBSERVATION_CONTRACT,
+    PickupFeatures,
+    apply_action,
+    read_handoffs,
+    sha,
+    write_json,
 )
 
 

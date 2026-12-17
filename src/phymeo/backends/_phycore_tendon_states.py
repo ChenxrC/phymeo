@@ -74,14 +74,14 @@ def _sample_forces(
                         output[5 * (world * ntendon + second) + 4] -= slope * forces[index]
 
 
-def prepare_tendon_force(model, bank, stream):
+def prepare_tendon_force(model, bank, stream, *, cpu_mode="cpu_llvm"):
     if model.ntendon:
         bank.ten_forces = tx.zeros((*bank.ten_length.shape, len(_FORCE_FIELDS)), tx.f32,
                                    device=bank.ten_length.device)
-        sample_tendon_force(model, bank, stream)
+        sample_tendon_force(model, bank, stream, cpu_mode=cpu_mode)
 
 
-def sample_tendon_force(model, bank, stream):
+def sample_tendon_force(model, bank, stream, *, cpu_mode="cpu_llvm"):
     if model.ntendon:
         from mujoco_tyx._src.types import ConstraintType, DisableBit, EqType
 
@@ -97,7 +97,7 @@ def sample_tendon_force(model, bank, stream):
             bank.njmax, int(ConstraintType.LIMIT_TENDON), int(ConstraintType.FRICTION_TENDON),
             int(ConstraintType.EQUALITY), int(EqType.TENDON),
             not (model.opt.disableflags & DisableBit.SPRING), not (model.opt.disableflags & DisableBit.DAMPER),
-            mode="cpu_llvm" if stream is None else "cuda", stream=stream,
+            mode=cpu_mode if stream is None else "cuda", stream=stream,
         )
 
 

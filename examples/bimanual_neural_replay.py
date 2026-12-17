@@ -19,7 +19,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-
 from bimanual_policy_replay import MODEL_DEFAULTS, _load, _sources
 
 

@@ -12,3 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 # ==============================================================================
+
+# The package's device helpers and compile-time globals are fixed by its
+# source. Kernel factory captures are keyed separately by TYX at launch.
+__tyx_static_sources__ = True

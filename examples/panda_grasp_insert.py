@@ -1,16 +1,16 @@
 """Observe two Panda insertion trials, driven exclusively through joint motors."""
 
 import argparse
-from collections import defaultdict
 import hashlib
 import json
+from collections import defaultdict
 from pathlib import Path
 
 import mujoco
 import numpy as np
-
 from _panda_grasp_insert_control import ARM_KD, ARM_KP, DURATION_S, GraspInsertController
 from _panda_grasp_insert_scene import PAD_NAMES, RAIL_NAMES, build_scene
+
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoRuntime
 
 

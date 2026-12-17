@@ -335,6 +335,57 @@ def test_selected_worlds_isolate_memory_controls_and_readback():
         assert solver.reset().actuation == model.actuation.initial
 
 
+def test_projected_multibody_preserves_actuation_and_scene_fingerprints():
+    builder = sim.ModelBuilder(gravity=(0, 0, 0))
+    arm = builder.add_urdf(ARM)
+    builder.configure_multibody(timestep=DT)
+    passive = builder.finalize()
+    motor = builder.add_actuator(Accumulator(), joint=builder.lookup(arm, "joint", "yaw"))
+    model = builder.finalize()
+    assert model.actuators == (motor,)
+    assert model.fingerprint != passive.fingerprint
+    assert model.fingerprint == builder.finalize().fingerprint
+    builder.configure_multibody(timestep=2 * DT)
+    assert model.fingerprint != builder.finalize().fingerprint
+
+
+@pytest.mark.tyx
+def test_replicated_actuation_commit_and_partial_reset_with_array_clock():
+    pytest.importorskip("tyx")
+    prototype = sim.ModelBuilder(gravity=(0, 0, 0))
+    arm = prototype.add_urdf(ARM)
+    prototype.configure_multibody(timestep=DT)
+    prototype.add_actuator(Accumulator(), joint=prototype.lookup(arm, "joint", "yaw"))
+    builder = sim.ModelBuilder(gravity=prototype.gravity)
+    worlds = builder.replicate(prototype, copy_count=32)
+    model = builder.finalize()
+    assert tuple(m.world for m in model.actuators) == worlds
+    first, last = model.actuators[0], model.actuators[-1]
+    control = model.control()
+    control.set_actuator(first, value=1)
+    control.set_actuator(last, value=2)
+    system = ac.ActuationSystem(model)
+    a, out = model.state(), model.state()
+    with sim.solvers.SolverPhyCore(model) as solver:
+        samples = system.step(a, control, dt=DT)
+        assert solver.step(a, out, control, dt=DT).status is sim.StepStatus.ACCEPTED
+        assert out.actuation == samples
+        with pytest.raises(RuntimeError, match="commit"):
+            solver.reset()
+        system.commit()
+        assert solver.step(out, a, control, dt=DT).status is sim.StepStatus.ACCEPTED
+        assert a.actuator(first).memory == (2 * DT,)
+        assert a.actuator(last).memory == (4 * DT,)
+        reset = solver.reset(worlds=[first.world])
+        assert reset.actuator(first).memory == (0.0,)
+        assert reset.actuator(last) == a.actuator(last)
+        result = model.state()
+        assert solver.step(reset, result, control, dt=DT).status is sim.StepStatus.ACCEPTED
+        assert (result.stamps[0].tick, result.stamps[-1].tick) == (1, 3)
+        assert result.actuator(first).memory == (DT,)
+        assert result.actuator(last).memory == (6 * DT,)
+
+
 def test_binding_validation_fingerprints_and_command_ownership():
     m, _, motor = geared()
     same, _, foreign = geared()
@@ -421,7 +472,9 @@ def test_floating_root_uses_distinct_position_velocity_and_drive_offsets():
 
 
 @pytest.mark.tyx
-@pytest.mark.parametrize("backend", ["SolverPhyCore", "SolverXPBD", "SolverMuJoCo"])
+@pytest.mark.parametrize("backend", [
+    "SolverPhyCore", "SolverXPBD", pytest.param("SolverMuJoCo", marks=pytest.mark.mujoco_reference),
+])
 def test_synchronous_solvers_receive_the_same_drive_command(backend, tmp_path):
     pytest.importorskip("tyx")
     from tyx.compat import warp as wp

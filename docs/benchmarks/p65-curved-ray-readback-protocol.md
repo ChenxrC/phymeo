@@ -91,7 +91,7 @@ Set-Location -LiteralPath $outside
 
 收据在父 `artifacts/p65-curved-ray-readback-20261105-01/`：
 - `11-pair1-newton`、`12-pair1-phymeo`、`13-pair2-phymeo`、`14-pair2-newton`、`15-pair3-newton`、`16-pair3-phymeo`：六进程各自 **RAW_EXIT=0**，`measure/receipt.json` 和 34 组 NPZ 保存全部原数组、公共数组、时长和逐形体误差。
-- [paired.json](../../artifacts/p65-curved-ray-readback-20261105-01/paired.json) 与 `17-compare`：全部 63 对重新读取验证，**RAW_EXIT=0**。
+- paired.json（本地产物 `artifacts/p65-curved-ray-readback-20261105-01/paired.json`） 与 `17-compare`：全部 63 对重新读取验证，**RAW_EXIT=0**。
 - `18-tested-style` / `19-tested-format`：最终实测脚本的 Ruff check / format check，均 **RAW_EXIT=0**。
 - `01-lint`、`03-style` 首个 import 排序错误原样保留；`08-s1-phymeo` 在查询前因脚本误写发行包名 `tyx` 而 **RAW_EXIT=1**，已仅修成 `tyx-compute`。此前 `07-s1-newton` 是预备进程，不进入正式三对。之后三对使用统一最终脚本，未改产品或物理输入/误差门。
 - 全部 fresh guards 记录当时阻塞进程数为 0；06:53:42 已正式归还唯一执行槽。未追加样本、性能优化或修改 wheel。

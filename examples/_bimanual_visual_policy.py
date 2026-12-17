@@ -1,7 +1,6 @@
 """Shared visual manipulation primitives. Only RGB, installed geometry and arm joints enter the policy."""
 
 import numpy as np
-
 from _bimanual_image_pose import GroundMark, locate, outline, template
 
 PARAMETERS = ("closure", "lift", "translation", "visual_correction", "rotation", "release", "damping")

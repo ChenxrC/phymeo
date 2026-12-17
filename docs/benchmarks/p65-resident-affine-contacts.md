@@ -2,7 +2,7 @@
 
 当前状态：**LOCALLY_ACCEPTED / C7_COMPLETE**，产品876ae848。2026-11-08。下文作者交接是历史记录，实际验收见末节。原作者状态 **MATRIX_UNEXECUTED / AUTHORING_RELEASED**：作者仅编写四个 NEW 文件，未 import、collection、执行数值、pytest、静态检查、构建或设备探测；未修改旧产品或 merge 父。所有运行由父唯一串行队列持有。
 
-权威范围见[冻结计划](../superpowers/plans/2026-11-08-resident-affine-contact-feedback.md)与[原提案](../development/p65-resident-affine-contact-proposal.md)。本片是有限 static、mu=0、discrete-entry 的 **HOST 几何/法向律 + TYX full-N/K 真实受力响应**，不是设备窄相、CCD、floating、moving/moving 或持续摩擦。
+权威范围见[冻结计划](../archive/plans/2026-11-08-resident-affine-contact-feedback.md)与[原提案](../development/p65-resident-affine-contact-proposal.md)。本片是有限 static、mu=0、discrete-entry 的 **HOST 几何/法向律 + TYX full-N/K 真实受力响应**，不是设备窄相、CCD、floating、moving/moving 或持续摩擦。
 
 ## 已有执行与本次作者范围
 

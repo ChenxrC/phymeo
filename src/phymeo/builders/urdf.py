@@ -71,7 +71,9 @@ def _joint_data(joint, name, *, allow_continuous=False):
     if element is None:
         axis = np.array([1.0, 0, 0])
     else:
-        _attributes(element, {"xyz"}, where + " axis")
+        _attributes(element, {"xyz", "rpy"}, where + " axis")
+        if "rpy" in element.attrib and np.any(_numbers(element, "rpy", 3, where + " axis")):
+            raise ValueError(f"{where}: nonzero axis rpy is ambiguous; use joint origin rpy")
         _children(element, set(), where + " axis")
         axis = _numbers(element, "xyz", 3, where + " axis")
     axis = unit_axis(axis, where)
@@ -79,10 +81,13 @@ def _joint_data(joint, name, *, allow_continuous=False):
         limit = _child(joint, "limit", where, required=False)
         effort = velocity = None
         if limit is not None:
-            _attributes(limit, {"effort", "velocity"}, where + " limit")
+            # Continuous joints use only the actuator limits, even if an
+            # exporter also emitted a redundant position interval.
+            _attributes(limit, {"effort", "velocity", "lower", "upper"}, where + " limit")
             _children(limit, set(), where + " limit")
-            effort, velocity = (_number(limit, key, where + " limit") for key in ("effort", "velocity"))
-            if min(effort, velocity) < 0:
+            effort, velocity = (_number(limit, key, where + " limit") if key in limit.attrib else None
+                                for key in ("effort", "velocity"))
+            if any(value is not None and value < 0 for value in (effort, velocity)):
                 raise ValueError(f"{where} has invalid effort or velocity")
         return kind, position, orientation, axis, (None, None, effort, velocity)
     limit = _child(joint, "limit", where)
@@ -90,7 +95,8 @@ def _joint_data(joint, name, *, allow_continuous=False):
     _attributes(limit, set(keys), where + " limit")
     _children(limit, set(), where + " limit")
     bounds = tuple(_number(limit, key, where + " limit") for key in keys)
-    if bounds[0] >= bounds[1] or min(bounds[2:]) < 0:
+    # A point interval retains its coordinate, unlike a fixed joint.
+    if bounds[0] > bounds[1] or min(bounds[2:]) < 0:
         raise ValueError(f"{where} has an invalid limit range, effort or velocity")
     return kind, position, orientation, axis, bounds
 

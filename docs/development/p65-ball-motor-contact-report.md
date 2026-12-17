@@ -7,7 +7,7 @@ Parent owns all project execution and the shared device/runtime changes.
 ## Scope and implementation boundary
 
 Base: b66504f3c82c868fddf3830bb0f9b2260bd3fd7b.
-Plan: [2026-11-12 parity motor/contact/asset](../superpowers/plans/2026-11-12-parity-motor-contact-asset.md).
+Plan: [2026-11-12 parity motor/contact/asset](../archive/plans/2026-11-12-parity-motor-contact-asset.md).
 This composes the accepted BALL-M1 stateless native JOINT moment mapping with
 the accepted BALL-C fixed-root primitive condim1 / pyramidal condim3 contact laws.
 It is not a new integrator, friction law, solver, force reconstruction or CPU step.
@@ -15,8 +15,8 @@ It is not a new integrator, friction law, solver, force reconstruction or CPU st
 Author owns exactly five files:
 
 - MOD `src/phymeo/backends/mujoco_tyx/_tree_model.py`.
-- NEW `tests/test_mujoco_tyx_ball_motor_contacts.py`.
-- NEW `tests/test_mujoco_tyx_ball_motor_contacts_transactions.py`.
+- NEW `tests/mj_compat/test_mujoco_tyx_ball_motor_contacts.py`.
+- NEW `tests/mj_compat/test_mujoco_tyx_ball_motor_contacts_transactions.py`.
 - NEW `tests/installed/check_ball_motor_contacts.py`.
 - NEW this report.
 
@@ -209,7 +209,7 @@ correction, not an executed failure or pass.
 - 015-ball-full：两份完整新测试文件首次执行 **51 passed / 54.46s / RAW_EXIT0**，无跳过；包含 interpret 与 CUDA、完整六案例及事务。
 - 016-ball-compat：旧 c1-loaded、c3-early、oblique 各两后端 **6 passed / 12.94s / RAW_EXIT0**，只检查实际受影响入口。
 - 009/010 首静态失败分别为两个 import 排序和两文件排版；011/012 只修上述格式，013/014 全通过，原失败与前后快照保留。没有数值或物理修复，没有改变模型、门、预算或原核。
-- [独立文本审阅](p65-ball-mc-independent-review-20261112.md)唯一消费者双错保全 finding 已在首执行前关闭；审阅本身不计执行资格。
+- [独立文本审阅](../archive/reports/p65-ball-mc-independent-review-20261112.md)唯一消费者双错保全 finding 已在首执行前关闭；审阅本身不计执行资格。
 
 本次新源码资格覆盖该有限组合。统一新 wheel 和源码外两个消费者尚未执行；FREE+BALL、direct BALL activation、limits/dry 与完整 G1 等边界保持。
 

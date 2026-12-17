@@ -13,8 +13,8 @@ tendons, activation plugins, new contact primitives or changed tolerances.
 
 Author MOD only _tree_model.py, _tree_device.py, _actuator_model.py,
 _actuator_device.py, _actuator_kernels.py under src/phymeo/backends/mujoco_tyx/.
-Author NEW tests/test_mujoco_tyx_ball_activation.py,
-tests/test_mujoco_tyx_ball_activation_transactions.py,
+Author NEW tests/mj_compat/test_mujoco_tyx_ball_activation.py,
+tests/mj_compat/test_mujoco_tyx_ball_activation_transactions.py,
 tests/installed/check_ball_activation.py and this design/report.
 Parent owns _model.py, runtime, public records, checkpoint and exports.
 

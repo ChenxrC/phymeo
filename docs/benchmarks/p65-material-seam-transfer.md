@@ -1,6 +1,6 @@
 # 持压的材料点越过共享三角边
 
-1 kg 材料点在可平移的 2 kg 三角片上滑动，法向载荷保持 2 N。在 1/8 s 的一个实际粒子步内，点于步长的 **64/125（51.2%）** 处穿过材料边，两侧材料站点在世界坐标 (0.04925, 0.023625, 0) m 交接。旧面承担 −0.125 J 切向功，新面承担 −0.119140625 J。该步结束后保有原来的弹簧储能与累计塑性历史。[水平面原始收据](../../artifacts/p65-continuous-material-seam-20261104-01/pytest-host/test_loaded_sliding_crossing_s0/material-seam-loaded.json) · [旋转坐标与倒序注册](../../artifacts/p65-continuous-material-seam-20261104-01/pytest-host/test_loaded_sliding_crossing_s1/material-seam-loaded.json)
+1 kg 材料点在可平移的 2 kg 三角片上滑动，法向载荷保持 2 N。在 1/8 s 的一个实际粒子步内，点于步长的 **64/125（51.2%）** 处穿过材料边，两侧材料站点在世界坐标 (0.04925, 0.023625, 0) m 交接。旧面承担 −0.125 J 切向功，新面承担 −0.119140625 J。该步结束后保有原来的弹簧储能与累计塑性历史。水平面原始收据（本地产物 `artifacts/p65-continuous-material-seam-20261104-01/pytest-host/test_loaded_sliding_crossing_s0/material-seam-loaded.json`） · 旋转坐标与倒序注册（本地产物 `artifacts/p65-continuous-material-seam-20261104-01/pytest-host/test_loaded_sliding_crossing_s1/material-seam-loaded.json`）
 
 ## 运动和作用点
 
@@ -26,6 +26,6 @@
 - 同一片上的静持跨边在半步处换面，弹簧储能由 1/512 J 增到 1/128 J，永久滑移仍为零，两面各承担 −1/256 J 切向功。另从已接受的滑动状态施加反向外载，在同一材料历史中反向跨回左面，事件位于该步的 61/128 处。
 - 两面空间相邻但共享边使用不同节点 ID 时，带压穿越会拒绝。先抬离法向层、清空旧材料历史，然后在离层状态横越，即可在另一面建立新历史。完全叠面的两个独立三角形、恰落在边或顶点的受载端点、沿边、途经公共顶点、一步跨越多边以及翻面均有明确拒绝。失败的粒子候选保留原检查点，使用原输入可重放相同的分段与历史。
 - 本入口处理一个命名材料点相对同质平移片的离散接触，只接受一次漂移中的一个严格内点转面。点穿过片平面、同时转面并卸离、片内变形、片转动及两面法向或材料不同的跨缝运输均不在该合同内。每个实际物理步只产生一份恒定牵引，程序按真实作用区间积分。区间边界没有额外求解或隐含子步。
-- HOST 专项及受影响的固定/可动面回归共 21 项通过，TYX interpret 和 CUDA 各 3 项通过。新入口的 CUDA 例程执行两个实际粒子步与两次法向层核，法向层上传 13,312 B，下载 5,120 B。材料拓扑、事件、权重、切向本构和功审计在 HOST。本窗口未做 Newton 同本构的动力学对照。[真实 CUDA 轨迹](../../artifacts/p65-continuous-material-seam-20261104-01/pytest-cuda/test_real_particle_steps_and_n0/material-seam-device.json)
+- HOST 专项及受影响的固定/可动面回归共 21 项通过，TYX interpret 和 CUDA 各 3 项通过。新入口的 CUDA 例程执行两个实际粒子步与两次法向层核，法向层上传 13,312 B，下载 5,120 B。材料拓扑、事件、权重、切向本构和功审计在 HOST。本窗口未做 Newton 同本构的动力学对照。真实 CUDA 轨迹（本地产物 `artifacts/p65-continuous-material-seam-20261104-01/pytest-cuda/test_real_particle_steps_and_n0/material-seam-device.json`）
 
 复验单个文件可运行 `python -m pytest -q tests/collision/test_material_seam.py -m "not tyx"`，设备路径使用 `-m tyx --require-tyx --tyx-mode cuda`。原始作业与源码 SHA 保存在 `artifacts/p65-continuous-material-seam-20261104-01/`，CUDA 物理收据 SHA256 为 `e4dbae55473e60fb42ac5db726e5f75d5c39d8c64b13d92568dc3d1046e70f2f`。

@@ -2,7 +2,9 @@
 
 import numpy as np
 
+from .._joint_constraints import DEFAULT_IMP, DEFAULT_REF, JointConstraint
 from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
+from ._mjcf_geometry import MjcfGeometry
 from ._phycore_fixed import FixedArticulation, FixedBody
 from ._robot_xml import _attributes, _child, _children, _name, _numbers
 from .native_frames import NativeJointFrame
@@ -13,7 +15,6 @@ from .primitive_phycore import NativeBodyConnect, NativeBodyWeld
 
 _ZERO = (0., 0., 0.)
 _IDENTITY = (0., 0., 0., 1.)
-_SIZE_WIDTH = {"sphere": 1, "box": 3, "capsule": 2, "cylinder": 2, "ellipsoid": 3}
 
 
 def _pose(element, name):
@@ -34,7 +35,7 @@ def _nonnegative(element, key, label, default):
 
 def _structure(root):
     _attributes(root, {"model"}, "MJCF")
-    _children(root, {"compiler", "option", "worldbody", "equality", "tendon", "actuator"}, "MJCF scalar profile")
+    _children(root, {"compiler", "option", "worldbody", "equality", "tendon", "actuator", "asset", "default", "contact"}, "MJCF scalar profile")
     # Imported assets share the simulation world. Its gravity and timestep own the run.
     option = _child(root, "option", "MJCF", required=False)
     if option is not None:
@@ -47,54 +48,102 @@ def _structure(root):
     compiler = _child(root, "compiler", "MJCF", required=False)
     angle = "degree"
     if compiler is not None:
-        _attributes(compiler, {"angle", "autolimits"}, "MJCF compiler")
+        _attributes(compiler, {"angle", "autolimits", "meshdir", "assetdir", "strippath", "eulerseq",
+                               "inertiafromgeom", "inertiagrouprange"}, "MJCF compiler")
         _children(compiler, {"lengthrange"}, "MJCF compiler")
         angle = compiler.get("angle", angle)
     if angle not in {"degree", "radian"}:
         raise ValueError("MJCF angle must be degree or radian")
     world = _child(root, "worldbody", "MJCF")
     _attributes(world, set(), "MJCF worldbody")
-    _children(world, {"body", "site"}, "MJCF scalar worldbody")
+    _children(world, {"body", "site", "geom"}, "MJCF scalar worldbody")
     return world, angle
 
 
-def _joint(element, angle):
+def _autolimits(root):
+    compiler = root.find("compiler")
+    value = compiler.get("autolimits", "true") if compiler is not None else "true"
+    if value not in {"true", "false"}:
+        raise ValueError("MJCF compiler autolimits must be true or false")
+    return value == "true"
+
+
+def joint_constraint(element, ke=None, kd=None, *, native_default=True):
+    """Preserve MJCF vector prefixes after class expansion, including direct solref."""
+    def vector(field, default):
+        if field not in element.attrib:
+            return None if default == DEFAULT_REF else default
+        width = len(element.attrib[field].split())
+        if not 1 <= width <= len(default):
+            raise ValueError(f"invalid MJCF joint {field} width")
+        values = tuple(_numbers(element, field, width, element.get("name"))) + default[width:]
+        if any(abs(x) > np.finfo(np.float32).max for x in values):
+            raise ValueError(f"joint {field} must fit FP32")
+        if default == DEFAULT_REF and (values[0] > 0.) != (values[1] > 0.):
+            raise ValueError(f"invalid mixed sign joint {field}")
+        return values
+
+    return JointConstraint.from_gains(
+        ke, kd, native_default=native_default, limit_ref=vector("solreflimit", DEFAULT_REF),
+        limit_imp=vector("solimplimit", DEFAULT_IMP),
+        friction_ref=vector("solreffriction", DEFAULT_REF) or DEFAULT_REF,
+        friction_imp=vector("solimpfriction", DEFAULT_IMP),
+    )
+
+
+def _read_joint(element, angle, autolimits):
     name = _name(element, "name", "MJCF joint")
-    _attributes(element, {"name", "type", "axis", "pos", "range", "damping",
-                          "frictionloss", "armature"}, name)
     _children(element, set(), name)
-    if np.any(_numbers(element, "pos", 3, name, _ZERO)):
-        raise NotImplementedError(f"{name}: autonomous MJCF requires a body-origin joint anchor")
+    if element.tag == "freejoint":
+        _attributes(element, {"name"}, name)
+        return name, "free", _ZERO, (0., 0., 1.), None, 0., 0., 0.
+    _attributes(element, {"name", "type", "pos", "axis", "range", "limited",
+                          "damping", "frictionloss", "armature", "solreflimit", "solimplimit",
+                          "solreffriction", "solimpfriction"}, name)
     kind = element.get("type", "hinge")
-    if kind not in {"slide", "hinge"}:
-        raise NotImplementedError(f"{name}: autonomous MJCF supports scalar slide and hinge joints")
-    axis = _numbers(element, "axis", 3, name, (0., 0., 1.))
+    if kind not in {"free", "ball", "slide", "hinge"}:
+        raise NotImplementedError(f"{name}: unsupported MJCF joint type {kind!r}")
+    anchor = tuple(_numbers(element, "pos", 3, name, _ZERO))
+    axis = np.asarray(_numbers(element, "axis", 3, name, (0., 0., 1.)))
     norm = np.linalg.norm(axis)
     if not np.isfinite(norm) or norm <= 0.:
         raise ValueError(f"{name}: invalid joint axis")
-    if "range" in element.attrib:
-        limits = _numbers(element, "range", 2, name)
-        if kind == "hinge" and angle == "degree":
-            limits = np.deg2rad(limits)
-        lower, upper = map(float, limits)
-        if lower >= upper:
-            raise ValueError(f"{name}: invalid joint range")
-        kind = "revolute" if kind == "hinge" else "prismatic"
-    elif kind == "hinge":
-        kind, lower, upper = "continuous", None, None
-    else:
-        raise NotImplementedError(f"{name}: autonomous MJCF slide requires an explicit range")
-    return name, kind, tuple(axis / norm), lower, upper
+    limit = element.get("limited", "auto")
+    has_range = "range" in element.attrib
+    if limit not in {"auto", "true", "false"} or (limit == "auto" and has_range and not autolimits):
+        raise ValueError(f"{name}: invalid MJCF limited/autolimits declaration")
+    bounds = None
+    if limit == "true" or limit == "auto" and has_range:
+        values = _numbers(element, "range", 2, name)
+        if angle == "degree" and kind in {"hinge", "ball"}:
+            values = np.deg2rad(values)
+        bounds = tuple(map(float, values))
+        if bounds[0] >= bounds[1] or (kind == "ball" and bounds[0] != 0.):
+            raise ValueError(f"{name}: invalid MJCF joint range")
+    armature, friction, damping = (_nonnegative(element, key, name, 0.)
+                                  for key in ("armature", "frictionloss", "damping"))
+    if kind == "free" and (any(anchor) or bounds is not None or armature or friction or damping):
+        raise NotImplementedError(f"{name}: free joints require a default anchor and passive parameters")
+    return name, kind, anchor, tuple(axis / norm), bounds, armature, friction, damping
+
+
+def _joint(element, angle, autolimits):
+    name, kind, anchor, axis, limits, *_ = _read_joint(element, angle, autolimits)
+    if any(anchor) or kind not in {"hinge", "slide"}:
+        raise ValueError(f"{name}: expected scalar body-origin MJCF joint")
+    kind = ("continuous" if limits is None else "revolute") if kind == "hinge" else "prismatic"
+    return name, kind, axis, *(limits or (None, None))
 
 
 def read_mjcf_scalar_joint_catalog(root):
     """Read the same scalar names and ranges used by the native compiler."""
     world, angle = _structure(root)
+    autolimits = _autolimits(root)
     rows = []
     for body in world.iter("body"):
         joint = _child(body, "joint", "MJCF scalar body", required=False)
         if joint is not None:
-            name, kind, _, lower, upper = _joint(joint, angle)
+            name, kind, _, lower, upper = _joint(joint, angle, autolimits)
             rows.append((name, "revolute" if kind == "continuous" else kind,
                          -float("inf") if lower is None else lower,
                          float("inf") if upper is None else upper))
@@ -213,10 +262,14 @@ def _equalities(root, asset, body_names, site_names, tendons):
                               tuple(site_equalities), tuple(metadata), tuple(tendon_rows))
 
 
-def _inertia(body, name):
+def _inertia(body, name, parts, geometry):
     element = _child(body, "inertial", name, required=False)
+    if geometry.inertia_mode == "true" or (element is None and geometry.inertia_mode == "auto"):
+        from ._mjcf_geom_inertia import infer_geom_inertia
+
+        return infer_geom_inertia(name, parts, group_range=geometry.group_range)
     if element is None:
-        if body.find("joint") is not None or body.find("geom") is not None:
+        if body.find("joint") is not None or body.find("freejoint") is not None:
             raise NotImplementedError(f"{name}: autonomous MJCF requires explicit inertia")
         return 0., _ZERO, _ZERO, _IDENTITY
     _attributes(element, {"pos", "quat", "mass", "diaginertia"}, name)
@@ -227,22 +280,6 @@ def _inertia(body, name):
     if mass <= 0. or min(moments) <= 0. or 2. * max(moments) > sum(moments):
         raise ValueError(f"{name}: invalid mass or principal moments")
     return mass, center, moments, rotation
-
-
-def _geom(element, name, body, friction_override):
-    _attributes(element, {"name", "type", "size", "pos", "quat", "friction", "condim"}, name)
-    _children(element, set(), name)
-    kind = element.get("type", "sphere")
-    if kind not in _SIZE_WIDTH:
-        raise NotImplementedError(f"{name}: unsupported autonomous MJCF geometry {kind}")
-    size = tuple(_numbers(element, "size", _SIZE_WIDTH[kind], name))
-    friction = tuple(_numbers(element, "friction", 3, name, (1., .005, .0001)))
-    if friction_override is not None:
-        friction = friction_override, *friction[1:]
-    dim = int(element.get("condim", "3"))
-    if min(size) <= 0. or min(friction) < 0. or dim not in {1, 3, 4, 6}:
-        raise ValueError(f"{name}: invalid collision size, friction or condim")
-    return name, body, kind, size, *_pose(element, name), friction, dim, None
 
 
 def read_site(node, body, asset, base_rotation, names):
@@ -262,18 +299,20 @@ def read_site(node, body, asset, base_rotation, names):
 def read_mjcf_articulation(asset, root):
     """Return native declarations and source joint frames without importing MuJoCo."""
     world, angle = _structure(root)
+    autolimits = _autolimits(root)
+    geometry = MjcfGeometry(root, asset)
     bodies, joints, parents, joint_bodies, measures, geoms, frames = [], [], [], [], [], [], []
     sites, site_names = [], set()
     friction = dict(asset.body_friction)
     body_names, colliding = set(), set()
     base = quaternion_matrix(np.asarray([asset.orientation_xyzw]))[0]
 
-    def visit(node, parent, ancestor):
+    def visit(node, parent, ancestor, inherited):
         name = _name(node, "name", "MJCF body")
         if name in body_names:
             raise ValueError(f"duplicate MJCF body name {name!r}")
         body_names.add(name)
-        _attributes(node, {"name", "pos", "quat"}, name)
+        _attributes(node, {"name", "pos", "quat", "childclass"}, name)
         _children(node, {"body", "joint", "inertial", "geom", "site"}, name)
         public = f"{asset.name}::{name}"
         position, rotation = _pose(node, name)
@@ -284,7 +323,7 @@ def read_mjcf_articulation(asset, root):
         body = len(bodies) + 1
         dof = -1
         if joint is not None:
-            row = _joint(joint, angle)
+            row = _joint(joint, angle, autolimits)
             dof = len(joints)
             joints.append(row)
             parents.append(ancestor)
@@ -296,20 +335,30 @@ def read_mjcf_articulation(asset, root):
                 bodies[parent - 1].name if parent else "world", public,
                 (*position, *rotation),
                 (*_ZERO, *_IDENTITY), row[2]))
-        bodies.append(FixedBody(public, parent, dof, position, rotation, *_inertia(node, name)))
+        inherited = node.get("childclass", inherited)
+        parts = []
         for geom in node.findall("geom"):
-            colliding.add(name)
-            label = f"{asset.name}::{geom.get('name') or f'__geoms_{len(geoms)}'}"
-            geoms.append(_geom(geom, label, body, friction.get(name)))
+            label = f"{asset.name}::{geom.get('name') or f'__geoms_{len(geometry.instances)}'}"
+            effective, shape, collision = geometry.read(geom, label, public, friction.get(name), inherited)
+            parts.append((effective, shape))
+            if collision:
+                colliding.add(name)
+                geoms.append(geometry.collision_row(shape, body))
+        bodies.append(FixedBody(public, parent, dof, position, rotation, *_inertia(node, name, parts, geometry)))
         for site in node.findall("site"):
             sites.append(read_site(site, public, asset, base, site_names))
         for child in node.findall("body"):
-            visit(child, body, dof if dof >= 0 else ancestor)
+            visit(child, body, dof if dof >= 0 else ancestor, inherited)
 
+    for i, element in enumerate(world.findall("geom")):
+        local = element.get("name") or f"__world_geom_{i}"
+        _, shape, collision = geometry.read(element, f"{asset.name}::{local}", None, None)
+        if collision:
+            geoms.append(geometry.collision_row(shape, 0))
     for site in world.findall("site"):
         sites.append(read_site(site, None, asset, base, site_names))
     for node in world.findall("body"):
-        visit(node, 0, -1)
+        visit(node, 0, -1, "main")
     if not joints or len({row[0] for row in joints}) != len(joints):
         raise ValueError("autonomous MJCF requires unique scalar joint names")
     if friction.keys() - colliding:
@@ -320,23 +369,19 @@ def read_mjcf_articulation(asset, root):
     model = FixedArticulation(
         root.get("model", ""), tuple(bodies), names, kinds, axes, tuple(parents),
         lower, upper, unspecified, unspecified, damping, frictionloss, tuple(joint_bodies),
-        (), tuple(geoms), (), (), False,
+        (), tuple(geoms), geometry.collision_meshes(), (), False,
     )
-    compiler = root.find("compiler")
-    autolimits = compiler.get("autolimits", "true") if compiler is not None else "true"
-    if autolimits not in {"true", "false"}:
-        raise ValueError("MJCF compiler autolimits must be true or false")
     prefix = f"{asset.name}::"
     geom_types = {name.removeprefix(prefix): kind for name, _, kind, *_ in geoms}
     if len(geom_types) != len(geoms):
         raise ValueError("duplicate MJCF geometry name")
     tendons = read_mjcf_tendons(root, asset.name, set(names), site_names, geom_types,
-                               autolimits=autolimits == "true")
+                               autolimits=autolimits)
     tendon_actuators, spatial_actuators = read_mjcf_actuators(
-        root, asset.name, tendons, site_names, body_names, names, autolimits=autolimits == "true",
+        root, asset.name, tendons, site_names, body_names, names, autolimits=autolimits,
         joint_bounds={name: None if lo is None else (lo, hi)
                       for name, lo, hi in zip(names, lower, upper, strict=True)},
     )
     return (model, tuple(frames), armatures, tuple(sites),
             _equalities(root, asset, body_names, site_names, tendons), tendons,
-            tendon_actuators, spatial_actuators)
+            tendon_actuators, spatial_actuators, geometry.visual_scene())

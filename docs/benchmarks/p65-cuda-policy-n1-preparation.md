@@ -7,8 +7,8 @@
 | 方向 | 已完成 | 尚未完成 |
 |---|---|---|
 | N1 GPU 策略 | [公共示例](../../examples/mujoco_tyx_cuda_policy.py)、[focused 测试](../../tests/training/test_mujoco_tyx_cuda_policy.py)、[固定案例表](../development/mujoco-tyx-cuda-policy-n1-cases.md)；候选 CUDA Torch profile | 新环境安装、真实 CUDA Torch/TYX 互操作和全部新案例运行；源码外调用 |
-| ROB1 | [多参与者合同](../superpowers/plans/2026-11-11-resident-multi-participant.md)父审阅冻结；身份、完整 J/载荷、事务、六组案例与独占文件 | ROB1a layout/schema 及后续共同响应实现 |
-| COL1a | [十八类设备查询合同](../superpowers/plans/2026-11-11-device-convex-support-family.md)父审阅冻结；七族矩阵、通用支持函数及 GJK/EPA 复用 | 新族设备查询实现、interpret/CUDA 矩阵；曲面 patch/受力为后继 |
+| ROB1 | [多参与者合同](../archive/plans/2026-11-11-resident-multi-participant.md)父审阅冻结；身份、完整 J/载荷、事务、六组案例与独占文件 | ROB1a layout/schema 及后续共同响应实现 |
+| COL1a | [十八类设备查询合同](../archive/plans/2026-11-11-device-convex-support-family.md)父审阅冻结；七族矩阵、通用支持函数及 GJK/EPA 复用 | 新族设备查询实现、interpret/CUDA 矩阵；曲面 patch/受力为后继 |
 
 N1 作者提交 `eaaba58c`→`1ca1e790`→`8e6ab93f`→`eaedf4b2`，父分别导入 `f8d1c40d`→`e573ff26`→`0d3c80f5`→`90d3de5f`；父 `872473aa` 仅整理两个 Python 文件格式。ROB1 作者 `230c0258` 导入 `dd29546b`；COL1a 作者 `dd3bbd4a` 与 oracle 修正 `7625c874` 导入 `759e2656`、`4470ecca`。三个原作者均已交接释放，没有新助手或并行项目执行。
 

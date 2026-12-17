@@ -5,9 +5,21 @@ from hashlib import sha256
 
 import numpy as np
 
+from .._joint_constraints import JointConstraint
 from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
 from ..geometry.visual import VisualScene
-from ._phycore_mjcf import _equalities, _geom, _inertia, _nonnegative, _pose, _structure, read_site
+from ._mjcf_geometry import MjcfGeometry
+from ._phycore_mjcf import (
+    _autolimits,
+    _equalities,
+    _inertia,
+    _nonnegative,
+    _pose,
+    _read_joint,
+    _structure,
+    joint_constraint,
+    read_site,
+)
 from ._robot_asset import unit_axis
 from ._robot_xml import _attributes, _child, _children, _name, _number, _numbers
 from .authored_shapes import NativeCompoundBody
@@ -15,6 +27,7 @@ from .native_assembly import NativeAssetIdentity, NativeJointInput, NativeStatic
 from .native_frames import NativeJointFrame
 from .phycore_actuators import bind_target_actuators, read_mjcf_actuators
 from .phycore_equalities import ImportedEqualities
+from .phycore_options import resolve_jacobian
 from .phycore_tendons import read_mjcf_tendons
 from .primitive_phycore import _wxyz, build_primitive_template
 from .scalar_phycore import compile_scalar_template
@@ -24,6 +37,7 @@ from .stage_joint_phycore import (
     lower_stage_joint,
     prepare_tree_reference,
 )
+from .urdf_import_options import consume_joint_controller_tags
 
 _ZERO = (0., 0., 0.)
 _IDENTITY = (0., 0., 0., 1.)
@@ -38,9 +52,16 @@ def _joint_nodes(body):
 def uses_mjcf_joint_tree(xml):
     if xml.tag != "mujoco":
         return False
+    if xml.find("asset/hfield") is not None:
+        return True
+    if xml.find("worldbody//body[@mocap='true']") is not None:
+        return True
+    if not any(_joint_nodes(b) for b in xml.findall("worldbody//body")):
+        return True
     return any(
         len(nodes) > 1 or any(
             joint.tag == "freejoint" or joint.get("type") in {"ball", "free"}
+            or (joint.get("type") == "slide" and (joint.get("limited") == "false" or "range" not in joint.attrib))
             or any(float(value) for value in joint.get("pos", "").split())
             for joint in nodes
         )
@@ -49,7 +70,7 @@ def uses_mjcf_joint_tree(xml):
 
 
 def _planar_joints(xml):
-    """URDF planar joints in the product convention translate along two tangents."""
+    """Two translations in the plane followed by rotation about its normal."""
     rows = {}
     for joint in xml.findall("joint[@type='planar']"):
         name = _name(joint, "name", "planar joint")
@@ -63,7 +84,7 @@ def _planar_joints(xml):
             normal = unit_axis(_numbers(axis, "xyz", 3, name), name)
         helper = (1., 0., 0.) if np.allclose(np.abs(normal), (0., 1., 0.)) else (0., 1., 0.)
         u = unit_axis(np.cross(helper, normal), name)
-        axes = (tuple(u), tuple(np.cross(normal, u)))
+        axes = (tuple(u), tuple(np.cross(normal, u)), tuple(normal))
         limit = _child(joint, "limit", name, required=False)
         bounds = None
         effort = velocity = 0.
@@ -89,49 +110,6 @@ def _planar_joints(xml):
     return rows
 
 
-def _autolimits(root):
-    compiler = root.find("compiler")
-    value = compiler.get("autolimits", "true") if compiler is not None else "true"
-    if value not in {"true", "false"}:
-        raise ValueError("MJCF compiler autolimits must be true or false")
-    return value == "true"
-
-
-def _read_joint(element, angle, autolimits):
-    name = _name(element, "name", "MJCF joint")
-    _children(element, set(), name)
-    if element.tag == "freejoint":
-        _attributes(element, {"name"}, name)
-        return name, "free", _ZERO, (0., 0., 1.), None, 0., 0., 0.
-    _attributes(element, {"name", "type", "pos", "axis", "range", "limited",
-                          "damping", "frictionloss", "armature"}, name)
-    kind = element.get("type", "hinge")
-    if kind not in _WIDTHS:
-        raise NotImplementedError(f"{name}: unsupported MJCF joint type {kind!r}")
-    anchor = tuple(_numbers(element, "pos", 3, name, _ZERO))
-    axis = np.asarray(_numbers(element, "axis", 3, name, (0., 0., 1.)))
-    norm = np.linalg.norm(axis)
-    if not np.isfinite(norm) or norm <= 0.:
-        raise ValueError(f"{name}: invalid joint axis")
-    limit = element.get("limited", "auto")
-    has_range = "range" in element.attrib
-    if limit not in {"auto", "true", "false"} or (limit == "auto" and has_range and not autolimits):
-        raise ValueError(f"{name}: invalid MJCF limited/autolimits declaration")
-    bounds = None
-    if limit == "true" or limit == "auto" and has_range:
-        values = _numbers(element, "range", 2, name)
-        if angle == "degree" and kind in {"hinge", "ball"}:
-            values = np.deg2rad(values)
-        bounds = tuple(map(float, values))
-        if bounds[0] >= bounds[1] or (kind == "ball" and bounds[0] != 0.):
-            raise ValueError(f"{name}: invalid MJCF joint range")
-    armature, friction, damping = (_nonnegative(element, key, name, 0.)
-                                  for key in ("armature", "frictionloss", "damping"))
-    if kind == "free" and (any(anchor) or bounds is not None or armature or friction or damping):
-        raise NotImplementedError(f"{name}: free joints require a default anchor and passive parameters")
-    return name, kind, anchor, tuple(axis / norm), bounds, armature, friction, damping
-
-
 def read_mjcf_tree_catalog(root):
     world, angle = _structure(root)
     autolimits = _autolimits(root)
@@ -147,14 +125,17 @@ def read_mjcf_tree_catalog(root):
 
 def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage_joints,
                              timestep, gravity, integrator, capture_visuals, capture_frames,
-                             solver_options, world_gravity, welds, connects, joint_equalities):
+                             solver_options, world_gravity, welds, connects, joint_equalities, cpu=False):
     """Build one native tree from imported assets and ordered authored bodies."""
     bodies, parents, filters, groups = [], [], [], [0]
     native, qpos, qvel, bindings, widths, frames, free = [], [], [], [], [], [], []
     identities, asset_sources, imported_equalities = [], [], []
+    mocap_ids = []
     sites, actuators, tendons, tendon_actuators = [], [], [], []
     managed, managed_names, managed_indices, mimic = [], [], [], []
     controls, targets, followers, limits, diagnostics, visuals = [], [], [], [], [], []
+    mjcf_visuals = []
+    statics = list(statics)
     welds, connects = list(welds), list(connects)
 
     joints_by_child = {joint.child: joint for joint in stage_joints}
@@ -222,7 +203,11 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
         for (group, (asset, (source, xml))), joint in attachments.pop(parent_name, ()):
             append_asset(asset, source, xml, group, mount=joint, parent_id=parent_id)
 
+    initial_coordinates = {asset.name: dict((n, (q, v)) for n, q, v in asset.joint_coordinates)
+                           for asset in assets}
+
     def append_urdf(asset, source, xml, group, mount, parent_id):
+        diagnostics.extend(consume_joint_controller_tags(xml, asset.name))
         planar = _planar_joints(xml)
         floating = {}
         for joint in xml.findall("joint[@type='floating']"):
@@ -255,6 +240,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             retain_bodies=True, parsed_source=(source, xml), multi_dof_bodies=planar.keys() | floating.keys(),
         )
         compiled = piece.compilation
+        actuators.extend(compiled.spatial_actuators)
         actuator_start, command_start = len(managed), len(controls)
         # Reserve the asset's control and adapter rows before visiting nested assets.
         managed.extend(compiled.joints)
@@ -326,16 +312,20 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
                 name, axes, bounds, damping, friction, effort, velocity = planar_joint
                 public = asset.name + "::" + name
                 requested = planar_inputs.get(name, NativeJointInput(name))
-                # Planar commands are two independent translations. Gains default to
-                # zero so uncommanded RC7 scenes retain their passive dynamics.
-                allowed = {"name", "kp", "kd", "effort_limit", "applied_force"}
+                allowed = {"name", "kp", "kd", "effort_limit", "applied_force", "limit_ke", "limit_kd"}
                 if requested.applied_force or any(v is not None for k, v in vars(requested).items() if k not in allowed):
                     raise ValueError(f"{public}: set planar state and targets by DOF component")
+                defaults = dict(asset.joint_defaults)
+                spec = JointConstraint.from_gains(
+                    requested.limit_ke if requested.limit_ke is not None else defaults.get("limit_ke"),
+                    requested.limit_kd if requested.limit_kd is not None else defaults.get("limit_kd"),
+                )
                 axis_controls[public] = tuple(f"{public}::axis{i}" for i in range(len(axes)))
                 bindings.append((public, len(native), len(qpos), len(qvel), None))
-                widths.append((2, 2))
+                widths.append((3, 3))
                 for i, (axis, control_name) in enumerate(zip(axes, axis_controls[public], strict=True)):
-                    low, high = bounds if bounds is not None else (None, None)
+                    axis_bounds = bounds if i < 2 else None
+                    low, high = axis_bounds or (None, None)
                     drive = NativeJointInput(name, kp=requested.kp or 0., kd=requested.kd or 0.,
                                              target_position=0., target_velocity=0., position=0., velocity=0.,
                                              armature=0., damping=damping, frictionloss=friction,
@@ -346,9 +336,10 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
                     managed_indices.append((len(native), len(qpos) + i, len(qvel) + i))
                     managed_names.append(control_name)
                     managed.append(drive)
-                    native.append((body_id, "slide", _ZERO, axis, bounds, (0.,), (friction,), (), (damping,)))
-                qpos.extend((0., 0.))
-                qvel.extend((0., 0.))
+                    native.append((body_id, "slide" if i < 2 else "hinge", _ZERO, axis, axis_bounds,
+                                   (0.,), (friction,), (spec,), (damping,)))
+                qpos.extend((0., 0., 0.))
+                qvel.extend((0., 0., 0.))
             if body.dof >= 0:
                 i = body.dof
                 kind = compiled.model.joint_types[i]
@@ -361,7 +352,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
                 native.append((
                     body_id, "slide" if kind == "prismatic" else "hinge", _ZERO, compiled.model.joint_axis[i],
                     (row.lower_limit, row.upper_limit) if kind != "continuous" else None,
-                    (row.armature,), (row.frictionloss,), (), (row.damping,),
+                    (row.armature,), (row.frictionloss,), (compiled.constraints[i],), (row.damping,),
                 ))
                 qpos.append(0.)
                 qvel.append(row.velocity)
@@ -381,7 +372,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             for frame in piece.frame_metadata.joints:
                 if frame.kind == "planar":
                     axes = planar[frame.child_body.removeprefix(asset.name + "::")][1]
-                    frame = replace(frame, kind="d6", dof_dimensions=(2, 0), dof_axes=axes)
+                    frame = replace(frame, kind="d6", dof_dimensions=(2, 1), dof_axes=axes)
                 elif frame.kind == "floating":
                     frame = replace(frame, kind="free", dof_dimensions=(3, 3))
                 frames.append(frame)
@@ -399,9 +390,34 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             return
         if xml.tag != "mujoco":
             raise NotImplementedError("joint trees require a URDF or MJCF robot asset")
-        if asset.floating or asset.urdf_xml is not None or asset.resource_roots or asset.joints or asset.joint_defaults:
+        # A scalar initial coordinate uses the same source input on both import paths.
+        # Preserve drive overrides for the explicit capability check below.
+        # A USD scalar articulation keeps its public drive catalog when a nonzero
+        # child anchor requires the general joint tree representation.
+        managed_scalars = asset.source_format == "usd"
+        requested = {row.name: row for row in asset.joints} if managed_scalars else {
+            row.name: row for row in asset.joints if row.limit_ke is not None or row.limit_kd is not None
+        }
+        defaults = dict(asset.joint_defaults)
+        for row in asset.joints:
+            if not managed_scalars and replace(
+                row, position=None, velocity=None, limit_ke=None, limit_kd=None,
+            ) != NativeJointInput(row.name):
+                raise NotImplementedError("MJCF joint trees use authored native drive parameters")
+            if row.position is not None or row.velocity is not None:
+                coordinates = initial_coordinates[asset.name]
+                if row.name in coordinates:
+                    raise ValueError(f"{asset.name}::{row.name}: duplicate initial joint coordinates")
+                coordinates[row.name] = (None if row.position is None else (row.position,),
+                                         None if row.velocity is None else (row.velocity,))
+        if (asset.floating or asset.urdf_xml is not None or asset.resource_roots
+                or (defaults.keys() - {"limit_ke", "limit_kd"} and not managed_scalars)):
             raise NotImplementedError("MJCF joint trees use authored native coordinates and model parameters")
+        from ._mjcf_declarations import consume_observers, validate_keyframe_activations
+        notes, keyframes = consume_observers(xml, asset.name)
+        diagnostics.extend(notes)
         world, angle = _structure(xml)
+        geometry = MjcfGeometry(xml, asset)
         roots = world.findall("body")
         if mount is not None and (
             len(roots) != 1 or f"{asset.name}::{roots[0].get('name')}" != mount.child
@@ -419,7 +435,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
         geom_types = {}
         imported_body_count = body_offsets[asset.name]
 
-        def visit(node, parent, attachment=None):
+        def visit(node, parent, attachment=None, inherited="main"):
             nonlocal imported_body_count
             imported_body_count += 1
             source_name = _name(node, "name", "MJCF body")
@@ -427,7 +443,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
                 raise ValueError(f"{prefix}{source_name}: duplicate MJCF body name")
             names.add(source_name)
             name = prefix + source_name
-            _attributes(node, {"name", "pos", "quat"}, name)
+            _attributes(node, {"name", "pos", "quat", "childclass", "mocap"}, name)
             _children(node, {"body", "joint", "freejoint", "inertial", "geom", "site"}, name)
             position, rotation = _pose(node, name)
             if parent == 0:
@@ -436,17 +452,26 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             basis = quaternion_matrix(np.asarray([rotation]))[0]
             body_id = len(bodies) + 1
             nodes = _joint_nodes(node)
+            flag = node.get("mocap", "false")
+            if flag not in {"false", "true"}:
+                raise ValueError(f"{name}: mocap must be true or false")
+            if flag == "true":
+                if parent or attachment or nodes:
+                    raise ValueError(f"{name}: mocap body must be a jointless world child")
+                mocap_ids.append(body_id)
             parts = []
-            for element in node.findall("geom"):
-                label = prefix + (element.get("name") or f"__geom_{imported_body_count}_{len(parts)}")
-                row = _geom(element, label, body_id, friction_by_name.get(source_name))
+            inertia_parts = []
+            inherited = node.get("childclass", inherited)
+            for index, element in enumerate(node.findall("geom")):
+                label = prefix + (element.get("name") or f"__geom_{imported_body_count}_{index}")
+                effective, shape, collision = geometry.read(element, label, name, friction_by_name.get(source_name), inherited)
+                inertia_parts.append((effective, shape))
                 geom_name = label.removeprefix(prefix)
-                if geom_name in geom_types:
-                    raise ValueError(f"{label}: duplicate MJCF geometry name")
-                geom_types[geom_name] = row[2]
-                parts.append(NativeStaticShape(row[0], *row[2:-1]))
-                colliding.add(source_name)
-            mass, com, inertia, inertia_rotation = _inertia(node, name)
+                if collision:
+                    geom_types[geom_name] = shape.kind
+                    parts.append(shape)
+                    colliding.add(source_name)
+            mass, com, inertia, inertia_rotation = _inertia(node, name, inertia_parts, geometry)
             if nodes and not mass:
                 raise ValueError(f"{name}: moving MJCF bodies require explicit inertia")
             native_body = NativeCompoundBody(
@@ -460,7 +485,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             groups.append(0 if asset.self_collision else group)
             asset_bodies.append((source_name, name, body_id))
             for element in nodes:
-                joint, kind, anchor, axis, limits, armature, friction, damping = _read_joint(
+                joint, kind, anchor, axis, joint_range, armature, friction, damping = _read_joint(
                     element, angle, autolimits,
                 )
                 if joint in joints:
@@ -469,20 +494,47 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
                 qwidth, vwidth = _WIDTHS[kind]
                 if qwidth == vwidth == 1:
                     scalar_joints.add(joint)
-                    joint_bounds[joint] = limits
-                bindings.append((prefix + joint, len(native), len(qpos), len(qvel), None))
+                    joint_bounds[joint] = joint_range
+                if joint_range is not None and not managed_scalars:
+                    limits.append((prefix + joint, *joint_range, None))
+                actuator = None
+                velocity = 0.
+                gains = requested.get(joint)
+                ke = gains.limit_ke if gains and gains.limit_ke is not None else defaults.get("limit_ke")
+                kd = gains.limit_kd if gains and gains.limit_kd is not None else defaults.get("limit_kd")
+                spec = joint_constraint(element, ke, kd, native_default=not managed_scalars)
+                if not managed_scalars and kind != "free":
+                    requested.pop(joint, None)
+                if managed_scalars and vwidth == qwidth == 1:
+                    from .scalar_phycore import resolve_scalar_input
+
+                    row = resolve_scalar_input(requested.pop(joint, NativeJointInput(joint)), dict(asset.joint_defaults),
+                                               bounds=joint_range, velocity_limit=None, effort_limit=None,
+                                               damping=damping, friction=friction, armature=armature)
+                    public = prefix + joint
+                    joint_range = row.lower_limit, row.upper_limit
+                    friction, armature, damping, velocity = row.frictionloss, row.armature, row.damping, row.velocity
+                    actuator = len(managed)
+                    targets.append((public, len(controls), 1., 0.))
+                    controls.append((public, actuator, row.kp, row.kd, row.target_position, row.target_velocity))
+                    limits.append((public, *joint_range, row.velocity_limit))
+                    managed_indices.append((len(native), len(qpos), len(qvel)))
+                    managed_names.append(public)
+                    managed.append(row)
+                bindings.append((prefix + joint, len(native), len(qpos), len(qvel), actuator))
                 widths.append((qwidth, vwidth))
-                qvel.extend((0.,) * vwidth)
+                qvel.extend((velocity,) * vwidth)
                 if kind == "free":
                     if parent or len(nodes) != 1:
                         raise ValueError(f"{prefix}{joint}: FREE must be the sole joint of a world child")
+                    named_free.add(prefix + joint)
                     free.append((name, body_id, len(qpos), len(qvel) - vwidth, com))
                     qpos.extend((*position, *_wxyz(rotation)))
-                    native.append(free_joint_row(body_id))
+                    native.append(free_joint_row(body_id, constraint=spec))
                     continue
                 qpos.extend((1., 0., 0., 0.) if kind == "ball" else (0.,))
-                native.append((body_id, kind, anchor, axis, limits, (armature,) * vwidth,
-                               (friction,) * vwidth, (), (damping,) * vwidth))
+                native.append((body_id, kind, anchor, axis, joint_range, (armature,) * vwidth,
+                               (friction,) * vwidth, (spec,), (damping,) * vwidth))
                 frames.append(NativeJointFrame(
                     asset.name, joint, _KINDS[kind], bodies[parent - 1].name if parent else "world", name,
                     (*(np.asarray(position) + basis @ anchor), *rotation), (*anchor, *_IDENTITY),
@@ -492,13 +544,21 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             for site in node.findall("site"):
                 sites.append(read_site(site, name, asset, base, site_names))
             for child in node.findall("body"):
-                visit(child, body_id)
+                visit(child, body_id, inherited=inherited)
             append_children(name, body_id)
 
+        for i, element in enumerate(world.findall("geom")):
+            local = element.get("name") or f"__world_geom_{i}"
+            _, shape, collision = geometry.read(element, prefix + local, None, None)
+            if collision:
+                statics.append(shape)
+                geom_types[local] = shape.kind
         for site in world.findall("site"):
             sites.append(read_site(site, None, asset, base, site_names))
         for node in roots:
             visit(node, parent_id, mount)
+        if capture_visuals:
+            mjcf_visuals.append(geometry.visual_scene())
         if friction_by_name.keys() - colliding:
             raise ValueError("autonomous body friction requires a colliding source body")
         asset_tendons = read_mjcf_tendons(
@@ -513,10 +573,13 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             xml, asset.name, asset_tendons, site_names, names, joints, autolimits=autolimits,
             joint_bounds=joint_bounds,
         )
+        validate_keyframe_activations(keyframes, (*tendon_rows, *rows), asset.name)
         tendon_actuators.extend(tendon_rows)
         actuators.extend(rows)
-        identities.append(NativeAssetIdentity(asset.name, "mjcf", xml.get("model", ""), tuple(asset_bodies)))
-        asset_sources.append((asset.name, asset.path, sha256(source).hexdigest()))
+        if requested:
+            raise ValueError(f"{asset.name}: unknown scalar joint inputs {sorted(requested)}")
+        identities.append(NativeAssetIdentity(asset.name, asset.source_format or "mjcf", xml.get("model", ""), tuple(asset_bodies)))
+        asset_sources.append((asset.name, asset.path, asset.source_digest or sha256(source).hexdigest()))
 
     for group, (asset, (source, xml)) in imports:
         if asset.name not in attached_assets:
@@ -525,8 +588,9 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
     if authored_children or attachments:
         pending = next(iter(authored_children or attachments))
         raise ValueError(f"Stage joint parent {pending!r} is unresolved or forms an articulation cycle")
+    solver_options = resolve_jacobian(solver_options, len(qvel), cpu=cpu)
     template = build_primitive_template(
-        tuple(bodies), statics, timestep=timestep, gravity=gravity, integrator=integrator,
+        tuple(bodies), tuple(statics), timestep=timestep, gravity=gravity, integrator=integrator,
         capture_visuals=capture_visuals, capture_frames=capture_frames,
         native_options=solver_options, gravity_rows=world_gravity,
     )
@@ -544,11 +608,17 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
     coordinates_by_name = {binding[0]: (binding[2], binding[3], width)
                            for binding, width in zip(bindings, widths, strict=True)}
     for asset in assets:
-        for name, position, velocity in asset.joint_coordinates:
+        for name, (position, velocity) in initial_coordinates[asset.name].items():
             public = asset.name + "::" + name
             if public not in coordinates_by_name:
                 raise ValueError(f"{public}: joint has no coordinate binding")
             q, v, (nq, nv) = coordinates_by_name[public]
+            # Older URDF planar initial states contain just the two translations.
+            if public in axis_controls:
+                if position is not None and len(position) == 2:
+                    position = (*position, 0.)
+                if velocity is not None and len(velocity) == 2:
+                    velocity = (*velocity, 0.)
             if position is not None:
                 if len(position) != nq:
                     raise ValueError(f"{public}: expected {nq} position coordinates")
@@ -568,6 +638,7 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
         qvel=tuple(qvel), free_rows=tuple(free), body_parents=tuple(parents), parent_filters=tuple(filters),
         no_self_groups=tuple(groups), imported_equalities=ImportedEqualities.combine(imported_equalities),
         sites=tuple(sites), site_rows=site_rows, spatial_actuators=tuple(actuators),
+        mocap_ids=tuple(mocap_ids),
         actuator_rows=bind_target_actuators(actuators, joint_ids, body_ids, site_ids),
         tendons=tuple(tendons), tendon_actuators=tuple(tendon_actuators),
         joints=tuple(managed), joint_names=tuple(managed_names), managed_indices=tuple(managed_indices),
@@ -588,6 +659,9 @@ def compile_joint_tree_scene(assets, sources, *, statics, authored_bodies, stage
             tuple(mesh for mesh in visual.meshes if mesh.name not in removed)
             + tuple(mesh for _, scene in visuals for mesh in scene.meshes),
         )
+    if mjcf_visuals:
+        visual = VisualScene(visual.instances + tuple(i for scene in mjcf_visuals for i in scene.instances),
+                             visual.meshes + tuple(m for scene in mjcf_visuals for m in scene.meshes))
     return replace(
         template, compilation=prepare_tree_reference(
             compilation, welds, connects, joint_equalities=joint_equalities,

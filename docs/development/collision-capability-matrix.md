@@ -16,7 +16,7 @@ The accepted source baseline is 8128440, with original acceptance reports linked
 
 The new independent library has all ten S/C/B/H unordered pairs, each at +0.02, 0 and -0.01 m parallel-support gaps. H is a ten-vertex pentagonal prism, not an OBB proxy. Inputs preserve unique owner keys and original vertex IDs. These are declared cases, not claims that all geometry and dynamics already passed.
 
-2026-11-07: the first registry run failed because the new module did not exist (raw exit 2). After implementation, the focused registry/material-input suite passed 37 tests (raw exit 0). This verifies capability lookup, evidence requirements, scope isolation, immutability and case construction only. Real patch, load, dynamics and device tests remain in the [active plan](../superpowers/plans/2026-11-07-generic-collision-until-0800.md).
+2026-11-07: the first registry run failed because the new module did not exist (raw exit 2). After implementation, the focused registry/material-input suite passed 37 tests (raw exit 0). This verifies capability lookup, evidence requirements, scope isolation, immutability and case construction only. Real patch, load, dynamics and device tests remain in the [active plan](../archive/plans/2026-11-07-generic-collision-until-0800.md).
 
 Receipts: artifacts/p65-generic-collision-20261107-01/01-a-k0-red and 02-a-k0-host. No whole-engine completion percentage is inferred.
 ## 2026-11-07 A/K3 专项接受

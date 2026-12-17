@@ -10,6 +10,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from mj_compat.test_mujoco_tyx_area_pressure_lifecycle import _same
 from test_manipulation_area_observation import H
 from test_manipulation_area_observation import _scene as protocol_scene
 from test_manipulation_env import (
@@ -23,7 +24,6 @@ from test_manipulation_env import (
 from test_manipulation_env import (
     step as env_step,
 )
-from test_mujoco_tyx_area_pressure_lifecycle import _same
 
 from phymeo.backends.mujoco_area_pressure_scene import BodyAreaPressureAsset
 from phymeo.backends.mujoco_heterogeneous import (

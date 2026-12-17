@@ -45,7 +45,7 @@ def _limits(values, count, name, *, nonnegative=False):
     return result
 
 
-def compile_mimic_coordinates(names, types, lower, upper, velocity, effort, relations_tuple):
+def compile_mimic_coordinates(names, types, lower, upper, velocity, effort, relations_tuple, *, allow_point_intersection=False):
     """Compile a nonempty acyclic same-type affine graph with bounded metadata.
 
     Every follower has exactly one incoming relation. All graph calculations
@@ -60,13 +60,21 @@ def compile_mimic_coordinates(names, types, lower, upper, velocity, effort, rela
         raise ValueError("joint names must be nonempty strings")
     if len(set(names)) != count:
         raise ValueError("joint names must be unique")
-    if len(types) != count or any(kind not in ("revolute", "prismatic") for kind in types):
-        raise ValueError("mimic requires revolute or prismatic scalar joint types")
-    full_lower = _limits(lower, count, "lower position")
-    full_upper = _limits(upper, count, "upper position")
+    if len(types) != count or any(kind not in ("revolute", "continuous", "prismatic") for kind in types):
+        raise ValueError("mimic requires angular or prismatic scalar joint types")
+    def position_bounds(values, sign):
+        if len(values) != count:
+            raise ValueError("position bounds must match the full scalar-joint count")
+        return tuple(sign * np.inf if value is None and kind == "continuous"
+                     else finite_real(value, "position bound")
+                     for value, kind in zip(values, types, strict=True))
+
+    full_lower = position_bounds(lower, -1)
+    full_upper = position_bounds(upper, 1)
     speeds = _limits(velocity, count, "velocity limit", nonnegative=True)
     efforts = _limits(effort, count, "effort limit", nonnegative=True)
-    if any(lo >= hi for lo, hi in zip(full_lower, full_upper, strict=True)):
+    if any(lo > hi or (lo == hi and not allow_point_intersection)
+           for lo, hi in zip(full_lower, full_upper, strict=True)):
         raise ValueError("each full joint needs a nonempty position interval")
     if not isinstance(relations_tuple, tuple) or not relations_tuple:
         raise ValueError("mimic relations must be a nonempty tuple of raw rows")
@@ -87,7 +95,7 @@ def compile_mimic_coordinates(names, types, lower, upper, velocity, effort, rela
             raise ValueError(f"mimic cycle at joint {follower!r}")
         if f in followers:
             raise ValueError(f"mimic follower {follower!r} has multiple drivers")
-        if types[d] != types[f]:
+        if (types[d] == "prismatic") != (types[f] == "prismatic"):
             raise ValueError(f"mimic {follower!r} and driver must use the same scalar joint type")
         a = finite_real(multiplier, "mimic multiplier")
         b = finite_real(offset, "mimic offset")
@@ -122,12 +130,13 @@ def compile_mimic_coordinates(names, types, lower, upper, velocity, effort, rela
                     ((full_lower[f] - intercept) / gain, (full_upper[f] - intercept) / gain)
                 )
                 bound = speeds[f] / abs(gain)
-            if not np.isfinite((lo, hi, bound)).all() or (bound == 0 and speeds[f] > 0):
+            if ((np.isfinite(full_lower[f]) and np.isfinite(full_upper[f]) and not np.isfinite((lo, hi)).all())
+                    or not np.isfinite(bound) or (bound == 0 and speeds[f] > 0)):
                 raise ValueError(f"mimic interval or speed at {names[f]!r} is outside FP64 range")
             matrix[f, column], offsets[f], columns[f] = gain, intercept, column
             lower[column] = max(lower[column], float(lo))
             upper[column] = min(upper[column], float(hi))
-            if lower[column] >= upper[column]:
+            if lower[column] > upper[column] or (lower[column] == upper[column] and not allow_point_intersection):
                 raise ValueError(
                     f"empty movable intersection for {names[independent[column]]!r} at mimic follower {names[f]!r}"
                 )

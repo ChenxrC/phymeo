@@ -1,9 +1,9 @@
 # Phymeo / Newton 功能差异全景（2026-11-11）
 
-2026-11-12当前增量：N4b九份完整保存诊断已完成，J/R弱收益原因未定；固定根NONE/FILTEREXACT执行器与act/力/运动共同发布、新显式integration observation及499产品新包安装已通过。COL同候选停止实验新增9个资源回归，未合入。当前执行到07:20，见[本轮计划](../superpowers/plans/2026-11-12-newton-parity-until-0720.md)与[实际批次](p65-parity-batch-n4b-rob2a-col-stop.md)。以下旧N4a数量为历史，不覆盖本段。
+2026-11-12当前增量：N4b九份完整保存诊断已完成，J/R弱收益原因未定；固定根NONE/FILTEREXACT执行器与act/力/运动共同发布、新显式integration observation及499产品新包安装已通过。COL同候选停止实验新增9个资源回归，未合入。当前执行到07:20，见[本轮计划](../archive/plans/2026-11-12-newton-parity-until-0720.md)与[实际批次](p65-parity-batch-n4b-rob2a-col-stop.md)。以下旧N4a数量为历史，不覆盖本段。
 2026-11-11最新：N4a九次固定预算训练完成，持续支撑S通过学习门，中位成本下降26.4%；J/R下降5.6%/8.2%，未达原门。三任务W1–W256共18格规模通过；ROB1d新wheel源码外interpret/CUDA均通过；通用仿射重建修复两个HN失败，四个Y法向失败保留。训练与规模仍为最高主线，无固定截止。见[N4a](p65-mujoco-tyx-n4a-report.md)、[ROB1d](p65-resident-rob1d-installed-report.md)、[COL修复](p65-convex-affine-reconstruction-report.md)、[本批结果与后续](p65-parity-batch-n4a-rob1d-col-reducer.md)。
 
-[上一批实际记录](p65-parity-2026-11-11-progress.md) · [持续推进计划](../superpowers/plans/2026-11-11-newton-parity-continuous.md) · [上一连接批架构快照](../architecture/phymeo-newton-parity-2026-11-11.html)
+[上一批实际记录](p65-parity-2026-11-11-progress.md) · [持续推进计划](../archive/plans/2026-11-11-newton-parity-continuous.md) · [上一连接批架构快照](../architecture/phymeo-newton-parity-2026-11-11.html)
 
 ## 本轮已连接的能力
 
@@ -62,7 +62,7 @@ CPU 编译不是 CPU 代跑 CUDA 物理。默认 CUDA 使用 MuJoCo-TYX；MuJoCo
 | 后继扩域 | ROB2关节/执行器；COL2再COL3 | 多案例关节控制；设备mesh/变形与首触边界 |
 | 4及以后 | N4多任务学习/规模；后续机器人、碰撞和其它物理族 | 预定种子/预算下可重复改善；相同条件的资源与吞吐报告 |
 
-批次允许独立分支先行，具体硬依赖见[总计划](../superpowers/plans/2026-11-11-newton-parity-continuous.md)。三个原agent分别负责训练、机器人、碰撞，当前作者任务均已交接；父负责共享接口与唯一串行执行。[ROB1合同](../superpowers/plans/2026-11-11-resident-multi-participant.md)的混合来源限域已通过，采用共同入步载荷、各机械块一次求解和完整world一次发布，不是跨树隐式KKT；R03精度缺口单列。[COL1a合同](../superpowers/plans/2026-11-11-device-convex-support-family.md)仍未完整验收，patch/受力另验。这些缺口不阻塞N4训练主线。
+批次允许独立分支先行，具体硬依赖见[总计划](../archive/plans/2026-11-11-newton-parity-continuous.md)。三个原agent分别负责训练、机器人、碰撞，当前作者任务均已交接；父负责共享接口与唯一串行执行。[ROB1合同](../archive/plans/2026-11-11-resident-multi-participant.md)的混合来源限域已通过，采用共同入步载荷、各机械块一次求解和完整world一次发布，不是跨树隐式KKT；R03精度缺口单列。[COL1a合同](../archive/plans/2026-11-11-device-convex-support-family.md)仍未完整验收，patch/受力另验。这些缺口不阻塞N4训练主线。
 
 G1保持兼容侧线：来源绑定与保存输入的接触边界诊断，不自动重跑完整动作，也不阻塞训练。接受预先声明的工程精度，不为零margin位级一致无限推导。性能按同模型、初态、精度和输出比较；HOST诊断成本单列，生产快速模式的检查契约须明示。
 

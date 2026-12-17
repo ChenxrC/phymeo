@@ -31,7 +31,7 @@ from mujoco_tyx._src.types import vec8
 from mujoco_tyx._src.types import vec8i
 from mujoco_tyx._src.types import vec_pluginattr
 from mujoco_tyx._src.util_misc import halton
-from mujoco_tyx._src.warp_util import event_scope
+from mujoco_tyx._src.warp_util import device_function, event_scope
 
 wp.set_module_options({"enable_backward": False})
 
@@ -77,7 +77,7 @@ class MeshData:
   valid: bool = False
 
 
-@wp.func
+@device_function
 def get_sdf_params(
   # Model:
   oct_child: wp.array[vec8i],
@@ -127,7 +127,7 @@ def get_sdf_params(
   return attributes, plugin_index, volume_data, MeshData()
 
 
-@wp.func
+@device_function
 def transform_aabb(aabb_pos: wp.vec3, aabb_size: wp.vec3, pos: wp.vec3, ori: wp.mat33) -> AABB:
   aabb = AABB()
   aabb.max = wp.vec3(-1000000000.0, -1000000000.0, -1000000000.0)
@@ -144,7 +144,7 @@ def transform_aabb(aabb_pos: wp.vec3, aabb_size: wp.vec3, pos: wp.vec3, ori: wp.
   return aabb
 
 
-@wp.func
+@device_function
 def radial_field(a: wp.vec3, x: wp.vec3, size: wp.vec3) -> wp.vec3:
   field = wp.cw_div(-size, a)
   field = wp.normalize(field)
@@ -154,12 +154,12 @@ def radial_field(a: wp.vec3, x: wp.vec3, size: wp.vec3) -> wp.vec3:
   return field
 
 
-@wp.func
+@device_function
 def sphere(p: wp.vec3, size: wp.vec3) -> float:
   return wp.length(p) - size[0]
 
 
-@wp.func
+@device_function
 def box(p: wp.vec3, size: wp.vec3) -> float:
   a = wp.abs(p) - size
   if a[0] >= 0 or a[1] >= 0 or a[2] >= 0:
@@ -171,7 +171,7 @@ def box(p: wp.vec3, size: wp.vec3) -> float:
   return -wp.min(t) * wp.norm_l2(b)
 
 
-@wp.func
+@device_function
 def ellipsoid(p: wp.vec3, size: wp.vec3) -> float:
   scaled_p = wp.vec3(p[0] / size[0], p[1] / size[1], p[2] / size[2])
   k0 = wp.length(scaled_p)
@@ -183,7 +183,7 @@ def ellipsoid(p: wp.vec3, size: wp.vec3) -> float:
   return k0 * (k0 - 1.0) / denom
 
 
-@wp.func
+@device_function
 def grad_sphere(p: wp.vec3) -> wp.vec3:
   c = wp.length(p)
   if c > 1e-9:
@@ -192,7 +192,7 @@ def grad_sphere(p: wp.vec3) -> wp.vec3:
     return wp.vec3(0.0)
 
 
-@wp.func
+@device_function
 def grad_box(p: wp.vec3, size: wp.vec3) -> wp.vec3:
   a = wp.abs(p) - size
   if wp.max(a) < 0:
@@ -210,7 +210,7 @@ def grad_box(p: wp.vec3, size: wp.vec3) -> wp.vec3:
   return g
 
 
-@wp.func
+@device_function
 def grad_ellipsoid(p: wp.vec3, size: wp.vec3) -> wp.vec3:
   a = wp.vec3(p[0] / size[0], p[1] / size[1], p[2] / size[2])
   b = wp.vec3(a[0] / size[0], a[1] / size[1], a[2] / size[2])
@@ -230,7 +230,7 @@ def grad_ellipsoid(p: wp.vec3, size: wp.vec3) -> wp.vec3:
   return raw_grad / wp.length(raw_grad)
 
 
-@wp.func
+@device_function
 def user_sdf(p: wp.vec3, attr: vec_pluginattr, sdf_type: int) -> float:
   """User-defined SDF function.
 
@@ -240,7 +240,7 @@ def user_sdf(p: wp.vec3, attr: vec_pluginattr, sdf_type: int) -> float:
   return 0.0
 
 
-@wp.func
+@device_function
 def user_sdf_grad(p: wp.vec3, attr: vec_pluginattr, sdf_type: int) -> wp.vec3:
   """User-defined SDF gradient function.
 
@@ -250,7 +250,7 @@ def user_sdf_grad(p: wp.vec3, attr: vec_pluginattr, sdf_type: int) -> wp.vec3:
   return wp.vec3(0.0)
 
 
-@wp.func
+@device_function
 def find_oct(
   oct_child: wp.array[vec8i], oct_aabb: wp.array2d[wp.vec3], p: wp.vec3, grad: bool, root: int
 ) -> Tuple[int, Tuple[vec8, vec8, vec8]]:
@@ -322,7 +322,7 @@ def find_oct(
   return -1, (rx, ry, rz)
 
 
-@wp.func
+@device_function
 def box_project(center: wp.vec3, half_size: wp.vec3, xyz: wp.vec3) -> Tuple[float, wp.vec3]:
   r = xyz - center
   q = wp.vec3(wp.abs(r[0]) - half_size[0], wp.abs(r[1]) - half_size[1], wp.abs(r[2]) - half_size[2])
@@ -359,14 +359,14 @@ def box_project(center: wp.vec3, half_size: wp.vec3, xyz: wp.vec3) -> Tuple[floa
     return wp.sqrt(dist_sqr), point
 
 
-@wp.func
+@device_function
 def sample_volume_sdf(xyz: wp.vec3, volume_data: VolumeData) -> float:
   dist0, point = box_project(volume_data.center, volume_data.half_size, xyz)
   node, weights = find_oct(volume_data.oct_child, volume_data.oct_aabb, point, grad=False, root=volume_data.root)
   return dist0 + wp.dot(weights[0], volume_data.oct_coeff[node])
 
 
-@wp.func
+@device_function
 def sample_volume_grad(xyz: wp.vec3, volume_data: VolumeData) -> wp.vec3:
   dist0, point = box_project(volume_data.center, volume_data.half_size, xyz)
   if dist0 > 0:
@@ -386,7 +386,7 @@ def sample_volume_grad(xyz: wp.vec3, volume_data: VolumeData) -> wp.vec3:
   return wp.vec3(grad_x, grad_y, grad_z)
 
 
-@wp.func
+@device_function
 def sdf(type: int, p: wp.vec3, attr: vec_pluginattr, sdf_type: int, volume_data: VolumeData, mesh_data: MeshData) -> float:
   # extract first 3 elements as vec3 for primitive sdf functions
   attr_vec3 = wp.vec3(attr[0], attr[1], attr[2])
@@ -441,7 +441,7 @@ def sdf(type: int, p: wp.vec3, attr: vec_pluginattr, sdf_type: int, volume_data:
   return 0.0
 
 
-@wp.func
+@device_function
 def sdf_grad(
   type: int, p: wp.vec3, attr: vec_pluginattr, sdf_type: int, volume_data: VolumeData, mesh_data: MeshData
 ) -> wp.vec3:
@@ -488,7 +488,7 @@ def sdf_grad(
   return wp.vec3(0.0)
 
 
-@wp.func
+@device_function
 def clearance(
   # In:
   type1: int,
@@ -512,7 +512,7 @@ def clearance(
     return sdf1 + sdf2 + wp.abs(wp.max(sdf1, sdf2))
 
 
-@wp.func
+@device_function
 def compute_grad(
   # In:
   type1: int,
@@ -549,7 +549,7 @@ def compute_grad(
     return gradient
 
 
-@wp.func
+@device_function
 def gradient_step(
   # In:
   type1: int,
@@ -619,7 +619,7 @@ def gradient_step(
   return dist, x
 
 
-@wp.func
+@device_function
 def gradient_descent(
   # In:
   type1: int,

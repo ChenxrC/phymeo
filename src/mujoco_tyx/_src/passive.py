@@ -14,6 +14,7 @@
 # ==============================================================================
 
 from tyx.compat import warp as wp
+from mujoco_tyx._src.warp_util import device_function
 
 from mujoco_tyx._src import math
 from mujoco_tyx._src import support
@@ -29,18 +30,18 @@ from mujoco_tyx._src.warp_util import event_scope
 wp.set_module_options({"enable_backward": False})
 
 
-@wp.func
+@device_function
 def _pow2(val: float) -> float:
   return val * val
 
 
-@wp.func
+@device_function
 def _pow4(val: float) -> float:
   sq = val * val
   return sq * sq
 
 
-@wp.func
+@device_function
 def _geom_semiaxes(size: wp.vec3, geom_type: int) -> wp.vec3:  # kernel_analyzer: ignore
   if geom_type == GeomType.SPHERE:
     r = size[0]
@@ -60,7 +61,7 @@ def _geom_semiaxes(size: wp.vec3, geom_type: int) -> wp.vec3:  # kernel_analyzer
   return size
 
 
-@wp.func
+@device_function
 def _ellipsoid_max_moment(size: wp.vec3, dir: int) -> float:
   d0 = size[dir]
   d1 = size[(dir + 1) % 3]
@@ -764,8 +765,8 @@ def _flex_bending(
 @event_scope
 def passive(m: Model, d: Data):
   """Adds all passive forces."""
-  dsbl_spring = m.opt.disableflags & DisableBit.SPRING
-  dsbl_damper = m.opt.disableflags & DisableBit.DAMPER
+  dsbl_spring = bool(m.opt.disableflags & DisableBit.SPRING)
+  dsbl_damper = bool(m.opt.disableflags & DisableBit.DAMPER)
 
   if dsbl_spring and dsbl_damper:
     d.qfrc_spring.zero_()

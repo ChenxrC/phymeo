@@ -4,6 +4,20 @@ name: CI
 # Keep the full jobs below for manual execution or future CI-machine migration.
 "on":
   workflow_dispatch:
+    inputs:
+      host_suite:
+        description: Host regression scope (extended includes long tests and optional dependencies)
+        type: choice
+        default: mr
+        options: [mr, extended]
+      host_shard:
+        description: Extended host shard I/N (1/1 selects all)
+        type: string
+        default: '1/1'
+      robot_oracle:
+        description: Also run isolated native MuJoCo comparison
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,7 +50,7 @@ jobs:
         run: uv sync --locked --group dev --python python
       - name: Check source and documentation
         run: |
-          uv run --no-sync ruff check src tests examples scripts tyx_flaw/repros
+          uv run --no-sync ruff check src tests examples scripts tools/test.py tools/regression_progress.py tyx_flaw/repros
           uv run --no-sync python scripts/check_docs.py
           uv run --no-sync python scripts/check_public_tyx_imports.py
           uv run --no-sync python -m compileall -q src
@@ -47,7 +61,7 @@ jobs:
           git diff --exit-code -- requirements/dev.lock requirements/runtime.lock
 
   cpu:
-    name: cpu / ${{ matrix.os }} / py${{ matrix.python }} / ${{ matrix.installer }}
+    name: cpu / ${{ inputs.host_suite }} / ${{ matrix.os }} / py${{ matrix.python }} / ${{ matrix.installer }}
     runs-on: ${{ matrix.os }}
     # The complete CPU suite plus examples exceeded 15 minutes on a hosted runner.
     timeout-minutes: 30
@@ -89,8 +103,13 @@ jobs:
           ${{ steps.environment.outputs.python }} -m pip install --require-hashes -r requirements/dev.lock
           ${{ steps.environment.outputs.python }} -m pip install --no-deps --no-build-isolation -e .
           ${{ steps.environment.outputs.python }} -m pip check
-      - name: Run CPU contracts and numerical tests
-        run: ${{ steps.environment.outputs.python }} -m pytest -m "not tyx" -q --junitxml=artifacts/pytest.xml
+      - name: Run required public CPU contracts
+        run: ${{ steps.environment.outputs.python }} tools/test.py mr --junitxml artifacts/pytest.xml
+      - name: Run extended host tests
+        if: inputs.host_suite == 'extended'
+        env:
+          HOST_SHARD: ${{ inputs.host_shard }}
+        run: ${{ steps.environment.outputs.python }} tools/test.py full --shard "$HOST_SHARD" --mark "not tyx and not cuda and not musa and not mujoco_reference and not mesh_compiler" --junitxml artifacts/extended.xml
       - name: Identify failed public-source tests
         if: ${{ failure() }}
         run: |
@@ -101,11 +120,12 @@ jobs:
           # Only identifiers already present in this public checkout may leave
           # the runner. Never publish assertion text, parameters, paths or logs.
           known = set()
-          for source in Path("tests").glob("test_*.py"):
+          for source in Path("tests").rglob("test_*.py"):
               known.update(re.findall(r"^def (test_[A-Za-z0-9_]+)\(", source.read_text(encoding="utf-8"), re.M))
-          report = Path("artifacts/pytest.xml")
           failed = set()
-          if report.exists():
+          for report in (Path("artifacts/pytest.xml"), Path("artifacts/extended.xml")):
+              if not report.exists():
+                  continue
               for case in ET.parse(report).iter("testcase"):
                   name = case.get("name", "").split("[", 1)[0]
                   if name in known and (case.find("failure") is not None or case.find("error") is not None):
@@ -165,6 +185,7 @@ jobs:
         run: uv run --no-sync python scripts/verify_wheel.py
 
   robot-oracle:
+    if: inputs.robot_oracle
     name: robot / isolated MuJoCo 3.3.7
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -199,10 +220,15 @@ jobs:
       CPU_RESULT: ${{ needs.cpu.result }}
       WHEEL_RESULT: ${{ needs.wheel.result }}
       ORACLE_RESULT: ${{ needs.robot-oracle.result }}
+      ORACLE_REQUESTED: ${{ inputs.robot_oracle }}
     steps:
       - name: Require every configured CPU gate
         run: |
           test "$QUALITY_RESULT" = success
           test "$CPU_RESULT" = success
           test "$WHEEL_RESULT" = success
-          test "$ORACLE_RESULT" = success
+          if [ "$ORACLE_REQUESTED" = true ]; then
+            test "$ORACLE_RESULT" = success
+          else
+            test "$ORACLE_RESULT" = skipped
+          fi

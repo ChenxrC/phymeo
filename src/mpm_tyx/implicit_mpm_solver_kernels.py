@@ -8,7 +8,7 @@ from ._compute import fem
 from ._compute import sparse as wps
 from ._compute import type_size
 
-import newton
+from ._particles import PARTICLE_ACTIVE
 
 from .implicit_mpm_model import MaterialParameters
 from .rheology_solver_kernels import YieldParamVec, project_stress
@@ -301,7 +301,7 @@ def advect_particles(
     vel: wp.array[wp.vec3],
     vel_grad: wp.array[wp.mat33],
 ):
-    if ~particle_flags[s.qp_index] & newton.ParticleFlags.ACTIVE:
+    if ~particle_flags[s.qp_index] & PARTICLE_ACTIVE:
         return
 
     p_vel = grid_vel(s)
@@ -338,7 +338,7 @@ def update_particle_strains(
     particle_Jp: wp.array[float],
     particle_stress: wp.array[wp.mat33],
 ):
-    if ~particle_flags[s.qp_index] & newton.ParticleFlags.ACTIVE:
+    if ~particle_flags[s.qp_index] & PARTICLE_ACTIVE:
         elastic_strain[s.qp_index] = elastic_strain_prev[s.qp_index]
         particle_Jp[s.qp_index] = particle_Jp_prev[s.qp_index]
         return
@@ -785,7 +785,7 @@ def compute_bounds(
 
     if i >= pos.shape[0]:
         valid = False
-    elif ~particle_flags[i] & newton.ParticleFlags.ACTIVE:
+    elif ~particle_flags[i] & PARTICLE_ACTIVE:
         valid = False
     else:
         valid = True
@@ -893,6 +893,20 @@ def node_color(
     color_indices[nid] = nid
 
 
+@wp.kernel
+def buffered_cell_colors(ids: wp.array(dtype=wp.int32), metric: wp.array(dtype=wp.vec3),
+                         stencil_size: int, colors: wp.array(dtype=wp.int32),
+                         color_indices: wp.array(dtype=wp.int32)):
+    pid = wp.tid()
+    cell = ids[pid]
+    colors[pid] = _NULL_COLOR
+    if cell >= 0:
+        c = fem.Grid3D.get_cell(wp.vec3i(metric[0]), cell)
+        xy = (c[0] % stencil_size) * stencil_size + (c[1] % stencil_size)
+        colors[pid] = xy * stencil_size + (c[2] % stencil_size)
+    color_indices[pid] = pid
+
+
 def make_cell_color_kernel(geo_partition: fem.GeometryPartition):
     @fem.cache.dynamic_kernel(geo_partition.name)
     def cell_color(
@@ -989,7 +1003,7 @@ def mark_active_cells(
     particle_flags: wp.array[int],
     active_cells: wp.array[int],
 ):
-    if ~particle_flags[s.qp_index] & newton.ParticleFlags.ACTIVE:
+    if ~particle_flags[s.qp_index] & PARTICLE_ACTIVE:
         return
 
     x = positions[s.qp_index]

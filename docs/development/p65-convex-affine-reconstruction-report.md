@@ -142,12 +142,12 @@ re-executed to prepare the report.
 
 | Run | Backend and scope | Actual result | Pytest time | Raw exit |
 | --- | --- | --- | --- | --- |
-| [08](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/08-col-affine-interpret/stdout.log) | interpret, all six new arithmetic/witness nodes | 6 passed | 3.31 s | 0 |
-| [09](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/09-col-affine-cuda/stdout.log) | real CUDA, same six nodes | 6 passed | 9.43 s | 0 |
-| [10](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/10-col-six-interpret/stdout.log) | interpret, the six original affected entries | 2 HN passed; 4 Y failed | 5.71 s | 1 |
-| [11](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/11-col-six-cuda/stdout.log) | real CUDA, same six entries | 2 HN passed; 4 Y failed | 19.33 s | 1 |
-| [12](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/12-col-matrix-interpret/stdout.log) | interpret, remaining affected matrix | 258 passed; 12 deselected | 119.05 s | 0 |
-| [13](../../artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/13-col-matrix-cuda/stdout.log) | real CUDA, remaining affected matrix | 258 passed; 12 deselected | 559.63 s | 0 |
+| 08（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/08-col-affine-interpret/stdout.log`） | interpret, all six new arithmetic/witness nodes | 6 passed | 3.31 s | 0 |
+| 09（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/09-col-affine-cuda/stdout.log`） | real CUDA, same six nodes | 6 passed | 9.43 s | 0 |
+| 10（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/10-col-six-interpret/stdout.log`） | interpret, the six original affected entries | 2 HN passed; 4 Y failed | 5.71 s | 1 |
+| 11（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/11-col-six-cuda/stdout.log`） | real CUDA, same six entries | 2 HN passed; 4 Y failed | 19.33 s | 1 |
+| 12（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/12-col-matrix-interpret/stdout.log`） | interpret, remaining affected matrix | 258 passed; 12 deselected | 119.05 s | 0 |
+| 13（本地产物 `artifacts/p65-parity-n4a-rob1d-col-reducer-20261111-01/13-col-matrix-cuda/stdout.log`） | real CUDA, remaining affected matrix | 258 passed; 12 deselected | 559.63 s | 0 |
 
 The matrix's 12 deselections are explicit: the six original entries already
 run in 10/11, plus six unchanged HOST-only identities under

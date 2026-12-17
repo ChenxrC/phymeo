@@ -28,15 +28,15 @@ Both test runs used the existing C:/Users/38347/Documents/ChatGPT/phymeo/.venv-p
 Final test arguments:
 
 ```text
--m pytest tests/test_parallel_jaw_gripper.py -q -p no:cacheprovider --basetemp C:\Users\38347\.codex\worktrees\p65-parallel-integration\phymeo\artifacts\p65-g1-local-20261030-a\11-final-pytest-temp
+-m pytest tests/robotics/test_parallel_jaw_gripper.py -q -p no:cacheprovider --basetemp C:\Users\38347\.codex\worktrees\p65-parallel-integration\phymeo\artifacts\p65-g1-local-20261030-a\11-final-pytest-temp
 ```
 
-Both static commands named only src/phymeo/builders/parallel_jaw_gripper.py and tests/test_parallel_jaw_gripper.py: python -m ruff check --no-cache, and python -m ruff format --check --no-cache.
+Both static commands named only src/phymeo/builders/parallel_jaw_gripper.py and tests/robotics/test_parallel_jaw_gripper.py: python -m ruff check --no-cache, and python -m ruff format --check --no-cache.
 
 | Tested input | SHA256 of working bytes |
 | --- | --- |
 | src/phymeo/builders/parallel_jaw_gripper.py | 340243b728ac893dced31acf4dc8769e7905229dc0922eadd315b99431fbc941 |
-| tests/test_parallel_jaw_gripper.py | 1c074cd5ec70752d41ffe008f0336324b1e022cd9c8efb2c03a6cba49fadd2f8 |
+| tests/robotics/test_parallel_jaw_gripper.py | 1c074cd5ec70752d41ffe008f0336324b1e022cd9c8efb2c03a6cba49fadd2f8 |
 | pyproject.toml | 9de728c631c14dbafe50beee0e9bcf5a2c07e03e8a40c57bba073d85225a1d14 |
 | tests/conftest.py | 979dc68d6d47b0016ae1f2e2765592c0914e773352fa246efd8953617af20614 |
 

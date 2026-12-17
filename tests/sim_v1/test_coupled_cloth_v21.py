@@ -302,6 +302,7 @@ def _aligned(trace, stride):
     }
 
 
+@pytest.mark.slow
 def test_v21_continuous_load_converges_and_stays_outside_material(v21_traces, record_property):
     coarse, medium, fine = (
         _aligned(trace, factor) for trace, factor in zip(v21_traces, (1, 2, 4), strict=True)

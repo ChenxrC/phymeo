@@ -2,7 +2,7 @@
 
 状态：**NOT_FROZEN / DOCS_ONLY / UNEXECUTED**。本文件是父对既有后继节点的实施裁定材料，不是另一个已启动项目，也不授权产品、测试或性能工作。只新增本文；全部项目执行仍由父唯一串行安排。
 
-正文依据父工作树 `fd5bec57751d9f54d75e619efbfb067aa1ce2782` 当次实际源文本，不以作者较旧隔离树推断 C4/C5 接缝。主入口仍为 [C4 计划 §7 后继一](../superpowers/plans/2026-11-07-resident-tree-broad-phase.md) 和 [C5 后继边界](../superpowers/plans/2026-11-07-resident-affine-tree.md)。后续正式阶段由父补在原计划，本文不替代它们。
+正文依据父工作树 `fd5bec57751d9f54d75e619efbfb067aa1ce2782` 当次实际源文本，不以作者较旧隔离树推断 C4/C5 接缝。主入口仍为 [C4 计划 §7 后继一](../archive/plans/2026-11-07-resident-tree-broad-phase.md) 和 [C5 后继边界](../archive/plans/2026-11-07-resident-affine-tree.md)。后续正式阶段由父补在原计划，本文不替代它们。
 
 ## 1. 下一最小可交付能力
 

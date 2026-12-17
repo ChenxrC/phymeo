@@ -43,4 +43,5 @@ def pytest_configure(config):
 def tyx_mode(request):
     if importlib.util.find_spec("tyx") is None:
         pytest.skip("optional tyx package is not installed")
-    return request.config.getoption("--tyx-mode")
+    # CUDA resource lifetime tests need actual device buffers even in an interpret run.
+    return getattr(request, "param", request.config.getoption("--tyx-mode"))

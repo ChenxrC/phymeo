@@ -5,20 +5,18 @@ This is presentation geometry; it is absent from the policy and the simulator.
 """
 
 import argparse
-from contextlib import closing, contextmanager
 import hashlib
 import io
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from contextlib import closing, contextmanager
+from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-from PIL import Image
-
 from bimanual_wrist_reel import _verify_movie
 from bimanual_wrist_render import _box_faces, _digest, _ffmpeg, _pose, _round_faces, _scene
 from phymeo_rendering._prepare_cache import publish_bytes
@@ -29,7 +27,7 @@ from phymeo_rendering.photography import StudioRenderer
 from phymeo_rendering.pipeline import CaptureRequest, RenderPath
 from phymeo_rendering.scene import FrameKey, Instance, NodePose, Pose, SceneFrame, VisualScene
 from phymeo_rendering.studio import StudioLighting
-
+from PIL import Image
 
 SIZE = (960, 720)
 IDENTITY = (0., 0., 0., 1.)

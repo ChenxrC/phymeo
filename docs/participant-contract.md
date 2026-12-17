@@ -57,8 +57,8 @@ contact_events 逐事件保存阶段、域/节点/球/连杆、作用点、本�
 接手从 [participant.py](../src/phymeo/coupling/participant.py)、
 [组合程序](../src/phymeo/solvers/articulated_coupling.py)、
 [接触算子](../src/phymeo/constraints/node_robot.py)和
-[解析/事务测试](../tests/test_articulated_coupling.py)开始。
-完整场景/反事实/回放按 [P5 规格](superpowers/specs/2026-10-27-p5-cpu-integration-design.md)另行验收，
+[解析/事务测试](../tests/robotics/test_articulated_coupling.py)开始。
+完整场景/反事实/回放按 [P5 规格](archive/specs/2026-10-27-p5-cpu-integration-design.md)另行验收，
 仅通过这些接口测试不代表 P5 已完成。
 
 ## 外部驱动反事实实验

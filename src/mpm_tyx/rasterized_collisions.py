@@ -5,7 +5,7 @@ from ._compute import wp
 from ._compute import fem
 from ._compute import sparse as wps
 
-import newton
+from ._particles import PARTICLE_ACTIVE
 
 from .contact_solver_kernels import solve_coulomb_isotropic
 
@@ -327,7 +327,7 @@ def project_outside_collider(
     p_vel = velocities[i]
     vel_grad = velocity_gradients[i]
 
-    if (~particle_flags[i] & newton.ParticleFlags.ACTIVE) or particle_mass[i] == 0.0:
+    if (~particle_flags[i] & PARTICLE_ACTIVE) or particle_mass[i] == 0.0:
         positions_out[i] = positions[i]
         velocities_out[i] = p_vel
         velocity_gradients_out[i] = vel_grad

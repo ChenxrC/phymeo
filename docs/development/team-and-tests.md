@@ -134,7 +134,7 @@ N=1/8/64、根部/child 索引、自由落体/反冲与偏心 COM、乱序/零 D
 
 B7l 的 `tests/scale/test_resident_floating_control_reset.py` 单独验收普通浮根
 prepared control/reset，并回归 `tests/scale/test_resident_control_plan.py`、
-`tests/scale/test_resident_reset_plan.py` 与 `tests/test_scene_resident_io.py`。
+`tests/scale/test_resident_reset_plan.py` 与 `tests/scene_runtime/test_scene_resident_io.py`。
 只验证实际接口、owner、失败恢复和未选世界保持，不重开跨 solver 微差研究。
 
 `tests/scale/test_resident_orientation_read.py` 验证 prepared xyzw 读取与接受 FK

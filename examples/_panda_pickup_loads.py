@@ -8,10 +8,8 @@ reconstruction of another backend's states.
 
 import mujoco as mj
 import numpy as np
-
-from _panda_grasp_insert_scene import PAD_NAMES, RAIL_NAMES
 from _panda_grasp_insert_metrics import _runs
-
+from _panda_grasp_insert_scene import PAD_NAMES, RAIL_NAMES
 
 SOURCES = (*PAD_NAMES, *RAIL_NAMES, "other")
 PARTS = ("part_handle", "part_shoulder", "assembly_pin")

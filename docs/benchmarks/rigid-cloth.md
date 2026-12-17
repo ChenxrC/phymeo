@@ -1,6 +1,6 @@
 # 刚柔双向交互参考实验
 
-本实验按[场景设计](../superpowers/specs/2026-10-27-rigid-cloth-coupling-design.md)完成。独立审阅修复后，干净提交 `027e7cd` 的六组完整 CPU 实验及三组设备实验全部通过，共审计 9,600 个子步。[CPU 原始报告](rigid-cloth-reference.json)、[设备原始报告](rigid-cloth-device.json)与[离线交互回放](../demos/rigid-cloth.html)均来自该版本；[逐项验收表](rigid-cloth-acceptance.md)列出所有证据及限制。
+本实验按[场景设计](../archive/specs/2026-10-27-rigid-cloth-coupling-design.md)完成。独立审阅修复后，干净提交 `027e7cd` 的六组完整 CPU 实验及三组设备实验全部通过，共审计 9,600 个子步。[CPU 原始报告](rigid-cloth-reference.json)、[设备原始报告](rigid-cloth-device.json)与[离线交互回放](../demos/rigid-cloth.html)均来自该版本；[逐项验收表](rigid-cloth-acceptance.md)列出所有证据及限制。
 
 ## 参数与物理含义
 

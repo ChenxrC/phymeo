@@ -13,7 +13,7 @@ Base: 6dcf99c2. Branch: codex/p65-deformable-scene-d-20261113.
 Four NEW files only:
 
 - src/phymeo/builders/deformable_scene_lowering.py
-- tests/test_deformable_scene_compiler.py
+- tests/deformables/test_deformable_scene_compiler.py
 - tests/installed/check_deformable_scene.py
 - this report.
 

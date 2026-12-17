@@ -41,11 +41,11 @@ python examples/panda_full_assembly_train.py \
 | 斜放于孔口 | 0 | 0 |
 | 掉落于桌面 | 0 | 0 |
 
-两种后端的正例均在第 1467 个子步（从 0 计）触发，新判据记录连续有效保持 0.696 s。S4000 四案例共 4282 个真实物理步，整批拒绝为 0。获得正奖励的是诊断用闭环控制器。GPU 验证可在上述资格验证命令增加 `--backend musa --cache "$CACHE"` 后写到新的 JSON 路径。[原生测量](../../artifacts/s4000-panda-full-assembly-sgs-20261127/native.json) · [MUSA 测量](../../artifacts/s4000-panda-full-assembly-sgs-20261127/musa.json)
+两种后端的正例均在第 1467 个子步（从 0 计）触发，新判据记录连续有效保持 0.696 s。S4000 四案例共 4282 个真实物理步，整批拒绝为 0。获得正奖励的是诊断用闭环控制器。GPU 验证可在上述资格验证命令增加 `--backend musa --cache "$CACHE"` 后写到新的 JSON 路径。原生测量（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/native.json`） · MUSA 测量（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/musa.json`）
 
-两种采样器均已完成 8 世界的 GPU 更新和独立托架评估，首批抽样起点相同。4096 世界另做了 32 个决策、合计 1,048,576 个物理世界步的规模测试，整批拒绝为 0；87,195 个有效决策产生 86 次 Adam 更新。此 0.512 s 窗口完整装配成功为 0/4096。最终三组聚焦测试共 27 项通过。[规模测试](../../artifacts/s4000-panda-full-assembly-sgs-20261127/width-4096.json) · [测试输出](../../artifacts/s4000-panda-full-assembly-sgs-20261127/tests-final.log)
+两种采样器均已完成 8 世界的 GPU 更新和独立托架评估，首批抽样起点相同。4096 世界另做了 32 个决策、合计 1,048,576 个物理世界步的规模测试，整批拒绝为 0；87,195 个有效决策产生 86 次 Adam 更新。此 0.512 s 窗口完整装配成功为 0/4096。最终三组聚焦测试共 27 项通过。规模测试（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/width-4096.json`） · 测试输出（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/tests-final.log`）
 
-实际启动的首轮对照设为每组 2 次更新、每次训练后评估 5 个独立托架起点。每组每次 4096 回合，每回合最长 12 s，同卡串行交替。远端目录为 `/root/autodl-tmp/phymeo-assembly-sgs-cmeS4BUe`；`paired.log` 记录采样进度，`paired-pilot/{sgs,uniform}/update-*.json` 记录已完成的更新与验收。[实验配置](../../artifacts/s4000-panda-full-assembly-sgs-20261127/pilot-config.json)
+实际启动的首轮对照设为每组 2 次更新、每次训练后评估 5 个独立托架起点。每组每次 4096 回合，每回合最长 12 s，同卡串行交替。远端目录为 `/root/autodl-tmp/phymeo-assembly-sgs-cmeS4BUe`；`paired.log` 记录采样进度，`paired-pilot/{sgs,uniform}/update-*.json` 记录已完成的更新与验收。实验配置（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/pilot-config.json`）
 
 ## S4000 夜训、恢复与空间预算
 
@@ -69,8 +69,8 @@ python examples/panda_full_assembly_train.py \
 | 指标 | 每种方法保留最近 4 轮完整 gzip 指标，更早轮次保留小摘要。摘要含各阶段结果、中断数、耗时和留出结果。 |
 | 用量 | `OUT` 下两个方法共享 256 MiB 逻辑文件字节限额，写入预检计入临时副本并核对文件系统可用空间。正式任务的文本日志在 `OUT` 外，最多保留两份 256 KiB。已有环境、输入与复用的编译缓存单独计量。 |
 
-本次夜训的远端目录位于原实验根下的 `overnight-v2`。聚焦测试 39 项通过。8 环境的第 1 轮保存后，新进程从磁盘恢复并完成第 2 轮。两个检查点分别为 663147 和 661582 字节。[本机留档的测试结果](../../artifacts/s4000-panda-full-assembly-sgs-20261127/night-qa01.log)
+本次夜训的远端目录位于原实验根下的 `overnight-v2`。聚焦测试 39 项通过。8 环境的第 1 轮保存后，新进程从磁盘恢复并完成第 2 轮。两个检查点分别为 663147 和 661582 字节。本机留档的测试结果（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/night-qa01.log`）
 
-11 月 28 日 00:12（北京时间），SGS 首轮在 4096 个环境上完成。训练和留出评估耗时 3483.24 s，接受 11251006 个物理世界步，得到 1407420 个有效决策并执行 4125 次 Adam 小批更新。2313 个回合由任务安全条件终止，1783 个超时，数值中断为 0。训练完整成功 0/4096，留出托架工况 0/5；1090 个回合曾建立落座观测，5 个曾达到撤手条件，持续独立承载为 0。首个检查点为 663963 字节，完整压缩指标为 6474 字节。新进程已读取正式训练进度并开始均匀采样第 1 轮。[首轮统计](../../artifacts/s4000-panda-full-assembly-sgs-20261127/night-first-update.summary.json)
+11 月 28 日 00:12（北京时间），SGS 首轮在 4096 个环境上完成。训练和留出评估耗时 3483.24 s，接受 11251006 个物理世界步，得到 1407420 个有效决策并执行 4125 次 Adam 小批更新。2313 个回合由任务安全条件终止，1783 个超时，数值中断为 0。训练完整成功 0/4096，留出托架工况 0/5；1090 个回合曾建立落座观测，5 个曾达到撤手条件，持续独立承载为 0。首个检查点为 663963 字节，完整压缩指标为 6474 字节。新进程已读取正式训练进度并开始均匀采样第 1 轮。首轮统计（本地产物 `artifacts/s4000-panda-full-assembly-sgs-20261127/night-first-update.summary.json`）
 
 均匀组也完成了首轮。下一轮 SGS 在物理输入 1978 遇到状态码 7，夜训随后退出。11 月 28 日用原检查点和随机种子复现了这一输入，并验证剩余环境能继续运行。后续实验单独检验已落座的策略能否松指、撤手并让孔板持续承担载荷。[逐世界隔离与末段训练实测](s4000-panda-seated-release-curriculum.md)

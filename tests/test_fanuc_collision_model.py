@@ -1,7 +1,7 @@
 """FANUC asset/import audit; pair-filter controls are not a production policy.
 
-The raw asset and original runtime qualification tests remain unchanged. These
-tests use the authored URDF, never a Newton-exported reference model.
+The raw asset retains the authored pair. The explicit diagnostic excludes only
+that pair. Both use the original URDF, never a Newton-exported reference model.
 """
 
 import struct
@@ -9,10 +9,10 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
-from test_physolve_models import robot_path
-from test_physolve_runtime import payload as payload
+from phycore_cases import robot_path, robot_template
+from test_phycore_runtime import payload as payload
 
-from phymeo.builders.mujoco_compiler import MuJoCoCompilation, compile_mujoco
+from phymeo.builders.mujoco_compiler import compile_mujoco
 
 
 def stl_triangles(path):
@@ -110,6 +110,7 @@ def test_raw_collision_meshes_overlap_but_visuals_have_vertical_clearance():
     assert gap > 0, "visuals are disjoint along z; this is not a CAD certification"
 
 
+@pytest.mark.mujoco_reference
 def test_native_and_phymeo_preserve_authored_mesh_coordinates_and_contacts():
     import mujoco
     meshes = source_meshes()
@@ -135,6 +136,7 @@ def test_native_and_phymeo_preserve_authored_mesh_coordinates_and_contacts():
         np.testing.assert_allclose([c.dist for c in contacts], -.067, atol=1e-6, rtol=0)
 
 
+@pytest.mark.mujoco_reference
 def test_pair_filter_preserves_world_obstacle_contacts():
     import mujoco
     spec = mujoco.MjSpec.from_file(str(robot_path("fanuc")))
@@ -156,6 +158,7 @@ def test_pair_filter_preserves_world_obstacle_contacts():
     assert after == before - {tuple(sorted((base, link)))}
 
 
+@pytest.mark.mujoco_reference
 def test_base_link1_penetration_cannot_be_resolved_by_joint_motion():
     import mujoco
     model = compile_mujoco(robot_path("fanuc"), require_asset=False).fresh_native_model()
@@ -180,30 +183,18 @@ def test_base_link1_penetration_cannot_be_resolved_by_joint_motion():
 
 
 @pytest.mark.cuda
-@pytest.mark.parametrize("nworld", [1, 8, 64])
-def test_pair_filtered_diagnostic_keeps_existing_motion_forward_reset_checks(payload, monkeypatch, nworld):
-    from test_physolve_runtime import test_robot_forward_and_masked_reset_native_state
+@pytest.mark.parametrize("name", ["fanuc", "fanuc-explicit"])
+def test_native_initial_contact_respects_only_explicit_pair_rule(payload, name):
+    """Observe the geometry directly. The runtime suite checks motion in both profiles."""
+    from phymeo import PhyCoreRuntime
 
-    from phymeo import PhySolveRuntime
-    original = MuJoCoCompilation.fresh_native_model
-    snapshots = []
-    snapshot = PhySolveRuntime.snapshot
-    def capture(runtime):
-        value = snapshot(runtime)
-        snapshots.append(value)
-        return value
-    def diagnostic(record):
-        model = original(record)
-        filter_only_base_link1(model)
-        return model
-    monkeypatch.setattr(MuJoCoCompilation, "fresh_native_model", diagnostic)
-    monkeypatch.setattr(PhySolveRuntime, "snapshot", capture)
-    # Reuse the original assertions, including exact reset and 0.03 N/Nm action.
-    # This separate diagnostic profile does NOT change the failing raw test.
-    test_robot_forward_and_masked_reset_native_state(payload, "fanuc", nworld)
-    initial, advanced = snapshots[:2]
-    assert np.all(np.any(advanced["qvel"] != initial["qvel"], axis=1))
-    for field in ("qpos", "qvel"):
-        np.testing.assert_allclose(advanced[field], np.broadcast_to(advanced[field][0], advanced[field].shape),
-                                   atol=1e-6, rtol=0)
-    print("FANUC pair-filter diagnostic", nworld, "qvel[0]", advanced["qvel"][0].tolist())
+    record = robot_template(name).compilation
+    with PhyCoreRuntime(record, payload=payload, nconmax=128) as runtime:
+        bank = runtime._banks[runtime.active_bank]
+        count = int(bank.nacon.numpy()[0])
+        if name == "fanuc":
+            assert count > 0
+            assert all(set(pair) == {0, 1} for pair in bank.contact.geom.numpy()[:count])
+            np.testing.assert_allclose(bank.contact.dist.numpy()[:count], -.067, atol=1e-6, rtol=0)
+        else:
+            assert count == 0

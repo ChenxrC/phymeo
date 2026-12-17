@@ -44,6 +44,12 @@ def _initial_values(record, q, qd):
     asset = object.__getattribute__(record, "asset")
     floating = isinstance(asset, FloatingRobotAsset)
     q_start, v_start = (7, 6) if floating else (0, 0)
+    from ._multibody_asset import MultibodyAsset
+    if isinstance(asset, MultibodyAsset):
+        if q is None:
+            q = asset.initial_q
+        if qd is None:
+            qd = asset.initial_qd
     if q is None:
         if record.nq != record.nv and not floating:
             raise ValueError("provide initial_q for an asset with a non-scalar joint layout")
@@ -69,7 +75,33 @@ def _initial_values(record, q, qd):
     return q, qd
 
 
-def _choose_drives(record, joints):
+def _selected_mjcf_state(record, selection, position, orientation):
+    from xml.etree import ElementTree as ET
+
+    from ..builders._mjcf_declarations import keyframe_state
+    from ..dynamics.rotation import matrix_quaternion, quaternion_matrix
+
+    q, v = _initial_values(record, None, None)
+    slices = getattr(record.asset, "slices", None)
+    if slices is None:
+        slices = {name: (slice(i, i+1), slice(i, i+1)) for i, name in enumerate(record.names["joint"])}
+    q, v, fields = keyframe_state(ET.fromstring(record._model_xml), record.source, selection, slices, q, v)
+    translation = _vector(position, 3, "base_position")
+    rotation = quaternion_matrix(_orientation(orientation, "base_orientation")[None])[0]
+    for qs, vs in slices.values():
+        if qs.stop - qs.start == 7:
+            root = q[qs]
+            root[:3] = translation + rotation @ root[:3]
+            if not np.array_equal(rotation, np.eye(3)):
+                root[3:] = matrix_quaternion(rotation @ quaternion_matrix(root[None, 3:])[0])
+                # MuJoCo free-joint linear velocity is in world axes, angular velocity is local.
+                v[vs][:3] = rotation @ v[vs][:3]
+    return q, v, fields
+
+
+def _choose_drives(record, joints, key_fields=()):
+    if key_fields:
+        record = _replace_record(record, options={**record.options, "_mjcf_key_fields": key_fields})
     if joints is None:
         return record
     if isinstance(joints, (str, bytes, set, frozenset, dict)):
@@ -77,7 +109,12 @@ def _choose_drives(record, joints):
     names = tuple(_name(name, "actuated joint") for name in joints)
     if len(names) != len(set(names)):
         raise ValueError("duplicate actuated joint")
-    lookup = record.name_to_index["joint"]
+    lookup = record.name_to_index.get("drive", record.name_to_index["joint"])
+    # The selector takes joint names even when an imported motor has its own name.
+    motor_joints = getattr(object.__getattribute__(record, "asset"), "motor_joints", ())
+    if motor_joints:
+        targets = dict(motor_joints)
+        lookup = {targets.get(drive, drive): index for drive, index in lookup.items()}
     for name in names:
         if name not in lookup:
             raise ValueError(f"unknown active joint {name!r}")
@@ -86,8 +123,16 @@ def _choose_drives(record, joints):
     v_indices = tuple(record.drive_v_indices[i] for i in indices)
     if q_indices == record.drive_q_indices and v_indices == record.drive_v_indices:
         return record
-    selected = replace(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+    return _replace_record(record, drive_q_indices=q_indices, drive_v_indices=v_indices)
+
+
+def _replace_record(record, **changes):
+    selected = replace(record, **changes)
+    object.__setattr__(selected, "_urdf_friction", record._urdf_friction)
     object.__setattr__(selected, "_urdf_source", record._urdf_source)
+    object.__setattr__(selected, "_mesh_files", record._mesh_files)
+    object.__setattr__(selected, "_model_xml", record._model_xml)
+    object.__setattr__(selected, "_excluded_links", record._excluded_links)
     return selected
 
 
@@ -140,6 +185,7 @@ class ModelBuilder:
 
         if type(default_ground) is not bool:
             raise TypeError("default_ground requires a boolean")
+        self._implicit_world = world_keys is None and world_key is _UNSET
         if ground_material is not None and type(ground_material) is not ContactMaterial:
             raise TypeError("ground_material requires a ContactMaterial")
         if world_keys is None:
@@ -158,9 +204,13 @@ class ModelBuilder:
         self._body_drafts = {}
         self._names = {key: set() for key in self._world_keys}
         self._asset_cache = {}
+        self._multibody_imports = {}
+        self._multibody_settings = None
         self._particles = {}
         self._mpm_parameters = {}
+        self._elastic_meshes = []
         self._world_gravity = dict.fromkeys(self.world_keys, self._gravity)
+        self._shared_ground_height = None
         self._ground_heights = {}
         self._contact_materials = {}
         self._distance_constraints = []
@@ -169,6 +219,7 @@ class ModelBuilder:
         self._default_ground = default_ground
         self._ground_enabled = dict.fromkeys(self._world_keys, default_ground)
         self._ground_material = ground_material
+        self._world_ground_materials = {}
         self._ground_handles = {}
         self._terrain = {}
         self._lock = RLock()
@@ -233,13 +284,14 @@ class ModelBuilder:
         from ..dynamics.rotation import quaternion_matrix
         from ._rigid import ContactMaterial, Plane, RigidBody, Shape, rigid_asset_record
 
-        enabled = {world for world, active in self._ground_enabled.items() if active}
-        needed = enabled - self._terrain.keys()
+        explicit = {world for world in self.world_keys if self._declared_ground_height(world) is not None}
+        automatic = {world for world, active in self._ground_enabled.items() if active} - explicit
+        needed = (automatic - self._terrain.keys()) | explicit
         terrain = []
         for row in rows:
             world = row.handle.world
             named = self._terrain.get(world)
-            if (named is None and world not in enabled) or (named is not None and named is not row.handle):
+            if (named is None and world not in automatic) or (named is not None and named is not row.handle):
                 continue
             body = row.record.asset
             if type(body) is not RigidBody or not body.fixed:
@@ -252,26 +304,32 @@ class ModelBuilder:
                     selected = (orientation @ local @ shape.geometry.normal)[2] > 1e-10
                 if selected:
                     terrain.append(SourceHandle(row.handle, "collider", shape.name, index))
-                    needed.discard(world)
+                    if world not in explicit:
+                        needed.discard(world)
         if not needed:
             return (), tuple(terrain)
-        material = ContactMaterial() if self._ground_material is None else self._ground_material
-        body = RigidBody((Shape("surface", Plane(), visual=True, mass=False, material=material),),
-                         fixed=True)
-        record = rigid_asset_record(body, gravity=self.gravity)
-        record = replace(record, options={**record.options, "default_ground": True,
-                                         "profile_material": self._ground_material is None})
+        records = {}
         added = []
         for world in self.world_keys:
             if world not in needed:
                 continue
+            material = self._world_ground_materials.get(world, self._ground_material)
+            if material not in records:
+                body = RigidBody((Shape("surface", Plane(), visual=True, mass=False,
+                                        material=material or ContactMaterial()),), fixed=True)
+                record = rigid_asset_record(body, gravity=self.gravity)
+                records[material] = replace(record, options={**record.options, "default_ground": True,
+                                                             "profile_material": material is None})
+            record = records[material]
             handle = self._ground_handles.get(world)
             if handle is None or handle.name in self._names[world]:
                 fresh = self._new_handle(world, None, "ground")
                 handle = (fresh if handle is None
                           else AssetHandle(self._identity, world, handle.index, fresh.name))
                 self._ground_handles[world] = handle
-            added.append(ModelInstance(handle, record, [], [], [], [], []))
+            height = self._declared_ground_height(world)
+            added.append(ModelInstance(handle, record, [], [], [], [], [],
+                                       base_position=(0., 0., 0. if height is None else height)))
             terrain.append(SourceHandle(handle, "collider", "surface", 0))
         return tuple(added), tuple(terrain)
 
@@ -286,31 +344,113 @@ class ModelBuilder:
         name=None,
         world=None,
         fixed_base=True,
+        articulation=None,
         options=None,
         base_position=(0, 0, 0),
         base_orientation=(0, 0, 0, 1),
         actuated_joints=None,
     ):
-        """Import one fixed-base URDF. By default all active joints get drive channels."""
+        """Import a URDF with a fixed or floating base and its independent drive channels."""
         if type(fixed_base) is not bool:
             raise TypeError("fixed_base requires a boolean")
-        if not fixed_base:
-            raise ValueError("E_BASE: this importer supports fixed_base=True")
-        return self._import(read_urdf, path, name=name, world=world, options=options,
+        if articulation is not None:
+            return self._import_articulation("urdf", path, articulation, name=name, world=world,
+                                             base_position=base_position, base_orientation=base_orientation,
+                                             options=options, actuated_joints=actuated_joints, floating=not fixed_base)
+        reader = read_urdf if fixed_base else read_floating_urdf
+        return self._import(reader, path, name=name, world=world, options=options,
                             base_position=base_position, base_orientation=base_orientation,
                             actuated_joints=actuated_joints)
 
-    def _import(self, reader, path, *, options=None, actuated_joints=None, **placement):
+    def _import(self, reader, path, *, options=None, actuated_joints=None, keyframe=None, **placement):
         with self._lock:
-            record = reader(path, gravity=self.gravity, options=options, _cache=self._asset_cache)
-            return self.add_asset(_choose_drives(record, actuated_joints), **placement)
+            try:
+                record = reader(path, gravity=self.gravity, options=options, _cache=self._asset_cache)
+            except (ValueError, NotImplementedError) as portable_error:
+                if reader not in (read_urdf, read_mjcf) or set(options or {}) - {"enable_self_collisions"}:
+                    raise
+                from ._articulation_import import native_articulation_record
+                try:
+                    kind = "urdf" if reader is read_urdf else "mjcf"
+                    if kind == "mjcf" and options:
+                        raise portable_error
+                    record = native_articulation_record(kind, path, self.gravity, options or {})
+                except (OSError, ValueError, NotImplementedError) as native_error:
+                    raise ValueError(f"{portable_error}; multibody import: {native_error}") from native_error
+            key_fields = ()
+            if keyframe is not None:
+                if reader is not read_mjcf:
+                    raise ValueError("keyframe requires an MJCF asset")
+                if any(placement.get(k) is not None for k in ("initial_q", "initial_qd")):
+                    raise ValueError("choose a keyframe or explicit initial coordinates")
+                q, v, key_fields = _selected_mjcf_state(record, keyframe, placement.get("base_position", (0., 0., 0.)),
+                                            placement.get("base_orientation", (0., 0., 0., 1.)))
+                placement.update(initial_q=q, initial_qd=v)
+            if reader is read_floating_urdf and "base_position" in placement:
+                q, qd = _initial_values(record, None, None)
+                q = q.copy()
+                q[:3] = _vector(placement.pop("base_position"), 3, "base_position")
+                q[3:7] = _orientation(placement.pop("base_orientation"), "base_orientation")
+                placement.update(initial_q=q, initial_qd=qd)
+            return self.add_asset(_choose_drives(record, actuated_joints, key_fields), **placement)
 
-    def add_mjcf(self, path, **kwargs):
-        """Place a supported fixed-root MJCF articulation using the same instance options."""
-        return self._import(read_mjcf, path, **kwargs)
+    def configure_multibody(self, **settings):
+        """Author scene-wide dynamics, contact and geometry declarations for the prototype."""
+        allowed = {"timestep", "integrator", "capture_visuals", "capture_frames", "static_shapes",
+                   "rigid_shapes", "excluded_body_pairs", "visual_only", "public_joint_names",
+                   "materials", "body_materials", "shape_materials", "contact_pairs", "world_gravity",
+                   "solver_options", "stage_joints", "joint_equalities", "connects", "welds"}
+        unknown = settings.keys() - allowed
+        if unknown:
+            raise ValueError(f"unknown multibody settings: {sorted(unknown)}")
+        from copy import deepcopy
+        with self._lock:
+            self._multibody_settings = deepcopy(settings)
 
-    def add_usd(self, path, **kwargs):
-        """Place a self-contained USDA articulation, converting authored units to SI."""
+    def _import_articulation(self, kind, path, articulation, *, name=None, world=None,
+                             base_position=(0., 0., 0.), base_orientation=(0., 0., 0., 1.),
+                             options=None, actuated_joints=None, floating=False, keyframe=None):
+        from ._articulation_import import ArticulationOptions, native_articulation_record
+        if not isinstance(articulation, ArticulationOptions):
+            raise TypeError("articulation requires ArticulationOptions")
+        if options or actuated_joints is not None:
+            raise ValueError("put articulated import settings in ArticulationOptions")
+        with self._lock:
+            handle = self._new_handle(world, name, Path(path).stem)
+            record = None
+            if keyframe is not None:
+                record = native_articulation_record("mjcf", path, self.gravity, {})
+            asset = articulation._instance(kind, handle, path, self.gravity, base_position,
+                                          base_orientation, self._asset_cache, record=record, floating=floating)
+            if record is not None:
+                from ..builders.native_assembly import NativeJointInput
+                if asset.joint_coordinates or any(j.position is not None or j.velocity is not None for j in asset.joints):
+                    raise ValueError("choose a keyframe or explicit initial coordinates")
+                q, v, key_fields = _selected_mjcf_state(record, keyframe, base_position, base_orientation)
+                inputs = {joint.name: joint for joint in asset.joints}
+                coordinates = []
+                for joint, (qs, vs) in record.asset.slices.items():
+                    if qs.stop - qs.start == 1:
+                        inputs[joint] = replace(inputs.get(joint, NativeJointInput(joint)),
+                                                position=q[qs.start], velocity=v[vs.start])
+                    else:
+                        coordinates.append((joint, tuple(q[qs]), tuple(v[vs])))
+                asset = replace(asset, joints=tuple(inputs.values()), joint_coordinates=tuple(coordinates),
+                                keyframe_fields=key_fields)
+            self._multibody_imports[handle] = asset
+            self._names[handle.world].add(handle.name)
+            return handle
+
+    def add_mjcf(self, path, *, articulation=None, keyframe=None, **kwargs):
+        """Restore a saved MJCF key by name or zero-based index; default to the model reset state."""
+        if articulation is not None:
+            return self._import_articulation("mjcf", path, articulation, keyframe=keyframe, **kwargs)
+        return self._import(read_mjcf, path, keyframe=keyframe, **kwargs)
+
+    def add_usd(self, path, *, articulation=None, **kwargs):
+        """Place a composed USD articulation, converting its units and up axis to SI/Z-up."""
+        if articulation is not None:
+            return self._import_articulation("usd", path, articulation, **kwargs)
         return self._import(read_usd, path, **kwargs)
 
     def add_floating_urdf(self, path, *, name=None, world=None, options=None, actuated_joints=None,
@@ -343,13 +483,15 @@ class ModelBuilder:
             rated = _drive_ranges(record)[3]
             q, qd = _initial_values(record, initial_q, initial_qd)
             orientation = tuple(_vector(base_orientation, 4, "base_orientation"))
+            authored = {v: (kp, kd) for _, _, v, kp, kd, _ in record.options.get("usd_drives", ())}
+            gains = [authored.get(v, (0., 0.)) for v in record.drive_v_indices]
             row = ModelInstance(
                 handle,
                 record,
                 q,
                 qd,
-                np.zeros(record.nd),
-                np.zeros(record.nd),
+                [g[0] for g in gains],
+                [g[1] for g in gains],
                 [0.0 if cap is None else cap for cap in rated],
                 base_position=base_position,
                 base_orientation=orientation,
@@ -621,17 +763,40 @@ class ModelBuilder:
             self._ground_enabled[key] = self._default_ground
         return key
 
+    def replicate(self, template, *, copy_count):
+        """Append independent worlds from a single-world builder; share resolved asset records.
+
+        A fresh builder starts at world zero. Existing authored or explicitly registered
+        worlds are preserved. Return the new world keys in placement order.
+        """
+        from ._replication import replicate
+        return replicate(self, template, copy_count)
+
     def _particle_world(self, world):
         key = self.world_key if world is None else _integer(world, "world key")
         if key not in self._world_gravity:
             raise ValueError(f"unknown particle world {key}")
         return key
 
+    def _declared_ground_height(self, world):
+        return self._ground_heights.get(world, self._shared_ground_height)
+
     def add_ground_plane(self, *, world=None, height=0.0):
-        """Set an infinite Z-up floor for this particle world."""
+        """Add a horizontal collision plane at world Z=height (metres).
+
+        Omit world to cover current and future worlds, including replicated
+        worlds. A world-specific height overrides the shared declaration.
+        """
         height = finite_real(height, "height")
         with self._lock:
-            key = self._particle_world(world)
+            if world is None:
+                if self._shared_ground_height is not None:
+                    raise ValueError("builder already has a shared ground plane")
+                self._shared_ground_height = height
+                return
+            key = _integer(world, "world")
+            if key not in self._names:
+                raise ValueError(f"unknown world {key}")
             if key in self._ground_heights:
                 raise ValueError("world already has a ground plane")
             self._ground_heights[key] = height
@@ -663,6 +828,40 @@ class ModelBuilder:
                 self._mpm_parameters[handle.index] = material
             return handle
 
+    def add_soft_mesh(self, vertices, tetrahedra, *, density, young_modulus, poisson_ratio,
+                      pinned=(), world=None, velocity=(0, 0, 0), self_contact_distance=0., contact_distance=0., friction=0.):
+        """Append tetrahedra in metres. Positive self_contact_distance enables surface contact."""
+        return self._mesh_particles(vertices, tetrahedra, 3, density, young_modulus, poisson_ratio,
+                                    1., pinned, world, velocity, distance=self_contact_distance,
+                                    clearance=contact_distance, friction=friction)
+
+    def add_cloth_mesh(self, vertices, triangles, *, density, thickness, young_modulus, poisson_ratio,
+                       pinned=(), world=None, velocity=(0, 0, 0), bending_stiffness=0., self_contact_distance=0.,
+                       contact_distance=0., friction=0.):
+        """Append a membrane. Thickness and optional self-contact clearance are in metres."""
+        return self._mesh_particles(vertices, triangles, 2, density, young_modulus, poisson_ratio,
+                                    thickness, pinned, world, velocity, bending_stiffness, self_contact_distance,
+                                    contact_distance, friction)
+
+    def _mesh_particles(self, vertices, cells, dim, rho, young, nu, thickness, pinned, world, velocity, bending=0., distance=0.,
+                        clearance=0., friction=0.):
+        from ._deformable import contact_parameter, prepare_mesh
+
+        gap = contact_parameter(distance, "self_contact_distance")
+        clearance = contact_parameter(clearance, "contact_distance")
+        friction = contact_parameter(friction, "friction")
+        initial = _vector(velocity, 3, "velocity")
+        mesh, weights = prepare_mesh(vertices, cells, dim, rho, young, nu, thickness, pinned, bending)
+        mesh = replace(mesh, self_contact_distance=gap, contact_distance=clearance, friction=friction)
+        with self._lock:
+            key = self._particle_world(world)
+            start = len(self._particles)
+            records = {ParticleHandle(start + i, key): (tuple(point), initial if weights[i] else (0., 0., 0.), float(weights[i]), 0.)
+                       for i, point in enumerate(mesh.rest)}
+            self._elastic_meshes.append(mesh.shifted(key, start))
+            self._particles.update(records)
+            return tuple(records)
+
     def add_distance_constraint(self, first, second, *, rest_length, compliance=0.0):
         """Connect two registered particles; length in metres, compliance in m/N."""
         rest = finite_real(rest_length, "rest_length")
@@ -683,23 +882,33 @@ class ModelBuilder:
         with self._lock:
             particles = None
             rows, terrain = (), ()
-            if not self._particles and (self._ground_heights or self._contact_materials
+            if not self._particles and (self._contact_materials
                                         or any(g != self.gravity for g in self._world_gravity.values())):
                 raise ValueError("particle world declarations require particles")
             if self._particles:
-                if self._rows or self._body_drafts:
+                authored, spheres = self._particles, ()
+                if self._multibody_imports or self._multibody_settings is not None:
                     raise ValueError("E_SCENE: mixed particle and asset scenes are unsupported")
-                heights = dict(self._ground_heights)
+                if self._rows or self._body_drafts:
+                    from ._deformable import bind_spheres
+
+                    if not self._elastic_meshes or self._pairs or self._coupled_pairs or self._terrain:
+                        raise ValueError("E_SCENE: mixed particle and asset scenes are unsupported")
+                    bodies = (*tuple(p.row for p in self._rows.values()),
+                              *(draft.freeze(self.gravity) for draft in self._body_drafts.values()))
+                    authored, spheres = bind_spheres(self._particles, self._elastic_meshes, bodies)
+                heights = {}
                 materials = dict(self._contact_materials)
                 for world, enabled in self._ground_enabled.items():
-                    if enabled and world not in heights:
-                        heights[world] = 0.0
-                        if self._ground_material is not None:
-                            mat = self._ground_material
+                    height = self._declared_ground_height(world)
+                    if height is not None or enabled:
+                        heights[world] = 0.0 if height is None else height
+                        mat = self._world_ground_materials.get(world, self._ground_material)
+                        if mat is not None:
                             materials.setdefault(world, (mat.friction, mat.restitution))
                 particles = ParticleLayout.compile(
-                    self._particles, self._distance_constraints, self.gravity,
-                    self._world_gravity, heights, materials, tuple(self._mpm_parameters.items()),
+                    authored, self._distance_constraints, self.gravity,
+                    self._world_gravity, heights, materials, tuple(self._mpm_parameters.items()), self._elastic_meshes, spheres,
                 )
             else:
                 rows = (*tuple(p.row for p in self._rows.values()),
@@ -709,7 +918,7 @@ class ModelBuilder:
             expected = "float32" if particles is not None else "float64"
             if precision is not None and precision != expected:
                 raise ValueError(f"E_PRECISION: supported precision is {expected!r}")
-            return Model(
+            model = Model(
                 self._identity,
                 self.world_keys,
                 rows,
@@ -721,6 +930,9 @@ class ModelBuilder:
                 actuators=tuple(self._actuators),
                 device=device,
             )
+
+            from ._multibody_compiler import prepare_model
+            return prepare_model(model, self._multibody_imports, self._multibody_settings)
 
 
 class SceneBuilder(ModelBuilder):

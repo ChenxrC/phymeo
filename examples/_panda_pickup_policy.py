@@ -4,13 +4,12 @@ This checkpoint stores a target policy, not simulator/controller state. Gains
 are direct finite numbers; an optimizer may impose its own search bounds.
 Only world XY and world-Z heading are corrected. Height and tilt are nominal.
 """
-from dataclasses import dataclass
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-
 
 SCHEMA = "panda-pickup-policy-v1"
 PARAMETER_NAMES = ("observed_xy_gain", "observed_yaw_gain")

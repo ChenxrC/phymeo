@@ -6,14 +6,14 @@ PHYMEO 生成既有 body exclude，codedev 不变。详见[当前合同](../arch
 无法精确编码的形状组合仍拒绝，不能据本切片宣称原 C1–C3 全部完成。
 
 2026-11-11，设计节点；后续 C0 已实现的范围见第 9 节，C1–C3 尚未实现。适用于独立实验分支
-`feature/wh/phymeo-physolve-integration`。审查基线 PHYMEO `50a50bfd`、
+`feature/wh/phymeo-phycore-integration`。审查基线 PHYMEO `50a50bfd`、
 codedev `6bb483ee`、TYX `7272d3df`、P2PE `1edba631`。
 本方案补齐 PHYMEO 自身的模型声明和原生执行适配，不复制 Newton 源码、测试或默认策略。
 六个求解 CUBIN、现有数值容差及原环境保持不变。
 
 ## 1. 问题与目标
 
-[FANUC 审计](physolve-runtime.md#fanuc-碰撞模型审计b5)表明，原资产底座和第一节
+[FANUC 审计](../archive/reports/phycore-early-qualification.md#fanuc-碰撞模型审计b5)表明，原资产底座和第一节
 碰撞代理存在约 67 mm 重叠；PHYMEO 原生导入没有增加几何偏移。固定根并入 world 后，
 仅凭运行期 body 父子关系不足以表达“机器人连接处的两个形状不生成接触”。
 这不意味着所有邻接碰撞都无效，也不意味着需要改写求解算法。
@@ -32,13 +32,13 @@ codedev `6bb483ee`、TYX `7272d3df`、P2PE `1edba631`。
 | [collision_pipeline](../../src/phymeo/geometry/collision_pipeline.py) | 已有不同 world、同刚体、mask、excluded 等诊断原因和编译候选；保留其原有职责 |
 | [scene_compiler](../../src/phymeo/builders/scene_compiler.py) | 已有 world 身份重映射；当前 M1 不支持 self-collision，补声明不等于开放求解能力 |
 | [mujoco_compiler](../../src/phymeo/builders/mujoco_compiler.py) | 保留完整原生模型与 geom 映射；固定根融合前的 URDF link/collision 来源和规则到 native geom 的映射仍需补齐 |
-| codedev 的 physolve_tyx 前端 io / collision_driver | 已有完整和压缩候选对表，适合冷准备接入；目前没有本方案的显式输入合同 |
+| codedev 的 phycore_tyx 前端 io / collision_driver | 已有完整和压缩候选对表，适合冷准备接入；目前没有本方案的显式输入合同 |
 
 `CollisionPolicy` 当前控制容量、margin 等检测参数，不把机器人连接规则塞入该类型。
 PHYMEO 的选择仍是“精简物理描述 + 可组合算子 + 专用求解器”，不新增通用碰撞管理器、
 全局 context 或完整 SceneDeclaration 到 MjSpec 导出器。
 
-两条路线必须分别资格化：PHYMEO resident 场景编译与完整 native MJB → PhySolve。
+两条路线必须分别资格化：PHYMEO resident 场景编译与完整 native MJB → PhyCore。
 详见[现有统一场景边界](unified-scene-handoff.md)。native-only mesh 可以被原生后端执行，
 不因此声称 resident lowering 支持 mesh/self-collision。
 
@@ -57,7 +57,7 @@ PHYMEO 的选择仍是“精简物理描述 + 可组合算子 + 专用求解器�
    MuJoCo 的 contype/conaffinity 是 OR；不能直接复制位域并声称语义相同。
    本批增加排除关系，不做全局 mask 语义统一；已有不等价 lowering 仍拒绝。
 6. contact response 的排除不自动解释成射线不可见或所有 sensor 不可见。
-   原生 collision sensor 当前不在 PhySolve 支持域；未来接入须明确独立的查询语义。
+   原生 collision sensor 当前不在 PhyCore 支持域；未来接入须明确独立的查询语义。
 
 ## 4. 身份与编译方式
 
@@ -84,11 +84,11 @@ MJCF include/default 等来源暂不能恢复时，也须公开资格边界。
 | 仓库 | 实施内容 | 明确边界 |
 | --- | --- | --- |
 | PHYMEO | 在已有模型编译入口接收显式规则；补来源映射、冲突预检、诊断和 fingerprint；resident 复用 excluded | 不新增大 context，不开放未资格 self-collision，不改物理参数 |
-| codedev | 在 physolve_tyx 前端 put_model 冷准备入口增加明确的 geom-pair 排除输入及版本能力；统一生成候选和派生表 | 碰撞规则解释留在 PHYMEO；保持 Host/CUBIN ABI，六 CUBIN 不变 |
+| codedev | 在 phycore_tyx 前端 put_model 冷准备入口增加明确的 geom-pair 排除输入及版本能力；统一生成候选和派生表 | 碰撞规则解释留在 PHYMEO；保持 Host/CUBIN ABI，六 CUBIN 不变 |
 | TYX | 本批无预定修改；若公共数组/编译/运行时出现可复现缺口，再独立修复 | 不承载机器人碰撞政策，不引入 Warp |
 | P2PE | PHYMEO direct 资格通过后，将 Stage 的明确规则传入编译候选，披露能力与身份 | 不复制编译器；仍由现有 Runtime 持有模型、状态、solver 与资源；暂不新增 C ABI |
 
-codedev 当前源码位置为 `mjwKernelTest/cudaHostPython/physolve_tyx/_src/io.py`：
+codedev 当前源码位置为 `mjwKernelTest/cudaHostPython/phycore_tyx/_src/io.py`：
 `nxn_pairid_contact` 用 -2 表示排除、-1 表示动态接触、非负数表示显式 contact pair。
 显式 pair 当前在基础过滤之后写入。新增排除应先验证冲突，再在生成 `nxn_include`
 及派生结构之前施加；完整/压缩 pair 表、geom pair 表、类型计数、容量/支持检查和
@@ -128,9 +128,9 @@ fingerprint 纳入源内容、规则、映射/layout、后端版本与编译选�
 | C2 物理与兼容 | 外部接触/非邻接自碰撞反例及来源资格说明 | GPU 上保留 link_1 对地面/障碍物接触与合理响应；非邻接应碰撞对仍产生接触；Panda 原失败保留并独立追踪 |
 | C3 生命周期与接入 | 固定 Graph、重编译和 P2PE Stage 适配 | 实际 cuda_graph、GC/双 bank/失败重试、stale view、双 handle、原环境/无规则回归及安装身份 |
 
-复用正式测试体系：`tests/test_mujoco_compiler.py`、`tests/test_scene_compiler.py`、
+复用正式测试体系：`tests/test_mujoco_compiler.py`、`tests/scene_runtime/test_scene_compiler.py`、
 `tests/collision/test_collision_pipeline.py`、`tests/test_fanuc_collision_model.py`、
-`tests/test_physolve_models.py` 和 `tests/test_physolve_runtime.py`。
+`tests/test_phycore_models.py` 和 `tests/test_phycore_runtime.py`。
 codedev 在原前端测试入口登记候选表合同；P2PE 继续使用已有 Stage/C ABI/Graph 门禁。
 每个真实 GPU 进程记录实际模块路径，禁止安装/导入 Newton、Warp、MuJoCo-Warp，
 并比对六个 CUBIN 与 Host 身份。若仅 Python 前端变化，Host 二进制也保持原散列。
@@ -201,7 +201,7 @@ include/资源改变编译结果时身份失效。原始主文件换行变化也
 **这是编译合同，不是已生效的过滤配置。** 本批不向编译器或 runtime 提供会被忽略的
 `exclude=` 参数；计划未附着到运行期模型，也不改变 masks/contact pair/source MJB。
 C1 将另行增加显式消费入口，并验证计划与实际模型身份、后端能力及全部派生表。
-CPU、MuJoCo-TYX、PhySolve 和 resident 路径目前都继续使用原来的执行配置。
+CPU、MuJoCo-TYX、PhyCore 和 resident 路径目前都继续使用原来的执行配置。
 
 来源对象接口缺失或 native ID 不能形成一一映射时，保留无规则编译行为，
 `collision_source.issues` 明示缺口，规则规划拒绝继续。当前对象映射资格实测版本为
@@ -221,7 +221,7 @@ O(G+P+E log E)，其中 B/G/P/E 分别为 body/geom/原生显式 pair/新增排�
   `mode="warp"` 抛 NotImplementedError，当前运行时抛 ValueError。隔离进程加载
   修改前 `2d9915f3` 的 compiler 后复现相同失败，保留原断言，未将其改为通过。
   三项未选为另行执行的 CUDA FANUC 定向诊断。
-- 实际 PhySolve CUDA direct 10/10 通过：自由落体与 forward/reset N=1/8/64，
+- 实际 PhyCore CUDA direct 10/10 通过：自由落体与 forward/reset N=1/8/64，
   关节外力/原子预检/失败恢复 N=1/8/64，接触/容量 1 项，既有 FANUC 定向诊断
   N=1/8/64。最后三项沿用 B5 的测试用 mask，不是新计划已经施加到后端的证明。
 - 首轮一个新增测试因 Windows 写文本将 LF 变为 CRLF，导致原始字节身份与字符串

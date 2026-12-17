@@ -60,7 +60,7 @@ This example is authored documentation, not an executed result.
 | File | Change |
 | --- | --- |
 | `src/phymeo/builders/participant_scene_compiler.py` | Only product change: explicit response mode, original source retention, public query/current forwarding, existing free-step routing |
-| `tests/test_participant_scene_boundary.py` | New test-first declaration, geometry, source and transaction matrix |
+| `tests/scene_runtime/test_participant_scene_boundary.py` | New test-first declaration, geometry, source and transaction matrix |
 | `tests/installed/check_participant_scene_boundary.py` | New standalone installed consumer |
 | this report | New authoring handoff |
 

@@ -16,7 +16,6 @@ import numpy as np
 from phymeo.backends.mujoco_runtime import MuJoCoControl, MuJoCoInitialState, MuJoCoRuntime
 from phymeo.builders.mujoco_compiler import compile_mujoco_xml
 
-
 SIDES = ("left", "right")
 TASKS = ("carry", "push_t")
 TIMESTEP = 0.002

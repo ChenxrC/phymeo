@@ -1,45 +1,56 @@
 """Model-bound TYX XPBD for particles and fixed-base scalar joint trees."""
 
-from threading import RLock
-from uuid import uuid4
-
 import numpy as np
 
 from ..backends.tyx_xpbd import TyxXPBDSolver
 from ..core.model import ParticleModel
-from ..core.particle_contact import ParticleStepResult
-from ..core.state import ParticleState, StepInputs
 from ..core.validation import finite_real
-from ._buffers import Control, State
 from ._model import Model
-from ._receipt import CommitStamp, StepReceipt, WorldProgress, WorldStatus
-from ._xpbd_worlds import ParticleWorldsXPBD
+from ._particle_solver import _ParticleBinding
+from ._particle_worlds import ParticleWorlds
+from ._xpbd_batch import ParticleBatch
 
 
-class SolverXPBD:
+class SolverXPBD(_ParticleBinding):
     """Bind particles on TYX CPU/CUDA, or one bounded scalar robot on TYX CPU LLVM/CUDA.
 
     step(a, out, control, dt=...) publishes into out on acceptance. Constraints
-    and state use FP32 for particles and FP64 for joints. Residual checks run on the host on both devices.
+    and state use FP32 for particles and FP64 for joints. TYX reduces mesh residuals in FP64.
+    Single-world mesh graphs can check convergence on CUDA.
+    tet_material selects stvk (default), neo_hookean (stable coupled
+    constraints), or neo_hookean_split (trace and volume comparison).
+    fixed_iterations runs the full budget for either Neo-Hookean variant
+    without relaxing the final tolerance or invalid geometry checks.
     Use as a context manager or call close(). CPU requires the TYX LLVM extra.
     """
+
+    solver_name = "xpbd"
+    _batch_type = ParticleBatch
 
     def __init__(
         self, model, *, constraints=None, device=None, iterations=20,
         tolerance=1e-5, plane=None, reference_length=1.0, cache_root=None, joint_limit_compliance=0.0,
+        cuda_graph=False, tet_material="stvk", fixed_iterations=False,
     ):
-        self._runtime_id = uuid4().hex
-        self._world_keys = model.world_keys if isinstance(model, Model) else (0,)
-        self._tick = 0
-        self._current = None
-        self._lock = RLock()
-        self._closed = False
+        if not isinstance(tet_material, str) or tet_material not in ("stvk", "neo_hookean", "neo_hookean_split"):
+            raise ValueError("expected tet_material stvk, neo_hookean or neo_hookean_split")
+        if not isinstance(fixed_iterations, bool) or (fixed_iterations and tet_material == "stvk"):
+            raise ValueError("fixed_iterations requires a Neo-Hookean tetrahedral model")
+        if tet_material != "stvk":
+            meshes = getattr(getattr(model, "particles", None), "meshes", ())
+            if not meshes or any(mesh.elements.shape[1] != 4 for mesh in meshes):
+                raise ValueError("Neo-Hookean XPBD requires a finalized scene with only tetrahedral meshes")
+            if tet_material == "neo_hookean_split" and any(mesh.poisson_ratio == 0 for mesh in meshes):
+                raise ValueError("neo_hookean_split requires a positive Poisson ratio")
+
+        if cuda_graph and (not isinstance(model, Model) or not getattr(model.particles, "meshes", ())):
+            raise ValueError("cuda_graph requires a finalized elastic mesh")
+        self._initialize(model)
         options = dict(iterations=iterations, tolerance=tolerance, reference_length=reference_length,
                        cache_root=cache_root)
         compliance = finite_real(joint_limit_compliance, "joint_limit_compliance")
         if compliance < 0:
             raise ValueError("joint_limit_compliance must be nonnegative")
-        self._joints = None
         if isinstance(model, Model) and model.particles is None:
             if constraints is not None or plane is not None or device is not None or reference_length != 1.0:
                 raise ValueError("a joint model owns its constraints and device")
@@ -54,12 +65,15 @@ class SolverXPBD:
             raise ValueError("joint_limit_compliance requires a joint model")
         if isinstance(model, Model):
             layout = model.particles
+            if getattr(layout, "mpm_parameters", ()):
+                raise ValueError("XPBD cannot discard explicit MPM material parameters")
             if constraints is not None or device is not None or plane is not None:
                 raise ValueError("a finalized scene owns its constraints, ground planes and device")
-            device = model.device
+            self._scene = model
             self._model = layout.model
-            self._backend = ParticleWorldsXPBD(
-                model, layout, mode="cpu_llvm" if device == "cpu" else "cuda", **options
+            self._backend = ParticleWorlds(
+                model, layout, backend_type=TyxXPBDSolver, cuda_graph=cuda_graph,
+                element_options=dict(tet_material=tet_material, fixed_iterations=fixed_iterations), **options
             )
             return
         if device is None:
@@ -75,69 +89,3 @@ class SolverXPBD:
             constraints, mode="cpu_llvm" if device == "cpu" else "cuda",
             plane=plane, **options,
         )
-
-    @property
-    def capabilities(self):
-        return self._backend.capabilities
-
-    def problem_signature(self):
-        return self._backend.problem_signature()
-
-    def step(
-        self, a: ParticleState | State, out: ParticleState | State,
-        control: StepInputs | Control, contacts=None, *, dt: float,
-    ) -> StepReceipt:
-        with self._lock:
-            if self._closed:
-                raise RuntimeError("solver is closed")
-            if contacts is not None:
-                raise ValueError("SolverXPBD does not accept external contacts")
-            if self._joints is not None:
-                return self._joints.step(a, out, control, dt)
-            if not isinstance(a, ParticleState) or not isinstance(out, ParticleState) or not isinstance(control, StepInputs):
-                raise TypeError("expected particle input/output states and force inputs")
-            if self._current is not None and self._current is not a:
-                raise ValueError("input must be the current accepted particle state")
-            arrays = (out.position, out.velocity)
-            for dest in arrays:
-                if (type(dest) is not np.ndarray or dest.dtype != np.float32
-                        or dest.shape != (self._model.particle_count, 3)
-                        or not dest.flags.writeable or not dest.flags.c_contiguous):
-                    raise ValueError("output requires writable contiguous FP32 particle buffers")
-                if any(np.shares_memory(dest, src) for src in (a.position, a.velocity, control.force)):
-                    raise ValueError("output must be distinct from input buffers")
-            if np.shares_memory(*arrays) or a is out:
-                raise ValueError("particle output buffers must be distinct")
-            result = self._backend.step(self._model, a, control, dt)
-            accepted = result.report.accepted
-            start = self._tick
-            end = start + int(accepted)
-            progress = tuple(
-                WorldProgress(CommitStamp(self._runtime_id, key, 0, end, end), start,
-                              int(accepted), WorldStatus.FULL_FRAME if accepted else WorldStatus.REJECTED,
-                              float(dt) if accepted else 0.0)
-                for key in self._world_keys
-            )
-            records = result.contacts if accepted and isinstance(result, ParticleStepResult) else ()
-            receipt = StepReceipt(progress, result.report.reason, {"report": result.report, "contacts": records})
-            if accepted:
-                np.copyto(out.position, result.state.position)
-                np.copyto(out.velocity, result.state.velocity)
-                self._tick, self._current = end, out
-            return receipt
-
-    def close(self):
-        with self._lock:
-            if not self._closed:
-                self._backend.close()
-                self._closed = True
-
-    def __enter__(self):
-        if self._closed:
-            raise RuntimeError("solver is closed")
-        if self._joints is None:
-            self._backend.__enter__()
-        return self
-
-    def __exit__(self, *_):
-        self.close()

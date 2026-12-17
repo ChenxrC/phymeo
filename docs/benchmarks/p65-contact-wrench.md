@@ -32,7 +32,7 @@ CollisionLoadSystem 的瞬时层力随状态在步初求值，结构布力在物
 | 两个世界复用相同本体、形状编号 | 不同间隙分别产生 2、1.5 N；空接触状态给出零读数，外层事务撤销仍读取此前已接受的帧。 |
 | 布面与偏心转铰胶囊连续接触 | 16 个真实布–连杆中点子步分别测两侧力矩；关于世界固定铰的力矩投影应等于已发布关节努力。累计布冲量与真实布动量增量、累计铰角冲量与真实关节角动量增量分别对照。 |
 
-[专项测试与持续接触窗口](../../tests/test_robot_contact_wrench.py)
+[专项测试与持续接触窗口](../../tests/robotics/test_robot_contact_wrench.py)
 
 ## Newton 1.7 原生对照
 
@@ -56,7 +56,7 @@ PhyMeo HOST 9 项专项通过。实际布–转铰窗口使用 8 个外步、每
 ## 复现
 
 ```powershell
-python -m pytest -s -q tests/test_robot_contact_wrench.py
+python -m pytest -s -q tests/robotics/test_robot_contact_wrench.py
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/contact_wrench.py --device cpu
 .\.venv-newton-1.7.0\Scripts\python.exe tests/reference_newton/robot/contact_wrench.py --device cuda:0
 ```

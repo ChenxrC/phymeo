@@ -6,10 +6,8 @@ import json
 from pathlib import Path
 
 import numpy as np
-
 from _panda_assembly_scene import build_scene
 from panda_assembly_sgs_train import Geometry, reset_bank, run_batch, save
-
 
 STEPS = 525
 DEFAULT_SEED = 290317

@@ -14,7 +14,7 @@
 
 ## 父验证和最小性能协议
 
-作者只改4 NEW：`src/phymeo/solvers/_cloth_link_evaluation.py`、`tests/test_cloth_link_evaluation.py`、`scripts/benchmark_cloth_link_evaluation.py`、本报告。两旧求解器文件由父负责。父可先运行该新test的 `-m "not tyx"`，再 `-m tyx --tyx-mode interpret --require-tyx` 和 CUDA 同项；每次新guard/basetemp，不重跑完整旧套。测试含独立 A/B 收据协议负控，记录缺失/不同输出/来源/计数/并发或插桩均拒绝比较。
+作者只改4 NEW：`src/phymeo/solvers/_cloth_link_evaluation.py`、`tests/contact_laws/test_cloth_link_evaluation.py`、`scripts/benchmark_cloth_link_evaluation.py`、本报告。两旧求解器文件由父负责。父可先运行该新test的 `-m "not tyx"`，再 `-m tyx --tyx-mode interpret --require-tyx` 和 CUDA 同项；每次新guard/basetemp，不重跑完整旧套。测试含独立 A/B 收据协议负控，记录缺失/不同输出/来源/计数/并发或插桩均拒绝比较。
 
 benchmark复用上批固定 `material_phase_transfer_cases`/`multiface_load_cases`、完整序列化与限额工具，不改输入或复跑五档。只 W1F8、W32F8；每档3独立配对，次序 scalar/reuse、reuse/scalar、scalar/reuse。每个lane独立进程/cache，1cold+1warm+3formal，每窗从原初态恢复后4步；无 PhaseProbe。whole包含原几何、真实TYX材料律、积分/验证和完整公共返回，reset、离线审核、JSON/文件IO在外。5窗完整输出及history保存在新gzip，唯有既有substep timings值规范化；SHA、实际原生/layer计数、设备、source文件前后绑定保留。每端180s安全边界、32MiB原始JSON、2MiB摘要；失败在预算内存完整尝试并保原异常，绝不自动重算或改预算。
 
@@ -35,4 +35,4 @@ python scripts/benchmark_cloth_link_evaluation.py summarize --profiles <12-absol
 
 31–42共12独立CUDA端、60完整窗、3960 world-substeps均完成，43配对摘要通过。W1三对p50原版/复用=1.0999、0.9927、1.2057；W32=1.0081、0.9568、1.0059。**没有稳定规模收益，默认继续False，本性能候选在此收束。** 不加重复轮次、不改预算、不推Newton速度结论。
 
-[完整毫秒数据与限定结论](p65-top-three-batch7.md) · [配对原始摘要](../../artifacts/p65-top-three-batch7-20261106-01/43-c-paired-summary/comparison.json)。
+[完整毫秒数据与限定结论](p65-top-three-batch7.md) · 配对原始摘要（本地产物 `artifacts/p65-top-three-batch7-20261106-01/43-c-paired-summary/comparison.json`）。

@@ -27,13 +27,13 @@
 
 每个布节点的 x 速度由 0.25 变为 0.2578125 m/s，z 速度由零变为 −0.03125 m/s。共享边两端的 y 速度仍各不相同，末步分别为 −5/24、+5/24 m/s。实测边长由 2 增到 2+5/96 m，每张面的面积由 1 增至 1+5/192 m²，增幅 2.60417%。共享边势能由 0.125 增至 0.18250868 J。点和布的接触冲量相消。各节点动量变化与各自的接触、弹性和原外力之和逐项一致。
 
-实际切向力做功 −0.5 J，弹簧储能增加 0.0078125 J，塑性耗散 0.484375 J，隐式更新耗散 0.0078125 J。节点功使用每个节点自己的真实位移。全系统动能变化再用各自由质量、入步速度、末速度、原外力功和内部弹力功单独核对。有限开距仍可产生切力偶，本窗口验收的是总线动量及功。[开环初态、外力和所有节点的实际轨迹](../../artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_open_loop_pressure_crosse0/independent-nodal-crossing.json) · [旋转坐标并更换物理行顺序](../../artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_open_loop_pressure_crosse1/independent-nodal-crossing.json)
+实际切向力做功 −0.5 J，弹簧储能增加 0.0078125 J，塑性耗散 0.484375 J，隐式更新耗散 0.0078125 J。节点功使用每个节点自己的真实位移。全系统动能变化再用各自由质量、入步速度、末速度、原外力功和内部弹力功单独核对。有限开距仍可产生切力偶，本窗口验收的是总线动量及功。开环初态、外力和所有节点的实际轨迹（本地产物 `artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_open_loop_pressure_crosse0/independent-nodal-crossing.json`） · 旋转坐标并更换物理行顺序（本地产物 `artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_open_loop_pressure_crosse1/independent-nodal-crossing.json`）
 
 ## 带预剪切历史的异应变留出
 
 另一组使用制造解。先在左面形成 1/256 m 弹性剪切，随后公共边平移 1/16 m 并伸长，左、右两面末态面积分别为 **81/64 和 135/128 m²**。几何参照用 60 位十进制对数原函数计算两边随时间变化的有理重心权重，再据此构造外载。实际越边分数为 **1/3**，作用点 x 为 1/48 m。把公共边留在初始位置会得到 1/11。两段分布冲量、各支持点功和末态自由行与独立参照一致。
 
-相同材料历史持续至第二个物理步。储能由 0.0001220703 增到 0.0062034140 J，两步累计塑性滑移为零。终步真实切力为 −0.44554377 N。由初末弹性储能和实际相对位移核对的该步切向功为 −0.01066642 J。[制造解真实轨迹与分面收据](../../artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_common_edge_moves_and_cha0/preloaded-changing-address.json)
+相同材料历史持续至第二个物理步。储能由 0.0001220703 增到 0.0062034140 J，两步累计塑性滑移为零。终步真实切力为 −0.44554377 N。由初末弹性储能和实际相对位移核对的该步切向功为 −0.01066642 J。制造解真实轨迹与分面收据（本地产物 `artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-host/test_common_edge_moves_and_cha0/preloaded-changing-address.json`）
 
 ## 收敛、拒绝与执行路径
 
@@ -45,6 +45,6 @@
 
 开环 HOST 权重变化从 0.749946 经 4.35×10⁻⁴、2.06×10⁻⁷、7.42×10⁻¹¹ 下降到表中残差。FP64 验收阈值为 10⁻¹⁰，FP32 为 7.63×10⁻⁶，均检查残差与上述积分记账之和。该停止条件验证本步的力与地址一致性，不给任意输入的全局唯一解保证。把迭代预算限制为 1 会拒绝。给左端自由节点额外施加 1 N 法向外力会使其偏离共同平面，同样拒绝。几何相邻但材料节点 ID 不连接、真实粒子候选失败均不发布，随后可从同一输入重放。
 
-HOST 有 4 项通过，TYX interpret 与真实 CUDA 各 1 项通过，Ruff 与格式检查通过。CUDA 开环用原生法向层取力，随后以一次真实粒子步更新点与四个自由布节点。弹性、运动几何、权重迭代与受力审计在 HOST，FP32 检查点保留所有五行。制造解与拒绝组在 HOST 验证。此新增窗口未做同本构的 Newton 动力学对照。[专项测试](../../tests/collision/test_deforming_material_seam.py) · [真实 CUDA 输入、迭代、冲量与输出](../../artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-cuda/test_real_normal_and_particle_0/deforming-seam-device.json)
+HOST 有 4 项通过，TYX interpret 与真实 CUDA 各 1 项通过，Ruff 与格式检查通过。CUDA 开环用原生法向层取力，随后以一次真实粒子步更新点与四个自由布节点。弹性、运动几何、权重迭代与受力审计在 HOST，FP32 检查点保留所有五行。制造解与拒绝组在 HOST 验证。此新增窗口未做同本构的 Newton 动力学对照。[专项测试](../../tests/collision/test_deforming_material_seam.py) · 真实 CUDA 输入、迭代、冲量与输出（本地产物 `artifacts/p65-deforming-free-node-seam-20261105-01/pytest-final-cuda/test_real_normal_and_particle_0/deforming-seam-device.json`）
 
 运行 `python -m pytest -q tests/collision/test_deforming_material_seam.py -m "not tyx"` 可复验 HOST，原生设备组使用 `-m tyx --require-tyx --tyx-mode cuda`。基线为 `6c3f377`，CUDA 原始收据 SHA256 为 `388d909338b19e0ed9bbaeff202cfe997445d293221288d8ad8f01b71a526661`。

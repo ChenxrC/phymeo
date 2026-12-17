@@ -2,7 +2,6 @@
 
 import numpy as np
 
-
 _ANGLES = np.arange(12) * np.pi / 6
 _DIRECTIONS = np.stack((np.cos(_ANGLES), np.sin(_ANGLES)), axis=1)
 

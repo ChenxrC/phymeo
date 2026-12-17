@@ -16,16 +16,22 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-
 from phymeo_rendering._prepare_cache import publish_bytes
 from phymeo_rendering._prepare_geometry import _mesh_bytes
 from phymeo_rendering.assets import Material, Mesh
 from phymeo_rendering.outputs import Channel
 from phymeo_rendering.photography import StudioRenderer
 from phymeo_rendering.pipeline import CaptureRequest, RenderPath
-from phymeo_rendering.scene import FrameKey, Instance, NodePose, Pose, SceneFrame, VisualScene, compose_pose
+from phymeo_rendering.scene import (
+    FrameKey,
+    Instance,
+    NodePose,
+    Pose,
+    SceneFrame,
+    VisualScene,
+    compose_pose,
+)
 from phymeo_rendering.studio import StudioLighting
-
 
 WRIST_SITES = ("left_wrist_camera", "right_wrist_camera")
 WRIST_FOV_DEG = 78.0

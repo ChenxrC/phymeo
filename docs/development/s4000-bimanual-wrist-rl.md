@@ -4,10 +4,10 @@
 
 | 任务 | 已验证的策略包 | 实际轨迹录像 |
 | --- | --- | --- |
-| 6 kg 侧缘箱，抬起后运输和放置 | [搬运 CEM](../../artifacts/mtt-bimanual-20261126/carry-policy.zip) · [带视觉神经网络的搬运模型](../../artifacts/mtt-bimanual-20261126/carry-neural-policy.zip) | [搬运 CEM 中文慢放，36 秒](../../artifacts/mtt-bimanual-20261126/carry-studio-zh.mp4) · [视觉网络回放，36 秒](../../artifacts/mtt-bimanual-20261126/carry-neural-studio.mp4) |
-| 9 kg T 件，平移并对准目标朝向 | [两种机械臂装配共同训练的 PushT 策略](../../artifacts/mtt-bimanual-20261126/push-crossfit-policy.zip) | [两个装配、相反转向，中文慢放 36 秒](../../artifacts/mtt-bimanual-20261126/push-crossed-pair-studio-zh.mp4) · [单次成功回合，30 秒](../../artifacts/mtt-bimanual-20261126/push-crossfit-studio.mp4) |
+| 6 kg 侧缘箱，抬起后运输和放置 | 搬运 CEM（本地产物 `artifacts/mtt-bimanual-20261126/carry-policy.zip`） · 带视觉神经网络的搬运模型（本地产物 `artifacts/mtt-bimanual-20261126/carry-neural-policy.zip`） | 搬运 CEM 中文慢放，36 秒（本地产物 `artifacts/mtt-bimanual-20261126/carry-studio-zh.mp4`） · 视觉网络回放，36 秒（本地产物 `artifacts/mtt-bimanual-20261126/carry-neural-studio.mp4`） |
+| 9 kg T 件，平移并对准目标朝向 | 两种机械臂装配共同训练的 PushT 策略（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-policy.zip`） | 两个装配、相反转向，中文慢放 36 秒（本地产物 `artifacts/mtt-bimanual-20261126/push-crossed-pair-studio-zh.mp4`） · 单次成功回合，30 秒（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-studio.mp4`） |
 
-一次下载可取得两份冻结策略、两段带中文字幕的 36 秒录像、解包重放命令、留出与单臂结果、28 N 实验，以及一个可选的神经网络搬运策略。每段主录像各含两次独立成功回合，画面标出仿真时钟与慢放倍率。交付包共 17 个文件，逐项解压校验通过，SHA-256 为 `dd12d68fbba647b95ef28b0ae96ae2b34bd329e055b9607b9e687267472e4d00`。[下载双臂交付包](../../artifacts/mtt-bimanual-20261126/S4000-bimanual-wrist-RL.zip)
+一次下载可取得两份冻结策略、两段带中文字幕的 36 秒录像、解包重放命令、留出与单臂结果、28 N 实验，以及一个可选的神经网络搬运策略。每段主录像各含两次独立成功回合，画面标出仿真时钟与慢放倍率。交付包共 17 个文件，逐项解压校验通过，SHA-256 为 `dd12d68fbba647b95ef28b0ae96ae2b34bd329e055b9607b9e687267472e4d00`。下载双臂交付包（本地产物 `artifacts/mtt-bimanual-20261126/S4000-bimanual-wrist-RL.zip`）
 
 在已装好 Phymeo、MuJoCo、Tyx MUSA 与 Vulkan 渲染库的 S4000 环境中，将 `PHYMEO_RENDER_LIBRARY` 指向该机实际构建的 `libphymeo_native.so`。解压搬运 CEM 包后，在解压目录运行以下命令。模型包内附精确版本的控制、观测、场景生成源码和训练检查点。新回合的 XML、真实状态轨迹和结果写入 `my-replay`。
 
@@ -16,7 +16,7 @@ python bimanual_policy_replay.py --policy . --source-dir ./sources --seed 55001 
     --out ./my-replay --library "$PHYMEO_RENDER_LIBRARY" --device-index 0
 ```
 
-解压表中的 PushT 包后，在解压目录用以下命令运行。一个种子会生成相同工件和目标的两种装配。输出目录和设备缓存放在包外。S4000 实测重新加载后，种子 85001 在两种装配上均完成。[独立解包与重放结果](../../artifacts/mtt-bimanual-20261126/push-crossfit-zipreload.json)
+解压表中的 PushT 包后，在解压目录用以下命令运行。一个种子会生成相同工件和目标的两种装配。输出目录和设备缓存放在包外。S4000 实测重新加载后，种子 85001 在两种装配上均完成。独立解包与重放结果（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-zipreload.json`）
 
 ```bash
 python -B run_policy.py verify
@@ -55,19 +55,19 @@ S4000 上两个独立关节树通过真实接触向自由载荷传力的回归�
 
 独立的单臂强推实验在种子 701 上用相同的 9 kg 工件和原电机限矩。单臂饱和推送时，左右臂分别使工件移动最多 152 mm 和 162 mm，两次均未完成指定终态。若要检验工业推杆的额定持续推力，需另外给出可测量的推力上限和持续直推对照。
 
-策略包内包含冻结权重、训练检查点、对应版本的 Python 源码和四组留出轨迹。录像展示种子 43001 和 43002，各用一个完整回合。总长 36 秒，1080 帧，H.264，1352 × 828。影片保留仿真时间与各片段的慢放倍率。[策略包](../../artifacts/mtt-bimanual-20261126/push-t-policy.zip) · [完整回放](../../artifacts/mtt-bimanual-20261126/push-t.mp4) · [留出结果](../../artifacts/mtt-bimanual-20261126/push-holdout-v1.json) · [配对视觉对照](../../artifacts/mtt-bimanual-20261126/push-target-and-wrist-audit.json)
+策略包内包含冻结权重、训练检查点、对应版本的 Python 源码和四组留出轨迹。录像展示种子 43001 和 43002，各用一个完整回合。总长 36 秒，1080 帧，H.264，1352 × 828。影片保留仿真时间与各片段的慢放倍率。策略包（本地产物 `artifacts/mtt-bimanual-20261126/push-t-policy.zip`） · 完整回放（本地产物 `artifacts/mtt-bimanual-20261126/push-t.mp4`） · 留出结果（本地产物 `artifacts/mtt-bimanual-20261126/push-holdout-v1.json`） · 配对视觉对照（本地产物 `artifacts/mtt-bimanual-20261126/push-target-and-wrist-audit.json`）
 
-[工作台版 PushT 录像](../../artifacts/mtt-bimanual-20261126/push-t-studio.mp4) 使用相同的两段轨迹。总览增加了底座、工作台、柜体与金属材质。左右腕画面和仿真时钟沿用上面的回放。
+工作台版 PushT 录像（本地产物 `artifacts/mtt-bimanual-20261126/push-t-studio.mp4`） 使用相同的两段轨迹。总览增加了底座、工作台、柜体与金属材质。左右腕画面和仿真时钟沿用上面的回放。
 
-补做的额定推力实验把每个直线推杆的电机上限设为 28 N。在同一 S4000 初态与 9 kg 载荷下，左臂或右臂单独持续直推的最大位移均为 1.06 mm，双推杆移动了 138.09 mm，同时承载 2.1995 s。双推杆的逐步台面反力有过零值，严格的全程台面支撑检查失败。这项试验衡量额定工具的直推能力。上面的腕部视觉策略使用普通工具，还需要同时控制平移和转向。[额定推力实测](../../artifacts/mtt-bimanual-20261126/rated-musa02-summary.json)
+补做的额定推力实验把每个直线推杆的电机上限设为 28 N。在同一 S4000 初态与 9 kg 载荷下，左臂或右臂单独持续直推的最大位移均为 1.06 mm，双推杆移动了 138.09 mm，同时承载 2.1995 s。双推杆的逐步台面反力有过零值，严格的全程台面支撑检查失败。这项试验衡量额定工具的直推能力。上面的腕部视觉策略使用普通工具，还需要同时控制平移和转向。额定推力实测（本地产物 `artifacts/mtt-bimanual-20261126/rated-musa02-summary.json`）
 
 ## 6 kg 双臂搬运
 
 记录中需区分两种箱体。原始平侧箱使用两只夹具从侧面夹紧。另一种箱体保留 12 × 22 × 10 cm 的主体和 6 kg 的总质量，增加左右各 32 mm 的侧缘，双腕可从缘下共同托举。两种配置都使用有限矩的关节电机和可自由运动的载荷。在侧缘箱实验中，控制器从两路腕部 RGB 识别箱体及目标标记，从腕部反力判断是否已经承载及是否可以松手。
 
-开发种子 701 的侧缘箱在 2.544 s 内完成整段动作。最高离桌 70.51 mm，双腕同时承载的离台时间为 1.838 s，放下后中心距目标 1.90 mm，桌面承担 58.86 N，两腕接触力都降至零，终态稳定 0.10 s。运输阶段用两腕共同的平移积分补偿俯仰调整带来的持续偏差。这条轨迹验证控制与物理流程，策略成绩另取冻结后留出结果。[开发回合](../../artifacts/mtt-bimanual-20261126/carry-tote-smoke10.json)
+开发种子 701 的侧缘箱在 2.544 s 内完成整段动作。最高离桌 70.51 mm，双腕同时承载的离台时间为 1.838 s，放下后中心距目标 1.90 mm，桌面承担 58.86 N，两腕接触力都降至零，终态稳定 0.10 s。运输阶段用两腕共同的平移积分补偿俯仰调整带来的持续偏差。这条轨迹验证控制与物理流程，策略成绩另取冻结后留出结果。开发回合（本地产物 `artifacts/mtt-bimanual-20261126/carry-tote-smoke10.json`）
 
-搬运训练在训练种子 1001–1004 上完成两代 CEM，每代六组候选。按两个选模场景的平均回报选中训练后参数分布的均值。冻结模型在四个留出场景全部成功，未训练的阻抗控制先验同样完成四次。本组成功率支持该控制结构能完成任务。七个控制增益的学习确有更新，这四次留出不能证明学习使搬运成功率进一步提高。双腕遮黑、单用左臂、单用右臂各为 0/4。[训练检查点](../../artifacts/mtt-bimanual-20261126/carry-training-v10.json) · [冻结留出评估](../../artifacts/mtt-bimanual-20261126/carry-holdout-v10.json) · [含精确源码的策略包](../../artifacts/mtt-bimanual-20261126/carry-policy.zip)
+搬运训练在训练种子 1001–1004 上完成两代 CEM，每代六组候选。按两个选模场景的平均回报选中训练后参数分布的均值。冻结模型在四个留出场景全部成功，未训练的阻抗控制先验同样完成四次。本组成功率支持该控制结构能完成任务。七个控制增益的学习确有更新，这四次留出不能证明学习使搬运成功率进一步提高。双腕遮黑、单用左臂、单用右臂各为 0/4。训练检查点（本地产物 `artifacts/mtt-bimanual-20261126/carry-training-v10.json`） · 冻结留出评估（本地产物 `artifacts/mtt-bimanual-20261126/carry-holdout-v10.json`） · 含精确源码的策略包（本地产物 `artifacts/mtt-bimanual-20261126/carry-policy.zip`）
 
 | 留出种子 | 左、右轴数 | 真实仿真时长 | 最大离台高度 | 放置中心误差 |
 | --- | --- | ---: | ---: | ---: |
@@ -85,13 +85,13 @@ python examples/bimanual_musa_train.py --task carry --stage train --mode musa \
     --image-size 96 --device-index 0 --library /path/to/libphymeo_native.so --out ./runs/carry
 ```
 
-[36 秒工作台版搬运回放](../../artifacts/mtt-bimanual-20261126/carry-studio.mp4) 同屏显示外部镜头和两个腕部镜头，每次真实仿真约 2.55 秒。高清腕视角按记录的姿态重渲，策略决策使用的分辨率为 96 × 96。[原镜头和轨迹时间表](../../artifacts/mtt-bimanual-20261126/carry-film.json)
+36 秒工作台版搬运回放（本地产物 `artifacts/mtt-bimanual-20261126/carry-studio.mp4`） 同屏显示外部镜头和两个腕部镜头，每次真实仿真约 2.55 秒。高清腕视角按记录的姿态重渲，策略决策使用的分辨率为 96 × 96。原镜头和轨迹时间表（本地产物 `artifacts/mtt-bimanual-20261126/carry-film.json`）
 
-另用两组开发构型，对左右臂各跑 6.4 秒单臂跟踪搬运。四次均接触到工件，停放的另一只手全程零接触。单臂峰值向上承载为 46.55–57.21 N，最大离桌仅 0.13–0.18 mm。另四次强制饱和电机的激进试验均未达标，不过被撞开的箱体碰到了停放的另一只手，不能把这四次计入独立单臂能力证明。[单臂实测与原始轨迹数据](../../artifacts/mtt-bimanual-20261126/carry-single-strong10.json)
+另用两组开发构型，对左右臂各跑 6.4 秒单臂跟踪搬运。四次均接触到工件，停放的另一只手全程零接触。单臂峰值向上承载为 46.55–57.21 N，最大离桌仅 0.13–0.18 mm。另四次强制饱和电机的激进试验均未达标，不过被撞开的箱体碰到了停放的另一只手，不能把这四次计入独立单臂能力证明。单臂实测与原始轨迹数据（本地产物 `artifacts/mtt-bimanual-20261126/carry-single-strong10.json`）
 
-将搬运交付包解压到新目录，用其中的模型和源码在 S4000 上重新运行种子 55001、55002。两个新回合均完成托起、运输、落台和卸载。[从交付包重载的回执](../../artifacts/mtt-bimanual-20261126/carry-reload10.json)
+将搬运交付包解压到新目录，用其中的模型和源码在 S4000 上重新运行种子 55001、55002。两个新回合均完成托起、运输、落台和卸载。从交付包重载的回执（本地产物 `artifacts/mtt-bimanual-20261126/carry-reload10.json`）
 
-另固定种子 52001 的工件和两台机械臂，只将放置区向左、向右各移动 40 mm，使两个合格区域互不重叠。双腕实时观察时两次都放到目标，箱体落点相距 **81.44 mm**，与要求的 80 mm 一致到 1.44 mm。保持首帧、遮住左腕、遮住右腕、遮住双腕这四组对照都未完成任一目标，每组两个落点的横向差均为零。这一结论对应侧缘箱、当前镜头布局和本次配对实验。[两目标、五种视觉条件的原始结果](../../artifacts/mtt-bimanual-20261126/carry-target-and-wrist-audit.json)
+另固定种子 52001 的工件和两台机械臂，只将放置区向左、向右各移动 40 mm，使两个合格区域互不重叠。双腕实时观察时两次都放到目标，箱体落点相距 **81.44 mm**，与要求的 80 mm 一致到 1.44 mm。保持首帧、遮住左腕、遮住右腕、遮住双腕这四组对照都未完成任一目标，每组两个落点的横向差均为零。这一结论对应侧缘箱、当前镜头布局和本次配对实验。两目标、五种视觉条件的原始结果（本地产物 `artifacts/mtt-bimanual-20261126/carry-target-and-wrist-audit.json`）
 
 ## 双腕图像神经策略
 
@@ -106,11 +106,11 @@ python examples/bimanual_musa_train.py --task carry --stage train --mode musa \
 | 整个策略的腕图均遮黑 | 0/8 | 0/8 |
 | 仅网络的腕图遮黑，原视觉控制器仍能看到 | 8/8 | 4/8 |
 
-搬运网络在这八次共改变了 1,264 个决策，PushT 网络改变了 1,204 个。搬运能从训练后的模型完成任务，成功率与原 CEM 相同。PushT 的这次网络训练降低了留出成功数。两项的遮挡对照均支持整套策略依赖实时视觉。单独遮黑神经分支后的成功数保持不变，尚无该分支独立提供必需视觉信息的证据。[搬运新留出](../../artifacts/mtt-bimanual-20261126/carry-spsa-holdout.json) · [PushT 新留出](../../artifacts/mtt-bimanual-20261126/push-spsa-holdout.json)
+搬运网络在这八次共改变了 1,264 个决策，PushT 网络改变了 1,204 个。搬运能从训练后的模型完成任务，成功率与原 CEM 相同。PushT 的这次网络训练降低了留出成功数。两项的遮挡对照均支持整套策略依赖实时视觉。单独遮黑神经分支后的成功数保持不变，尚无该分支独立提供必需视觉信息的证据。搬运新留出（本地产物 `artifacts/mtt-bimanual-20261126/carry-spsa-holdout.json`） · PushT 新留出（本地产物 `artifacts/mtt-bimanual-20261126/push-spsa-holdout.json`）
 
-在四个另留的校准种子 64001–64004 上，把训练后网络的输出依次缩放至 0、0.25、0.5、1 倍，按成功数、平均回报、较小幅度的顺序选定，再冻结并打开 66011–66018 八个新种子。搬运选择 0 倍，在新组完成 8/8。PushT 选择 0.5 倍（校准 3/4），在新组完成 5/8；同组原 CEM 为 6/8，同幅度的初始化网络为 7/8。减小残差仍未带来可复现的胜率优势。[搬运选择与新留出](../../artifacts/mtt-bimanual-20261126/carry-selected-holdout.json) · [PushT 选择与新留出](../../artifacts/mtt-bimanual-20261126/push-selected-holdout.json)
+在四个另留的校准种子 64001–64004 上，把训练后网络的输出依次缩放至 0、0.25、0.5、1 倍，按成功数、平均回报、较小幅度的顺序选定，再冻结并打开 66011–66018 八个新种子。搬运选择 0 倍，在新组完成 8/8。PushT 选择 0.5 倍（校准 3/4），在新组完成 5/8；同组原 CEM 为 6/8，同幅度的初始化网络为 7/8。减小残差仍未带来可复现的胜率优势。搬运选择与新留出（本地产物 `artifacts/mtt-bimanual-20261126/carry-selected-holdout.json`） · PushT 选择与新留出（本地产物 `artifacts/mtt-bimanual-20261126/push-selected-holdout.json`）
 
-另行复载了带神经网络的 PushT 实验包。第一版独立解压时缺少视觉辅助模块使用的模型默认值，第二版补入训练时对应的依赖。S4000 在独立解压目录从种子 66001 起步，760 个动力学步后达标，用时 1.52 秒仿真时间。模型选择仍依据上表的独立留出组。[可复载的实验模型](../../artifacts/mtt-bimanual-20261126/push-t-neural-v2.zip) · [复载回合记录](../../artifacts/mtt-bimanual-20261126/push-neural-v2-reload.json)
+另行复载了带神经网络的 PushT 实验包。第一版独立解压时缺少视觉辅助模块使用的模型默认值，第二版补入训练时对应的依赖。S4000 在独立解压目录从种子 66001 起步，760 个动力学步后达标，用时 1.52 秒仿真时间。模型选择仍依据上表的独立留出组。可复载的实验模型（本地产物 `artifacts/mtt-bimanual-20261126/push-t-neural-v2.zip`） · 复载回合记录（本地产物 `artifacts/mtt-bimanual-20261126/push-neural-v2-reload.json`）
 
 ## 交换两条机械臂后还能否完成同一个目标
 
@@ -122,9 +122,9 @@ python examples/bimanual_musa_train.py --task carry --stage train --mode musa \
 | 9 kg PushT，目标 −15° | 2/4 | 4/4 | 6/8 |
 | 9 kg PushT，目标 +15° | 4/4 | 2/4 | 6/8 |
 
-PushT 原策略在完整交叉中为 **12/16**。两个构型都能朝两个方向完成任务，仍有四次没有达到规定的终态。每个压缩包均包含 16 个实际回合、源场景、轨迹以及逐步实测记录。[搬运构型汇总](../../artifacts/mtt-bimanual-20261126/carry-crossed-layouts.json) · [搬运完整记录](../../artifacts/mtt-bimanual-20261126/carry-crossed-evidence.tgz) · [PushT 构型汇总](../../artifacts/mtt-bimanual-20261126/push-crossed-layouts.json) · [PushT 完整记录](../../artifacts/mtt-bimanual-20261126/push-crossed-evidence.tgz)
+PushT 原策略在完整交叉中为 **12/16**。两个构型都能朝两个方向完成任务，仍有四次没有达到规定的终态。每个压缩包均包含 16 个实际回合、源场景、轨迹以及逐步实测记录。搬运构型汇总（本地产物 `artifacts/mtt-bimanual-20261126/carry-crossed-layouts.json`） · 搬运完整记录（本地产物 `artifacts/mtt-bimanual-20261126/carry-crossed-evidence.tgz`） · PushT 构型汇总（本地产物 `artifacts/mtt-bimanual-20261126/push-crossed-layouts.json`） · PushT 完整记录（本地产物 `artifacts/mtt-bimanual-20261126/push-crossed-evidence.tgz`）
 
-对两个成功搬运回合再问一个静力问题：在实际离台且两腕均有载荷的每个决策姿态，给定腕边与箱侧缘的接触几何、摩擦和原电机限矩，能否平衡 58.86 N 重力，同时保持水平合力与重心力矩为零？两回合分别有 112、113 个合格姿态，双臂在全部 225 个都能静托。在其中 83、81 个姿态，任何一只腕单独都不能静托，两个回合合计 **164/225**。另外 61 个姿态中至少有一侧具备理想静力平衡解。该结果描述已记录的姿态与力矩约束；实际单臂动态尝试另有四次有效对照。[43001 离台姿态](../../artifacts/mtt-bimanual-20261126/carry-capacity-43001.json) · [43002 离台姿态](../../artifacts/mtt-bimanual-20261126/carry-capacity-43002.json)
+对两个成功搬运回合再问一个静力问题：在实际离台且两腕均有载荷的每个决策姿态，给定腕边与箱侧缘的接触几何、摩擦和原电机限矩，能否平衡 58.86 N 重力，同时保持水平合力与重心力矩为零？两回合分别有 112、113 个合格姿态，双臂在全部 225 个都能静托。在其中 83、81 个姿态，任何一只腕单独都不能静托，两个回合合计 **164/225**。另外 61 个姿态中至少有一侧具备理想静力平衡解。该结果描述已记录的姿态与力矩约束；实际单臂动态尝试另有四次有效对照。43001 离台姿态（本地产物 `artifacts/mtt-bimanual-20261126/carry-capacity-43001.json`） · 43002 离台姿态（本地产物 `artifacts/mtt-bimanual-20261126/carry-capacity-43002.json`）
 
 ## 限力工具装到真正的转动关节腕座后
 
@@ -132,23 +132,23 @@ PushT 原策略在完整交叉中为 **12/16**。两个构型都能朝两个方�
 
 保留原 9 kg T 形工件、相机、关节限矩、目标和三个终态门槛。在每个训练初态分别装上左六右七和左七右六两套实体关节树，训练两代，每代五组候选。每代先按在这两种构型上的成功总数排序，再按平均回报排序。在独立的 82001、82002 两个初态和两种装配上与原 CEM 参数比较，选出新权重后冻结。
 
-在 83001–83004 四个新初态及各自的两种装配上，新权重 **8/8** 完成，原权重在完全相同的八次中 **6/8** 完成。平均回报由 1.939 提高到 2.185。另两个录像种子 84001、84002 也各跑了两种装配，四次均满足位置、角度和停稳门槛，每次实际运动 1.30–1.46 秒。两组成绩分别报告，录像种子未参与训练或选模。[训练入口](../../examples/bimanual_crossed_refinement.py) · [配对留出](../../artifacts/mtt-bimanual-20261126/push-crossfit-holdout.json) · [录像回合结果](../../artifacts/mtt-bimanual-20261126/push-crossfit-films.json)
+在 83001–83004 四个新初态及各自的两种装配上，新权重 **8/8** 完成，原权重在完全相同的八次中 **6/8** 完成。平均回报由 1.939 提高到 2.185。另两个录像种子 84001、84002 也各跑了两种装配，四次均满足位置、角度和停稳门槛，每次实际运动 1.30–1.46 秒。两组成绩分别报告，录像种子未参与训练或选模。[训练入口](../../examples/bimanual_crossed_refinement.py) · 配对留出（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-holdout.json`） · 录像回合结果（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-films.json`）
 
-同一冻结 PushT 策略在 83001–83004 的每个初态、每种装配都另跑三个配对对照。仅启用左臂、仅启用右臂以及双臂均启用但双腕图像全黑，各为 0/8。保留正常双臂与双腕图像时为 8/8。计分要求同时达到位置、朝向和停稳门槛。重物在未达到目标时仍可能被推动。[三个对照的逐回合记录](../../artifacts/mtt-bimanual-20261126/push-crossfit-controls.json)
+同一冻结 PushT 策略在 83001–83004 的每个初态、每种装配都另跑三个配对对照。仅启用左臂、仅启用右臂以及双臂均启用但双腕图像全黑，各为 0/8。保留正常双臂与双腕图像时为 8/8。计分要求同时达到位置、朝向和停稳门槛。重物在未达到目标时仍可能被推动。三个对照的逐回合记录（本地产物 `artifacts/mtt-bimanual-20261126/push-crossfit-controls.json`）
 
 ### 28 N 工具的独立试验
 
-给每个手腕加一个真实滑动关节和 28 N 限力电机。把杆、套筒和全部臂节都纳入工件与台面的碰撞候选，才能查明推力究竟经过哪个零件。S4000 上新增的胶囊–盒体测试覆盖法向、带摩擦接触和不同世界的接触启闭，与 CPU MuJoCo 核对；三项原生测试通过，耗时 38.60 秒。[S4000 测试输出](../../artifacts/mtt-bimanual-20261126/capsule-box-s4000-pytest.txt)
+给每个手腕加一个真实滑动关节和 28 N 限力电机。把杆、套筒和全部臂节都纳入工件与台面的碰撞候选，才能查明推力究竟经过哪个零件。S4000 上新增的胶囊–盒体测试覆盖法向、带摩擦接触和不同世界的接触启闭，与 CPU MuJoCo 核对；三项原生测试通过，耗时 38.60 秒。S4000 测试输出（本地产物 `artifacts/mtt-bimanual-20261126/capsule-box-s4000-pytest.txt`）
 
-在种子 701，把已训练的 PushT 策略直接迁移到这套工具，双臂、仅左推、仅右推均运行了 2,880 个动力学步。双臂使工件移动最多 92.91 mm，但末端偏航仍差 14.95°。两枚顶头先后触桌，随后左右套筒直接顶到工件，接触峰值为 166.02 N 和 185.07 N。虽然两个滑杆电机始终在 28 N 内，套筒这条传力路径绕开了滑杆。单独启用左、右推杆时工件分别移动了 61.18 mm 和 56.05 mm。该轮三个条件均未通过限力工具的整步验收。[实际碰撞、力和终态](../../artifacts/mtt-bimanual-20261126/rated-articulated-03.json)
+在种子 701，把已训练的 PushT 策略直接迁移到这套工具，双臂、仅左推、仅右推均运行了 2,880 个动力学步。双臂使工件移动最多 92.91 mm，但末端偏航仍差 14.95°。两枚顶头先后触桌，随后左右套筒直接顶到工件，接触峰值为 166.02 N 和 185.07 N。虽然两个滑杆电机始终在 28 N 内，套筒这条传力路径绕开了滑杆。单独启用左、右推杆时工件分别移动了 61.18 mm 和 56.05 mm。该轮三个条件均未通过限力工具的整步验收。实际碰撞、力和终态（本地产物 `artifacts/mtt-bimanual-20261126/rated-articulated-03.json`）
 
-随后保留 9 kg 工件、原力矩限制、28 N 推杆及终态门槛，将腕座调平，使用长导向和小顶头，按实测腕载渐增推力。在相同种子和相同 5.76 s 窗口内，顶头以外的传力路径全部消失，双侧同时达到 18 N 的最长时间为 1.192 s；20 ms 窗口内两腕最大平均推力分别为 27.53 N 和 23.23 N。T 件移动了 123.14 mm，末端角度误差 4.33°，横向却偏离目标约 58 mm，总位置误差达到 59.17 mm。左右单推分别使重心移动了 10.61 mm 和 2.07 mm，超过预设的 2 mm 严格门槛。未启用的一侧保持腕座姿态，两次其实测顶头受力均为零。[限力腕座双臂与单臂实测](../../artifacts/mtt-bimanual-20261126/rated-guided-04.json)
+随后保留 9 kg 工件、原力矩限制、28 N 推杆及终态门槛，将腕座调平，使用长导向和小顶头，按实测腕载渐增推力。在相同种子和相同 5.76 s 窗口内，顶头以外的传力路径全部消失，双侧同时达到 18 N 的最长时间为 1.192 s；20 ms 窗口内两腕最大平均推力分别为 27.53 N 和 23.23 N。T 件移动了 123.14 mm，末端角度误差 4.33°，横向却偏离目标约 58 mm，总位置误差达到 59.17 mm。左右单推分别使重心移动了 10.61 mm 和 2.07 mm，超过预设的 2 mm 严格门槛。未启用的一侧保持腕座姿态，两次其实测顶头受力均为零。限力腕座双臂与单臂实测（本地产物 `artifacts/mtt-bimanual-20261126/rated-guided-04.json`）
 
-在相同腕座、同一 XML、同一初态和同一 5.76 秒窗口内，用两腕图像同时修正平面路径与偏航。左单推的最大重心位移为 1.36 mm，右单推为 1.46 mm，停用侧均无顶头载荷。各自实际最高电机力为 22.32 N 和 21.47 N，低于额定 28 N。这两个单推回合满足 2 mm 门槛。双推时工件移动 131.12 mm，两腕持续共同受载 0.352 秒，20 ms 平均力最高分别为 28.06 N 和 26.31 N。最终距目标 50.55 mm，角度误差 19.60°，未对正或停稳。两类试验合起来说明，受限单臂与双臂的实测推进能力已经拉开，限力工具的转向和终端控制仍待解决。[同场景的三次对照](../../artifacts/mtt-bimanual-20261126/rated-guided-05.json) · [各步视觉和导向观测](../../artifacts/mtt-bimanual-20261126/rated-guided-05-vision.json)
+在相同腕座、同一 XML、同一初态和同一 5.76 秒窗口内，用两腕图像同时修正平面路径与偏航。左单推的最大重心位移为 1.36 mm，右单推为 1.46 mm，停用侧均无顶头载荷。各自实际最高电机力为 22.32 N 和 21.47 N，低于额定 28 N。这两个单推回合满足 2 mm 门槛。双推时工件移动 131.12 mm，两腕持续共同受载 0.352 秒，20 ms 平均力最高分别为 28.06 N 和 26.31 N。最终距目标 50.55 mm，角度误差 19.60°，未对正或停稳。两类试验合起来说明，受限单臂与双臂的实测推进能力已经拉开，限力工具的转向和终端控制仍待解决。同场景的三次对照（本地产物 `artifacts/mtt-bimanual-20261126/rated-guided-05.json`） · 各步视觉和导向观测（本地产物 `artifacts/mtt-bimanual-20261126/rated-guided-05-vision.json`）
 
 ## 原平侧箱的四垫侧夹
 
-平侧箱质量仍为 6 kg，夹具每侧安装四枚球形接触垫。双腕根据 RGB 估计箱体侧面的朝向，根据自身实际关节姿态调整夹具。开发种子 701 用未训练先验完成了取放，最大离台 57.75 mm，终态中心误差 12.26 mm。将已训练的侧缘箱 CEM 权重原样迁移后，四个独立种子均成功抬起并在空中运输，但最终均未同时满足位置、定向和停稳门槛。[先验开发回合](../../artifacts/mtt-bimanual-20261126/flat-align-701.json) · [四个迁移回合](../../artifacts/mtt-bimanual-20261126/flat-four-transfer.json)
+平侧箱质量仍为 6 kg，夹具每侧安装四枚球形接触垫。双腕根据 RGB 估计箱体侧面的朝向，根据自身实际关节姿态调整夹具。开发种子 701 用未训练先验完成了取放，最大离台 57.75 mm，终态中心误差 12.26 mm。将已训练的侧缘箱 CEM 权重原样迁移后，四个独立种子均成功抬起并在空中运输，但最终均未同时满足位置、定向和停稳门槛。先验开发回合（本地产物 `artifacts/mtt-bimanual-20261126/flat-align-701.json`） · 四个迁移回合（本地产物 `artifacts/mtt-bimanual-20261126/flat-four-transfer.json`）
 
 | 平侧箱种子 | 最大离台 mm | 最终中心误差 mm | 最终偏航误差 |
 | --- | ---: | ---: | ---: |
@@ -157,10 +157,10 @@ PushT 原策略在完整交叉中为 **12/16**。两个构型都能朝两个方�
 | 87003 | 57.43 | 63.71 | 1.45° |
 | 87004 | 58.54 | 44.06 | 179.65° |
 
-在相同的四个工件与目标上，仅左臂、仅右臂、双腕画面遮黑三组均未离台运输，各为 0/4。八个单臂回合中，停用臂的所有电机峰值扭矩均为零，停用臂与箱子的实际接触时间也为零。双臂对照说明这套夹具有足够的侧夹承载能力；迁移结果中仍待解决的是搬运后释放时的位姿。[四垫实验入口](../../examples/bimanual_flat_gripper.py) · [单左](../../artifacts/mtt-bimanual-20261126/flat-left-ablations.json) · [单右](../../artifacts/mtt-bimanual-20261126/flat-right-ablations.json) · [遮黑](../../artifacts/mtt-bimanual-20261126/flat-black-ablations.json)
+在相同的四个工件与目标上，仅左臂、仅右臂、双腕画面遮黑三组均未离台运输，各为 0/4。八个单臂回合中，停用臂的所有电机峰值扭矩均为零，停用臂与箱子的实际接触时间也为零。双臂对照说明这套夹具有足够的侧夹承载能力；迁移结果中仍待解决的是搬运后释放时的位姿。[四垫实验入口](../../examples/bimanual_flat_gripper.py) · 单左（本地产物 `artifacts/mtt-bimanual-20261126/flat-left-ablations.json`） · 单右（本地产物 `artifacts/mtt-bimanual-20261126/flat-right-ablations.json`） · 遮黑（本地产物 `artifacts/mtt-bimanual-20261126/flat-black-ablations.json`）
 
-单独回放开发种子 701，可以按实际运动速度查看八枚垫如何接触箱壁、抬起和释放。影片为 64 fps、162 帧，使用未训练的先验控制器。可见性核查在原轨迹用到的每个决策状态上按几何实例编号检查，左右夹具各有四枚垫在一个腕部视角中同时可见。[平侧箱原速录像](../../artifacts/mtt-bimanual-20261126/flat-prior-realtime-studio.mp4) · [相机、接触垫与时间记录](../../artifacts/mtt-bimanual-20261126/flat-prior-realtime.json)
+单独回放开发种子 701，可以按实际运动速度查看八枚垫如何接触箱壁、抬起和释放。影片为 64 fps、162 帧，使用未训练的先验控制器。可见性核查在原轨迹用到的每个决策状态上按几何实例编号检查，左右夹具各有四枚垫在一个腕部视角中同时可见。平侧箱原速录像（本地产物 `artifacts/mtt-bimanual-20261126/flat-prior-realtime-studio.mp4`） · 相机、接触垫与时间记录（本地产物 `artifacts/mtt-bimanual-20261126/flat-prior-realtime.json`）
 
-对平侧箱另做了小规模回报搜索。预先固定的训练初态 88001、88002 分别比较先验、侧缘箱权重与两者中点。三个候选都为 0/2，中点的累计回报最高。在独立选模初态 88101、88102，先验与中点各完成 1/2，按已登记的累计回报次序选出先验并冻结。最后的两个全新初态中，88201 终点差 29.3 mm、12.96°，88202 达标，终点差 24.5 mm、2.93°。平侧箱最终留出为 **1/2**，选中的策略仍是先验。主交付中的训练搬运模型使用侧缘箱。[训练比较](../../artifacts/mtt-bimanual-20261126/flat-search-first-round.json) · [独立选模](../../artifacts/mtt-bimanual-20261126/flat-search-selection.json) · [冻结策略](../../artifacts/mtt-bimanual-20261126/flat-search-selected-policy.json) · [最终平侧箱留出](../../artifacts/mtt-bimanual-20261126/flat-search-holdout.json)
+对平侧箱另做了小规模回报搜索。预先固定的训练初态 88001、88002 分别比较先验、侧缘箱权重与两者中点。三个候选都为 0/2，中点的累计回报最高。在独立选模初态 88101、88102，先验与中点各完成 1/2，按已登记的累计回报次序选出先验并冻结。最后的两个全新初态中，88201 终点差 29.3 mm、12.96°，88202 达标，终点差 24.5 mm、2.93°。平侧箱最终留出为 **1/2**，选中的策略仍是先验。主交付中的训练搬运模型使用侧缘箱。训练比较（本地产物 `artifacts/mtt-bimanual-20261126/flat-search-first-round.json`） · 独立选模（本地产物 `artifacts/mtt-bimanual-20261126/flat-search-selection.json`） · 冻结策略（本地产物 `artifacts/mtt-bimanual-20261126/flat-search-selected-policy.json`） · 最终平侧箱留出（本地产物 `artifacts/mtt-bimanual-20261126/flat-search-holdout.json`）
 
 平侧箱随后完成了 48 个摩尔线程配对留出回合。保持腕部视觉、工件和驱动限矩一致，面对齐且每腕 39 N 的控制在两种六七轴布局均为 8/8。31 N 面对齐总计 13/16，加试抬与恢复的版本为 0/16。[夹持稳定性报告、原始轨迹与复现命令](s4000-flat-grasp-stability.md)

@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import tyx as tx
 
-FIXTURE = Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-fp32-reduction-controls.json"
+FIXTURE = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-fp32-reduction-controls.json"
 FIXTURE_HASH = "80746deae1c918b1ccfbb0bbf9ff55d1d12e0d57667dc9bee3e39cfd3d5c5b37"
 PIN = "99f6df7c0fd8fdeef77f97df83914da27b64b7ee"
 

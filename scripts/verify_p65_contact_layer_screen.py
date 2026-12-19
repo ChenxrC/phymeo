@@ -12,7 +12,7 @@ from fractions import Fraction as Q
 from pathlib import Path
 from typing import NamedTuple
 
-INPUT = Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-contact-layer-screen-input.json"
+INPUT = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-contact-layer-screen-input.json"
 INPUT_SHA = "689fccf60a5142cb4b171e4a15434bc93b0ecea4f3db5174dd17d6987229bc58"
 
 

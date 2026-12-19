@@ -1,6 +1,6 @@
 # 公共模型与求解器接入
 
-`phymeo.sim` 的同步 Python 接口由 PHYMEO 统一建模和步进，各求解器负责其支持的物理计算。本页描述当前主线。同步接口沿用 PR #9 引入的双缓冲与回执契约，P2PE 通过同一求解器实例执行批量步进。
+`phymeo.sim` 的同步 Python 接口由 PHYMEO 统一建模和步进，各求解器负责其支持的物理计算。本页描述当前主线。同步接口沿用 双缓冲与回执契约，P2PE 通过同一求解器实例执行批量步进。
 
 ```text
 ModelBuilder ── finalize(device=...) ──► sim.Model
@@ -38,7 +38,7 @@ solver.step(a, out, control, contacts, dt=...) → StepReceipt
 | `SolverArticulation(model)` | 两关节机械臂 → HOST CPU / FP64 | 本页机械臂案例使用默认 `host_robot` 适配器，无接触动力学。 |
 | `SolverXPBD(model)` 与 `SolverVBD(model)` 的网格路径 | 三角布面和四面体软体 → TYX CPU LLVM / CUDA FP32 | 共用[柔性体模型和接触接口](elastic-mesh.md)。独立网格支持多世界，和 PhyCore 双向耦合限单世界 direct。 |
 | `SolverXPBD(model)` | 粒子、距离约束和粒子接触 → TYX CPU LLVM / CUDA，FP32；有界转动和移动关节 → TYX CPU LLVM / CUDA，FP64 | 当前关节路径支持单世界固定基座树和关节限位；质量矩阵与偏置力在主机组装，位移预测及限位投影走 TYX。 |
-| `SolverImplicitMPM(model)`，注册名 `mpm_tyx` | 单世界粒子连续体 → MPM-TYX / CUDA FP32 | 稠密或固定网格、地面和逐粒子本构。同步入口发布位置与速度，材料历史留在设备。[示例与运行范围](../development/implicit-mpm-tyx.md) |
+| `SolverImplicitMPM(model)`，注册名 `mpm_tyx` | 单世界粒子连续体 → MPM-TYX / CUDA FP32 | 稠密或固定网格、地面和逐粒子本构。同步入口发布位置与速度，材料历史留在设备。[示例与运行范围](../guides/implicit-mpm-tyx.md) |
 | `SolverPhyCore(model)` | URDF、MJCF、USD 的公共机械臂模型 → PHYMEO 多体模型准备 → 后端模型和初态。已验证的模型包括浮动基座 URDF、平面关节和 URDF mimic | CPU 使用 mujoco_tyx，CUDA 默认使用原生 PhyCore。对同一个 CUDA 模型传 `use_mujoco_tyx=True` 可切换到 TYX。两个 CUDA 后端均支持同构多世界和局部重置。各格式的物理读回、原始资产和阻塞位置见[兼容性矩阵](multibody-compatibility.md)。 |
 
 PHYMEO 维护公共物理语义、多体模型准备、后端绑定和结果映射。TYX 提供编译、数组和设备执行；codedev 的原生载荷提供匹配的 Host 和 CUDA 内核。应用与 P2PE 等消费方应通过物理对象和公开读回取得结果。[多体编译器](../../src/phymeo/sim/_multibody_compiler.py) · [后端绑定](../../src/phymeo/backends/_phycore_owners.py) · [消费方集成边界](engine-integration.md)
@@ -141,9 +141,9 @@ P2PE 的 CPU 配置默认选用 CG，显式约束算法优先。这项选择随 
 不改变接触池的输出顺序，也不控制求解器内部浮点归约。即使在同一设备上也可能有
 [迭代次数与反力差异](../../tests/numerical.md)。性能报告应同时注明后端、约束排序和执行模式。
 
-CUDA direct 的启动参数预绑定取决于所安装的 TYX 能力和模型特征。参见下文的执行计划与[CPU 和 CUDA 步进复测](../benchmarks/phycore-plans-2026-12-12.md)。[早期 CUDA 性能对照](../benchmarks/solver-phycore-cuda-2026-12-11.md)保留了当时的版本与计时边界。
+CUDA direct 的启动参数预绑定取决于所安装的 TYX 能力和模型特征。
 
-刚体推动颗粒时，由 [`sim.RigidMPMCoupling`](../development/implicit-mpm-tyx.md#刚体推动粒子) 组合刚体批量执行与驻留设备的隐式 MPM。Python 和 P2PE 共用同一个采样时钟、碰撞映射与提交逻辑。
+刚体推动颗粒时，由 [`sim.RigidMPMCoupling`](../guides/implicit-mpm-tyx.md#刚体推动粒子) 组合刚体批量执行与驻留设备的隐式 MPM。Python 和 P2PE 共用同一个采样时钟、碰撞映射与提交逻辑。
 
 可按名称调用 `sim.solvers.create_solver("mpm_tyx", model, **options)`。内置求解器名和构造器统一在 `sim.solvers.SOLVER_REGISTRY` 登记。
 
@@ -188,20 +188,6 @@ with sim.solvers.SolverPhyCore(model, use_mujoco_tyx=True) as solver:
 独立外力由 `control.set_external_joint_effort` 写入，在电机限幅后叠加。
 批量接口使用 `drive_layout.actuators` 的目录顺序，不能用自由度索引代替电机列号。
 实现和回归见 [URDF 电机测试](../../tests/sim_v1/test_urdf_joint_motors.py)。
-
-## 后续开发放在哪里
-
-| 变更 | 实施方式 | 评审时验证什么 |
-| --- | --- | --- |
-| 优化现有求解器 | 在已有求解器内部替换候选对搜索、投影顺序、内核或工作区。 | 原公共示例原样运行；检查物理量、接触配对和提交时刻。性能改动在同场景、同设备与相同步长下比较。 |
-| 为同一算法增加 CPU/GPU 或另一种执行后端 | 在模型绑定时选择执行实现，共用公共物理模型与接口。后端专用索引、设备缓冲、Host 和载荷清单由绑定维护。 | 换设备只改模型的 `device`；同设备换后端只改求解器配置。对照物理读数和回执。 |
-| 接入新算法 | 在 `phymeo.sim.solvers` 提供 `SolverX(model)`，推荐沿用 `Solver` 前缀。在绑定处声明所需物理特征，直接复用现有模型布局与发布逻辑；新增物理量时先明确建模、控制、状态或观测的归属。 | 用一个最小独立 Python 算例覆盖建模到读回。若与现有求解器有共同能力，再把同一冻结模型对象交给两者，复用原步进循环。 |
-
-接入代码从 [sim/solvers.py](../../src/phymeo/sim/solvers.py) 的公共导出开始。关节状态的模型校验、双缓冲发布和逐世界回执可复用 [FramePublisher](../../src/phymeo/sim/_publication.py)；粒子路径可参考 [SolverXPBD](../../src/phymeo/sim/_xpbd.py) 如何校验候选结果后再写入输出。涉及模型转换的改动优先复用已有编译器，后端本机数组和地址的转换放在对应绑定中。把用户可运行的算例和支持范围随实现一并更新，便于下一个求解器复用同一测试。
-
-跨求解器的验收以可解释的物理参考和有单位的容差为准。例如两关节机械臂只给 yaw 施加 2 N·m，推进 1 ms，同时检查 yaw 和被惯性耦合带动的 slide、工具位置及姿态。针对支持的功能，再验证触限反力、接受后交换、拒步后从原状态重试；覆盖部分推进、未知结果或局部重置的实现，应分别验证其恢复边界。[公共契约测试](../../tests/sim_v1/test_solver_contract.py) · [机械臂解析参考与跨后端用例](../../tests/sim_v1/test_shared_joint_xpbd.py)
-
-CUDA 开发机可以独立运行 XPBD 与 `mujoco_tyx` 双方对照。需要原生 PhyCore 时，集成机再对同一模型做三方验收，用 `--require-phycore-cuda` 将缺载荷作为配置错误处理。具体命令和载荷变量见[开发与集成验收](../development/interactive2-host-solvers.md)。已验证范围以对应测试为准；历史专项场景、异步接口和其他求解器各自的支持范围可查[场景迁移记录](../development/interactive2-validation.md)。
 
 ## 粒子 XPBD 批量执行
 

@@ -57,7 +57,7 @@ keyframe、include、网格、非零关节锚点和其他未承接字段明确�
 test_native_assembly 覆盖静态/动态读回、材料保留、非法值和默认逐数组不变。
 本增量没有热路径操作或额外同步。
 
-## B8o：按来源 body 设置滑动摩擦
+## 按来源 body 设置滑动摩擦
 
 `NativeAssetInstance.body_friction` 接收不可变的 `(source_body_name, sliding_mu)`
 序列；值须为非负有限 FP32 可表示标量，名称唯一且为资产局部名称。装配前绑定
@@ -240,7 +240,7 @@ P2PE 正式测试清单登记 `tests.test_phymeo_stage`，验证真实 SceneMode
 保真测试通过；不通过关闭自碰撞、修改初态或放宽门限处理此失败。
 全库文档检查仍为 479 个历史缺失目标，与 B0 日志 SHA256 相同。
 
-## B1c 显式排除与观测保持
+## 显式排除与观测保持
 
 `template.with_collision_exclusions(plan)` 消费原 `collision_source.plan_exclusions`
 返回的计划，重新核对 source identity、规范化内容和 fingerprint。无规则不修改模型。
@@ -299,7 +299,7 @@ zeros/full/empty 调用，包含零尺寸数组；partial/full reset 与该记�
 中间失败日志保留，错误依次为全局零分配假设、单项分配假设及来源全集假设；修正
 仪器不改生产包、原功能断言或容差。既有分配仍阻止稳态性能资格，不以测试通过豁免。
 
-## B1d 原生前端工作区
+## 原生前端工作区
 
 PhyCore 专用清单与载荷版本门禁锁定 frontend 0.0.0a6。Runtime 创建每个 Data
 bank 后、创建 Host handle 前调用其公共 `prepare_workspace`，资源仍由该 bank
@@ -330,7 +330,7 @@ B1c 的11次降为0，full/masked reset 保持0；这不是全路径底层 alloc
 独立两轮只读复审无剩余阻断，GPU实测由主执行者完成。依赖先提交 codedev
 `4d462fa1`，TYX `7272d3d` 未改；原环境保留 a5，新安装仅在 `env-b1d`。
 
-## B1e 长轨迹故障分离
+## 长轨迹故障分离
 
 原 FANUC scalar_pd 配置保持 kp=500、kd=50、armature=0.01、Euler、dt=0.002 s、
 qfrc_applied=0.03，不修改初态、容差或接触规则。速度在出现新接触前已交替放大；
@@ -363,7 +363,7 @@ TYX 本地修复为 `e70781aa`；本仓生产源码未改变，候选仍使用 a
 扩大安装回归132通过、14个历史机器人项未选；后者不计通过。原有479个文档缺失
 引用的输出散列与B1d相同，继续记失败。完整diff自审与独立只读复审已完成。
 
-## B1f 显式积分器与驱动合同
+## 显式积分器与驱动合同
 
 原生 Host 已具有 implicitfast 分支及对应工作区，但 assembly 曾固定 Euler、Runtime
 也只准入 Euler。旧 P2PE Newton 路径默认 implicitfast；只承接相同 kp/kd 并不代表
@@ -399,10 +399,10 @@ N=8/64 的 Panda 推进矩阵未在本批执行，不以单项通过代替完整
 
 后续 B1g 保留上述原测试，在独立安装中继续 Panda 数值与 N=1/8/64 复核；
 输入排查及尚未关闭的停止条件数值阻断见
-[PhyCore 运行时诊断](../archive/reports/phycore-early-qualification.md#b1g-panda-初始加速度诊断)。
+
 该节点未更改模型、公共装配合同或生产实现，不继承为机器人资格通过。
 
-## B1h Panda 显式连接处规则
+## Panda 显式连接处规则
 
 原始 URDF 不携带 `load_panda()` 在 Python 中声明的父子刚体排除。后者还合并
 capsule 代理、转换刚体表达，不能把它与完整 native 路线整包视为等价。本批只
@@ -468,7 +468,7 @@ CPU审计确认只有指定候选对消失，非排除数值数组、option、�
 只用于诊断，不能解释为独立合格轨迹。首轮N=8/64失败亦完整保留，不择优取值。
 这些结果说明规则转换通过，但未解决完整数值资格，B1g无规则失败仍然成立。
 
-## B3n：动态参与者与原生坐标绑定
+## 动态参与者与原生坐标绑定
 
 `compile_native_template` 接受独立 `rigid_shapes`，元素为 `NativeRigidShape`。
 每个 solid primitive 生成一个真实 FREE body；显式正质量优先，否则使用正密度，
@@ -495,7 +495,7 @@ CPU审计确认只有指定候选对消失，非排除数值数组、option、�
 host/设备访问及空场景。独立只读复审无阻断。全文档检查仍为 479 条历史缺失链接，
 输出散列不变；没有重新构建或安装 wheel，不据源码消费结果宣称独立安装资格。
 
-## B8h：资产来源与编译身份
+## 资产来源与编译身份
 
 `NativeTemplate.asset_identity_contract_version=1` 对应只读 `asset_identities`。
 每个 URDF 实例记录 instance、format、原始 robot model_name，以及 bodies 中的
@@ -509,7 +509,7 @@ host/设备访问及空场景。独立只读复审无阻断。全文档检查仍
 装配、visual、显式排除和 mimic 共74项通过；新增覆盖两个重命名实例、前导/内部
 斜杠、固定根、删除源文件后绑定64 world。安装及消费者结论由 P2PE 单独记录。
 
-## B8i：原生来源 frame 合同
+## 原生来源 frame 合同
 
 `compile_native_template(capture_frames=True)` 显式导出 `frame_metadata`；缺省为
 None，不扩大已有非URDF路径的要求。已请求且为空的模型返回版本1的空合同。
@@ -538,7 +538,6 @@ None，不扩大已有非URDF路径的要求。已请求且为空的模型返回
 或依据来源顺序猜原生关节下标。正式 native assembly 测试覆盖删除来源文件后
 使用 snapshot、缺失 mesh 时仍可读取目录。
 
-
 ## RC7 后 MJCF 标量承接
 
 `NativeTemplate.mjcf_scalar_contract_version=1` 声明本增量；未知版本由消费方拒绝。
@@ -561,29 +560,3 @@ N=1/8/64 direct/Graph 字段与状态/action/reset 验收。完整证据在实�
 原生 Host、六 CUBIN 和已有数值门槛保持。本批改动均在编译/绑定阶段。
 
 Follower 控制准备新增持久映射 sources（每 servo 4 字节）、affine（每 servo 8 字节），以及校验 scratch（N × native nu × 4 字节）。系数与 actuator 索引随实际 servo 数量增长；独立目标 bank 宽度不变。所有数组由 runtime 持有，准备失败且关闭失败时保留到显式重试成功。
-
-## 已合并 TYX 配套候选：FANUC 有限状态审计（2026-11-17）
-
-本次组合为 PHYMEO `e2e5681d` 加 frontend 配对适配、frontend `0.0.0a8`、
-TYX `948e63f`（`0.2.0a1` 候选）。版本字符串不能替代源码提交及 wheel 哈希。
-结果来自源码目录外的独立安装；未安装或导入 Newton、Warp、MuJoCo-Warp。
-
-- 原始无排除规则 FANUC 的零速度是 B1b 已记录的失败，不能仅据再次复现
-  判定为此次升级引入。N=1 原生单 bank 推进三步后，时间和外力已更新，
-  `qacc_smooth` 非零，但 `qpos/qvel/qacc` 仍为零。原生指针直接 CUDA D2H
-  与 TYX 的 qvel 读取完全一致；PHYMEO 双 bank 公开的五项字段
-  `qpos/qvel/qacc/time/qfrc_applied` 与单 bank 逐步完全一致。
-  这排除了该次零速度仅由 PHYMEO 发布层掩盖非零速度的解释，不证明所有
-  bank 路径正确，也不定位底层求解原因。诊断比较通过不等于运动验收通过。
-- 历史 B1c 的显式形状对排除配置独立复测：五项规则合同通过；
-  N=1/8/64 三项运行测试均在初始化 `fwd_actuation` 编译失败，
-  TYX 报 `undefined scalar variable 'act'`，尚未进入 step、forward 和
-  reset 的测试断言。这是当前组合需要收敛的编译接入阻断，不能沿用历史资格，
-  也不能与无规则模型的零速度混为一项。
-
-本批不修改状态发布、模型、控制或判据，不新增碰撞默认策略。六 CUBIN
-散列与冻结基线一致；不扩大求解器差异或崩溃排查。下一步优先对 actuator
-编译建立最小复现，再决定公共 TYX 或 frontend 的最小修复边界。
-Graph、C ABI、GUI 和长轨迹本批未执行。独立审查与原始结果位于隔离实验根
-`phycore-fanuc-state-20261117/evidence/`，包括 `native-state-probe.json`、
-`existing-profile-installed.xml`、`artifact-manifest.json` 与 `independent-review.md`。

@@ -69,7 +69,7 @@ def bind_scene(directory):
     mapped = write_mesh(directory, "rubber-with-uv", mesh.positions, mesh.normals, mesh.triangles, texcoords=uv)
     scene = replace(scene, key="performance-workshop", materials=materials,
                     meshes=tuple(replace(m, uri=mapped.uri) if m.id==top.id else m for m in scene.meshes))
-    tex = film.ROOT / "results/normal-maps/textures/rubber-normal.png"
+    tex = film.ROOT / "tests/fixtures/reference/normal-maps/textures/rubber-normal.png"
     mapped_materials = tuple(TexturedMaterial(m.id, m.base_color, m.metallic, m.roughness,
                             normal_map=TextureMap(tex.as_uri(), _hash(tex)))
                              if m.id=="rubber-mat" else m for m in materials)

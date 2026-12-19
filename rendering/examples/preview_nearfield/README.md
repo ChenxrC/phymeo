@@ -1,10 +1,10 @@
 # Panda 近场漫反射运动预览
 
-这条可选的 Vulkan 路径适合交互观看。[实拍影片、原图和性能记录](../../results/lighting-preview/2026-11-24/README.md) 使用 RTX 4060 Laptop、1280×720 和真实 Panda 运行记录。公有捕获接口仍返回已完成的、CPU 自有的图像。
+本示例使用 Vulkan 近场漫反射，适合交互观看。
 
 ## 构建及拍摄
 
-以下 PowerShell 在仓库根目录运行。使用项目现有 Python 3.11 环境（NumPy、Pillow）和 Visual Studio 2022 x64、CMake、Vulkan SDK。编码需要 PATH 上的 ffmpeg 与 ffprobe。输出位置须为新目录。示例中的设备序号为这台双显卡机器的 RTX 4060；其他机器选中支持 Vulkan ray query 的实际设备。
+以下 PowerShell 命令在仓库根目录运行。需要 Python 3.11、NumPy、Pillow、Visual Studio 2022 x64、CMake、Vulkan SDK。编码需要 PATH 中的 ffmpeg 和 ffprobe。指定新输出目录，并选择支持 Vulkan 光线查询的设备编号。
 
 ```powershell
 $env:PYTHONPATH = "$PWD/rendering/src;$PWD/rendering/tests;$PWD/rendering/examples"

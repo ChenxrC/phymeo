@@ -16,7 +16,7 @@ Original RGB8 planes, raw PNG and RGB hashes are saved. Native actual raw-linear
 
 These transport and BRDF models differ: finite-near transport is an approximation; native full is still one diffuse bounce and limited specular; SAPIEN has global multi-bounce transport and its own material/lighting implementation. The PT image is an external reference, **not ground truth**, and no equal-runtime or performance claim is made. Actual device names, source/DLL/shader evidence and elapsed wall time remain in receipts; same GPU must be checked from those diagnostics, not inferred from differing device aliases.
 
-## Run by the serial execution owner
+## Run the comparison
 
 Use the already installed SAPIEN3.0.3 reference environment with NumPy and Pillow available. Do not install or change pins. `$examples` is the parent `rendering/examples`; `$runtimeSrc` is its public `rendering/src`; `$near` is the sealed final finite-near prepared package. `$fullDll/$fullShaders` must be a matching original full native source build, not the sparse DLL. Each output must be new.
 

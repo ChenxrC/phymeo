@@ -2,15 +2,7 @@
 
 这组案例服务于刚体之间的接触、刚体与可变形表面的接触、机器人与资产工具链三个独立方向。每个方向先定义可复算的输入与预期，再分别在 Newton 和 Phymeo 上读取实际输出。同一案例可以在两个引擎上有不同的支持范围。机器人的最终递布案例另外验收。
 
-## 本机基线与开发入口
-
-2026-11-03 在 Windows 上使用 Python 3.12.13、Newton 1.7.0、Warp 1.17.0 和 NumPy 2.5.4。CPU 和 RTX 4060 Laptop GPU（驱动 566.07）都实测了球–地面接触和一个 XPBD 重力步。Phymeo 对照使用原有 Python 3.12.14 与 tyx。URDF、MJCF、USD 的小型资产随案例库提交，运行无需下载机器人模型。
-
-[35 个案例逐项实测](../../docs/benchmarks/newton-1.7-reference-baseline.md) · [完整物理读数与失败记录](../../docs/benchmarks/newton-1.7-reference-observations.json) · [按依赖和难度排列的开发计划](../../docs/archive/plans/2026-11-03-newton-reference-development.md)
-
-初始 35 行表保留当时的实测。后续在同一数值判据下，固定地形与球的 4 项、URDF/MJCF 的 2 项已从 Phymeo 的入口缺口变为可执行。[本次增量与复现](../../docs/benchmarks/p65-robot-terrain-20261103.md)
-
-双凹网格 4 项及解析曲面 3 项已在 Phymeo HOST 验收，`ROBOT-USD-ZUP` 已在 HOST 与实际 CUDA 验收。Phymeo 的厘米/Y-up 等尺寸物理转换另有试片。原 Newton 告警项继续保留原判据，在 Phymeo 列按不同语义分类。[三线测量与支持域](../../docs/benchmarks/p65-independent-rigid-usd-20261103.md)
+[Newton 参考输入与预期读数](../benchmark_inputs/newton-1.7-reference-observations.json)。URDF、MJCF、USD 示例资产随测试提供。
 
 ## 输入与报告
 

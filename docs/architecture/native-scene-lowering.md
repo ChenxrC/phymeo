@@ -54,25 +54,3 @@ CompiledMuJoCoWorld。MJB 的 qpos0 是结构参考，不能为设置初态改�
 冷编译复杂度为 O(B+J+S+R×E)，R/E 为机器人/环境 shape 数；显式 pair 数影响原生容量。
 不创建运行时、设备数组或 Graph，不增加每步复制/同步。批量同构运行必须复用模板编译，
 不能在热路径逐 world 调用本函数。最终部署和性能不由本编译切片资格代替。
-
-## 验证入口与剩余工作
-
-`tests/archive/test_mujoco_scene.py` 使用 FP64 FK/COM、质量矩阵及 CPU 原生模型作编译对照，
-覆盖初始控制、固定/浮根、树排序、多 shape、域身份、过滤、owner 隔离与拒绝路径。
-FP64 pose/mass 绝对门限 1e-10，原生 FP32 hull 顶点几何为 2e-7 m；resident 小样继承
-原 FP32 用例 2e-7/3e-5 门限。所有门限在相应候选对照前定义，没有放宽历史机器人门限。
-现有 `test_mujoco_compiler.py`、`test_scene_compiler.py` 同时回归；CPU/CUDA 分开记证据。
-
-完整 B1 仍需 P2PE Stage 转换、多参与者表达、所需机器人导入能力及同构模板绑定；
-B2 再消费完整初态/控制、接入显式碰撞排除和原生 Host，关闭 Panda/FANUC 求解失败。
-本切片不修改 codedev、TYX 或六 CUBIN，不是机器人 step/forward/reset 通过结论。
-
-2026-11-11 B1a 实测：源码三个模块 91 通过；新 wheel 安装后在源码目录之外、
-禁止 Newton/Warp/MuJoCo-Warp 导入的进程中复测 91 通过。resident CUDA 选择集
-5 通过，并额外禁止 CPU MuJoCo 导入；没有 skip。该选择集含不同树/自由根、
-真实接触反作用和 armature/damping，但不替代 resident C ABI N=1/8/64 资格。
-pip check、限定文件 Ruff 与 diff 检查通过；全仓文档仍为 479 个历史缺失目标，
-与 B0 相同。独立代理完成只读复审，两项身份/摩擦发现已修复并补回归。
-测试初轮的 mj_fullM 调用、Panda API/电机额定值 fixture 错误已修正，没有放宽容差。
-原始日志、安装路径与包散列保存在独立实验根 `evidence/b1-*`；本节点可本地提交，
-不能据此声称完整 B1 或整条消费者链路通过。

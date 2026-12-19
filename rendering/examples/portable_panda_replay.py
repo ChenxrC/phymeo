@@ -36,7 +36,7 @@ SOURCES = {
     "tests/fixtures/panda_film/trace.json": {"source": "tests/fixtures/panda_film/trace.json", "sha256": "58073ab38acab8f5057061fa487117aa0284f81b097a4f5bb0473f890515f118", "text": False},
     "tests/fixtures/panda_film/manifest.json": {"source": "tests/fixtures/panda_film/manifest.json", "sha256": "2c98f9020f6becf9942e1a2df8dc8eb40ceb51d71d3916c8665ef117b8dfb10e", "text": False},
     "tests/fixtures/panda_film/recording.json": {"source": "tests/fixtures/panda_film/recording.json", "sha256": "33cec03417a0f6d3b622cb9b01c76a16df3257de6bc3c07d9820e18d91827cfe", "text": False},
-    "tests/fixtures/panda_film/SOURCES.md": {"source": "tests/fixtures/panda_film/SOURCES.md", "sha256": "dddba29bdd3f95b5c27d130d1606d9a2e29d7a9b87f1f9eb1cf3bc494759f25d", "text": True},
+    "tests/fixtures/panda_film/SOURCES.md": {"source": "tests/fixtures/panda_film/SOURCES.md", "sha256": "058fec9cd86aec731eb243aa3ebca4c0f7dc2c75f10043265cdd3f5cccd291ee", "text": True},
     "examples/materials/wood_table_001_diff_1k.jpg": {"source": "examples/materials/wood_table_001_diff_1k.jpg", "sha256": "460dd08d240f4a1f02982415048c3c5c200f385db212da18dc7e2df68bf4d0be", "text": False},
     "examples/materials/wood_table_001_rough_1k.jpg": {"source": "examples/materials/wood_table_001_rough_1k.jpg", "sha256": "a2ca9ae89dfe7b8e2e5e92f0aa43467845417de8a50205b5852ef0d57c7624f9", "text": False},
     "examples/materials/university_workshop_1k.hdr": {"source": "examples/materials/university_workshop_1k.hdr", "sha256": "a125ada38fc602025326f29b68df09531bb16f899f1973b03d9ac5ac98142548", "text": False},

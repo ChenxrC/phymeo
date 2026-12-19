@@ -28,7 +28,7 @@ from phymeo_rendering.scene import Pose
 
 
 ROUTES = ('cpu_single', 'shared_single_cpu', 'shared_batch_cpu', 'shared_device')
-ORIGINAL = Path(__file__).resolve().parents[1] / 'results/r4/gpu-cameras.zip'
+ORIGINAL = Path(__file__).resolve().parents[1] / 'tests/fixtures/reference/r4/gpu-cameras.zip'
 
 
 def archived_evidence(path):

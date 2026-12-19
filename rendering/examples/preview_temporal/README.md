@@ -1,19 +1,18 @@
-# D：原始 incoming 的离线时域可否证实验
+# 间接光离线时域重建
 
-本目录不是 GPU 预览档，也不是已显示 RGB 的平滑器。不修改任何 renderer、
-shader、直接光、镜面或公共传感。它只收集**原 SparseBackend 全率 guide**中真实
-traced anchor 的 incoming，再做独立 CPU FP64 评审。Compact 的 guide 是低分辨率，
-本入口明确拒绝；GPU compact_history 是另一个实现，不共享本目录的验收结果。
+此工具使用 CPU 处理已采集的间接光，保留原有的
+着色器、直接光、镜面和传感通道。从 SparseBackend 全分辨率引导通道提取
+有实际光线采样的锚点，用双精度处理其入射光。
+该工具不接受 Compact 的低分辨率引导通道。
 
-## 最短执行链（由唯一执行 owner 运行）
+## 采集和回放
 
-当前 author workdir：`C:/Users/38347/.codex/worktrees/render-motion-preview/phymeo`。
-使用已有 NumPy/Pillow 环境的 Python，不安装依赖。两个输出目录必须全新。
+从仓库根目录运行，准备 NumPy 和 Pillow。采集和回放的输出均需新建目录。
 
 ```powershell
 python -m unittest discover -s rendering/examples/preview_temporal -p test_*.py -v
-python rendering/examples/preview_temporal/collect.py --runtime C:/Users/38347/.codex/worktrees/p65-forest-tests/phymeo/artifacts/rendering/nov24-worktrees/appearance/rendering/examples/preview_sparse/runtime.py --prepared C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/vr2 --output C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-raw-01 --device-index 1 --start 55 --count 12 --camera detail
-python rendering/examples/preview_temporal/replay.py C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-raw-01 --output C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-review-01
+python rendering/examples/preview_temporal/collect.py --runtime rendering/examples/preview_sparse/runtime.py --prepared artifacts/rendering/nov24/vr2 --output artifacts/rendering/nov24/temporal-raw-01 --device-index 1 --start 55 --count 12 --camera detail
+python rendering/examples/preview_temporal/replay.py artifacts/rendering/nov24/temporal-raw-01 --output artifacts/rendering/nov24/temporal-review-01
 ```
 
 采集为同原 Panda 模型、材质、灯光、720p detail 相机、seed0、录制状态55至66，
@@ -35,7 +34,7 @@ python rendering/examples/preview_temporal/replay.py C:/Users/38347/.codex/workt
 默认另存姿态59、60的精确`accepted`/`traced`掩码（0/255）与`age`计数PNG；
 这些不是渲染图，也不覆盖原始RGB。
 
-## 冻结的门与边界
+## 历史复用条件
 
 - `reset-any`：任何对象刚体变换、场景/世界/epoch/phase、光/材质/信号token、
   相机身份/内参/尺寸、断登记帧或超过100ms间隔均清历史。相机外参移动可真实重投影。
@@ -50,15 +49,6 @@ python rendering/examples/preview_temporal/replay.py C:/Users/38347/.codex/workt
 - 每帧同时给一个故意错误的同屏旧图半混合负控，记录它会影响的ID/深度变化区，
   明确不是有效对应、不是产品结果；不为了展示差异挑像素。
 
-此版本仍需父执行HOST与真实采集才能报告通过。纯HOST包括相机平移、物体移动、
-新显露身份、深度/法向拒绝、光/epoch/镜头重置、所有权/失败原子性、原包逐字绑定。
-没有独立的真实“只改灯/只移遮板”采集；不能把这些合成控制用例称为现场光路验证。
-真实原档以1600Hz物理tick下采样为电影帧，55→56实际tick2987→3040。
-评审保原key不动；在完整pose序列与逐字source绑定后，另加presentation index、
-previous exact source key、collection SHA作为邻接证明。仍拒重复物理tick、丢帧、
-错前驱、换collection或超时。旧首轮报告因误用物理tick+1而全reset，须保留；
-修复只重放已有NPZ到新review目录，不重采这12帧。
-
 ## 真实静态场景 / 小相机运动正例
 
 另建光学控制：冻结同一录制场景的pose59全部节点，原材质/灯/相机内参不变，
@@ -68,6 +58,6 @@ previous exact source key、collection SHA作为邻接证明。仍拒重复物�
 记录实际instance身份，不根据画面调整步长或支持门。
 
 ```powershell
-python rendering/examples/preview_temporal/collect.py --runtime C:/Users/38347/.codex/worktrees/p65-forest-tests/phymeo/artifacts/rendering/nov24-worktrees/appearance/rendering/examples/preview_sparse/runtime.py --prepared C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/vr2 --output C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-camera-01 --device-index 1 --mode camera-control --control-pose 59 --count 3 --camera detail
-python rendering/examples/preview_temporal/replay.py C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-camera-01 --output C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/temporal-camera-review-01 --mask-poses 0 1 2
+python rendering/examples/preview_temporal/collect.py --runtime rendering/examples/preview_sparse/runtime.py --prepared artifacts/rendering/nov24/vr2 --output artifacts/rendering/nov24/temporal-camera-01 --device-index 1 --mode camera-control --control-pose 59 --count 3 --camera detail
+python rendering/examples/preview_temporal/replay.py artifacts/rendering/nov24/temporal-camera-01 --output artifacts/rendering/nov24/temporal-camera-review-01 --mask-poses 0 1 2
 ```

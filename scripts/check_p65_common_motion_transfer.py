@@ -25,7 +25,7 @@ from verify_p65_contact_layer_screen import sha
 from phymeo.validation.bending_bounds import Interval
 
 PLAN = (
-    Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-common-motion-transfer-protocol.json"
+    Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-common-motion-transfer-protocol.json"
 )
 PLAN_SHA = "eabe09344e3d8112b0f050c5aacd2706a3fcdd14bd917d3a43b33e433dcdc2fc"
 

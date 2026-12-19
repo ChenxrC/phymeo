@@ -18,7 +18,7 @@ from audit_p65_joint_readback import (
 )
 from audit_p65_paired_load_history import independent_moments, vertex_witnesses
 
-PLAN = Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-gravity-six-owner-protocol.json"
+PLAN = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-gravity-six-owner-protocol.json"
 PLAN_SHA = "def848e6494eab9148ac924fc410bea400f9468a7446b1b697776a851beaa690"
 K = Q(500)
 WIDTH = Q(1, 500)

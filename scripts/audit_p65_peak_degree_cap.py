@@ -20,7 +20,7 @@ from verify_p65_contact_layer_screen import sha
 from phymeo.validation.bending_bounds import Interval as I
 
 REPO = Path(__file__).resolve().parents[1]
-BASE = REPO / "docs/benchmarks"
+BASE = REPO / "tests/benchmark_inputs"
 PLAN = BASE / "p65-sc2-peak-degree-cap-protocol.json"
 CAP = Q(1, 10**10)
 

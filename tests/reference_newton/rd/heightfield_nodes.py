@@ -8,7 +8,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 FROZEN_ID = "RD-HEIGHTFIELD"
-ARCHIVE = HERE.parents[2] / "docs" / "benchmarks" / "newton-1.7-reference-observations.json"
+ARCHIVE = HERE.parents[2] / "tests" / "benchmark_inputs" / "newton-1.7-reference-observations.json"
 
 
 def measure_heightfield_nodes(case, *, device, cache_root=None):

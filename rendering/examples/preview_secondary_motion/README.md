@@ -22,9 +22,9 @@ Let d=referenceClosed-referenceOpen. For a mean color x, its signed old-phase fr
 
 All incoming/total measurements are genuine GPU FP32 scene-linear readbacks. RGB8 is additionally saved for viewing; no inverse-sRGB approximation substitutes for raw measurements. The summary reports each open frame separately, including current/history error against finite reference, signed residual, uncertainty and age. It does not call ordinary Monte Carlo noise a ghost, nor does a negative result prove arbitrary secondary-motion safety.
 
-## Exact serial-owner entry
+## Run
 
-Only the execution owner runs these commands. Put the parent checkout's current `rendering/examples` in `--examples`; the driver activates the selected sealed private runtime before importing renderer modules. Output must be new.
+Point `--examples` at the repository's `rendering/examples` directory. The driver activates the selected private runtime before importing the renderer. Use a new output directory.
 
 ```powershell
 & $python -B -m unittest discover -s "$authorExamples/preview_secondary_motion" -p test_contract.py -v

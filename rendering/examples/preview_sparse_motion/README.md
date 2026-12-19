@@ -8,7 +8,7 @@ per process. Different prepared profiles use separate processes/results.
 ## Capture and film
 
 ```powershell
-python rendering/examples/preview_sparse_motion/run.py capture --runtime C:/Users/38347/.codex/worktrees/p65-forest-tests/phymeo/artifacts/rendering/nov24-worktrees/appearance/rendering/examples/preview_sparse/runtime.py --prepared PREPARED_T4P16G2K25 --baseline-library OLD_DLL --baseline-shaders OLD_SPV_DIRECTORY --output NEW_RESULT --device-index 1 --channels rgb all --rounds 2 --film sparse
+python rendering/examples/preview_sparse_motion/run.py capture --runtime rendering/examples/preview_sparse/runtime.py --prepared PREPARED_T4P16G2K25 --baseline-library OLD_DLL --baseline-shaders OLD_SPV_DIRECTORY --output NEW_RESULT --device-index 1 --channels rgb all --rounds 2 --film sparse
 python rendering/examples/preview_sparse_motion/run.py encode NEW_RESULT --media-output NEW_MEDIA
 ```
 
@@ -102,7 +102,7 @@ P95 must not exceed baseline. Fewer than16 reliable pixels is an evidence gap.
 These are three poses/one adjacent pair, not all300-frame visual acceptance. The
 thin-board69-pixel right-finger reveal belongs to another fixture and is not claimed.
 
-## HOST checks (execution owner only)
+## HOST checks
 
 ```powershell
 python -m unittest discover -s rendering/examples/preview_sparse_motion -p test_*.py -v
@@ -119,7 +119,7 @@ poses59/60/149,64batches x16, unfiltered one-hop, grid2/exposure8/PBR Neutral.
 They are accepted directly if their complete runtime/input/geometry bindings match:
 
 ```powershell
-python rendering/examples/preview_sparse_motion/run.py score NEW_RESULT --references C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/ref1 C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/ref2 --output NEW_SCORE.json
+python rendering/examples/preview_sparse_motion/run.py score NEW_RESULT --references artifacts/rendering/nov24/ref1 artifacts/rendering/nov24/ref2 --output NEW_SCORE.json
 ```
 
 Every measured group has its own`identity_audit`, independent mean/P95/max and
@@ -161,8 +161,8 @@ Registered quantitative capture (the references remain the same original-model
 one-hop seed1/seed2 records, subject to every existing binding check):
 
 ```powershell
-python rendering/examples/preview_sparse_motion/run.py capture --candidate-backend compact --runtime C:/Users/38347/.codex/worktrees/p65-forest-tests/phymeo/artifacts/rendering/nov24-worktrees/appearance/rendering/examples/preview_compact/runtime.py --prepared PREPARED_COMPACT --baseline-library ORIGINAL_BASELINE_DLL --baseline-shaders ORIGINAL_BASELINE_SPVS --output NEW_COMPACT_DETAIL --device-index 1 --resolution 720p --camera detail --studio-look recorded --channels rgb all --rounds 2 --film sparse
-python rendering/examples/preview_sparse_motion/run.py score NEW_COMPACT_DETAIL --references C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/ref1 C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/artifacts/rendering/nov24/ref2 --output NEW_COMPACT_SCORE.json
+python rendering/examples/preview_sparse_motion/run.py capture --candidate-backend compact --runtime rendering/examples/preview_compact/runtime.py --prepared PREPARED_COMPACT --baseline-library ORIGINAL_BASELINE_DLL --baseline-shaders ORIGINAL_BASELINE_SPVS --output NEW_COMPACT_DETAIL --device-index 1 --resolution 720p --camera detail --studio-look recorded --channels rgb all --rounds 2 --film sparse
+python rendering/examples/preview_sparse_motion/run.py score NEW_COMPACT_DETAIL --references artifacts/rendering/nov24/ref1 artifacts/rendering/nov24/ref2 --output NEW_COMPACT_SCORE.json
 python rendering/examples/preview_sparse_motion/run.py encode NEW_COMPACT_DETAIL --media-output NEW_COMPACT_MEDIA
 ```
 

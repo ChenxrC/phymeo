@@ -1,8 +1,6 @@
 # Compact GI：静态几何、移动相机的 GPU 历史实验
 
-这是独立生成包。原 `preview_compact` 仍逐帧无历史；此目录不改已测试的 C 包、DLL 或 SPIR-V。串行执行者已完成下述有界设备 smoke；其他尺寸、长期运动与性能仍需独立验证。
-
-已保存 `artifacts/rendering/nov24/history4-real/report.json`，SHA256 `0f393ec826b3e871454a9553d7a1eb627e291407af438cf4b3d6afc404b9c4f7`。97×95 两档各 14 次 RGB 加 1 次传感曝光通过；第二静态帧复用 7541 像素，两次相机移动复用 7119/6940 像素。独立 FP64 显露见证为 90/290 像素，旧历史保留违规均为 0。当前 estimator、三传感、first/reset 输出逐字对照通过；node/light/explicit reset 回 sequence 0，传感 resize 后历史正常续接。两 owner 关闭资源与 validation errors 均为 0。该结果仅验证此有界静态几何路径，不证明降噪质量、720p 速度或动态 Panda 收益。
+本示例在与当前帧相同的几何上重投影间接光。适用于静态场景中的相机运动。
 
 ## 实际路径与边界
 
@@ -40,9 +38,9 @@ owner.close()
 
 `diagnostics()['history']` 包含 actual、真正 effective_seed、reset reasons。actual 有 committed_rgb、sequence、read_slot、reset_count、eligible/accepted/三类 rejected/clamped/age_sum/reset_pixels、UBO 上传/读回字节和请求缓冲字节。全计时范围包含真实 TLAS、主光栅、compact GI、两次 compute 与拷贝。材质/面灯/环境资源不可变，变更须新会话。
 
-## 串行执行者命令
+## 运行
 
-在包含三个 preview 目录的 `rendering/examples` 加入 `PYTHONPATH`。真实 room/Panda 夹具依赖父已绑定 examples 路径。
+将 `rendering/examples` 加入 `PYTHONPATH`，确保房间和 Panda 示例工厂可导入。
 
 ```powershell
 python -B -m unittest preview_compact_history.test_contract -v

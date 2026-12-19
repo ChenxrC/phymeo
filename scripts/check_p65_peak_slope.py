@@ -10,7 +10,7 @@ from p65_common_motion import need, tables
 from probe_p65_joint_readback import save
 from verify_p65_contact_layer_screen import sha
 
-BASE = Path(__file__).resolve().parents[1] / "docs/benchmarks"
+BASE = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs"
 PLAN = BASE / "p65-sc2-peak-slope-protocol.json"
 
 

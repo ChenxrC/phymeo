@@ -1,18 +1,10 @@
 # Phymeo 独立渲染引擎
 
-[原生水与玻璃光学基础](results/liquid-phase1/README.md)提供10秒功能验收样片、显式smooth介质接口、嵌套与吸收门槛，以及噪声、预算和传感器语义限制。
+`phymeo-rendering` 是可独立安装的 Python 3.11+ 项目，导入名为 `phymeo_rendering`。基础包只需要标准库，即可读取程序场景、规划曝光并校验后端返回的帧包。
 
-[画质B1](results/liquid-quality-b1/README.md)记录像素采样与安全法线；[画质B2](results/liquid-quality-b2/README.md)记录独立HDR累积、终点辅助通道、保细节OIDN、主光路与阴影精度恢复。B2在冻结场景通过53项GPU门槛及完整300帧/四场景画质验收；自适应采样质量尚未通过，保持关闭。
+从仓库根目录运行 `python -m pip install ./rendering`。原生后端需要单独构建 Vulkan 库和着色器，可选的 SAPIEN 参考后端通过 `python -m pip install './rendering[sapien]'` 安装。
 
-[渲染快速入门（中文）](docs/quickstart-zh.md)提供启动命令、后台仿真接入、相机查看和模型下载后的行走示例。
-
-[打开引擎架构图](architecture.html) · [画质目标与 R0–R4 路线图](../docs/rendering/roadmap.html)
-
-[开发计划与 agent 分工](plans/README.md)列出七个模块的任务单、合并次序及整机验收方法。接手单个模块从分工表进入，负责集成或签收可直接阅读[上下游合并计划](plans/08-integration.md)和[最终验收规程](plans/09-acceptance.md)。
-
-[独立安装包与验收结果](results/g5/README.md)提供 Windows 上实测的 wheel，以及从安装包生成的三种后端标定桌画面。
-
-这个目录是一个独立 Python 项目，发行名为 `phymeo-rendering`，导入名为 `phymeo_rendering`。基础包仅依赖 Python 3.11+ 标准库，可读取程序场景、规划一次曝光，并校验后端返回的帧包。G3 已接通三条真实离屏路径。可并排查看[标定桌原图、测量结果与复现步骤](results/g3/README.md)。
+[安装、驱动检查、实时显示和仿真接入](docs/quickstart-zh.md) · [渲染器配置](src/phymeo_rendering/photography.py) · [水流渲染示例](examples/render_falling_water.py)
 
 ## 运镜时稳定木纹与清漆高光
 
@@ -383,7 +375,7 @@ renderer = GpuLightingRenderer(
 
 **运动曲面与网格接缝**　使用 `specular_aa="adaptive"`、非零整色 AA 和逐帧变化的相机抖动。将刚性连接的子网格挂到同一个场景节点，独立运动的部件各用自己的节点。渲染器扣除相机抖动后，把当前像素投到上一帧。在两个 3×3 邻域的可见节点、深度和中心粗糙度等检查通过时，允许跨子网格复用最终颜色。混合覆盖样本仍不提供漫反射或镜面历史。
 
-运动时，当前帧和历史帧均采用限制在相邻样本范围内的二次插值。接近半像素位置时过渡到线性插值。混合覆盖时根据上一帧的采样位置衰减修正。运动分支的历史权重最高为 2/3，随速度和局部亮度差异降低。位移小于 0.045 像素时保留近静止路径，达到每帧 24 像素或邻域检查失败时回到常规校验。切镜时传入 `reset=True`。更新时请重建时序着色器。详见[运动高光验证](plans/2026-12-14-native-specular-stability.md)。
+运动时，当前帧和历史帧均采用限制在相邻样本范围内的二次插值。接近半像素位置时过渡到线性插值。混合覆盖时根据上一帧的采样位置衰减修正。运动分支的历史权重最高为 2/3，随速度和局部亮度差异降低。位移小于 0.045 像素时保留近静止路径，达到每帧 24 像素或邻域检查失败时回到常规校验。切镜时传入 `reset=True`。更新时请重建时序着色器。
 
 **间接光孤立亮点**　`variance` 和 `realtime` 的空间滤波会独立检查间接漫反射和粗糙镜面增量。只用同一实例上法线、深度和底色相近的有效邻点判断孤立异常。粗糙镜面在支持稀疏时还要求两个相对方向的邻点一致。该操作是对显示用间接光的有偏估计，极小的真实间接亮点也可能被削弱。设置 `spatial=0` 可以关闭空间过滤，`session.read_layers()` 仍返回未过滤的通道。
 
@@ -503,7 +495,6 @@ with renderer.open_scene(scene) as session:
 在波前调度中，`direct` 包括主表面着色和任务分发，`glossy` 合计两组反射，`intersect`、`shade`、`gather` 分别对应漫反射首次求交、命中着色及后续反弹、有序累加。时间戳之间包含同步和流水线重叠的影响。性能验收建议使用 `total`，用 `stages` 定位慢帧。若要统计用户等待时间，在 Python 端单独测量 `session.capture()`。
 
 ### 三遍采样与 CPU 重建对照
-
 
 复用前文的 `scene`、`frame`、`camera`、`library_path`、`gains` 和 `film`。安装 `temporal` 和 `color-management` 扩展。对三遍使用完全相同的底层资产、光照、曝光、镜头、随机种子、输出分块与采样数。执行多个镜头时，可依次渲染每一遍并缓存线性帧，从而避免在显存中常驻六个曝光会话。
 
@@ -656,15 +647,9 @@ with closing(renderer.open_scene(plan)) as session:
 
 `plan.report` 可直接写入 JSON。它列出设备、适配前后的唯一与实例化几何成本、各网格的内容哈希与双向表面距离采样，以及两个独立纹理数组的带边界字节数、每张派生图的原始和选定尺寸。网格与贴图写入派生缓存，源文件保留。影像适配依赖可用 `pip install "phymeo-rendering[prepare]"` 安装。指定的预算、保护对象或图层数无法同时满足时，准备调用会说明哪一项超限。
 
-在 RTX 4060 Laptop 上的三组验收可用[严格模式对照脚本](examples/verify_scene_preparation.py)和[三十件巡游](examples/film_home_collection.py)复现。
+使用[场景准备示例](examples/verify_scene_preparation.py)检查相机输出。`--case ten` 选择餐厅摆件，`--case robots` 比较双臂机器人的总览和腕部视图。
 
-| 场景 | 实测结果 |
-| --- | --- |
-| 十件餐厅，`--case ten` | 含布景 332,777 个三角形。三个机位的 RGB、正向深度、实例 ID、有效掩码与直接打开原场景逐字节相同。 |
-| 三十件房间，`--preview` | 含布景从 1,018,749 降到 524,259 个三角形，保留全部 210 个实例。40 层颜色／粗糙度数组从 250.8 降到 127.8 MiB，29 层法线数组原样保留。13 个实际机位覆盖全部 30 件物体。椅背在三个高度都能区分五根竖条和中间四道缝。 |
-| 双 Panda，`--case robots` | 120 个实例共享 58 份网格。两个回放状态各采集一次总览和两个腕部视图，四个输出平面与原场景逐字节相同。运动臂更新时，静止臂腕部视图中的自身 ID 与深度保持一致。 |
-
-在装有 NumPy、Pillow 和 OpenCV（`cv2`）的 Python 环境中运行，并将带 libx264 的 FFmpeg 和 ffprobe 放入 PATH。传入 `--assets`、`--cache`、`--output`、`--library` 和 `--device-index` 可复现。加 `--preview` 可输出同机位静帧、轮廓误差和景深参考；加 `--motion-check` 可先录一秒餐桌特写，检查运镜中的稳定性。三个模式可分别指定输出目录。
+在装有 NumPy、Pillow 和 OpenCV（`cv2`）的 Python 环境中运行，并将带 libx264 的 FFmpeg 和 ffprobe 放入 PATH。传入 `--assets`、`--cache`、`--output`、`--library` 和 `--device-index` 即可运行。加 `--preview` 可输出同机位静帧、轮廓误差和景深参考；加 `--motion-check` 可先录一秒餐桌特写，检查运镜中的稳定性。
 
 [三十件家居巡游](examples/film_home_collection.py)使用相同的命令行路径参数，另需 VTK 生成展示网格。一个常驻场景同时加载前三十个类别，镜头在料理台、早餐架、餐桌、玄关和书桌之间移动。它使用深焦与空间超采样保留椅背竖条和小物件边缘。`--preview` 输出章节静帧与三十件物品的带时间索引图；完整模式录制 30 秒，并记录每件模型在抽检镜头中实际覆盖的像素。
 
@@ -690,23 +675,20 @@ renderer = StudioRenderer(library_path=library_path, profile="strict", studio=st
 
 把 `finish` 绑定到场景实例后，底层和清漆按各自的粗糙度进行一次近场反射查询。命中时使用场景表面的着色，未命中时使用环境。`rough_reflection_samples` 的范围是每层 1–16，增加样本会增加 GPU 耗时。此模式需要支持硬件光线查询的常驻 Vulkan 后端和配套着色器。
 
-[Panda 抓取回放与同机位布光对照](results/r1/README.md)展示 R1 的两个归档姿态、固定及腕部相机，以及自研 Vulkan 的局部采集。
+## 机器人回放示例
 
-[Panda 默认运动预览与实测影片](examples/preview_stable_lighting/README.md)使用逐像素 HDR 漫反射、面积灯软阴影、短程环境遮蔽和轮廓抗锯齿。
+- [Panda 抓取回放](examples/panda_replay.py)使用[仓库附带的两个姿态](tests/fixtures/panda_replay/README.md)拍摄固定及腕部相机画面。可用[传感器对照脚本](examples/resident_panda_check.py)检查深度和实例编号。
+- [Panda 运动预览](examples/preview_stable_lighting/README.md)使用逐像素 HDR 漫反射、面积灯软阴影、短程环境遮蔽和轮廓抗锯齿。
+- [星海图 R1](examples/galaxea_r1/README.md)提供轮式双臂机器人行驶、抓放和输送带分拣的拍摄命令。
+- 使用 [HDR 采样对照工具](examples/hdr-importance/reproduce/compare.py)检查同一姿态的光照，或运行[计时示例](examples/hdr-importance/reproduce/perf.py)比较两套原生库。
 
-[星海图 R1 轮式双臂机器人材质版](results/galaxea-r1/galaxea-r1-studio.mp4)展示三舵轮弧线行驶、停车展臂与夹爪开合。可同帧比较原厂模型配色、海蓝烤漆、缎面连杆与橡胶胎面。[材质前后对照](results/galaxea-r1/finish-comparison.png) · [原配色影片及复现](examples/galaxea_r1/README.md) · [Panda 抗锯齿局部对照](results/film-aa/finger-comparison.png)
+## 接口与数据流
 
-[观看 Panda 抓取视频](results/panda-movies/README.md)，包括摄影棚全景、同步布光对比、木纹工作台全景与近景、同一方块的红漆与铜色金属对比。
+在仓库根目录设置 `$env:PYTHONPATH=(Resolve-Path rendering/src).Path`，运行 `python -m unittest discover -s rendering/tests -v` 可检查资产声明、场景引用、位姿组合和相机曝光。[标定桌夹具](tests/fixtures/g1/README.md)还可用于没有图形设备时的解析投影检查。
 
-[打开本地影片页](results/index.html)。用同一段十秒真实抓放切换车间日光、双面积灯和摄影棚材质；点“搬运方块”可直接看夹指、金属反射和桌面投影。另有八世界同步回放与推 T 近景。[Panda 画质及延迟](results/r2/README.md) · [训练相机](results/r3/README.md) · [八世界资源和独跑对照](results/r4/README.md)
+拍摄时可以只请求深度或实例 ID，也可以同时读取 RGB 和有效掩码。`ValidatedRenderSession` 检查返回帧的相机、时间、通道顺序和场景实例身份。[集成测试](tests/integration/test_backend_contract.py)演示读回和发布流程。
 
-## 七个板块
-
-G1 输入合同已接通。仓库根目录下设置 `$env:PYTHONPATH=(Resolve-Path rendering/src).Path`，运行 `python -m unittest discover -s rendering/tests -v` 可验证资产声明、场景引用、位姿组合和相机曝光。两帧使用同一张[自制标定桌](tests/fixtures/g1/README.md)，在无图形设备环境下即可检查腕部转动前后的解析投影。同一份夹具也用于 R0 真机采集。
-
-G2 把同一张标定桌的两帧交给拍摄会话。请求可以只取深度或实例 ID，也可以连同 RGB 和有效掩码一起取。`ValidatedRenderSession` 检查实际返回帧的相机、时间、通道顺序和场景实例身份。[集成测试](tests/integration/test_backend_contract.py)用两个人工像素检查读回和发布流程；R0 再用同一公共接口检查完整设备帧。
-
-| 板块 | 开发入口 | 谁负责什么 |
+| 模块 | 接口 | 用途 |
 | --- | --- | --- |
 | 外观资产 | [assets.py](src/phymeo_rendering/assets.py) | `Mesh` 引用以米为单位的网格，`Material` 描述不透明表面的线性底色、金属度、粗糙度。`TexturedMaterial` 按 TEXCOORD_0 读取带内容哈希的本地 sRGB 贴图。 |
 | 场景与帧 | [scene.py](src/phymeo_rendering/scene.py) | `VisualScene` 保存静态资产、实例、节点绑定和方向光。`SceneFrame` 只发布这一帧的节点世界位姿、来源标识和时间。多个实例可共享同一网格。 |
@@ -747,5 +729,3 @@ camera = Camera(
 request = CaptureRequest(camera, RenderPath.RASTER, (Channel.RGB, Channel.FORWARD_DEPTH))
 print([stage.value for stage in DefaultPassPlanner().plan(request)])
 ```
-
-从仓库根目录可用 `python -m pip install ./rendering` 单独安装本包。安装可选参考端和编译自研 Vulkan 后端的命令见[R0 复现说明](results/g3/README.md)。下一批 G4 接入真实 Panda 回放和可追溯的视觉资产。

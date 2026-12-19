@@ -4,4 +4,4 @@
 
 [trace.json](trace.json) 保存 30 Hz 下的 300 个独立原始出步记录，含真实关节、指垫载荷、方块朝向与速度。采样取距时间窗口右端最近的出步，等距取较早者。原归档摘要为 `c58e3447cd6d95c52715c07f038318203eaa3892f486317226c8b93350cad0f9`。[manifest.json](manifest.json) 绑定模型、原归档、选中的记录及各自字节。[recording.json](recording.json) 记录搬运和放置结果。
 
-在安装了本项目的环境，用 `python rendering/examples/record_panda_film.py --output <新的目录>` 重新生成完整物理归档及本摘录。轨迹只在录制时推进，拍摄使用只读输入。首次均匀放慢整段控制的实验在 4.016875 秒出现自由物体脱手并越出台面的情况，详见[采集约定](../../../plans/2026-11-23-r2-capture-protocol.md)。
+在安装了本项目的环境，用 `python rendering/examples/record_panda_film.py --output <新的目录>` 重新生成完整物理归档及本摘录。轨迹只在录制时推进，拍摄使用只读输入。

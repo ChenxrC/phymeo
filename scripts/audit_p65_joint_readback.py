@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-PLAN = Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-b2-joint-readback-protocol.json"
+PLAN = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-b2-joint-readback-protocol.json"
 PLAN_SHA = "1b70ba85d8255f6e390626952ac84c466083fb755f8033f83d3e54c0fb7ab1b4"
 
 

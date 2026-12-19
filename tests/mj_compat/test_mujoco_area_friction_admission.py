@@ -1,6 +1,5 @@
 """B1/B2 remaining admission and last-replacement rollback contracts.
 
-Plan: docs/archive/plans/2026-11-18-area-friction-production-integration.md.
 The CUDA boundary node reuses the
 existing empty D40 slider; it does not introduce a new contact-law trajectory.
 Private fault seam: batch._clone_bucket returns a real candidate whose restore

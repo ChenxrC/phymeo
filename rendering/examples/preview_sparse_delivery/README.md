@@ -4,9 +4,9 @@
 PTS / 全部指定帧解码与原PNG的实际核验、原播放器。不调用renderer。
 
 ```powershell
-# workdir C:/Users/38347/.codex/worktrees/render-motion-preview/phymeo
+# Run from the repository root.
 python -m unittest discover -s rendering/examples/preview_sparse_delivery -p test_deliver.py -v
-python rendering/examples/preview_sparse_delivery/deliver.py --runs RUN_LOCAL_120MM RUN_UNLIMITED_CP4 --media MEDIA_LOCAL_120MM MEDIA_UNLIMITED_CP4 --scores LOCAL_AUDIT.json UNLIMITED_AUDIT.json --labels "720p 近场120mm" "720p 无限程cp4" --frames 59 60 149 --delivery-tool C:/Users/38347/.codex/worktrees/render-secondary-budget/phymeo/rendering/examples/lighting_preview_delivery/build.py --decoded-mae-max 3 --output NEW_OFFLINE_PAGE
+python rendering/examples/preview_sparse_delivery/deliver.py --runs RUN_LOCAL_120MM RUN_UNLIMITED_CP4 --media MEDIA_LOCAL_120MM MEDIA_UNLIMITED_CP4 --scores LOCAL_AUDIT.json UNLIMITED_AUDIT.json --labels "720p 近场120mm" "720p 无限程cp4" --frames 59 60 149 --delivery-tool rendering/examples/lighting_preview_delivery/build.py --decoded-mae-max 3 --output NEW_OFFLINE_PAGE
 ```
 
 参数中的 RUN/MEDIA/SCORE 是实际路径，不会生成或替换原始结果。某一路没有独立
@@ -28,8 +28,7 @@ python rendering/examples/preview_sparse_delivery/deliver.py --runs RUN_LOCAL_12
 - 原工具的 `checks.json`、probe、解码帧和日志；`delivery-binding.json` 再绑定
   实际工具SHA、原影片/收据/输入SHA、新HTML和内置媒体SHA。
 
-原工具仍会展示视频解码帧（有损）；新增原PNG区明示两者差别。浏览器实际回放
-仍待父验收，本入口不把成功生成HTML称为浏览器通过。原始数据始终不修改。
+播放器展示有损编码的视频，并提供原始 PNG 对照。
 编码名称以已保存的 `*-source-view/summary.json` 为准：完整借用行只允许增加preset、
 替换派生receipt路径/hash；原capture的profile_label、时间字典、300帧身份及PNG顺序
 保持逐项相同。source-view及其receipt/inputs必须通过原media的SHA和原source绑定。

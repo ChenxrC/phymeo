@@ -1,4 +1,4 @@
-# Opaque triangle query preview（仅实验，不改变公开默认）
+# Opaque triangle query preview
 
 仅自动接受硬件三角形命中，光照、BRDF/MIS、面积积分格点、随机序列、曝光、分辨率与每批16条主路径均不改。既有原始 build/DLL/源文件不写；生成新 source/shaders 副本。
 
@@ -7,9 +7,9 @@
 - 只支持当前全不透明三角形。未来透明、alpha-test、程序化 AABB 不在本实验合同；禁止把本实验直接推广为这些几何的正式路径。
 - 等距/共面异材质 tie 不新加稳定顺序保证；配对捕获若有颜色差异必须报告，不把传感一致当颜色等价。零增速或回退成本高只说明该场景无收益。
 
-## 父串行执行顺序
+## 构建和运行
 
-在隔离树根 `C:/Users/38347/.codex/worktrees/render-secondary-budget/phymeo`，采用匹配正式 build 的 Python 与 `rendering/src`，将 `rendering/examples` 加入 PYTHONPATH。以下变量由执行者绑定实际已验证路径；原预算源优先选择生成 `$baseline` 的原 shader source，不使用未知 WIP。
+从仓库根目录运行。将 `rendering/src` 和 `rendering/examples` 加入 `PYTHONPATH`。请选择编译基准渲染器所用的着色器源和工具链。
 
 ```powershell
 $source = '<matching source>/rendering/src/phymeo_rendering/backends/_shaders'
@@ -26,22 +26,13 @@ python rendering/examples/preview_opaque/paired.py --library $library --overlay 
 
 若确需叠加已有且独立验过的 secondary2/4 源，给 overlay 重复 `--fragment <精确主片元名>`，三个主模式均需提供；原 direct guide 自动加入，paired 传相同 `--secondary 2` 或4。源不支持某格点应编译失败，绝不自动降档。
 
-## 证据与预算
-
-- HOST合同4方法，当前仅author，尚未执行。
-- Endpoint实际16 captures，8场景×原/新；包含空段、恰下端、恰上端、内部，以及两个端点分别先列且有内部遮挡。query-probe的RGB仅编码bool/最近instance，**不是光照颜色**。真实遍历顺序不可控，另HOST规则反证“上端优先后直接false”的错误捷径。
-- 配对112 captures：direct/mirror各1批，room与薄挡左右位置各4批，seed0/1、顺序A/B/B/A。4批原始mean都是64 spp，重复顺序不是新独立seed。严格报告RGB、rawmean、guide、3传感字节，逐项差异、实际profile GPU interval/host wall、close内存计数。三项progressive场景的稳态2..4批单列成本，不称独立ray traversal计时，也不因场景相等就推断通用等价。
-- 所有首错、编译日志、原始readback保留，输出目录必须新建。只在端点与配对等价实际通过后讨论加速；当前尚无实测收益结论。
-
-## C 稀疏单跳包 + opaque（新增包装，C主生成器不动）
+## 对稀疏单跳包启用不透明几何查询
 
 `compose_sparse.py` 只接受已生成/已编译且明确SHA的C prepared目录。先逐文件验证原 `source-manifest.json.generated_sha256`，在**新目录**复制这些文件；只patch两份source GLSL。C采样/重建/profile/私有runtime/DLL完全保留。编译C的6个真实main/guide片元，所有原SpecId逐项不变并加74；其余SPV字节不动，保存原manifest文件、原/新hash及编译日志。源码copy的成本不计入capture速度。
 
 ```powershell
-# C examples 当前owner（只读使用，不改该目录）：
-$cExamples='C:/Users/38347/.codex/worktrees/p65-forest-tests/phymeo/artifacts/rendering/nov24-worktrees/appearance/rendering/examples'
-$sceneExamples='C:/Users/38347/.codex/worktrees/phymeo-rendering/phymeo/rendering/examples'
-# 由父绑定真实已验证prepared/编译器，禁止覆盖原包。
+$cExamples = (Resolve-Path rendering/examples).Path
+$sceneExamples = $cExamples
 $original='<actual C prepared>'
 $opaque='<NEW C+opaque prepared>'
 $manifestSha=(Get-FileHash -Algorithm SHA256 -LiteralPath "$original/source-manifest.json").Hash.ToLowerInvariant()
@@ -54,7 +45,7 @@ python rendering/examples/preview_opaque/compose_sparse.py pair --original $orig
 
 成本只取本次RGB同步完成墙钟与对应GPU render区间。guide/调试mean/PNG/压缩位于计时外；不删真实主pass/guide/reconstruction或变更提案数。两轮比值单列，没有提升就保无提升；此前96² opaque收益不写进C性能结论。C的`primary_proposals`仍只指可见锚点提案，不冒硬件查询总数或全图spp。
 
-原端点probe已覆盖的是同一exact query body；C组合额外要求真实配对输出不变。不能把query wrapper推广到透明/alpha-test/AABB，也不保证异材质共面tie顺序。本新增3 HOST尚未执行，C组合尚未编译/实拍。
+此查询仅支持全不透明的三角形。请勿用于透明材质、alpha-test 或 AABB，不同材质共面时命中顺序不固定。
 
 ### Windows 清单别名修复与只复制恢复
 

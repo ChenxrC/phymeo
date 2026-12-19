@@ -1,6 +1,6 @@
 # Compact GI：逐 ID 刚体运动的短历史实验
 
-这是独立生成包，使用 marker **97**；静态 D 的 marker 92 当前信号仍保留。它不修改已经验证的 `preview_compact` / `preview_compact_history` 包。唯一串行执行者已通过 12 个 HOST 合同、实际 Vulkan 构建及两场设备 smoke；源码作者只读核对了保存收据，未另行重跑。
+此生成包使用标记 97，保留静态路径的标记 92。使用独立的输出目录。
 
 首次设备收据位于 `artifacts/rendering/nov24/rigid-first-synthetic/report.json`（SHA256 `9a0c30935d09d9651a32baf06bbba15a0d8f26b29bba2147c9693ca97f0e6c3e`）与 `rigid-first-panda/report.json`（SHA256 `4a041ce474b6a2bbbda264be39b4e753af8ac21daaf122cc3295acac08e5e934`）。两者均 complete，运动实例累计接受 23163 / 97574 像素；Panda 为真实索引 54..65。当前 estimator、三传感和 reset 输出逐字对照通过，独立明确显露像素保留旧历史违规为零。此结果不包含画质收益或 720p 速度结论。
 
@@ -43,7 +43,7 @@ owner.close()
 
 ## 串行运行
 
-将本树 `rendering/examples` 放在 PYTHONPATH，父已有真实 Panda/room 工厂也必须可导入。不要先导入原 renderer 再激活 private 包。所有输出路径均要求不存在。
+将 `rendering/examples` 加入 `PYTHONPATH`。先激活生成的包，再导入渲染器。所有输出目录均需使用新路径。
 
 ```powershell
 python -B -m unittest preview_compact_rigid_history.test_contract -v
@@ -60,7 +60,7 @@ python -B -m preview_compact_rigid_history.run_smoke --prepared PATH/rigid4-new 
 
 ## 独立 720p 运动预览与质量驱动
 
-`preview.py` 是本目录显式的实验预览入口，不修改正式 `NativeBackend` 构造或父 `preview_sparse_motion`。它消费后者已冻结的统计、输入工厂、媒体编码工具。串行执行者已通过 8 个 HOST 合同、完整两档 300 姿态、两份独立 8192 样本评分及影片检查。`D-full-all/summary.json` SHA256 为 `81eb29e12a9effc71ecb19de320de225083e23120047c141ec5a92b15c88318e`，`D-full-media/media.json` 为 `26a0ba154298e3c1fbd74130742af166cea2487a2775a2cb9316b93c8b40fd48`。当前/历史四通道 P95 为 40.3861 / 39.4333 ms；两者未达到 33.3 ms 门。第 60 帧观察到左臂 RMSE 约 .0429→.0365、白壳约 .0408→.0376，但整体质量结论为 `insufficient_evidence`，既不是全面画质接受，也不能改写成失败。
+`preview.py` 使用 `preview_sparse_motion` 的场景输入、统计和视频编码工具。
 
 两独立 owner 分别禁用/启用短历史；两者均为**相同 compact 方法、相同实际变化 seed**。各有 10 次真实预热，随后显式 reset，再从真实姿态 0 连续执行到 299。55..60 的前史由实际捕获建立，不跳到第 60 帧冷启动，也不使用未来姿态。默认同次请求四平面，每帧核 source/seed/三个传感，报告四平面的同步 capture P95。`--channels rgb` 可另测 RGB 成本，但该收据不能进入需要逐帧几何证据的质量验收。单次顺序不是反序重复 benchmark；可另以 `--reverse-order` 形成新的独立收据。
 

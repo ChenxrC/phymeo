@@ -1,9 +1,8 @@
-# 单一 8 提案、完整距离的独立候选
+# 每个锚点采用 8 个采样方向的间接光预览
 
-这是隔离实验源生成器。修复并验证所有 P8 着色器绑定后，RTX 4060 Laptop 上的真实 Panda 回放已完成：720p RGB 两轮 37.14 / 37.75 FPS，P95 31.19 / 30.66 ms。四通道 P95 37.32 / 38.17 ms。测量覆盖本次录制场景；参考图像的有限精度仍约束完整画质验收。[成片和实测](../../results/lighting-preview/2026-11-24/README.md)
+本示例从已有的 4 方向紧凑包生成新的独立渲染包。
 它只接受已封存的 `owned-preset-r2/compact`：tile4、4 提案、K25、R2、
 单跳 visibility-ratio、无历史。复制其哈希绑定的源与私有 Python，创建新包；
-既有 4/16 档、原 DLL、最新发布路径和生产入口均不改。
 
 每个低分辨率锚点执行 **8 个提案**。环境 MIS 未开启时，8 个独立抖动的
 4×2 余弦分层覆盖单位方形。开启时改为 4 个 2×2 余弦分层和 4 个环境 CDF
@@ -24,11 +23,10 @@ SH 近似和局部历史未观测二次遮挡的限制仍在，不截断距离�
 `reuse_history=False/True` 是同 seed/同序列/同 8 提案的当前帧与历史对照。
 旧 `preview_sparse_motion` 的预算菜单未扩展，请使用已有 rigid preview。
 
-## 构建和检验（由唯一执行 owner 运行）
+## 构建和检验
 
-在本源码树根设置 `PYTHONPATH=rendering/examples`，使用已绑定的环境和 Vulkan
-工具链；输出均须是新目录，不覆盖。以下 `$parent` 指父渲染工作树，`$out`
-为新的候选根，不能位于已有 prepared 包内。
+请在仓库根目录设置 `PYTHONPATH=rendering/examples` 并准备 Vulkan 工具链。
+配置 `$parent` 为仓库根目录、`$out` 为新的输出目录，输出路径必须位于所有已有包之外。
 
 ```powershell
 python -B -m unittest preview_compact_eight.test_contract -v
@@ -44,17 +42,11 @@ python -B -m preview_compact_rigid_history.run_smoke --prepared "$out/rigid" --c
 guide、compute 和 DLL 必须一致。源生成器检查实际循环、分层、/8、宏、
 计数器以及 unchanged `.5` 混合 PDF；这仍不能替代编译和真设备证据。
 
-首个构建 `queue21-eight-build.log` 保留了 `resident.frag:226` 的 P4 未声明
-错误：最初只改了声明与部分消费者，漏掉片元的 guide/primary 两个 guard。
-修正版同时修两处，并独立扫描整个生成 `source/`，拒绝任何孤立旧 profile，
-正向核 C++ 三处绑定、三份 GLSL 的声明/使用；13 个 HOST 含该回归。
-旧失败目录仍可复现，请始终在新输出目录重建。
-
 真实 smoke 应检查：提案计数为实际锚点×8，RGB/四平面请求与当前/历史相配，
 current incoming、三传感及 reset 图像逐字相同，显露 age1、移动实例确有接受，
 关闭资源归零。正常低锚点缺支持仍使用已声明 SH fallback，不改成虚构采样。
 
-## 唯一完整距离质量候选
+## 运动回放与采样对照
 
 先按同一 300 录制态顺序各跑 10 预热、重置、300 主曝光。RGB 速度用本次
 真实 RGB capture 的 P95 判 33.3ms；不要使用四通道成本代称 RGB 性能。
@@ -66,11 +58,5 @@ python -B -m preview_compact_rigid_history.preview --prepared "$out/rigid" --sou
 完整传感/参考核验可使用同一驱动 `--channels all --output NEW`，其额外拷贝
 成本单列；可复用 smoke 的设备正确性，但不能把 RGB run 未请求的传感标为已拍。
 评分入口 `preview_compact_rigid_history.preview_assess` 接受 `--result`、
-`--delivery`、`--references` 两个父新封存独立参考目录、`--baseline` 原封存影片、
+`--delivery`、`--references` 两个独立参考目录、`--baseline` 基线影片、
 `--panels NEW`、`--output NEW.json`。沿同一注册帧/ROI和原误差门，无重新挑图。
-原 `ref8192-1/2` 可保作旁证；如果父按预定上限增强参考，应绑定新目录并保旧收据。
-
-只评这一预算，不搜索更多档位。重点报告第 60 帧左臂、白壳、右指的当前帧和
-短历史误差，以及固定显露/时间差证据。`insufficient_evidence` 是参考精度或
-覆盖不足，不是设备失败，也不是画质全面接受。所有源、DLL/SPV、时钟和收据
-须按实际读取结果绑定；此 README 没有预先承诺速度或改良结果。

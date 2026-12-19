@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-CATALOG = Path(__file__).resolve().parents[2] / "docs/benchmarks/p65-general-collision-cases.json"
+CATALOG = Path(__file__).resolve().parents[2] / "tests/benchmark_inputs/p65-general-collision-cases.json"
 
 
 def catalog_entries():

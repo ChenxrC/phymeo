@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from audit_p65_joint_readback import arr, demand, exact_signal, map_from_coordinates, norm_inf, read
 
-PLAN = Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-paired-load-history-protocol.json"
+PLAN = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-paired-load-history-protocol.json"
 PLAN_SHA = "a6379ca2a7b5094f73df58880223c0a5d835a602d54c6cf2d5811d75da110a24"
 
 

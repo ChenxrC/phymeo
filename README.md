@@ -1,15 +1,10 @@
-# phymeo
+# Phymeo
 
-面向机器人、刚体接触、布料与柔性体的物理仿真引擎设计与首版开发。
+Phymeo 是面向机器人、刚体接触、布料和柔性体的物理仿真引擎。使用 Python 3.11 或更新版本，在仓库根目录运行 `python -m pip install -e .`。
 
-快速检查请看[分层测试说明](tests/README.md)。历史渲染数组和安装包的取回方法见[渲染归档](rendering/ARCHIVE.md)。
+[使用指南目录](docs/README.md) · [环境安装](docs/guides/environment-and-ci.md) · [原生渲染](rendering/docs/quickstart-zh.md) · [运行测试](tests/README.md)
 
-当前刚体主线为 `sim.ModelBuilder → sim.Model → sim.solvers.SolverPhyCore`。
-P2PE 使用同一求解器的批量接口。旧版 `PhySolveRuntime`、`PhySolvePayload`、`PhySolveInputError`
-已移除，旧前端和载荷不能直接替换为新接口。迁移方式见[运行时说明](docs/development/phycore-runtime.md)。
-历史设计和开发过程见[归档目录](docs/archive/README.md)，实验代码见[实验入口](experiments/README.md)。
-
-开发时在已安装 dev 依赖的环境运行 `python tools/test.py smoke`。提交前运行 `python tools/test.py mr --quality`，涉及求解器时追加 `--solver phycore`、`xpbd`、`vbd` 或 `mpm`。完整套件可按时间预算分片续跑。
+刚体仿真可通过 `sim.ModelBuilder` 构建模型，由 `sim.solvers.SolverPhyCore` 负责单步或批量推进。旧接口迁移和运行时配置见 [PhyCore 运行时](docs/guides/phycore-runtime.md)。
 
 ## 用公共 Python 接口推进一步
 
@@ -39,26 +34,23 @@ with sim.solvers.SolverArticulation(model) as solver:
     print(a.joint_q, a.joint_qd, xyz, xyzw)
 ```
 
-在安装了对应 TYX 后端的环境里，同一 CPU 模型可以直接交给 `sim.solvers.SolverXPBD(model)` 或 `sim.solvers.SolverPhyCore(model)`。GPU 则从 `device="cuda:0"` 的模型开始。可运行的 CPU/CUDA 示例和各后端依赖见[机械臂与粒子示例](docs/development/interactive2-host-solvers.md)。新增求解器、接入执行后端和优化内核都沿用这条公共路径，具体职责、步进契约和验收标准见[公共模型与求解器接入](docs/architecture/public-solver-path.md)。
+在安装了对应 TYX 后端的环境里，同一 CPU 模型可以直接交给 `sim.solvers.SolverXPBD(model)` 或 `sim.solvers.SolverPhyCore(model)`。GPU 则从 `device="cuda:0"` 的模型开始。可运行的 CPU/CUDA 示例和各后端依赖见[机械臂与粒子示例](docs/guides/host-solvers.md)。新增求解器、接入执行后端和优化内核都沿用这条公共路径，具体职责、步进契约和验收标准见[公共模型与求解器接入](docs/architecture/public-solver-path.md)。
 
-给关节挂接电机时，参阅 [Actuation 架构与调用示例](docs/development/feat-actuation.md)。三个示例分别演示理想驱动、TYX 直流伺服和用户自定义黑盒模型。
+给关节挂接电机时，参阅 [Actuation 架构与调用示例](docs/guides/feat-actuation.md)。三个示例分别演示理想驱动、TYX 直流伺服和用户自定义黑盒模型。
 
 ## 专项场景与后端
 
-颗粒和连续体可通过 `sim.solvers.create_solver("mpm_tyx", model)` 使用随包交付的 MPM-TYX 求解器。见 [CUDA 沙块案例与依赖](docs/development/implicit-mpm-tyx.md)。
+颗粒和连续体可通过 `sim.solvers.create_solver("mpm_tyx", model)` 使用随包交付的 MPM-TYX 求解器。见 [CUDA 沙块案例与依赖](docs/guides/implicit-mpm-tyx.md)。
 
-2026 年 11 月的能力盘点见[2026-11-11功能全景](docs/development/phymeo-newton-panorama-2026-11-11.md)和[已实现连接图](docs/architecture/phymeo-newton-parity-2026-11-11.html)。专项接口文档包括[统一场景/CPU MuJoCo编译](docs/architecture/unified-scene-compilation.md)、[物理中途恢复](docs/development/mujoco-tyx-checkpoint.md)、[设备观测/奖励](docs/development/mujoco-tyx-task-workspace.md)、[设备控制输入](docs/development/mujoco-tyx-device-controls.md)、[resident设备接触](docs/development/resident-device-contact.md)。各页明确区分已验范围、待验组合与安装包状态。
+需要导入 MuJoCo 资产或读取设备数据时，可查阅[场景编译](docs/architecture/unified-scene-compilation.md)、[恢复检查点](docs/guides/mujoco-tyx-checkpoint.md)、[观测和奖励](docs/guides/mujoco-tyx-task-workspace.md)、[控制输入](docs/guides/mujoco-tyx-device-controls.md)和[设备接触](docs/guides/resident-device-contact.md)。
 
-MuJoCo 3.8.0 模型通过 `MuJoCoTyxSolver` 在 TYX 上执行。求解内核随 Phymeo 源码和 wheel 交付。安装与步进示例见 [tyx-core-solver](docs/development/external-mujoco-tyx.md)。
+MuJoCo 3.8.0 模型通过 `MuJoCoTyxSolver` 在 TYX 上执行。求解内核随 Phymeo 源码和 wheel 交付。安装与步进示例见 [tyx-core-solver](docs/guides/external-mujoco-tyx.md)。
 
-摩尔线程 GPU 的动力学入口、可运行示例和 S4000 逐步对照结果见[在 MUSA 上运行双世界滑块](docs/development/mujoco-tyx-musa-slider.md)。
+摩尔线程 GPU 的动力学入口、可运行示例见[在 MUSA 上运行双世界滑块](docs/guides/mujoco-tyx-musa-slider.md)。
 
 ### 抓取、接触与渲染示例
 
 仿真场景的相机标定、Vulkan 离屏渲染和回放录制见[渲染快速入门](rendering/docs/quickstart-zh.md)。
-
-P2PE 实验分支的公共承接职责与多求解器边界见
-[外部接口层集成约束](docs/architecture/engine-integration.md)。该文档不赋予新运行资格。
 
 在已安装本地 Phymeo 的环境中，从仓库根目录执行下列示例。第一个运行 Panda 抓起边长 50 mm、质量 100 g 的自由立方体，在持载时接受新的放置距离，然后松指。第二个用刚体和可动布面构建同一场景，记录四个物理步的接触力和深度观测。输出路径请选择新文件。
 
@@ -67,61 +59,9 @@ python examples/robot_payload_pick_place.py --shape box --interactive --output p
 python examples/declared_contact_scene.py --case tool-sheet --backend host --depth --output tool-sheet.json
 ```
 
-机器人从 `RobotPayloadScene.step(...)` 接受新命令；声明式场景从 `ContactSceneBuilder` 登记物体、材料对和世界。两者都可用 `reading, geometry = scene.observe_scene()` 从同一时刻取观测和几何。首次使用 TYX 设备后端请先核对本机环境。[安装与后端](docs/development/environment-and-ci.md) · [公开场景及单位](docs/benchmarks/p65-declared-contact-scenes.md) · [Newton 功能对照与当前边界](docs/development/phymeo-newton-20261105-coverage.md)
+机器人从 `RobotPayloadScene.step(...)` 接受新命令；声明式场景从 `ContactSceneBuilder` 登记物体、材料对和世界。两者都可用 `reading, geometry = scene.observe_scene()` 从同一时刻取观测和几何。首次使用 TYX 设备后端请先核对本机环境。[安装与后端](docs/guides/environment-and-ci.md) · [公开场景及单位](docs/benchmarks/p65-declared-contact-scenes.md)
 
-**定位：** phymeo 拥有物理模型、状态、碰撞、数学/学习求解器和耦合调度；[tyx](https://github.com/ChenxrC/tyx) 拥有通用计算、编译、数组、自动微分和设备执行。
-
-> 当前处于设计与基础实现阶段。图中描述的是目标架构，不能据此推断全部模块已实现、GPU 已通过验证或整体可微。实际交付以[进度记录](docs/progress.md)为准。
-
-早期原型、刚柔耦合和 P1 到 P6 的验证数据见[阶段性验收记录](docs/archive/reports/v0-through-p6.md)。
-
-![phymeo 架构图](docs/architecture/phymeo.png)
-
-## 设计与实施入口
-
-| 内容 | 入口 |
-| --- | --- |
-| SolverPhyCore 的 CUDA direct / Graph 实测与未解决的性能差距 | [两关节臂与 MuJoCo Warp 对照](docs/benchmarks/solver-phycore-cuda-2026-12-11.md) |
-| 公共 Python 路径、求解器职责、提交与重试、开发验收 | [公共模型与求解器接入](docs/architecture/public-solver-path.md) |
-| 机器人＋布料＋最小体积软体及后续设备链路的范围与里程碑 | [集成框架行动大纲](docs/archive/plans/2026-10-27-integrated-framework-outline.md) |
-| P6 后新增：A 夹起软布→交给 B→平台放置，Three.js 三维回放 | [P6.5 综合案例目标](docs/archive/plans/2026-10-27-dual-arm-cloth-handoff-milestone.md) |
-| 新机器人/软体核心真实 tyx 执行、明确 FP32 门槛 | [P6 设计](docs/archive/specs/2026-10-28-p6-tyx-chain-design.md)与[实施计划](docs/archive/plans/2026-10-28-p6-tyx-chain.md) |
-| P1/P2 已实现的类型、阶段、事务和扩展规则 | [运行器合同与示例](docs/development/runtime-contracts.md) |
-| P1/P2 完成度、迁移证据与下一阶段交接 | [逐项验收](docs/benchmarks/p1-p2-acceptance.md) |
-| 可复现的 tyx 性能/能力问题与 agent 交接 | [tyx_flaw](tyx_flaw/README.md) |
-| 可延期问题、原因、代码定位与 agent 交接 | [遗留问题](docs/legacy-issues/README.md) |
-| 每阶段性能记录协议与待剖析热点 | [性能瓶颈台账](docs/performance-bottlenecks/README.md) |
-| 离线 HTML 架构图 | [下载/打开 phymeo.html](docs/architecture/phymeo.html) |
-| 可编辑矢量图 | [phymeo.svg](docs/architecture/phymeo.svg) |
-| 物理模型、接口与算法边界 | [架构说明](docs/architecture/overview.md) |
-| 两人并行分工、里程碑与测试建议 | [开发与测试](docs/development/team-and-tests.md) |
-| uv/pip、私有依赖、CPU/GPU CI 与发布计划 | [环境与 CI](docs/development/environment-and-ci.md) |
-| 首版可执行大纲 | [v0 实施计划](docs/archive/plans/2026-10-27-v0-foundation.md) |
-| 已验证结果与下一步 | [进度记录](docs/progress.md) |
-| 刚柔固定场景、数值轨迹与对照命令 | [复现实验](docs/benchmarks/rigid-cloth.md) |
-| 双向/单向真实轨迹的暂停与逐帧对比 | [离线回放](docs/demos/rigid-cloth.html) |
-
-GitHub 文件页不直接运行 HTML；下载后用浏览器打开即可，无网络字体或脚本依赖。
-
-## 当前基础包与验证
-
-已提供粒子数据合同、NumPy 半隐式 Euler、XPBD 距离/平面约束，以及布片结构/剪切网格与面积质量构建器。刚体支持自由平移/旋转、四元数与陀螺项，并新增球形边界对静态平面的无摩擦、零恢复接触。粒子与刚体均可通过共用 Stepper 验收候选并做一次同物理问题回退，刚体快照包含姿态、角速度与力矩。
-
-`ParticleRigidPorts` 提供同作用点的粒子／刚体冲量交换、角冲量记账及每端口有效逆质量，两组状态数值失败时同时回滚。它是耦合响应算子，尚不负责求接触或约束冲量。
-
-P6.5新增`WeightedPointPort`和`PointPairOperator`：面/边重心作用点保留共享节点/关节交叉响应，同域正负载荷合并后只产生一个候选。新增点/三角、边/边静态最近点查询，返回可组合的凸权重；主机FP64映射/几何与底层实际tyx模式明确分开。它们尚未构成双臂接触求解器；近平行边等明确拒绝条件见[几何合同](docs/archive/specs/2026-10-28-p65-feature-geometry-design.md)，不得捕获异常后跳过接触对。[小负载性能](docs/performance-bottlenecks/measurements/p65-foundation.md)只作集成观测。
-
-`solve_friction_disk`提供给定法向冲量、固定切向基、正定2×2有效响应下的局部黏着/动摩擦解，含KKT和能量拒绝门禁；它尚未接入完整多接触与时间积分程序。合同及跨精度边界见[H2a规格](docs/archive/specs/2026-10-28-p65-friction-disk-design.md)。
-
-`MultiDomainPointOperator`把A/B/布等域的全部点载荷合并后，每域只求一次候选，全部验证成功才返回。两个实际tyx机器人＋布域的三模式共享响应已测试；图不自行判定接触成立，也不代替全场景时间事务，见[H1c合同](docs/archive/specs/2026-10-28-p65-domain-point-graph-design.md)。
-
-`solve_contact_impulses`联合求已共点、固定构型、零恢复系数下的法向与库仑切向冲量，最终使用实际端口响应复核互补、摩擦和能量，再从原快照施加一次总冲量。两实际tyx机器人＋节点的高/低摩擦小例已在三模式通过；它尚未推进时间或实现布面碰撞、持续夹持，见[H2b范围](docs/archive/specs/2026-10-28-p65-contact-impulse-design.md)。
-
-`solve_bounded_pd`在同快照M/b上求有界隐式自由预测effort，保留关节质量耦合和真正的饱和解。输出effort送给实际动力学；返回的预测值仅作控制证据，不写回状态。它尚不包含目标限速/阶段历史、关节限位或接触后的闭环稳定性承诺，见[H3a合同](docs/archive/specs/2026-10-28-p65-bounded-control-design.md)。
-
-NumPy 支持 FP32/FP64；可选 tyx 已实现 FP32 粒子/自由刚体积分和着色 XPBD 距离/平面投影。`TyxRigidSemiImplicitSolver` 验证了 interpret、实际 C++ 和 CUDA 的平移、四元数、陀螺项与异常回滚。`TyxCoupledXPBDSolver` 已执行真实设备刚柔接触并通过完整 240 帧对照与独立重复。独立的粒子 `TyxXPBDSolver` 可选择图重放一轮投影；联合驱动暂未采用 CUDA 图，均保留主机残差检查。安装及已验证模式见[环境说明](docs/development/environment-and-ci.md)。
-
-学习型 provider 必须配置独立物理验收器。目前 `FreeParticleVerifier` 验证自由粒子的离散运动方程；附有两系数数据回归、留出验证和错误候选回退示例。机器人已支持固定基座单自由度旋转/移动关节树、完整共享祖先响应与离散节点/球接触。本分支也有使用距离、弯曲和摩擦的 NumPy 布料搬运入口，见下方的布料接触案例。浮动基座、闭环和任意形状的连续碰撞仍超出这些案例的范围。[进度记录](docs/progress.md)
+## 安装与验证
 
 ```sh
 uv sync --locked --group dev
@@ -138,7 +78,7 @@ uv run --no-sync python examples/point_impulse.py
 
 安装可选 tyx/CUDA 环境后，可执行 `uv run --no-sync python examples/tyx_cloth.py --mode cuda`，与独立 FP64 参考做 30 步对照。`--mode cpu_cpp` 使用实际 C++ 编译；解释器使用 `--mode interpret`。输出包含残差、轨迹差异及含同步/传输的耗时，不把小布片示例作为 GPU 加速比基准。
 
-加 `--cuda-graph` 可启用显式 CUDA 图路径。`python examples/compare_cuda_graph.py` 在相同精度、阈值和迭代规则下逐步核对图/直接启动的状态及报告，并计量完整 step；本机小场景结果见[进度记录](docs/progress.md)，不代表其他场景或机器的加速比。
+使用 `--cuda-graph` 启用 CUDA 图重放。`python examples/compare_cuda_graph.py` 比较图重放和直接启动的状态、报告与单步耗时。
 
 原生 pip 用户在激活的 Python 3.11+ 虚拟环境中执行：
 
@@ -152,21 +92,13 @@ python tools/test.py smoke
 
 ## 通用碰撞检测
 
-固定基座机器人可用 `phymeo.load_urdf(path)`、`phymeo.load_mjcf(path)` 或选装 OpenUSD 后的 `phymeo.load_usd(path)` 读入。三者提供 `asset.model`、具名连杆碰撞形状和由关节坐标生成的 `asset.collision_motion(q)`。将这些形状与有限 `phymeo.Heightfield` 注册到同一 `CollisionModel`，即可在公共查询中读到工具球的双侧接触点。静止地形还支持直线移动球的首次及末次相触。[支持的文件范围与跨模块示例](docs/benchmarks/p65-robot-terrain-20261103.md) · [高度场用法](docs/development/p65-rigid-heightfield.md)
+固定基座机器人可用 `phymeo.load_urdf(path)`、`phymeo.load_mjcf(path)` 或选装 OpenUSD 后的 `phymeo.load_usd(path)` 读入。三者提供 `asset.model`、具名连杆碰撞形状和由关节坐标生成的 `asset.collision_motion(q)`。将这些形状与有限 `phymeo.Heightfield` 注册到同一 `CollisionModel`，即可在公共查询中读到工具球的双侧接触点。静止地形还支持直线移动球的首次及末次相触。[高度场用法](docs/guides/rigid-heightfield.md)
 
-刚体检测可对两张独立闭合凹面返回真实三角边界、双方材料地址和规定平移的首触时刻。有限圆柱–球、圆锥–半空间和椭球–半空间可读取解析支撑特征。这些窄相运行在 HOST。[几何范围与实测](docs/benchmarks/p65-independent-rigid-usd-20261103.md) · [双网格读数](docs/development/p65-double-mesh.md)
+刚体检测可对两张独立闭合凹面返回真实三角边界、双方材料地址和规定平移的首触时刻。有限圆柱–球、圆锥–半空间和椭球–半空间可读取解析支撑特征。这些窄相运行在 HOST。[双网格查询](docs/guides/double-mesh.md)
 
-[15 个碰撞案例族、74 个构型的三端验收总表](docs/benchmarks/p65-collision-public-catalog.md) · [SAP/BVH 与六组成本实测](docs/benchmarks/p65-collision-m3-spatial.md) · [旋转胶囊与变形布面](docs/benchmarks/p65-collision-m3-curved-faces.md)
+`phymeo.detect` 在同一模型中查询刚体–刚体、刚体–柔体和柔体–柔体形状对。使用 `CollisionWorkspace` 可选择 HOST、tyx interpret 或 CUDA 宽相。结果分别标识过滤原因、几何见证、缺少窄相和容量不足。[碰撞查询与适用范围](docs/benchmarks/p65-collision-public-catalog.md)
 
-`phymeo.detect` 在同一模型中查询刚体–刚体、刚体–柔体和柔体–柔体形状对。使用 `CollisionWorkspace` 可选择 HOST、tyx interpret 或 CUDA 宽相。结果分别标识过滤原因、几何见证、缺少窄相和容量不足。[宽相用法](docs/benchmarks/p65-collision-m1.md) · [球、胶囊和移动半空间的首触](docs/benchmarks/p65-collision-m2-round.md) · [凸刚体与凹闭合网格](docs/benchmarks/p65-collision-m2-closed-mesh.md) · [旋转胶囊与球的首触](docs/benchmarks/p65-collision-m2-rotating-round.md) · [凸刚体接触区域与连续区间](docs/benchmarks/p65-collision-m2-convex-hulls.md) · [凸刚体与变形布面](docs/benchmarks/p65-collision-m2-hull-surfaces.md) · [有限圆边板与布点、布面](docs/benchmarks/p65-collision-m2-rounded-plates.md) · [球与变形三角面的首触](docs/benchmarks/p65-collision-m2-sphere-face.md) · [胶囊整轴与有限布面](docs/benchmarks/p65-collision-m2-capsule-face.md) · [异体布面首触](docs/benchmarks/p65-collision-m2-triangle-pairs.md) · [同体布面自碰撞与合法邻接](docs/benchmarks/p65-collision-m2-cloth-adjacency.md) · [刚球和布面与四面体外表面](docs/benchmarks/p65-collision-m2-tetrahedral-surfaces.md) · [闭体包含、交体积与外边界首触](docs/benchmarks/p65-collision-m2-closed-volumes.md)
-
-单爪实验可通过 `examples/compliant_cloth.py --case single-grip --output single-grip.json.gz` 运行。夹爪实际抬起 48 g 软布，零摩擦对照滑落。[实测、命令与离线回放](docs/benchmarks/p65-single-gripper-bend.md)
-
-三类配对的法向载荷现可驱动真实刚体和布粒子。箱堆、球撞布和两片布再碰撞的完整轨迹已有 HOST、tyx interpret 和 CUDA 对照。[用法、力和运动实测](docs/benchmarks/p65-collision-m4-loads.md)
-
-结构连杆通过 `ClothLinkMaterial` 与可变形三角面交换力。有限轴段或端帽上的载荷同时作用到布的材料节点和铰接关节。铰接步使用 HOST FP64，接触力也可显式交给 `TyxNormalLayer`。离线回放可在同一作用点切换布与连杆的受力方向，力用 N 显示，背板冲量用 N·s 显示。[接口、物理对照和回放](docs/benchmarks/p65-cloth-link-response.md)
-
-软布双臂实验可用 `--robot articulated-palm --receiver-control cooperative` 选择带掌部和两根移动指杆的装配。交接分别检查 A 单独抬升、两爪共同承载、B 接管搬运和最终桌面支撑。每种初态的实际到达阶段均单独记录。[夹取与放台验收](docs/benchmarks/p65-soft-handoff-acquisition.md)
+结构连杆通过 `ClothLinkMaterial` 与可变形三角面交换力。有限轴段或端帽上的载荷同时作用到布的材料节点和铰接关节。铰接步使用 HOST FP64，接触力也可显式交给 `TyxNormalLayer`。离线回放可在同一作用点切换布与连杆的受力方向，力用 N 显示，背板冲量用 N·s 显示。
 
 ## 布料接触与搬运案例
 
@@ -207,7 +139,7 @@ program = ph.CompliantRobotContactProgram(
 # SceneState/SceneInputs 使用同一 "arm" 域，交给 program.stepper(...)。
 ```
 
-`solve_point_ik(..., limits=bounds)` 只约束目标坐标，实际关节受外载时可以发生并记录有限的限位压缩。同一连杆上的形状作为一个刚体；其他碰撞对默认开启，机械连接处的排除须用显式形状名称。当前是 NumPy 小步长采样响应，平面为无限半空间，不能据此声称连续防穿透或自动避障。布与夹爪仍使用有限贴片，任意布面与胶囊的碰撞尚未接入。新版 articulated 案例附带上臂、前臂和腕部六个碰撞体，回放读取同一模型的形状与载荷。设计参考 [Newton 的形状与过滤配置](https://newton-physics.github.io/newton/latest/concepts/collisions.html) 与 [MuJoCo 的限位／接触约束说明](https://mujoco.readthedocs.io/en/stable/computation.html)。[本节点计划](docs/archive/plans/2026-11-02-robot-limits-contact.md) · [带碰撞体的交接实测](docs/benchmarks/p65-robot-contact-results.json)
+`solve_point_ik(..., limits=bounds)` 只约束目标坐标，实际关节受外载时可以发生并记录有限的限位压缩。同一连杆上的形状作为一个刚体；其他碰撞对默认开启，机械连接处的排除须用显式形状名称。当前是 NumPy 小步长采样响应，平面为无限半空间，不能据此声称连续防穿透或自动避障。布与夹爪仍使用有限贴片，任意布面与胶囊的碰撞尚未接入。新版 articulated 案例附带上臂、前臂和腕部六个碰撞体，回放读取同一模型的形状与载荷。设计参考 [Newton 的形状与过滤配置](https://newton-physics.github.io/newton/latest/concepts/collisions.html) 与 [MuJoCo 的限位／接触约束说明](https://mujoco.readthedocs.io/en/stable/computation.html)。
 
 ### 调整布料的柔软度
 
@@ -221,7 +153,7 @@ python examples/compliant_cloth.py --case handoff --robot articulated --fabric s
 python examples/export_compliant_replay.py soft-handoff.json soft-handoff.html
 ```
 
-`drape` 把布水平架在两条有限宽支承上。三组对照都用同一张 7 × 3 网格、同一步长与重力。80 ms 时，材料中心相对支承处材料列的下垂量依次为 0.72 mm（柔量 20）、8.22 mm（200）和 18.49 mm（2000）。软布在 0.12 s 内的最大边长变化低于 0.53%。递布命令里的 2° 单独控制初始放置姿态，省略时布竖直放置。使用原单面指垫和 2° 初态时，A 成功夹持后在 0.36 s 之后的抬升试算停止。布角从侧面进入指垫投影时，背侧 20.96 mm 的距离触发了穿透上限。这条命令保存真实停止帧。竖直初态跑到了 B 独立持布，在 1.39 s 时触发 B 右指垫的同类边缘问题。[各次实测及回放位置](docs/benchmarks/p65-soft-fabric-results.json)
+`drape` 把布水平放在两条支承上。比较不同柔量时保持网格、重力和步长一致。递布命令里的 2° 控制初始放置姿态，省略时布竖直放置。若接触穿透超过上限，程序会保存停止帧，便于检查夹爪和布边的相对位置。
 
 自定义材料可以用 `dataclasses.replace(SOFT, bend_compliance=...)` 传给 `build_handoff(fabric=...)` 或 `run_handoff(fabric=...)`。增大弯曲柔量使铰链更易弯曲，`grid=(列数, 行数)` 独立指定分辨率。数值对应离散的边与铰链。实际面料可以用相同试片和载荷做标定。[材料与网格定义](src/phymeo/experiments/sheet_fabric.py) · [Baraff 与 Witkin 的布料抗拉和抗弯模型](https://graphics.stanford.edu/courses/cs448-01-spring/papers/baraff2.pdf)
 
@@ -233,10 +165,6 @@ python examples/export_compliant_replay.py soft-handoff.json soft-handoff.html
 python scripts/check_docs.py
 ```
 
-uv 与 pip/venv 的隔离环境、可选 tyx 安装和后续 GPU 计划见[环境说明](docs/development/environment-and-ci.md)。
+## 相关项目
 
-## 来源与实现原则
-
-借鉴 Newton 的公开架构与算法论文，独立定义物理数据、接口与实现，不复制其求解器源码。对照来源和 tyx 固定提交见[架构说明](docs/architecture/overview.md)。图表样式基于 Cocoon AI 的 MIT 模板改编，保留[许可声明](docs/architecture/template-LICENSE.txt)；该声明仅覆盖模板，不为整个项目指定许可证。
-
-Transport 原交付与当前接入分支的复用范围、实际原生验证及尚未承接边界见 [Transport 复用记录](docs/transport-reuse.md)。
+[TYX](https://github.com/ChenxrC/tyx) 为可选的计算与设备执行后端。各模块的上游源码、资产和第三方许可随对应模块保留。更多用法见[实验示例](experiments/README.md)和[刚柔耦合回放](docs/demos/rigid-cloth.html)。

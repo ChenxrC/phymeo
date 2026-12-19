@@ -1,6 +1,6 @@
 # PHYMEO 测试入口
 
-从仓库根目录执行。初次安装见[环境说明](../docs/development/environment-and-ci.md)。开发时先跑下面的冒烟集，再针对改动选择模块。单独执行 `python -m pytest` 仍然会收集整个根套件，含长时间物理轨迹和训练。
+从仓库根目录执行。初次安装见[环境说明](../docs/guides/environment-and-ci.md)。开发时先跑下面的冒烟集，再针对改动选择模块。单独执行 `python -m pytest` 仍然会收集整个根套件，含长时间物理轨迹和训练。
 
 ```sh
 python tools/test.py smoke
@@ -60,7 +60,7 @@ python -m pytest tests/phycore_diagnostics.py --require-phycore-cuda --junitxml 
 | `native`、`benchmarks` | `native_assets/` 的资产装配和 `benchmarks_native/` 的独立冲击与后端比较 |
 | `tyx` | `tyx_ops/` 的 TYX 内核和设备行为，与跨目录的 `-m tyx` 标记分开 |
 | `mj-compat` | `mj_compat/` 的旧模型接口、TYX 兼容实现与接触研究，部分需要原生 MuJoCo |
-| `archive` | [旧版外部求解器与运行时合同](archive/README.md)，仍保留在全量回归中 |
+
 | `numerical` | 标有 `numerical` 的严格断言。完整选择要求 15 个关键节点都在，选中项跳过时返回非零。按标记、分片、续跑或只跑上次失败只证明所选子集 |
 | `reference` | 已标注的外部对照与已知的参考模块 |
 | `experiment` | `research/`、`training/` 和既有任务实验 |

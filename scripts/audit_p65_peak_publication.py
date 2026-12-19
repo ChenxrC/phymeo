@@ -11,7 +11,7 @@ from probe_p65_joint_readback import save
 from probe_p65_sc2_common_entry import original
 from run_p65_sc2_step_tail import filehash
 
-BASE = Path(__file__).resolve().parents[1] / "docs/benchmarks"
+BASE = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs"
 
 
 def time_weights(count, end, h, affine):

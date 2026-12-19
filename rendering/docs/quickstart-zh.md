@@ -96,7 +96,7 @@ python -m phymeo_rendering.doctor --library .\artifacts\rendering\quickstart-bui
 
 G1 查看和录制均接受 `--profile`。在自己的 Python 程序中，用 `StudioRenderer.for_device(library_path=library, device_index=0, profile="auto")` 提前检查，调用 `renderer.probe_device()` 读取选择结果。直接构造 `StudioRenderer(...)` 时会推迟至首次使用设备。显式请求的效果须得到满足。硬件计算工具能看到 GPU 时，也应检查 Vulkan 加载器与厂商 ICD 清单是否真正挂载入容器；两套驱动入口可以有不同的可用状态。
 
-2026-11-25 的实机对照中，Windows 上的 RTX 4060 Laptop GPU 通过 `strict`。Linux 上的摩尔线程 S4000（驱动 5.2.0，Vulkan 1.3.290）通过 `auto`，G1 录制实际使用 GPU 着色器阴影和 4× MSAA。把同一 S4000 切到 `strict` 会报告 `ray_query` 缺项；指向该容器原先的空 ICD 清单会报告 `icd`。可据这两个结果区分“选兼容档即可”和“先修容器的图形驱动挂载”。
+若严格档提示缺少 `ray_query`，可使用 `auto` 检查 GPU 着色器阴影等兼容选项。若提示 `icd`，请先检查 Vulkan 驱动及容器内的 ICD 清单挂载。
 
 ## 准备 Windows 环境
 
@@ -189,7 +189,6 @@ Invoke-Item .\artifacts\unitree-walk-preview\g1-walk.mp4
 from phymeo_rendering import LiveSceneViewer, StudioRenderer
 from phymeo_rendering.cameras import Camera
 from phymeo_rendering.outputs import Channel
-
 
 def monitor_run(scene, accepted_frames, camera_pose, library, device_index):
     def wide_camera(frame):

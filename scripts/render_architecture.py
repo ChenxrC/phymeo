@@ -81,7 +81,7 @@ def generate():
     svg += box(770, 960, 330, 100, "PyTorch / 可选学习运行时", ["网络、训练与模型分发", "tyx.torch：共享存储、流与梯度边界"], "#94a3b8", "B")
     svg += '<path class="edge" d="M710 1010H770"/><path class="edge" d="M770 1030H710"/>'
     svg += '''<text x="60" y="1103" class="label">实线框：首期或基础模块方向　虚线框：后续学习功能　A / B：开发责任，不代表部署进程</text>
-<text x="60" y="1127" class="label">本图为目标设计。已实现范围、CPU/GPU 验证与剩余任务以 docs/progress.md 为准。</text>
+<text x="60" y="1127" class="label">各求解器可用的模型和后端见公共求解器说明。</text>
 </svg>'''
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "phymeo.svg").write_text(svg + "\n", encoding="utf-8")
@@ -92,13 +92,9 @@ def generate():
 *{box-sizing:border-box}body{margin:0;background:#020617;color:#f1f5f9;font-family:"JetBrains Mono","Microsoft YaHei",sans-serif;padding:48px 32px}.container{max-width:1240px;margin:auto}.eyebrow{color:#22d3ee;font-size:12px;letter-spacing:3px}.header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin:18px 0 30px}h1{font-size:48px;letter-spacing:-2px;line-height:1.05;margin:0 0 16px}h1 span{color:#64748b;font-size:30px;letter-spacing:-1px}.subtitle{color:#a9b8ce;font-size:14px;line-height:1.9;margin:0;max-width:830px}.badge{border:1px solid #334155;border-radius:6px;padding:10px 14px;white-space:nowrap;color:#cbd5e1;font-size:11px;line-height:1.8}.diagram-container{border:1px solid #1e293b;border-radius:16px;padding:16px;background:#0b1222;overflow-x:auto}svg{display:block;width:100%;min-width:920px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}.card{padding:22px;border:1px solid #1e293b;border-radius:12px;background:#0b1222}.card h2{font-size:15px;margin:0 0 12px}.card p{font-size:12px;color:#a9b8ce;line-height:1.9;margin:0}.card:nth-child(1) h2{color:#34d399}.card:nth-child(2) h2{color:#a78bfa}.card:nth-child(3) h2{color:#fbbf24}.footer{font-size:11px;line-height:1.9;color:#94a3b8;margin-top:22px;display:flex;justify-content:space-between;gap:20px}a{color:#7dd3fc;text-decoration:none}@media(max-width:760px){body{padding:24px 16px}h1{font-size:36px}h1 span{display:block;font-size:21px;margin-top:8px}.header{display:block}.badge{display:inline-block;margin-top:18px}.cards{grid-template-columns:1fr}.footer{display:block}.diagram-container{padding:8px}}@media print{body{padding:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.container{max-width:none}svg{min-width:0}.cards{break-inside:avoid}.diagram-container{padding:0}}
 </style></head><body><main class="container">
 <div class="eyebrow">PHY MEO / SYSTEM DESIGN 01</div>
-<header class="header"><div><h1>phymeo <span>Physics × Learning</span></h1><p class="subtitle">以物理契约连接数学求解与学习模型。先完成刚体与柔体基线，再扩展双向耦合和 AI 加速。<br>独立实现 · tyx 计算底座 · 两人并行开发 · 可验证的状态提交</p></div><div class="badge">ARCHITECTURE v0<br>2026.10.27 · 设计基线</div></header>
+<header class="header"><div><h1>phymeo <span>Physics × Learning</span></h1><p class="subtitle">以物理契约连接数学求解与学习模型。先完成刚体与柔体基线，再扩展双向耦合和 AI 加速。<br>独立实现 · tyx 计算底座 · 可验证的状态提交</p></div><div class="badge">ARCHITECTURE v0<br>2026.10.27 · 设计基线</div></header>
 <section class="diagram-container" aria-label="架构图，可横向滚动">''' + svg + '''</section>
-<section class="cards" aria-label="架构约束">
-<article class="card"><h2>A / 基础与刚体</h2><p>拥有 core、tyx adapter、刚体与接触基础、步进和 CI。B 审阅共享协议，并以柔体场景验收接口。</p></article>
-<article class="card"><h2>B / 柔体与学习</h2><p>拥有 XPBD、布料/材料、柔体端口与学习 provider。AI 首先预测初值，保持数学终止容差不变。</p></article>
-<article class="card"><h2>质量门槛 / 每个里程碑</h2><p>解析参考 → CPU 合同 → 实际 GPU 对照。候选失败从原状态重算；不把 skip 当通过，不把图中模块当已实现。</p></article>
-</section><footer class="footer"><span>来源：Newton 架构/论文调研 · tyx 99f6df7c · 原创模块组合与接口设计<br>模板样式改编自 Cocoon AI / MIT；许可见同目录 template-LICENSE.txt。</span><span><a href="overview.md">架构说明</a> · <a href="../development/team-and-tests.md">分工与测试</a><br><a href="../development/environment-and-ci.md">环境与 CI</a> · <a href="../progress.md">实际进度</a></span></footer>
+<footer class="footer"><span>来源：Newton 架构/论文调研 · tyx 99f6df7c · 原创模块组合与接口设计<br>模板样式改编自 Cocoon AI / MIT；许可见同目录 template-LICENSE.txt。</span><span><a href="public-solver-path.md">模型与求解器</a> · <a href="../guides/environment-and-ci.md">安装与测试</a></span></footer>
 </main></body></html>'''
     (OUT / "phymeo.html").write_text(html + "\n", encoding="utf-8")
     print("Generated docs/architecture/phymeo.html and phymeo.svg")

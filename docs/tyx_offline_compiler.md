@@ -1,7 +1,7 @@
 # Explicit offline CUDA compilation
 
 `OfflineCompiler` is an opt-in source-to-cubin implementation.
-Call `compiler.compile(source, arch, options)` directly. The [TYX qualification harness](development/tyx-isolated-nvrtc-2026-11-30.md) accepts an explicitly supplied, pinned runtime. It does not replace the default backend or alter
+Call `compiler.compile(source, arch, options)` directly. The [TYX qualification harness](guides/tyx-isolated-nvrtc.md) accepts an explicitly supplied, pinned runtime. It does not replace the default backend or alter
 physics, generated CUDA, integration or learning state. It supports only the
 registered `sm_120` option set; unknown options and fast-math are rejected.
 The explicit mode is C++17, fmad=true, ftz=false, prec-div=true, prec-sqrt=true.
@@ -21,7 +21,6 @@ The filtered environment must already contain the configured MSVC PATH/INCLUDE.
 `--use-local-env` skips nvcc's redundant vcvars batch discovery, which otherwise
 spawns registry probes and changes the effective environment. It does not bypass
 host-compiler compatibility checks or change numerical flags. See the pinned
-[CUDA 12.8 option documentation](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-compiler-driver-nvcc/index.html#use-local-env-use-local-env).
 
 The Windows supervisor uses DEBUG_PROCESS plus a kill-on-close job. The initial
 CREATE_PROCESS_DEBUG_EVENT prevents user-mode execution until the debugger

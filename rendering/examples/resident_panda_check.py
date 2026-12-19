@@ -39,7 +39,7 @@ def run(args):
     source = replay(scene)
     frames = tuple(source.frames())
     actual = render_set(engine(),source,raster,{"fixed","wrist"},root,"resident",True)
-    evidence = ROOT/"results/r1/evidence"
+    evidence = ROOT/"tests/fixtures/reference/r1/evidence"
     anchor_bytes = (evidence/"source-anchors.json").read_bytes()
     anchors = json.loads(anchor_bytes)
     markers = marker(geo)

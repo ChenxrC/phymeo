@@ -100,9 +100,3 @@ with ph.CollisionWorkspace(model, backend="cuda") as workspace:
 `BoundaryDistanceLimits` 只能收紧上限，且字段必须是真正的 builtin int，不能用 bool：总共最多 32 个有效 surface group、8192 个候选；每 group 最多 512 个原顶点、128 个面、64 个 round axis。零容量合法。超限的 `BoundaryDistanceCapacityError` 给出实际 `resource/required/limit`，所有候选计数完成后才进入窄相，不以截断制造成功。
 
 没有外层事务时，完整查询成功才更新 `last_boundary_distances`。外层 `transaction()` 内的多个查询按同一 owner 的暂存结果递增序号，只在外层成功时发布最终结果；异常中止保留旧公开结果和旧 BVH 布局。已执行的设备工作与失败诊断不会被抹掉。未提交结果、其他 workspace 的 owner、被替代的旧结果以及与当前输入不匹配的证据都会被 `require_boundary_distances` 拒绝。
-
-## 下一层连接
-
-普通 `detect`、`last_result` 和既有物理消费语义保持独立。后续要分别补 resident mesh 顶点来源与 epoch 绑定、完整变形/运动路径和 CCD、持续材料身份，再冻结把距离／见证送入力学的表示与载荷合同。不能用本接口的一个成功 distance row 直接宣称实体碰撞、安全时间步或可施加的接触力。
-
-详细交付与边界见[COL3 源码报告](../development/p65-triangle-distance-dispatch-report.md)和[源码外消费者协议](../development/p65-triangle-dispatch-installed-report.md)。

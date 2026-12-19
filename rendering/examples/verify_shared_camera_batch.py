@@ -19,7 +19,7 @@ from phymeo_rendering.outputs import Channel
 from phymeo_rendering.scene import Pose
 
 
-ARCHIVE = Path(__file__).resolve().parents[1] / 'results/device-interop/mounted-quality/validation.json'
+ARCHIVE = Path(__file__).resolve().parents[1] / 'tests/fixtures/reference/device-interop/mounted-quality/validation.json'
 ROUTES = ('single', 'batch')
 PHASES = ('all_world_pack', 'publish_acquire', 'camera_requests', 'draw_readback', 'release')
 

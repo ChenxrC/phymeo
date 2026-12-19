@@ -17,7 +17,7 @@ from phymeo.core.scene import fingerprint
 from phymeo.runtime.scene_stepper import SceneStepper
 
 PLAN = (
-    Path(__file__).resolve().parents[1] / "docs/benchmarks/p65-common-motion-window-protocol.json"
+    Path(__file__).resolve().parents[1] / "tests/benchmark_inputs/p65-common-motion-window-protocol.json"
 )
 PLAN_SHA = "f62162e31b352360c6c75d44994ff175632bfc13a1b236a741953559b4ebc65e"
 

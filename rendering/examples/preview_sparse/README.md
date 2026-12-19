@@ -1,6 +1,6 @@
 # 当前帧稀疏间接光实验
 
-这是独立源码副本、DLL、SPIR-V 和 Python 传输层。不会修改原产品默认，也不将空间重建称作全图 Monte Carlo 均值。当前作者交付为待编译和设备验证的实验代码；真实状态以每次运行的 JSON 为准。
+该示例使用独立的源码、DLL、SPIR-V 和 Python 传输层。空间重建结果不能用于估计全图 Monte Carlo 均值。
 
 ## 固定定义
 
@@ -11,9 +11,9 @@
 - 每个 RGB capture 都是独立当前帧曝光，既不累计历史也不声称 full-image spp。`read_reconstructed_linear()` 读的是线性重建结果。只支持 MSAA1、硬件 ray_query、一次漫反射；面积灯格点固定为构建参数 2/4/8。
 - `primary_proposals` = **最终可见**锚点数 × 配置提案数，不是硬件查询计数，也不含被遮挡 overdraw/helper invocations；不拿该字段冒充所有 GPU 工作量。
 
-## 构建及小场景（由唯一执行 owner 运行）
+## 构建及小场景
 
-设置 `PYTHONPATH`，让 `preview_sparse` 所在的 `rendering/examples` 和保存实际场景工厂的父 `rendering/examples` 可导入。程序首先启用生成副本，再导入 renderer；不要预先 import 原包。`VULKAN_SDK` 指向本机已有 SDK，不下载或安装依赖。
+将 `rendering/examples` 加入 `PYTHONPATH`，并将 `VULKAN_SDK` 设为本机 SDK 目录。先激活生成的副本，再导入渲染器。
 
 ```powershell
 python -B -m unittest preview_sparse.test_contract -v

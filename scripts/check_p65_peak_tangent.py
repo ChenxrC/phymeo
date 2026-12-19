@@ -15,7 +15,7 @@ from probe_p65_sc2_common_entry import original
 from run_p65_sc2_step_tail import filehash
 from verify_p65_contact_layer_screen import sha
 
-BASE = Path(__file__).resolve().parents[1] / "docs/benchmarks"
+BASE = Path(__file__).resolve().parents[1] / "tests/benchmark_inputs"
 PLAN = BASE / "p65-sc2-peak-current-tangent-protocol.json"
 
 

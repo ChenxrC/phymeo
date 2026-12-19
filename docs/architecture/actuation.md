@@ -4,8 +4,6 @@
 
 新增内置模型或接入外部黑盒前，请阅读[执行器模型架构与接入指南](actuator-models.md)。[外部电机示例](../../examples/newton_style/external_actuator.py)可直接用 Host 运行，展示了电压命令、轴速反馈、电流与铜耗读回。
 
-Newton 1.9.0 电机、PID、力矩转速与电流限制的接入示例、实测曲线和复现方法见 [Newton 执行器的 TYX 迁移](../reports/newton-actuation/README.md)。
-
 ## 电机接入 SolverPhyCore
 
 [完整示例 dc_servo.py](../../examples/newton_style/dc_servo.py) 使用仓库自带的机械臂。安装带 TYX 支持的 PhyMeo 后，从仓库根目录运行 `python examples/newton_style/dc_servo.py --device cpu`，也可以指定 `--device cuda:0`。首次使用需要编译内核。

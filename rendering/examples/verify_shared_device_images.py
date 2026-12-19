@@ -22,7 +22,7 @@ from phymeo_rendering.scene import Pose
 
 
 ROUTES = ('cpu_upload', 'direct_cuda')
-ARCHIVE = Path(__file__).resolve().parents[1] / 'results/device-interop/shared-camera-batch/validation.json'
+ARCHIVE = Path(__file__).resolve().parents[1] / 'tests/fixtures/reference/device-interop/shared-camera-batch/validation.json'
 COUNTERS = ('attachment_d2d_copies', 'attachment_d2d_bytes', 'materialization_d2d_copies',
             'materialization_d2d_bytes', 'image_d2h_bytes', 'image_h2d_bytes', 'return_event_waits')
 

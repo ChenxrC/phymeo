@@ -1,4 +1,4 @@
-# P5 真实求解参与者接入合同
+# 求解参与者接入合同
 
 入口是 `ArticulatedCouplingProgram(scene, participants, attachments, contacts)`，
 再交给 `make_articulated_runtime(program, settings=...)`。返回既有 `SceneStepper`，
@@ -52,13 +52,13 @@ contact_events 逐事件保存阶段、域/节点/球/连杆、作用点、本�
 
 该参考接口在每次查询建立拥有数据的端口，并重复验证几何/质量/材料域。
 此轮先留性能记录，后续 profiling 再讨论候选版本缓存；不能删掉物理门禁换速度。
-范围仍为离散节点/球、无摩擦、零恢复系数；见[几何边界](legacy-issues/GEOM-001-discrete-vertex-contact.md)。
+范围仍为离散节点/球、无摩擦、零恢复系数。
 
 接手从 [participant.py](../src/phymeo/coupling/participant.py)、
 [组合程序](../src/phymeo/solvers/articulated_coupling.py)、
 [接触算子](../src/phymeo/constraints/node_robot.py)和
 [解析/事务测试](../tests/robotics/test_articulated_coupling.py)开始。
-完整场景/反事实/回放按 [P5 规格](archive/specs/2026-10-27-p5-cpu-integration-design.md)另行验收，
+
 仅通过这些接口测试不代表 P5 已完成。
 
 ## 外部驱动反事实实验

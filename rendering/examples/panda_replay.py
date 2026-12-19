@@ -1,4 +1,4 @@
-"""Render and audit two archived Panda grasp endpoints. See results/r1/README.md."""
+"""Render and audit two archived Panda grasp endpoints. See tests/fixtures/panda_replay/README.md."""
 
 import argparse
 import hashlib
